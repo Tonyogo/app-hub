@@ -71,7 +71,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
         <div className="flex items-center space-x-2">
           <Server className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
           <h3 className="text-sm font-bold text-[var(--text-primary)] tracking-tight">
-            {t('dashboard.upstreamNodesTitle', '上游集群节点列表')}
+            {t('dashboard.upstreamNodesTitle', '上游节点')}
           </h3>
         </div>
         <div className="flex items-center space-x-3">
@@ -100,7 +100,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               onClick={onEditNodes}
               className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors cursor-pointer"
             >
-              {t('dashboard.editClusterNodes', '编辑集群节点')}
+              {t('dashboard.editClusterNodes', '系统配置')}
             </button>
           )}
         </div>

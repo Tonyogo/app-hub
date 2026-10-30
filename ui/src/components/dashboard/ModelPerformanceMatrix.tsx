@@ -706,7 +706,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
-                  {t('dashboard.insightsTotalThroughput', '全站总吞吐')}
+                  {t('dashboard.insightsTotalThroughput', '系统总吞吐')}
                 </div>
                 <div className="font-mono font-semibold text-[var(--text-primary)] truncate text-xs tabular-nums">
                   {totalThroughput}

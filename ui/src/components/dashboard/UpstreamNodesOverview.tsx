@@ -135,50 +135,68 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                 </div>
 
                 {node.isIsolated ? (
-                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onReprobe}
+                    disabled={probing}
+                    className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+                    title={`${t('dashboard.nodesIsolated', '熔断隔离')} (${t('dashboard.clickToReprobe', '点击重新检测')})`}
+                  >
                     <ShieldAlert className="w-3.5 h-3.5" />
                     <span>{t('dashboard.nodesIsolated', '熔断隔离')}</span>
-                  </span>
+                  </button>
                 ) : !node.enabled ? (
                   <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
                     <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
                   </span>
-                ) : probing && !probe ? (
+                ) : probing ? (
                   <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
                     <RefreshCw className="w-3 h-3 animate-spin" />
                     <span>{t('dashboard.probing', '探测中...')}</span>
                   </span>
                 ) : probe?.healthy ? (
-                  <span
-                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0"
-                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms`}
+                  <button
+                    type="button"
+                    onClick={onReprobe}
+                    disabled={probing}
+                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
                     <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
                     {probe.latencyMs !== undefined && (
                       <span className="text-[10px] font-mono opacity-80">
                         ⚡{probe.latencyMs}ms
                       </span>
                     )}
-                  </span>
+                  </button>
                 ) : probe && !probe.healthy ? (
-                  <span
-                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0"
-                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms`}
+                  <button
+                    type="button"
+                    onClick={onReprobe}
+                    disabled={probing}
+                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
+                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
                   >
-                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
                     <span>{probe.error || t('dashboard.probeDown', '离线/异常')}</span>
                     {probe.latencyMs !== undefined && (
                       <span className="text-[10px] font-mono opacity-80">
                         ({probe.latencyMs}ms)
                       </span>
                     )}
-                  </span>
+                  </button>
                 ) : (
-                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                  <button
+                    type="button"
+                    onClick={onReprobe}
+                    disabled={probing}
+                    className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                    title={t('dashboard.clickToReprobe', '点击重新检测')}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
                     <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
-                  </span>
+                  </button>
                 )}
               </div>
 
@@ -190,46 +208,26 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                 {node.url || node.host}
               </div>
 
-              {/* Divider + Bottom Row: Key Pool, Average Latency & Health Probe Status */}
+              {/* Divider + Bottom Row: Key Pool & Average Latency */}
               <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                <div className="flex items-center space-x-4 sm:space-x-5">
-                  <div className="flex items-center space-x-1.5">
-                    <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>
-                      {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
-                        '{count}',
-                        String(node.keyCount ?? 1)
-                      )}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center space-x-1.5 font-mono tabular-nums">
-                    <span>
-                      {t('dashboard.nodeAvgLatencyItem', '平均延迟: {ms}ms').replace(
-                        '{ms}',
-                        String(node.avgLatency)
-                      )}
-                    </span>
-                  </div>
+                <div className="flex items-center space-x-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>
+                    {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
+                      '{count}',
+                      String(node.keyCount ?? 1)
+                    )}
+                  </span>
                 </div>
 
-                {probe && (
-                  <div
-                    className="flex items-center space-x-1 font-mono text-[11px] shrink-0"
-                    title={`探测目标: ${probe.probeUrl}`}
-                  >
-                    <span className="text-slate-400">/health:</span>
-                    <span
-                      className={`font-semibold ${
-                        probe.healthy
-                          ? 'text-emerald-500 dark:text-emerald-400'
-                          : 'text-rose-500 dark:text-rose-400'
-                      }`}
-                    >
-                      {probe.healthy ? `${probe.latencyMs}ms` : probe.error || 'FAIL'}
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center space-x-1.5 font-mono tabular-nums">
+                  <span>
+                    {t('dashboard.nodeAvgLatencyItem', '平均延迟: {ms}ms').replace(
+                      '{ms}',
+                      String(node.avgLatency)
+                    )}
+                  </span>
+                </div>
               </div>
             </div>
           );

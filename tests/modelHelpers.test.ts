@@ -1,0 +1,109 @@
+import { describe, it, expect } from 'vitest';
+import { resolveNodeDisplayInfo, aggregateModelStats } from '../ui/src/utils/modelHelpers';
+
+describe('modelHelpers - resolveNodeDisplayInfo', () => {
+  const upstreamServers = [
+    {
+      index: 0,
+      name: '香港主节点',
+      url: 'https://hk.example.com/v1',
+      type: 'direct',
+      weight: 3,
+      isIsolated: false,
+    },
+    {
+      index: 1,
+      name: '美国备用节点',
+      url: 'https://us.example.com/v1',
+      type: 'proxy',
+      weight: 1,
+      isIsolated: true,
+    },
+    {
+      index: 2,
+      url: 'https://jp.example.com/v1',
+      type: 'direct',
+    },
+  ];
+
+  it('correctly resolves nodeName when nodeKey is formatted as node_0, node_1', () => {
+    const node0 = resolveNodeDisplayInfo('node_0', upstreamServers);
+    expect(node0.nodeName).toBe('香港主节点');
+    expect(node0.url).toBe('https://hk.example.com/v1');
+    expect(node0.type).toBe('direct');
+    expect(node0.weight).toBe(3);
+    expect(node0.isIsolated).toBe(false);
+
+    const node1 = resolveNodeDisplayInfo('node_1', upstreamServers);
+    expect(node1.nodeName).toBe('美国备用节点');
+    expect(node1.isIsolated).toBe(true);
+  });
+
+  it('correctly resolves fallback nodeName when server has no name', () => {
+    const node2 = resolveNodeDisplayInfo('node_2', upstreamServers);
+    expect(node2.nodeName).toBe('Node 3 (jp.example.com)');
+  });
+
+  it('correctly resolves plain numeric keys like "0" or "1"', () => {
+    const node0 = resolveNodeDisplayInfo('0', upstreamServers);
+    expect(node0.nodeName).toBe('香港主节点');
+  });
+
+  it('handles legacy and unassigned nodes', () => {
+    const legacy = resolveNodeDisplayInfo('legacy', upstreamServers);
+    expect(legacy.nodeName).toBe('未分配 / Legacy');
+    expect(legacy.isLegacy).toBe(true);
+  });
+
+  it('provides clean fallback Node X when server index is not in upstreamServers', () => {
+    const node99 = resolveNodeDisplayInfo('node_99', upstreamServers);
+    expect(node99.nodeName).toBe('Node 100');
+  });
+});
+
+describe('modelHelpers - aggregateModelStats', () => {
+  it('maps node_0 to configured server name in aggregated nodes list', () => {
+    const upstreamServers = [
+      {
+        index: 0,
+        name: '香港主节点',
+        url: 'https://hk.example.com/v1',
+      },
+    ];
+
+    const timeSeries = [
+      {
+        time: '12:00',
+        total: 15,
+        success: 15,
+        error: 0,
+        avgDurationMs: 320,
+        models: {
+          'gemini-2.5-pro': 15,
+        },
+        modelNodes: {
+          'gemini-2.5-pro': {
+            node_0: {
+              requests: 15,
+              success: 15,
+              error: 0,
+              totalDuration: 4800,
+              durationCount: 15,
+            },
+          },
+        },
+      },
+    ];
+
+    const result = aggregateModelStats(timeSeries, upstreamServers);
+    expect(result.totalRequests).toBe(15);
+    expect(result.list).toHaveLength(1);
+    const item = result.list[0]!;
+    expect(item.model).toBe('gemini-2.5-pro');
+    expect(item.nodes).toHaveLength(1);
+    const node = item.nodes![0]!;
+    expect(node.nodeName).toBe('香港主节点');
+    expect(node.nodeKey).toBe('node_0');
+    expect(node.requests).toBe(15);
+  });
+});

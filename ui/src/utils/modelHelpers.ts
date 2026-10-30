@@ -30,11 +30,8 @@ export interface ModelNodeStatItem {
 export interface ModelStatItem {
   model: string;
   requests: number;
-  standardRequests: number;
-  highRequests: number;
   percentage: number;
   avgLatency: number;
-  highAvgLatency: number;
   nodes?: ModelNodeStatItem[];
 }
 
@@ -123,7 +120,9 @@ export function resolveNodeDisplayInfo(
   isIsolated?: boolean;
   isLegacy?: boolean;
 } {
-  if (nodeKey === 'legacy') {
+  const trimmedKey = typeof nodeKey === 'string' ? nodeKey.trim() : String(nodeKey || '');
+
+  if (trimmedKey === 'legacy' || trimmedKey === 'unassigned') {
     return {
       nodeName: '未分配 / Legacy',
       isLegacy: true,
@@ -131,10 +130,26 @@ export function resolveNodeDisplayInfo(
     };
   }
 
-  const idx = parseInt(nodeKey, 10);
+  // Parse node index: support "node_0", "node-0", "server_0", "0", etc.
+  const rawIdx = trimmedKey.replace(/^(node|server)[_-]?/i, '');
+  const idx = parseInt(rawIdx, 10);
+
   if (!isNaN(idx)) {
     const server = Array.isArray(upstreamServers)
-      ? upstreamServers.find((s) => s && s.serverIndex === idx) || upstreamServers[idx]
+      ? upstreamServers.find((s, sIdx) => {
+          if (!s) return false;
+          const sIndex =
+            typeof s.serverIndex === 'number'
+              ? s.serverIndex
+              : typeof s.index === 'number'
+                ? s.index
+                : typeof s.serverIndex === 'string' && !isNaN(parseInt(s.serverIndex, 10))
+                  ? parseInt(s.serverIndex, 10)
+                  : typeof s.index === 'string' && !isNaN(parseInt(s.index, 10))
+                    ? parseInt(s.index, 10)
+                    : sIdx;
+          return sIndex === idx;
+        }) || upstreamServers[idx]
       : undefined;
 
     if (server) {
@@ -143,7 +158,9 @@ export function resolveNodeDisplayInfo(
         try {
           host = new URL(server.url).hostname;
         } catch {
-          host = server.url;
+          host = String(server.url)
+            .replace(/^https?:\/\//, '')
+            .replace(/\/+$/, '');
         }
       }
       const fallbackName = host ? `Node ${idx + 1} (${host})` : `Node ${idx + 1}`;
@@ -157,6 +174,7 @@ export function resolveNodeDisplayInfo(
         isLegacy: false,
       };
     }
+
     return {
       nodeName: `Node ${idx + 1}`,
       isLegacy: false,
@@ -164,8 +182,25 @@ export function resolveNodeDisplayInfo(
     };
   }
 
+  // Check if trimmedKey directly matches a server's name or id
+  if (Array.isArray(upstreamServers)) {
+    const matched = upstreamServers.find(
+      (s) => s && (s.name?.trim() === trimmedKey || s.id === trimmedKey)
+    );
+    if (matched) {
+      return {
+        nodeName: matched.name?.trim() || trimmedKey,
+        url: matched.url,
+        type: matched.type || 'proxy',
+        weight: typeof matched.weight === 'number' ? matched.weight : 1,
+        isIsolated: Boolean(matched.isIsolated),
+        isLegacy: false,
+      };
+    }
+  }
+
   return {
-    nodeName: nodeKey,
+    nodeName: trimmedKey,
     isLegacy: false,
     isIsolated: false,
   };
@@ -183,12 +218,8 @@ export function aggregateModelStats(
     string,
     {
       requests: number;
-      standardRequests: number;
-      highRequests: number;
       totalDuration: number;
       durationCount: number;
-      highTotalDuration?: number;
-      highDurationCount?: number;
       nodeMetrics: Record<
         string,
         {
@@ -208,27 +239,18 @@ export function aggregateModelStats(
     if (p.models) {
       Object.entries(p.models).forEach(([rawModel, count]) => {
         const numCount = Number(count) || 0;
-        const { baseModel, isHigh } = normalizeModelName(rawModel);
+        const { baseModel } = normalizeModelName(rawModel);
 
         if (!summary[baseModel]) {
           summary[baseModel] = {
             requests: 0,
-            standardRequests: 0,
-            highRequests: 0,
             totalDuration: 0,
             durationCount: 0,
-            highTotalDuration: 0,
-            highDurationCount: 0,
             nodeMetrics: {},
           };
         }
 
         summary[baseModel].requests += numCount;
-        if (isHigh) {
-          summary[baseModel].highRequests += numCount;
-        } else {
-          summary[baseModel].standardRequests += numCount;
-        }
         totalReqs += numCount;
       });
     }
@@ -236,28 +258,19 @@ export function aggregateModelStats(
     if (p.modelDurations) {
       Object.entries(p.modelDurations).forEach(([rawModel, dur]) => {
         const numDur = Number(dur) || 0;
-        const { baseModel, isHigh } = normalizeModelName(rawModel);
+        const { baseModel } = normalizeModelName(rawModel);
 
         if (!summary[baseModel]) {
           summary[baseModel] = {
             requests: 0,
-            standardRequests: 0,
-            highRequests: 0,
             totalDuration: 0,
             durationCount: 0,
-            highTotalDuration: 0,
-            highDurationCount: 0,
             nodeMetrics: {},
           };
         }
 
         summary[baseModel].totalDuration += numDur;
         summary[baseModel].durationCount += 1;
-        if (isHigh) {
-          summary[baseModel].highTotalDuration =
-            (summary[baseModel].highTotalDuration || 0) + numDur;
-          summary[baseModel].highDurationCount = (summary[baseModel].highDurationCount || 0) + 1;
-        }
       });
     }
 
@@ -267,12 +280,8 @@ export function aggregateModelStats(
         if (!summary[baseModel]) {
           summary[baseModel] = {
             requests: 0,
-            standardRequests: 0,
-            highRequests: 0,
             totalDuration: 0,
             durationCount: 0,
-            highTotalDuration: 0,
-            highDurationCount: 0,
             nodeMetrics: {},
           };
         }
@@ -338,15 +347,9 @@ export function aggregateModelStats(
       return {
         model,
         requests: data.requests,
-        standardRequests: data.standardRequests,
-        highRequests: data.highRequests,
         percentage: totalReqs > 0 ? (data.requests / totalReqs) * 100 : 0,
         avgLatency:
           data.durationCount > 0 ? Math.round(data.totalDuration / data.durationCount) : 0,
-        highAvgLatency:
-          (data.highDurationCount || 0) > 0
-            ? Math.round((data.highTotalDuration || 0) / data.highDurationCount!)
-            : 0,
         nodes,
       };
     })

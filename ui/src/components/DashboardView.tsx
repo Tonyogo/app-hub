@@ -147,7 +147,11 @@ export default function DashboardView({
   const timeSeries: TimeSeriesPoint[] = stats?.timeSeries || [];
   const N = timeSeries.length;
   const upstreamServers =
-    stats?.upstreamServers || status?.upstreamStatus || status?.config?.upstreamServers;
+    stats?.upstreamServers ||
+    status?.upstreamStatus ||
+    status?.nodes ||
+    status?.config?.upstreamServers ||
+    probeData?.nodes;
 
   // Cumulative model metrics summary with model normalization
   const modelStatsSummary = useMemo(() => {

@@ -308,13 +308,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                     </div>
                   </th>
 
-                  {/* Upstream Nodes Comparison */}
-                  <th className="py-2.5 px-3 font-semibold min-w-[200px] select-none text-[var(--text-secondary)]">
-                    <div className="flex items-center space-x-1.5">
-                      <span>{t('dashboard.upstreamNodes', '上游节点对比')}</span>
-                    </div>
-                  </th>
-
                   {/* Total Requests */}
                   <th
                     className="py-2.5 px-3 font-semibold text-right cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
@@ -322,8 +315,15 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                     title={t('dashboard.sortBy', '点击排序')}
                   >
                     <div className="flex items-center justify-end space-x-1.5">
-                      <span>{t('dashboard.totalTransactions', '总请求量')}</span>
+                      <span>{t('dashboard.totalTransactions', '总调用量')}</span>
                       {renderSortIcon('requests')}
+                    </div>
+                  </th>
+
+                  {/* Upstream Nodes Comparison */}
+                  <th className="py-2.5 px-3 font-semibold min-w-[200px] select-none text-[var(--text-secondary)]">
+                    <div className="flex items-center space-x-1.5">
+                      <span>{t('dashboard.upstreamNodes', '上游节点对比')}</span>
                     </div>
                   </th>
 
@@ -448,6 +448,11 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                         </div>
                       </td>
 
+                      {/* Total Requests */}
+                      <td className="py-3 px-3 text-right font-bold tabular-nums text-indigo-400">
+                        {item.requests.toLocaleString()}
+                      </td>
+
                       {/* Upstream Nodes Comparison */}
                       <td className="py-3 px-3">
                         {item.nodes && item.nodes.length > 0 ? (
@@ -465,11 +470,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                         ) : (
                           <span className="text-[11px] text-[var(--text-muted)] font-mono">-</span>
                         )}
-                      </td>
-
-                      {/* Total Requests */}
-                      <td className="py-3 px-3 text-right font-bold tabular-nums text-indigo-400">
-                        {item.requests.toLocaleString()}
                       </td>
 
                       {/* Traffic Share & Progress Capsule */}
@@ -597,7 +597,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   {/* Requests Summary */}
                   <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-secondary)]">
                     <span className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
-                      {t('dashboard.totalTransactions', '总请求量')}
+                      {t('dashboard.totalTransactions', '总调用量')}
                     </span>
                     <span className="text-[var(--text-primary)] font-bold text-[11px] tabular-nums text-indigo-400">
                       {item.requests.toLocaleString()} reqs ({item.percentage.toFixed(0)}%)

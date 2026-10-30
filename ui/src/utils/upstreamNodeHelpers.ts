@@ -36,7 +36,12 @@ export function calculateUpstreamNodeSummary(
   const series = Array.isArray(timeSeries) ? timeSeries : [];
 
   return upstreamServers.map((server, idx) => {
-    const serverIndex = typeof server.serverIndex === 'number' ? server.serverIndex : idx;
+    const serverIndex =
+      typeof server.serverIndex === 'number'
+        ? server.serverIndex
+        : typeof server.index === 'number'
+          ? server.index
+          : idx;
     const url = server.url || '';
     const host = extractHost(url);
     const fallbackName = `s${serverIndex + 1}`;

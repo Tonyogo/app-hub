@@ -1,3 +1,50 @@
+export type LogStatusTone = '2xx' | '4xx' | '5xx' | 'unknown';
+export type LogDurationTone = 'fast' | 'medium' | 'slow' | 'none';
+export type LogPathBadgeTone = 'indigo' | 'amber' | 'emerald' | 'cyan' | 'slate';
+
+export interface LogListItemInput {
+  path?: string | null;
+  reqPath?: string | null;
+  method?: string | null;
+  timestamp?: string | null;
+  hour?: string | null;
+  status?: number | null;
+  isStream?: boolean | null;
+  duration?: number | null;
+  durationMs?: number | null;
+  model?: string | null;
+  originalModel?: string | null;
+  targetModel?: string | null;
+  serverName?: string | null;
+  account?: string | null;
+  filename?: string | null;
+  reqSize?: number | null;
+  resSize?: number | null;
+}
+
+export interface FormattedLogCardItem {
+  statusCode: number | null;
+  statusTone: LogStatusTone;
+  primaryModel: string;
+  originalModel: string | null;
+  targetModel: string | null;
+  isModelMapped: boolean;
+  isStream: boolean;
+  durationText: string | null;
+  durationTone: LogDurationTone;
+  formattedTime: string;
+  pathLabel: string;
+  pathBadgeTone: LogPathBadgeTone;
+  serverName: string | null;
+  sizeText: string;
+  shortId: string;
+}
+
+export interface ResponsePanelMeta {
+  protocolLabel: 'Claude' | 'Gemini';
+  isStream: boolean;
+}
+
 export interface PayloadSizeInfo {
   reqBytes: number;
   resBytes: number;
@@ -15,20 +62,19 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-function getObjectByteLength(obj: any): number {
+function getObjectByteLength(obj: unknown): number {
   if (!obj) return 0;
   try {
     const jsonStr = typeof obj === 'string' ? obj : JSON.stringify(obj);
     if (!jsonStr) return 0;
-    // Use TextEncoder to get accurate UTF-8 byte length
     return new TextEncoder().encode(jsonStr).length;
   } catch {
     return 0;
   }
 }
 
-export function calculatePayloadSize(log: any): PayloadSizeInfo {
-  if (!log) {
+export function calculatePayloadSize(log: unknown): PayloadSizeInfo {
+  if (!log || typeof log !== 'object') {
     return {
       reqBytes: 0,
       resBytes: 0,
@@ -39,17 +85,18 @@ export function calculatePayloadSize(log: any): PayloadSizeInfo {
     };
   }
 
-  const rawReqObj = log.clientRequest ?? log.upstreamRequest;
-  const rawResObj = log.response;
+  const record = log as Record<string, unknown>;
+  const rawReqObj = record.clientRequest ?? record.upstreamRequest;
+  const rawResObj = record.response;
 
   let reqBytes = getObjectByteLength(rawReqObj);
-  if (reqBytes === 0 && typeof log.reqSize === 'number' && log.reqSize > 0) {
-    reqBytes = log.reqSize;
+  if (reqBytes === 0 && typeof record.reqSize === 'number' && record.reqSize > 0) {
+    reqBytes = record.reqSize;
   }
 
   let resBytes = getObjectByteLength(rawResObj);
-  if (resBytes === 0 && typeof log.resSize === 'number' && log.resSize > 0) {
-    resBytes = log.resSize;
+  if (resBytes === 0 && typeof record.resSize === 'number' && record.resSize > 0) {
+    resBytes = record.resSize;
   }
 
   const totalBytes = reqBytes + resBytes;
@@ -61,5 +108,144 @@ export function calculatePayloadSize(log: any): PayloadSizeInfo {
     formattedReq: formatBytes(reqBytes),
     formattedRes: formatBytes(resBytes),
     formattedTotal: formatBytes(totalBytes),
+  };
+}
+
+export function isStreamPayload(payload: unknown): boolean {
+  if (!payload) return false;
+  if (typeof payload === 'string') {
+    return payload.includes('data: ') || payload.includes('event: ');
+  }
+  if (Array.isArray(payload)) {
+    return payload.length > 0;
+  }
+  return false;
+}
+
+export function formatDurationCompact(durationMs: number | null | undefined): {
+  text: string | null;
+  tone: LogDurationTone;
+} {
+  if (durationMs === null || durationMs === undefined || isNaN(durationMs) || durationMs < 0) {
+    return { text: null, tone: 'none' };
+  }
+  const tone: LogDurationTone = durationMs < 1000 ? 'fast' : durationMs < 3000 ? 'medium' : 'slow';
+  const text =
+    durationMs < 1000 ? `${Math.round(durationMs)}ms` : `${(durationMs / 1000).toFixed(2)}s`;
+  return { text, tone };
+}
+
+export function extractShortPathBadge(reqPath: string | null | undefined): {
+  label: string;
+  tone: LogPathBadgeTone;
+} {
+  if (!reqPath) {
+    return { label: '-', tone: 'slate' };
+  }
+  const cleanPath = reqPath.split('?')[0].trim();
+  if (cleanPath.includes(':streamGenerateContent')) {
+    return { label: ':streamGenerateContent', tone: 'cyan' };
+  }
+  if (cleanPath.includes(':generateContent')) {
+    return { label: ':generateContent', tone: 'cyan' };
+  }
+  if (cleanPath.includes('/count_tokens')) {
+    return { label: '/count_tokens', tone: 'amber' };
+  }
+  if (cleanPath.includes('/messages')) {
+    return { label: '/messages', tone: 'indigo' };
+  }
+  if (cleanPath.includes('/models')) {
+    return { label: '/models', tone: 'emerald' };
+  }
+  return { label: cleanPath || '-', tone: 'slate' };
+}
+
+export function formatLogCardItem(log: LogListItemInput): FormattedLogCardItem {
+  const status = typeof log.status === 'number' && !isNaN(log.status) ? log.status : null;
+  let statusTone: LogStatusTone = 'unknown';
+  if (status !== null) {
+    if (status >= 200 && status < 300) statusTone = '2xx';
+    else if (status >= 400 && status < 500) statusTone = '4xx';
+    else if (status >= 500) statusTone = '5xx';
+  }
+
+  const originalModel = log.originalModel?.trim() || null;
+  const targetModel = log.targetModel?.trim() || null;
+  const fallbackModel = log.model?.trim() || null;
+  const primaryModel = targetModel || originalModel || fallbackModel || 'unknown';
+  const isModelMapped = Boolean(originalModel && targetModel && originalModel !== targetModel);
+  const isStream = Boolean(log.isStream);
+
+  const durVal = log.durationMs ?? log.duration;
+  const { text: durationText, tone: durationTone } = formatDurationCompact(durVal);
+
+  let formattedTime = log.hour ? `${log.hour.padStart(2, '0')}:00` : '--:--';
+  if (log.timestamp) {
+    try {
+      const d = new Date(log.timestamp);
+      if (!isNaN(d.getTime())) {
+        formattedTime = d.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+      }
+    } catch {
+      // ignore invalid date
+    }
+  }
+
+  const { label: pathLabel, tone: pathBadgeTone } = extractShortPathBadge(log.reqPath || log.path);
+  const serverName = log.serverName?.trim() || null;
+
+  const totalSize =
+    (typeof log.reqSize === 'number' && log.reqSize > 0 ? log.reqSize : 0) +
+    (typeof log.resSize === 'number' && log.resSize > 0 ? log.resSize : 0);
+  const sizeText = formatBytes(totalSize);
+
+  let shortId = '';
+  if (log.filename) {
+    shortId = log.filename.replace(/^transaction_/, '').replace(/\.json$/, '');
+  }
+
+  return {
+    statusCode: status,
+    statusTone,
+    primaryModel,
+    originalModel,
+    targetModel,
+    isModelMapped,
+    isStream,
+    durationText,
+    durationTone,
+    formattedTime,
+    pathLabel,
+    pathBadgeTone,
+    serverName,
+    sizeText,
+    shortId,
+  };
+}
+
+export function resolveResponsePanelMeta(log: {
+  protocol?: string | null;
+  reqPath?: string | null;
+  isStream?: boolean | null;
+  response?: unknown;
+}): ResponsePanelMeta {
+  const isStream = Boolean(log.isStream || isStreamPayload(log.response));
+  const path = log.reqPath || '';
+  const isGemini =
+    log.protocol === 'gemini' ||
+    path.startsWith('/v1beta') ||
+    path.includes(':generateContent') ||
+    path.includes(':streamGenerateContent');
+  const protocolLabel: 'Claude' | 'Gemini' = isGemini ? 'Gemini' : 'Claude';
+
+  return {
+    protocolLabel,
+    isStream,
   };
 }

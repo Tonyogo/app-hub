@@ -20,11 +20,17 @@ import {
   HardDrive,
   AlertCircle,
 } from 'lucide-react';
-import JsonTreeView from './JsonTreeView';
+import JsonTreeView, { JsonTreeExpandCommand } from './JsonTreeView';
 import SseStreamPreview from './SseStreamPreview';
 import ConversationView from './ConversationView';
 import { defineGeminiProxyTheme } from '../utils/monacoTheme';
-import { calculatePayloadSize, formatBytes } from '../utils/logPayloadHelpers';
+import {
+  calculatePayloadSize,
+  formatBytes,
+  formatLogCardItem,
+  isStreamPayload,
+  resolveResponsePanelMeta,
+} from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -62,10 +68,13 @@ export default function LogsView({
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<'payload' | 'response' | 'chat'>('payload');
+  const [desktopPayloadLayout, setDesktopPayloadLayout] = useState<'split' | 'client' | 'upstream'>(
+    'split'
+  );
   const [mobilePayloadSubtab, setMobilePayloadSubtab] = useState<'client' | 'upstream'>('client');
-  const [mobileResponseSubtab, setMobileResponseSubtab] = useState<'client' | 'upstream'>('client');
   const [clientViewMode, setClientViewMode] = useState<'preview' | 'raw'>('preview');
   const [upstreamViewMode, setUpstreamViewMode] = useState<'preview' | 'raw'>('preview');
+  const [responseViewMode, setResponseViewMode] = useState<'preview' | 'raw'>('preview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [internalMobileDetailOpen, setInternalMobileDetailOpen] = useState<boolean>(false);
   const mobileDetailOpen =
@@ -85,12 +94,48 @@ export default function LogsView({
   const [totalLogs, setTotalLogs] = useState<number>(0);
   const [upstreamServers, setUpstreamServers] = useState<any[]>([]);
 
+  // External expand/collapse commands for borderless JsonTreeView
+  const [clientExpandCmd, setClientExpandCmd] = useState<JsonTreeExpandCommand>({
+    action: 'expandAll',
+    version: 0,
+  });
+  const [upstreamExpandCmd, setUpstreamExpandCmd] = useState<JsonTreeExpandCommand>({
+    action: 'expandAll',
+    version: 0,
+  });
+  const [responseExpandCmd, setResponseExpandCmd] = useState<JsonTreeExpandCommand>({
+    action: 'expandAll',
+    version: 0,
+  });
+
   // Copy feedback states
   const [copiedClaudeCurl, setCopiedClaudeCurl] = useState(false);
   const [copiedGeminiCurl, setCopiedGeminiCurl] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [copiedClientReqJson, setCopiedClientReqJson] = useState(false);
+  const [copiedUpstreamReqJson, setCopiedUpstreamReqJson] = useState(false);
+  const [copiedResponseJson, setCopiedResponseJson] = useState(false);
   const [copiedFileIndex, setCopiedFileIndex] = useState<number | null>(null);
   const [copiedDetailFile, setCopiedDetailFile] = useState(false);
+
+  const handleCopyPanelJson = (data: unknown, panel: 'client' | 'upstream' | 'response') => {
+    if (data === undefined || data === null) return;
+    try {
+      navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+      if (panel === 'client') {
+        setCopiedClientReqJson(true);
+        setTimeout(() => setCopiedClientReqJson(false), 1500);
+      } else if (panel === 'upstream') {
+        setCopiedUpstreamReqJson(true);
+        setTimeout(() => setCopiedUpstreamReqJson(false), 1500);
+      } else {
+        setCopiedResponseJson(true);
+        setTimeout(() => setCopiedResponseJson(false), 1500);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleCopyFilename = (e: React.MouseEvent, filename: string, index: number) => {
     e.stopPropagation();
@@ -281,19 +326,11 @@ export default function LogsView({
       ? Object.keys(tree[selectedDate]).sort((a, b) => parseInt(b, 10) - parseInt(a, 10))
       : [];
 
-  const isStreamPayload = (payload: any) => {
-    if (
-      Array.isArray(payload) &&
-      payload.length > 0 &&
-      (payload[0]?.type || payload[0]?.candidates)
-    ) {
-      return true;
-    }
-    if (typeof payload === 'string' && payload.includes('data: ')) {
-      return true;
-    }
-    return false;
-  };
+  const responseMeta = useMemo(() => {
+    return selectedLog
+      ? resolveResponsePanelMeta(selectedLog)
+      : { protocolLabel: 'Claude' as const, isStream: false };
+  }, [selectedLog]);
 
   // Filter logs locally based on status filter & search string
   const filteredLogs = useMemo(() => {
@@ -702,73 +739,34 @@ export default function LogsView({
             ) : (
               filteredLogs.map((log, idx) => {
                 const isSelected = selectedFile === log.path;
+                const card = formatLogCardItem(log);
 
-                // Format local time from timestamp
-                let formattedTime = `${log.hour}:00`;
-                if (log.timestamp) {
-                  try {
-                    const d = new Date(log.timestamp);
-                    formattedTime = d.toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                      hour12: false,
-                    });
-                  } catch (e) {
-                    /* ignore */
-                  }
-                }
+                const statusColorClass =
+                  card.statusTone === '2xx'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                    : card.statusTone === '4xx'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                      : card.statusTone === '5xx'
+                        ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700/60';
 
-                // Format Path Label
-                let pathLabel = '';
-                let pathBadgeColor =
-                  'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60';
-                if (log.reqPath) {
-                  const rawPath = log.reqPath.split('?')[0];
-                  if (rawPath.endsWith('/messages')) {
-                    pathLabel = '/messages';
-                    pathBadgeColor =
-                      'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20';
-                  } else if (rawPath.endsWith('/count_tokens')) {
-                    pathLabel = '/count_tokens';
-                    pathBadgeColor =
-                      'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20';
-                  } else if (rawPath.endsWith('/models')) {
-                    pathLabel = '/models';
-                    pathBadgeColor =
-                      'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20';
-                  } else {
-                    pathLabel = rawPath.substring(rawPath.lastIndexOf('/'));
-                  }
-                }
+                const durationColorClass =
+                  card.durationTone === 'fast'
+                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20'
+                    : card.durationTone === 'medium'
+                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20'
+                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/20';
 
-                // Format Latency
-                let durationElem = null;
-                if (log.duration !== null && log.duration !== undefined) {
-                  const durationSec = log.duration / 1000;
-                  let durationColorClass = '';
-                  if (durationSec < 1) {
-                    durationColorClass =
-                      'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20';
-                  } else if (durationSec < 5) {
-                    durationColorClass =
-                      'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20';
-                  } else {
-                    durationColorClass =
-                      'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/20';
-                  }
-                  durationElem = (
-                    <span
-                      className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-semibold shrink-0 ${durationColorClass}`}
-                    >
-                      {durationSec.toFixed(2)}s
-                    </span>
-                  );
-                }
-
-                const displayId = log.filename
-                  ? '...' + log.filename.replace(/^transaction_/, '').replace(/\.json$/, '')
-                  : '';
+                const pathBadgeColor =
+                  card.pathBadgeTone === 'indigo'
+                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20'
+                    : card.pathBadgeTone === 'amber'
+                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20'
+                      : card.pathBadgeTone === 'emerald'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20'
+                        : card.pathBadgeTone === 'cyan'
+                          ? 'bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60';
 
                 return (
                   <div
@@ -785,80 +783,71 @@ export default function LogsView({
                       <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 shadow-sm" />
                     )}
 
-                    {/* Row 1 (Top) */}
+                    {/* Row 1 (Primary Identity) */}
                     <div className="flex items-center justify-between font-mono text-[10px]">
-                      <div className="flex items-center space-x-1.5 min-w-0 flex-1 pr-1.5">
-                        <span className="text-slate-500 dark:text-slate-400 shrink-0 font-medium">
-                          {formattedTime}
-                        </span>
-                        <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60">
-                          {log.method || 'POST'}
-                        </span>
-                        {pathLabel && (
+                      <div className="flex items-center space-x-1.5 min-w-0 flex-1 pr-2">
+                        {card.statusCode !== null && (
                           <span
-                            className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold shrink-0 max-w-[100px] sm:max-w-[120px] truncate ${pathBadgeColor}`}
-                            title={log.reqPath || pathLabel}
+                            className={`px-1.5 py-0.5 rounded border text-[9px] font-bold shrink-0 ${statusColorClass}`}
                           >
-                            {pathLabel}
-                          </span>
-                        )}
-                        {log.model && (
-                          <span
-                            className="px-1.5 py-0.5 rounded border text-[9px] font-mono font-medium bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 truncate min-w-0 max-w-[200px]"
-                            title={log.model}
-                          >
-                            {log.model}
-                          </span>
-                        )}
-                      </div>
-                      {durationElem}
-                    </div>
-
-                    {/* Row 2 (Bottom) */}
-                    <div className="flex items-center justify-between mt-1.5 font-mono text-[10px]">
-                      <div
-                        className="flex items-center space-x-1 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors cursor-pointer group/file"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCopyFilename(e, log.filename || displayId, idx);
-                        }}
-                        title={t('logs.copyFilename', 'Copy filename')}
-                      >
-                        <span className="truncate max-w-[120px]">{displayId}</span>
-                        <span className="opacity-0 group-hover:opacity-100 group-hover/file:opacity-100 transition-opacity">
-                          {copiedFileIndex === idx ? (
-                            <Check className="w-3 h-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </span>
-                      </div>
-                      <div className="flex items-center space-x-1.5 shrink-0">
-                        {log.isStream && (
-                          <span className="px-1.5 py-0.5 rounded border text-[9px] font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/20">
-                            STREAM
+                            {card.statusCode}
                           </span>
                         )}
                         <span
-                          className="px-1.5 py-0.5 rounded border text-[9px] font-mono font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/60"
-                          title={`Request size: ${log.reqSize || 0} bytes`}
+                          className="text-xs font-mono font-semibold text-[var(--text-primary)] truncate"
+                          title={
+                            card.isModelMapped
+                              ? `${card.originalModel} → ${card.targetModel}`
+                              : card.primaryModel
+                          }
                         >
-                          {formatBytes(log.reqSize || 0)}
+                          {card.primaryModel}
                         </span>
-                        {log.status !== null && log.status !== undefined && (
+                        {card.isModelMapped && (
                           <span
-                            className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${
-                              log.status >= 200 && log.status < 300
-                                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
-                                : log.status >= 400 && log.status < 500
-                                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
-                                  : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
-                            }`}
+                            className="text-[10px] text-purple-400 shrink-0 font-bold"
+                            title={`${card.originalModel} → ${card.targetModel}`}
                           >
-                            {log.status} {log.status === 200 ? 'OK' : ''}
+                            →
+                          </span>
+                        )}
+                        {card.isStream && (
+                          <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20 shrink-0">
+                            STREAM
                           </span>
                         )}
                       </div>
+                      {card.durationText && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-semibold shrink-0 ${durationColorClass}`}
+                        >
+                          {card.durationText}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Row 2 (Contextual Metadata) */}
+                    <div className="flex items-center justify-between mt-1.5 font-mono text-[10px]">
+                      <div className="flex items-center space-x-1.5 min-w-0 flex-1 pr-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                        <span className="shrink-0 font-medium">{card.formattedTime}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold shrink-0 max-w-[120px] truncate ${pathBadgeColor}`}
+                          title={log.reqPath || card.pathLabel}
+                        >
+                          {card.pathLabel}
+                        </span>
+                        {card.serverName && (
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 truncate max-w-[100px] shrink-0"
+                            title={card.serverName}
+                          >
+                            {card.serverName}
+                          </span>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-[10px] font-mono text-slate-400">
+                        {card.sizeText}
+                      </span>
                     </div>
                   </div>
                 );
@@ -866,12 +855,12 @@ export default function LogsView({
             )}
           </div>
 
-          {/* Bottom Pagination Bar */}
+          {/* Bottom Pagination Bar (Compact Single-Row) */}
           {totalLogs > 0 && (
-            <div className="pt-2.5 mt-auto border-t border-[var(--border-subtle)] flex flex-col gap-2 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
-              <div className="flex items-center justify-between">
-                <span>
-                  {t('logs.showingRange', `{start}-{end} of {total}`)
+            <div className="pt-2 mt-auto border-t border-[var(--border-subtle)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+              <div className="flex items-center space-x-1.5 min-w-0">
+                <span className="truncate">
+                  {t('logs.showingRange', `{start}-{end}/{total}`)
                     .replace('{start}', String((page - 1) * limit + 1))
                     .replace('{end}', String(Math.min(page * limit, totalLogs)))
                     .replace('{total}', String(totalLogs))}
@@ -881,32 +870,34 @@ export default function LogsView({
                   onChange={(e) => handleLimitChange(Number(e.target.value))}
                   className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 text-[var(--text-primary)] text-[10px] focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value={30}>30/page</option>
-                  <option value={50}>50/page</option>
-                  <option value={100}>100/page</option>
-                  <option value={200}>200/page</option>
+                  <option value={30}>30</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                  <option value={200}>200</option>
                 </select>
               </div>
 
-              <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center space-x-1 shrink-0">
                 <button
                   disabled={page <= 1 || loading}
                   onClick={() => handlePageChange(page - 1)}
-                  className="px-2.5 py-1 rounded-lg ui-btn-secondary disabled:opacity-40 disabled:cursor-not-allowed text-[10px] transition-colors"
+                  className="px-2 py-0.5 rounded-lg ui-btn-secondary disabled:opacity-40 disabled:cursor-not-allowed text-[11px] transition-colors"
+                  title={t('logs.prevPage', 'Prev')}
                 >
-                  ‹ {t('logs.prevPage', 'Prev')}
+                  ‹
                 </button>
 
-                <span className="text-[var(--text-primary)] font-semibold text-[10px]">
+                <span className="text-[var(--text-primary)] font-semibold text-[10px] px-1">
                   {page} / {Math.ceil(totalLogs / limit) || 1}
                 </span>
 
                 <button
                   disabled={page >= Math.ceil(totalLogs / limit) || loading}
                   onClick={() => handlePageChange(page + 1)}
-                  className="px-2.5 py-1 rounded-lg ui-btn-secondary disabled:opacity-40 disabled:cursor-not-allowed text-[10px] transition-colors"
+                  className="px-2 py-0.5 rounded-lg ui-btn-secondary disabled:opacity-40 disabled:cursor-not-allowed text-[11px] transition-colors"
+                  title={t('logs.nextPage', 'Next')}
                 >
-                  {t('logs.nextPage', 'Next')} ›
+                  ›
                 </button>
               </div>
             </div>
@@ -916,7 +907,7 @@ export default function LogsView({
 
       {/* Right Column (Detail Inspector) */}
       <div
-        className={`flex-1 min-w-0 ui-card p-3 sm:p-4 flex flex-col min-h-0 h-full overflow-hidden ${
+        className={`flex-1 min-w-0 bg-[var(--bg-surface)] md:ui-card p-2.5 sm:p-4 flex flex-col min-h-0 h-full overflow-hidden ${
           !mobileDetailOpen ? 'hidden md:flex' : 'flex'
         }`}
       >
@@ -972,9 +963,67 @@ export default function LogsView({
             </div>
           </div>
 
-          {/* Global Action: Full Transaction JSON */}
-          {selectedLog && (
-            <div className="flex items-center space-x-1.5 shrink-0">
+          {/* Right Header Actions: Layout Switcher & Full Transaction JSON */}
+          <div className="flex items-center space-x-2 shrink-0">
+            {activeTab === 'payload' && selectedLog && (
+              <>
+                {/* Desktop 3-Way Layout Switcher */}
+                <div className="hidden md:flex ui-tab-container p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setDesktopPayloadLayout('split')}
+                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
+                      desktopPayloadLayout === 'split' ? 'ui-tab-pill-active font-semibold' : ''
+                    }`}
+                  >
+                    {t('logs.splitView', '双栏对比')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopPayloadLayout('client')}
+                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
+                      desktopPayloadLayout === 'client' ? 'ui-tab-pill-active font-semibold' : ''
+                    }`}
+                  >
+                    {t('logs.singleClientView', t('logs.clientReqTab', '仅客户端'))}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDesktopPayloadLayout('upstream')}
+                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
+                      desktopPayloadLayout === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
+                    }`}
+                  >
+                    {t('logs.singleUpstreamView', t('logs.upstreamReqTab', '仅上游'))}
+                  </button>
+                </div>
+
+                {/* Mobile 2-Way Subtab Switcher */}
+                <div className="flex md:hidden ui-tab-container p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePayloadSubtab('client')}
+                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
+                      mobilePayloadSubtab === 'client' ? 'ui-tab-pill-active font-semibold' : ''
+                    }`}
+                  >
+                    {t('logs.clientReqTab', '客户端请求')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobilePayloadSubtab('upstream')}
+                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
+                      mobilePayloadSubtab === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
+                    }`}
+                  >
+                    {t('logs.upstreamReqTab', '上游请求')}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* Global Action: Full Transaction JSON */}
+            {selectedLog && (
               <button
                 onClick={handleCopyJson}
                 className="px-2 sm:px-2.5 py-1.5 ui-btn-secondary text-[11px] sm:text-xs font-mono flex items-center space-x-1"
@@ -994,159 +1043,157 @@ export default function LogsView({
                   </>
                 )}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Metadata Summary Header Ribbon (Single-line Compact) */}
+        {/* Wrap-Friendly Metadata Summary Header Ribbon */}
         {selectedLog && (
-          <div className="ui-card-sub px-3 py-1.5 mb-3 flex items-center justify-between gap-2 text-[11px] font-mono shrink-0 overflow-x-auto no-scrollbar whitespace-nowrap">
-            <div className="flex items-center space-x-2 shrink-0">
-              {/* 1. Status Code */}
-              {selectedLog.status !== null && selectedLog.status !== undefined && (
-                <span
-                  className={`px-2 py-0.5 rounded font-bold border text-[10px] ${
-                    selectedLog.status >= 200 && selectedLog.status < 300
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
-                      : selectedLog.status >= 400 && selectedLog.status < 500
-                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
-                        : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30'
-                  }`}
-                >
-                  {selectedLog.status} {selectedLog.status === 200 ? 'OK' : ''}
-                </span>
-              )}
+          <div className="ui-card-sub px-3 py-2 mb-3 flex flex-wrap items-center gap-1.5 text-[11px] font-mono shrink-0">
+            {/* 1. Status Code */}
+            {selectedLog.status !== null && selectedLog.status !== undefined && (
+              <span
+                className={`px-2 py-0.5 rounded font-bold border text-[10px] ${
+                  selectedLog.status >= 200 && selectedLog.status < 300
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                    : selectedLog.status >= 400 && selectedLog.status < 500
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
+                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30'
+                }`}
+              >
+                {selectedLog.status} {selectedLog.status === 200 ? 'OK' : ''}
+              </span>
+            )}
 
-              {/* 2. File Name Chip */}
-              {selectedLog.filename && (
-                <div
-                  onClick={handleCopyDetailFilename}
-                  className="flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300 cursor-pointer transition-colors"
-                  title={`${t('logs.copyFilename', 'Copy filename')}: ${selectedLog.filename}`}
-                >
-                  <FileText className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-                  <span className="max-w-[130px] truncate">
-                    {selectedLog.filename.replace(/^transaction_/, '').replace(/\.json$/, '')}
-                  </span>
-                  {copiedDetailFile ? (
-                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  ) : (
-                    <Copy className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-                  )}
-                </div>
-              )}
+            {/* 2. Method + Request Path */}
+            {selectedLog.reqPath && (
+              <span
+                className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[280px] sm:max-w-[360px] truncate inline-flex items-center gap-1 text-[11px]"
+                title={selectedLog.reqPath}
+              >
+                <span className="font-bold opacity-75">{selectedLog.method || 'POST'}</span>
+                <span className="truncate">{selectedLog.reqPath}</span>
+              </span>
+            )}
 
-              {/* 3. Request Path */}
-              {selectedLog.reqPath && (
-                <span
-                  className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[160px] sm:max-w-[220px] md:max-w-[280px] lg:max-w-[360px] truncate inline-block"
-                  title={selectedLog.reqPath}
-                >
-                  {selectedLog.reqPath}
-                </span>
-              )}
+            {/* 3. Stream Badge */}
+            {selectedLog.isStream && (
+              <span className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 px-1.5 py-0.5 rounded font-bold text-[10px]">
+                STREAM
+              </span>
+            )}
 
-              {/* 4. Stream Badge */}
-              {selectedLog.isStream && (
-                <span className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 px-2 py-0.5 rounded font-bold text-[10px]">
-                  STREAM
-                </span>
-              )}
-            </div>
+            {/* 4. Model / Mapping */}
+            {selectedLog.originalModel &&
+            selectedLog.targetModel &&
+            selectedLog.originalModel !== selectedLog.targetModel ? (
+              <span
+                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-[11px]"
+                title={`${selectedLog.originalModel} → ${selectedLog.targetModel}`}
+              >
+                <span className="truncate">{selectedLog.originalModel}</span>
+                <span className="text-purple-400">→</span>
+                <span className="truncate">{selectedLog.targetModel}</span>
+              </span>
+            ) : selectedLog.targetModel || selectedLog.originalModel ? (
+              <span
+                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate text-[11px]"
+                title={selectedLog.targetModel || selectedLog.originalModel}
+              >
+                {selectedLog.targetModel || selectedLog.originalModel}
+              </span>
+            ) : null}
 
-            <div className="flex items-center space-x-2 text-slate-500 dark:text-slate-400 shrink-0">
-              {/* 5. Model / Mapping */}
-              {selectedLog.originalModel &&
-              selectedLog.targetModel &&
-              selectedLog.originalModel !== selectedLog.targetModel ? (
-                <span
-                  className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-xs"
-                  title={`${selectedLog.originalModel} → ${selectedLog.targetModel}`}
-                >
-                  <span className="truncate">{selectedLog.originalModel}</span>
-                  <span className="text-purple-400">→</span>
-                  <span className="truncate">{selectedLog.targetModel}</span>
-                </span>
-              ) : selectedLog.targetModel || selectedLog.originalModel ? (
-                <span
-                  className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate"
-                  title={selectedLog.targetModel || selectedLog.originalModel}
-                >
-                  {selectedLog.targetModel || selectedLog.originalModel}
-                </span>
-              ) : null}
+            {/* 5. Server Name Badge */}
+            {selectedLog.serverName && (
+              <span
+                className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-[11px]"
+                title={selectedLog.serverName}
+              >
+                <span className="truncate">{selectedLog.serverName}</span>
+              </span>
+            )}
 
-              {/* Server Name Badge */}
-              {selectedLog.serverName && (
-                <span
-                  className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-xs"
-                  title={selectedLog.serverName}
-                >
-                  <span className="truncate">{selectedLog.serverName}</span>
-                </span>
-              )}
+            {/* 6. Account */}
+            {selectedLog.account && (
+              <span
+                className="bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded font-medium max-w-[200px] truncate inline-flex items-center gap-1 text-[11px]"
+                title={selectedLog.account}
+              >
+                <User className="w-3 h-3 inline shrink-0" />
+                <span className="truncate">{selectedLog.account}</span>
+              </span>
+            )}
 
-              {/* Account */}
-              {selectedLog.account && (
-                <span
-                  className="bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-xs"
-                  title={selectedLog.account}
-                >
-                  <User className="w-3 h-3 inline shrink-0" />
-                  <span className="truncate">{selectedLog.account}</span>
-                </span>
-              )}
+            {/* 7. Latency */}
+            {selectedLog.durationMs !== undefined && selectedLog.durationMs !== null && (
+              <span
+                className={`border px-2 py-0.5 rounded font-medium text-[11px] ${
+                  selectedLog.durationMs < 1000
+                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/20'
+                    : selectedLog.durationMs < 3000
+                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/20'
+                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/20'
+                }`}
+              >
+                {selectedLog.durationMs < 1000
+                  ? `${selectedLog.durationMs}ms`
+                  : `${(selectedLog.durationMs / 1000).toFixed(2)}s`}
+              </span>
+            )}
 
-              {/* Payload Size */}
-              {payloadSize && payloadSize.totalBytes > 0 && (
-                <span
-                  className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 text-xs font-mono"
-                  title={t(
-                    'logs.reqSizeTooltip',
-                    `Req: ${payloadSize.formattedReq} / Res: ${payloadSize.formattedRes}`,
-                    {
-                      req: payloadSize.formattedReq,
-                      res: payloadSize.formattedRes,
-                    }
-                  )}
-                >
-                  <HardDrive className="w-3 h-3 text-slate-500 dark:text-slate-400 inline shrink-0" />
-                  <span>{payloadSize.formattedTotal}</span>
-                </span>
-              )}
+            {/* 8. Payload Size */}
+            {payloadSize && payloadSize.totalBytes > 0 && (
+              <span
+                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 text-[11px] font-mono"
+                title={t(
+                  'logs.reqSizeTooltip',
+                  `Req: ${payloadSize.formattedReq} / Res: ${payloadSize.formattedRes}`,
+                  {
+                    req: payloadSize.formattedReq,
+                    res: payloadSize.formattedRes,
+                  }
+                )}
+              >
+                <HardDrive className="w-3 h-3 text-slate-500 dark:text-slate-400 inline shrink-0" />
+                <span>{payloadSize.formattedTotal}</span>
+              </span>
+            )}
 
-              {/* 6. Latency */}
-              {selectedLog.durationMs !== undefined && selectedLog.durationMs !== null && (
-                <span
-                  className={`border px-2 py-0.5 rounded font-medium ${
-                    selectedLog.durationMs < 1000
-                      ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/20'
-                      : selectedLog.durationMs < 5000
-                        ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/20'
-                        : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/20'
-                  }`}
-                >
-                  {selectedLog.durationMs < 1000
-                    ? `${selectedLog.durationMs}ms`
-                    : `${(selectedLog.durationMs / 1000).toFixed(2)}s`}
-                </span>
-              )}
+            {/* 9. Timestamp */}
+            {selectedLog.timestamp && (
+              <span
+                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 text-[11px]"
+                title={new Date(selectedLog.timestamp).toLocaleString()}
+              >
+                <Clock className="w-3 h-3 inline mr-1 text-slate-400" />
+                {new Date(selectedLog.timestamp).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: false,
+                })}
+              </span>
+            )}
 
-              {/* 7. Timestamp */}
-              {selectedLog.timestamp && (
-                <span
-                  className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400"
-                  title={new Date(selectedLog.timestamp).toLocaleString()}
-                >
-                  {new Date(selectedLog.timestamp).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                    hour12: false,
-                  })}
+            {/* 10. Clickable Log ID Chip */}
+            {selectedLog.filename && (
+              <div
+                onClick={handleCopyDetailFilename}
+                className="flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300 cursor-pointer transition-colors text-[11px]"
+                title={`${t('logs.copyFilename', 'Copy filename')}: ${selectedLog.filename}`}
+              >
+                <FileText className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                <span className="max-w-[130px] truncate">
+                  {selectedLog.filename.replace(/^transaction_/, '').replace(/\.json$/, '')}
                 </span>
-              )}
-            </div>
+                {copiedDetailFile ? (
+                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : (
+                  <Copy className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1178,39 +1225,21 @@ export default function LogsView({
           >
             {activeTab === 'payload' && (
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
-                {/* Mobile Sub-tab Segmented Control */}
-                <div className="md:hidden flex items-center p-0.5 mb-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] shrink-0 self-start">
-                  <button
-                    type="button"
-                    onClick={() => setMobilePayloadSubtab('client')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
-                      mobilePayloadSubtab === 'client'
-                        ? 'bg-[var(--bg-surface)] text-indigo-500 dark:text-indigo-400 shadow-sm font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-indigo-500 dark:bg-indigo-400" />
-                    <span>{t('logs.clientReqTab', '客户端请求')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobilePayloadSubtab('upstream')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
-                      mobilePayloadSubtab === 'upstream'
-                        ? 'bg-[var(--bg-surface)] text-emerald-500 dark:text-emerald-400 shadow-sm font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
-                    <span>{t('logs.upstreamReqTab', '上游请求')}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-0 h-full overflow-hidden">
-                  {/* Left Column: Claude Client Request */}
+                <div
+                  className={`flex-1 min-h-0 h-full overflow-hidden ${
+                    desktopPayloadLayout === 'split'
+                      ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+                      : 'flex flex-col'
+                  }`}
+                >
+                  {/* Left Column / Full-Width: Claude Client Request */}
                   <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] ${
-                      mobilePayloadSubtab === 'client' ? 'flex flex-1' : 'hidden md:flex md:flex-1'
+                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                      mobilePayloadSubtab === 'client' ? 'flex' : 'hidden'
+                    } ${
+                      desktopPayloadLayout === 'split' || desktopPayloadLayout === 'client'
+                        ? 'md:flex'
+                        : 'md:hidden'
                     }`}
                   >
                     {/* VS Code Style Header Bar */}
@@ -1220,6 +1249,58 @@ export default function LogsView({
                         <span>{t('logs.claudeClientReq')}</span>
                       </div>
                       <div className="flex items-center space-x-2">
+                        {clientViewMode === 'preview' && (
+                          <div className="flex items-center space-x-1">
+                            <button
+                              onClick={() =>
+                                setClientExpandCmd((prev) => ({
+                                  action: 'expandAll',
+                                  version: prev.version + 1,
+                                }))
+                              }
+                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                              title="Expand all nodes"
+                            >
+                              {t('logs.expandAll', '全部展开')}
+                            </button>
+                            <button
+                              onClick={() =>
+                                setClientExpandCmd((prev) => ({
+                                  action: 'collapseAll',
+                                  version: prev.version + 1,
+                                }))
+                              }
+                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                              title="Collapse all nodes"
+                            >
+                              {t('logs.collapseAll', '全部折叠')}
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleCopyPanelJson(selectedLog.clientRequest, 'client')
+                              }
+                              className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
+                              title="Copy JSON"
+                            >
+                              {copiedClientReqJson ? (
+                                <>
+                                  <Check className="w-2.5 h-2.5 text-emerald-400" />
+                                  <span className="text-emerald-400 text-[10px]">
+                                    {t('logs.copied', '已复制')}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-2.5 h-2.5" />
+                                  <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+
                         {/* View Mode Pill */}
                         <div className="ui-tab-container text-[10px] font-medium p-0.5">
                           <button
@@ -1272,7 +1353,11 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {clientViewMode === 'preview' ? (
-                        <JsonTreeView data={selectedLog.clientRequest} />
+                        <JsonTreeView
+                          data={selectedLog.clientRequest}
+                          hideHeader
+                          expandCommand={clientExpandCmd}
+                        />
                       ) : (
                         <Editor
                           height="100%"
@@ -1294,12 +1379,14 @@ export default function LogsView({
                     </div>
                   </div>
 
-                  {/* Right Column: Gemini Upstream Request */}
+                  {/* Right Column / Full-Width: Gemini Upstream Request */}
                   <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] ${
-                      mobilePayloadSubtab === 'upstream'
-                        ? 'flex flex-1'
-                        : 'hidden md:flex md:flex-1'
+                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                      mobilePayloadSubtab === 'upstream' ? 'flex' : 'hidden'
+                    } ${
+                      desktopPayloadLayout === 'split' || desktopPayloadLayout === 'upstream'
+                        ? 'md:flex'
+                        : 'md:hidden'
                     }`}
                   >
                     {/* VS Code Style Header Bar */}
@@ -1309,6 +1396,58 @@ export default function LogsView({
                         <span>{t('logs.geminiUpstreamReq')}</span>
                       </div>
                       <div className="flex items-center space-x-2">
+                        {upstreamViewMode === 'preview' && (
+                          <div className="flex items-center space-x-1">
+                            <button
+                              onClick={() =>
+                                setUpstreamExpandCmd((prev) => ({
+                                  action: 'expandAll',
+                                  version: prev.version + 1,
+                                }))
+                              }
+                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                              title="Expand all nodes"
+                            >
+                              {t('logs.expandAll', '全部展开')}
+                            </button>
+                            <button
+                              onClick={() =>
+                                setUpstreamExpandCmd((prev) => ({
+                                  action: 'collapseAll',
+                                  version: prev.version + 1,
+                                }))
+                              }
+                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                              title="Collapse all nodes"
+                            >
+                              {t('logs.collapseAll', '全部折叠')}
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleCopyPanelJson(selectedLog.upstreamRequest, 'upstream')
+                              }
+                              className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
+                              title="Copy JSON"
+                            >
+                              {copiedUpstreamReqJson ? (
+                                <>
+                                  <Check className="w-2.5 h-2.5 text-emerald-400" />
+                                  <span className="text-emerald-400 text-[10px]">
+                                    {t('logs.copied', '已复制')}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-2.5 h-2.5" />
+                                  <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+
                         {/* View Mode Pill */}
                         <div className="ui-tab-container text-[10px] font-medium p-0.5">
                           <button
@@ -1363,7 +1502,11 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {upstreamViewMode === 'preview' ? (
-                        <JsonTreeView data={selectedLog.upstreamRequest} />
+                        <JsonTreeView
+                          data={selectedLog.upstreamRequest}
+                          hideHeader
+                          expandCommand={upstreamExpandCmd}
+                        />
                       ) : (
                         <Editor
                           height="100%"
@@ -1390,181 +1533,134 @@ export default function LogsView({
 
             {activeTab === 'response' && (
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
-                {/* Mobile Sub-tab Segmented Control */}
-                <div className="md:hidden flex items-center p-0.5 mb-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] shrink-0 self-start">
-                  <button
-                    type="button"
-                    onClick={() => setMobileResponseSubtab('client')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
-                      mobileResponseSubtab === 'client'
-                        ? 'bg-[var(--bg-surface)] text-amber-500 dark:text-amber-400 shadow-sm font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400" />
-                    <span>{t('logs.clientResTab', '客户端响应')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileResponseSubtab('upstream')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
-                      mobileResponseSubtab === 'upstream'
-                        ? 'bg-[var(--bg-surface)] text-purple-500 dark:text-purple-400 shadow-sm font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="w-2 h-2 rounded-full bg-purple-500 dark:bg-purple-400" />
-                    <span>{t('logs.upstreamResTab', '上游响应')}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-0 h-full overflow-hidden">
-                  {/* Left Column: Claude Final Response */}
-                  <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] ${
-                      mobileResponseSubtab === 'client' ? 'flex flex-1' : 'hidden md:flex md:flex-1'
-                    }`}
-                  >
-                    {/* VS Code Header */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-2 text-[11px] font-semibold text-amber-400">
-                        <span className="w-2 h-2 rounded-full bg-amber-400" />
-                        <span>{t('logs.claudeFinalRes')}</span>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        {isStreamPayload(selectedLog.response) && (
-                          <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold">
-                            SSE Stream
-                          </span>
-                        )}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5">
+                <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+                  {/* Unified Header */}
+                  <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                    <div className="flex items-center space-x-2 text-[11px] font-semibold text-amber-400">
+                      <span className="w-2 h-2 rounded-full bg-amber-400" />
+                      <span>
+                        {responseMeta.protocolLabel === 'Gemini'
+                          ? t('logs.geminiUpstreamRes', '上游响应')
+                          : t('logs.claudeFinalRes', '客户端响应')}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                        {responseMeta.protocolLabel}
+                      </span>
+                      {responseMeta.isStream && (
+                        <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold font-mono">
+                          SSE Stream
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      {responseViewMode === 'preview' && !responseMeta.isStream && (
+                        <div className="flex items-center space-x-1">
                           <button
-                            onClick={() => setClientViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
-                              clientViewMode === 'preview' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
+                            onClick={() =>
+                              setResponseExpandCmd((prev) => ({
+                                action: 'expandAll',
+                                version: prev.version + 1,
+                              }))
+                            }
+                            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                            title="Expand all nodes"
                           >
-                            <Eye className="w-3 h-3" />
-                            <span>{t('logs.previewMode', 'Preview')}</span>
+                            {t('logs.expandAll', '全部展开')}
                           </button>
                           <button
-                            onClick={() => setClientViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
-                              clientViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
+                            onClick={() =>
+                              setResponseExpandCmd((prev) => ({
+                                action: 'collapseAll',
+                                version: prev.version + 1,
+                              }))
+                            }
+                            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+                            title="Collapse all nodes"
                           >
-                            <Code className="w-3 h-3" />
-                            <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
+                            {t('logs.collapseAll', '全部折叠')}
                           </button>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Body Viewport */}
-                    <div className="flex-1 min-h-0 overflow-hidden">
-                      {clientViewMode === 'preview' ? (
-                        isStreamPayload(selectedLog.response) ? (
-                          <div className="flex-1 min-h-0 h-full overflow-y-auto pr-1">
-                            <SseStreamPreview streamData={selectedLog.response} />
-                          </div>
-                        ) : (
-                          <JsonTreeView data={selectedLog.response} />
-                        )
-                      ) : (
-                        <Editor
-                          height="100%"
-                          language="json"
-                          theme={monacoTheme}
-                          beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(selectedLog.response, null, 2)}
-                          options={{
-                            readOnly: true,
-                            minimap: { enabled: false },
-                            fontSize: 12,
-                            scrollBeyondLastLine: false,
-                            lineNumbers: 'on',
-                            folding: true,
-                            automaticLayout: true,
-                          }}
-                        />
                       )}
+
+                      {/* Copy Response JSON button */}
+                      <button
+                        onClick={() => handleCopyPanelJson(selectedLog.response, 'response')}
+                        className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
+                        title="Copy response JSON"
+                      >
+                        {copiedResponseJson ? (
+                          <>
+                            <Check className="w-2.5 h-2.5 text-emerald-400" />
+                            <span className="text-emerald-400 text-[10px]">
+                              {t('logs.copied', '已复制')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-2.5 h-2.5" />
+                            <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
+                          </>
+                        )}
+                      </button>
+
+                      <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+
+                      {/* View Mode Pill */}
+                      <div className="ui-tab-container text-[10px] font-medium p-0.5">
+                        <button
+                          onClick={() => setResponseViewMode('preview')}
+                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            responseViewMode === 'preview' ? 'ui-tab-pill-active font-semibold' : ''
+                          }`}
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>{t('logs.previewMode', 'Preview')}</span>
+                        </button>
+                        <button
+                          onClick={() => setResponseViewMode('raw')}
+                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            responseViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
+                          }`}
+                        >
+                          <Code className="w-3 h-3" />
+                          <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Right Column: Gemini Upstream Response */}
-                  <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] ${
-                      mobileResponseSubtab === 'upstream'
-                        ? 'flex flex-1'
-                        : 'hidden md:flex md:flex-1'
-                    }`}
-                  >
-                    {/* VS Code Header */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-2 text-[11px] font-semibold text-purple-400">
-                        <span className="w-2 h-2 rounded-full bg-purple-400" />
-                        <span>{t('logs.geminiUpstreamRes')}</span>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        {isStreamPayload(selectedLog.response) && (
-                          <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold">
-                            SSE Stream
-                          </span>
-                        )}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5">
-                          <button
-                            onClick={() => setUpstreamViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
-                              upstreamViewMode === 'preview'
-                                ? 'ui-tab-pill-active font-semibold'
-                                : ''
-                            }`}
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>{t('logs.previewMode', 'Preview')}</span>
-                          </button>
-                          <button
-                            onClick={() => setUpstreamViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
-                              upstreamViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
-                          >
-                            <Code className="w-3 h-3" />
-                            <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
-                          </button>
+                  {/* Body Viewport */}
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    {responseViewMode === 'preview' ? (
+                      responseMeta.isStream ? (
+                        <div className="flex-1 min-h-0 h-full overflow-y-auto p-3">
+                          <SseStreamPreview streamData={selectedLog.response} />
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Body Viewport */}
-                    <div className="flex-1 min-h-0 overflow-hidden">
-                      {upstreamViewMode === 'preview' ? (
-                        isStreamPayload(selectedLog.response) ? (
-                          <div className="flex-1 min-h-0 h-full overflow-y-auto pr-1">
-                            <SseStreamPreview streamData={selectedLog.response} />
-                          </div>
-                        ) : (
-                          <JsonTreeView data={selectedLog.response} />
-                        )
                       ) : (
-                        <Editor
-                          height="100%"
-                          language="json"
-                          theme={monacoTheme}
-                          beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(selectedLog.response, null, 2)}
-                          options={{
-                            readOnly: true,
-                            minimap: { enabled: false },
-                            fontSize: 12,
-                            scrollBeyondLastLine: false,
-                            lineNumbers: 'on',
-                            folding: true,
-                            automaticLayout: true,
-                          }}
+                        <JsonTreeView
+                          data={selectedLog.response}
+                          hideHeader
+                          expandCommand={responseExpandCmd}
                         />
-                      )}
-                    </div>
+                      )
+                    ) : (
+                      <Editor
+                        height="100%"
+                        language="json"
+                        theme={monacoTheme}
+                        beforeMount={defineGeminiProxyTheme}
+                        value={JSON.stringify(selectedLog.response, null, 2)}
+                        options={{
+                          readOnly: true,
+                          minimap: { enabled: false },
+                          fontSize: 12,
+                          scrollBeyondLastLine: false,
+                          lineNumbers: 'on',
+                          folding: true,
+                          automaticLayout: true,
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               </div>

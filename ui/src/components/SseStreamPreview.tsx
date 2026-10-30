@@ -2,21 +2,69 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
   Zap,
-  Clock,
   Copy,
   Check,
   Play,
   Pause,
   RotateCcw,
   Layers,
-  FileText,
-  Activity,
   ArrowDown,
-  Code,
 } from 'lucide-react';
 import JsonTreeView from './JsonTreeView';
 
-export default function SseStreamPreview({ streamData }: { streamData: any }) {
+export interface SseStreamPreviewProps {
+  streamData: unknown;
+}
+
+interface ChunkCandidatePart {
+  thought?: boolean | string;
+  text?: string;
+  functionCall?: { name?: string };
+}
+
+interface ChunkCandidate {
+  content?: {
+    parts?: ChunkCandidatePart[];
+  };
+  finishReason?: string;
+}
+
+interface StreamChunkRecord {
+  type?: string;
+  delta?: {
+    type?: string;
+    text?: string;
+    thinking?: string;
+    stop_reason?: string;
+  };
+  content_block?: {
+    type?: string;
+  };
+  message?: {
+    model?: string;
+    usage?: {
+      input_tokens?: number;
+    };
+  };
+  usage?: {
+    output_tokens?: number;
+  };
+  candidates?: ChunkCandidate[];
+  usageMetadata?: {
+    candidatesTokenCount?: number;
+    output_tokens?: number;
+  };
+  [key: string]: unknown;
+}
+
+interface ChunkAbstract {
+  type: string;
+  badgeColor: string;
+  summary: string;
+  tokenDelta: string | null;
+}
+
+export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) {
   const [selectedChunkIndex, setSelectedChunkIndex] = useState<number | null>(null);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [copiedText, setCopiedText] = useState<boolean>(false);
@@ -24,7 +72,7 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
   const [typewriterText, setTypewriterText] = useState<string>('');
   const [typewriterProgress, setTypewriterProgress] = useState<number>(0);
   const timelineEndRef = useRef<HTMLDivElement>(null);
-  const typewriterTimerRef = useRef<any>(null);
+  const typewriterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   if (!streamData) {
     return (
@@ -33,9 +81,9 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
   }
 
   // Parse raw SSE text string into array of chunk objects if needed
-  let chunks: any[] = [];
+  let chunks: StreamChunkRecord[] = [];
   if (Array.isArray(streamData)) {
-    chunks = streamData;
+    chunks = streamData as StreamChunkRecord[];
   } else if (typeof streamData === 'string') {
     const lines = streamData.split('\n');
     for (const line of lines) {
@@ -43,20 +91,23 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
         const rawJson = line.replace('data: ', '').trim();
         if (rawJson === '[DONE]') continue;
         try {
-          chunks.push(JSON.parse(rawJson));
+          const parsed = JSON.parse(rawJson);
+          if (parsed && typeof parsed === 'object') {
+            chunks.push(parsed as StreamChunkRecord);
+          }
         } catch {
           // ignore non-json line
         }
       }
     }
-  } else {
-    chunks = [streamData];
+  } else if (typeof streamData === 'object' && streamData !== null) {
+    chunks = [streamData as StreamChunkRecord];
   }
 
   // Re-assemble full text, thinking chain, and usage tokens
   let fullText = '';
   let fullThinking = '';
-  let usage: any = null;
+  let usage: { output_tokens?: number; candidatesTokenCount?: number } | null = null;
 
   for (const chunk of chunks) {
     // Claude Stream format
@@ -97,7 +148,7 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
     usage?.output_tokens || usage?.candidatesTokenCount || Math.ceil(fullText.length / 4);
 
   // Helper to extract clean type and preview for each event chunk
-  const getChunkAbstract = (chunk: any, idx: number) => {
+  const getChunkAbstract = (chunk: StreamChunkRecord): ChunkAbstract => {
     // Claude format classification
     if (chunk.type) {
       switch (chunk.type) {
@@ -153,7 +204,9 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
           return {
             type: 'message_delta',
             badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-            summary: `Stop Reason: ${chunk.delta?.stop_reason || 'none'} | Output: ${chunk.usage?.output_tokens || 0} tokens`,
+            summary: `Stop Reason: ${chunk.delta?.stop_reason || 'none'} | Output: ${
+              chunk.usage?.output_tokens || 0
+            } tokens`,
             tokenDelta: chunk.usage?.output_tokens ? `${chunk.usage.output_tokens} total` : null,
           };
         case 'message_stop':
@@ -213,7 +266,7 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
           return {
             type: 'function_call',
             badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-            summary: `Call: ${part.functionCall.name}`,
+            summary: `Call: ${part.functionCall.name || 'unknown'}`,
             tokenDelta: 'tool',
           };
         }
@@ -254,7 +307,9 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
   // Typewriter playback simulation
   const handleTogglePlayTypewriter = () => {
     if (isPlayingTypewriter) {
-      clearInterval(typewriterTimerRef.current);
+      if (typewriterTimerRef.current) {
+        clearInterval(typewriterTimerRef.current);
+      }
       setIsPlayingTypewriter(false);
     } else {
       setIsPlayingTypewriter(true);
@@ -292,7 +347,9 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
           currentIdx++;
           setTypewriterProgress(Math.round((currentIdx / textPieces.length) * 100));
         } else {
-          clearInterval(typewriterTimerRef.current);
+          if (typewriterTimerRef.current) {
+            clearInterval(typewriterTimerRef.current);
+          }
           setIsPlayingTypewriter(false);
           setTypewriterProgress(100);
         }
@@ -310,6 +367,12 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
   };
 
   useEffect(() => {
+    if (autoScroll && timelineEndRef.current) {
+      timelineEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chunks.length, autoScroll]);
+
+  useEffect(() => {
     return () => {
       if (typewriterTimerRef.current) {
         clearInterval(typewriterTimerRef.current);
@@ -319,55 +382,22 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
 
   return (
     <div className="space-y-4 text-xs font-sans">
-      {/* Top Stream Metric Ribbon Header */}
-      <div className="ui-card p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-              <Zap className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-[var(--text-primary)] text-xs">
-                  SSE Stream Assembly
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                  {chunks.length} chunks
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Live EventSource timeline with multi-block stream reconstruction
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2 font-mono text-[11px]">
-            <div className="px-2.5 py-1 rounded-lg ui-card-sub text-[var(--text-secondary)] flex items-center space-x-1.5">
-              <Sparkles className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
-              <span>{outputTokens} tokens</span>
-            </div>
-
-            <button
-              onClick={() => setAutoScroll(!autoScroll)}
-              className={`px-2.5 py-1 rounded-lg border text-[11px] transition-colors flex items-center space-x-1.5 ${
-                autoScroll ? 'bg-blue-600/20 border-blue-500/50 text-blue-300' : 'ui-btn-secondary'
-              }`}
-              title="Auto-scroll to latest chunk"
-            >
-              <ArrowDown className={`w-3 h-3 ${autoScroll ? 'text-blue-400' : 'text-slate-500'}`} />
-              <span>Auto-scroll</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
       {/* Assembled Response Card */}
-      <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-4 space-y-3 shadow-inner">
-        <div className="flex items-center justify-between pb-2 border-b border-emerald-200 dark:border-emerald-800/30">
-          <div className="flex items-center space-x-2">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="font-bold text-emerald-700 dark:text-emerald-300 text-xs uppercase tracking-wide">
-              Assembled Full Output
+      <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-3.5 space-y-3 shadow-inner">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200 dark:border-emerald-800/30">
+          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
+            <div className="flex items-center space-x-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="font-bold text-emerald-700 dark:text-emerald-300 text-xs uppercase tracking-wide">
+                Assembled Full Output
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              {chunks.length} chunks
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 flex items-center space-x-1">
+              <Zap className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span>{outputTokens} tokens</span>
             </span>
           </div>
 
@@ -463,15 +493,29 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
             <Layers className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
             <span>EventSource Timeline ({chunks.length} Events)</span>
           </div>
-          <span className="text-[var(--text-muted)] text-[10px] font-mono lowercase">
-            click row to inspect raw payload
-          </span>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={() => setAutoScroll(!autoScroll)}
+              className={`px-2 py-0.5 rounded border text-[10px] transition-colors flex items-center space-x-1 ${
+                autoScroll ? 'bg-blue-600/20 border-blue-500/50 text-blue-300' : 'ui-btn-secondary'
+              }`}
+              title="Auto-scroll to latest chunk"
+            >
+              <ArrowDown
+                className={`w-2.5 h-2.5 ${autoScroll ? 'text-blue-400' : 'text-slate-500'}`}
+              />
+              <span>Auto-scroll</span>
+            </button>
+            <span className="text-[var(--text-muted)] text-[10px] font-mono lowercase hidden sm:inline">
+              click row to inspect raw payload
+            </span>
+          </div>
         </div>
 
-        <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
           {chunks.map((chunk, idx) => {
             const isSelected = selectedChunkIndex === idx;
-            const abstract = getChunkAbstract(chunk, idx);
+            const abstract = getChunkAbstract(chunk);
             // Rough simulated delta time for visual flair
             const timeDelta = idx === 0 ? '0ms' : `+${idx * 16}ms`;
 
@@ -514,7 +558,7 @@ export default function SseStreamPreview({ streamData }: { streamData: any }) {
 
                 {isSelected && (
                   <div className="pl-3 py-1">
-                    <JsonTreeView data={chunk} initialExpandedDepth={1} />
+                    <JsonTreeView data={chunk} initialExpandedDepth={2} hideHeader={false} />
                   </div>
                 )}
               </div>

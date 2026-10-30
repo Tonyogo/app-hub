@@ -324,6 +324,11 @@ export const zh: Translations = {
     scrollToBottom: '跳到最后',
     payloadSize: '体积大小',
     reqSizeTooltip: '请求: {req} / 响应: {res}',
+    splitView: '双栏对比',
+    singleClientView: '仅客户端',
+    singleUpstreamView: '仅上游',
+    gatewayResponse: '网关响应载荷',
+    mappedTo: '映射至',
   },
   terminal: {
     title: '终端日志',

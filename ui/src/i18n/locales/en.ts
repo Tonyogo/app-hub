@@ -327,6 +327,11 @@ export const en = {
     scrollToBottom: 'Scroll to Bottom',
     payloadSize: 'Payload Size',
     reqSizeTooltip: 'Req: {req} / Res: {res}',
+    splitView: 'Split View',
+    singleClientView: 'Client Only',
+    singleUpstreamView: 'Upstream Only',
+    gatewayResponse: 'Gateway Response Payload',
+    mappedTo: 'Mapped to',
   },
   terminal: {
     title: 'Terminal Logs',

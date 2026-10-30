@@ -1,10 +1,22 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ChevronRight, ChevronDown, Copy, Check, ChevronsUpDown } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 
+export interface JsonTreeExpandCommand {
+  action: 'expandAll' | 'collapseAll';
+  version: number;
+}
+
+export interface JsonTreeViewProps {
+  data: unknown;
+  initialExpandedDepth?: number;
+  hideHeader?: boolean;
+  expandCommand?: JsonTreeExpandCommand;
+}
+
 interface JsonNodeProps {
   name?: string;
-  value: any;
+  value: unknown;
   depth?: number;
   isLast?: boolean;
   path?: string;
@@ -56,7 +68,8 @@ export function JsonNode({
     );
   }
 
-  const keys = Object.keys(value);
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
   const itemCount = keys.length;
   const bracketOpen = isArray ? '[' : '{';
   const bracketClose = isArray ? ']' : '}';
@@ -100,7 +113,7 @@ export function JsonNode({
               <JsonNode
                 key={key}
                 name={isArray ? undefined : key}
-                value={value[key]}
+                value={record[key]}
                 depth={depth + 1}
                 isLast={index === keys.length - 1}
                 path={childPath}
@@ -116,7 +129,12 @@ export function JsonNode({
 }
 
 // Collect all expandable object / array paths up to a given max depth
-function collectPaths(obj: any, maxDepth: number, currentDepth = 0, currentPath = ''): string[] {
+function collectPaths(
+  obj: unknown,
+  maxDepth: number,
+  currentDepth = 0,
+  currentPath = ''
+): string[] {
   if (obj === null || typeof obj !== 'object' || currentDepth >= maxDepth) {
     return [];
   }
@@ -128,7 +146,8 @@ function collectPaths(obj: any, maxDepth: number, currentDepth = 0, currentPath 
   }
 
   const isArray = Array.isArray(obj);
-  for (const key of Object.keys(obj)) {
+  const record = obj as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
     const nextPath =
       currentPath === ''
         ? isArray
@@ -137,7 +156,7 @@ function collectPaths(obj: any, maxDepth: number, currentDepth = 0, currentPath 
         : isArray
           ? `${currentPath}[${key}]`
           : `${currentPath}.${key}`;
-    paths.push(...collectPaths(obj[key], maxDepth, currentDepth + 1, nextPath));
+    paths.push(...collectPaths(record[key], maxDepth, currentDepth + 1, nextPath));
   }
   return paths;
 }
@@ -145,10 +164,9 @@ function collectPaths(obj: any, maxDepth: number, currentDepth = 0, currentPath 
 export default function JsonTreeView({
   data,
   initialExpandedDepth = 1,
-}: {
-  data: any;
-  initialExpandedDepth?: number;
-}) {
+  hideHeader = false,
+  expandCommand,
+}: JsonTreeViewProps) {
   const { t } = useTranslation();
   // Compute initial paths based on initialExpandedDepth
   const defaultExpanded = useMemo(() => {
@@ -160,9 +178,19 @@ export default function JsonTreeView({
   const [copiedAll, setCopiedAll] = useState(false);
 
   // Sync state if data changes
-  React.useEffect(() => {
+  useEffect(() => {
     setExpandedKeys(new Set(collectPaths(data, initialExpandedDepth)));
   }, [data, initialExpandedDepth]);
+
+  // Handle external expand/collapse commands
+  useEffect(() => {
+    if (!expandCommand || expandCommand.version === 0) return;
+    if (expandCommand.action === 'expandAll') {
+      setExpandedKeys(new Set(collectPaths(data, 50)));
+    } else if (expandCommand.action === 'collapseAll') {
+      setExpandedKeys(new Set());
+    }
+  }, [expandCommand, data]);
 
   if (data === undefined || data === null) {
     return <div className="text-slate-500 text-xs italic font-mono p-3">null</div>;
@@ -200,51 +228,57 @@ export default function JsonTreeView({
   };
 
   return (
-    <div className="h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--code-bg)] rounded-xl border border-[var(--border-subtle)]">
-      {/* Action Toolbar Header */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] select-none text-[11px] shrink-0">
-        <div className="flex items-center space-x-1.5 text-slate-400">
-          <ChevronsUpDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-          <span className="font-mono text-[10px] text-[var(--text-primary)] font-semibold">
-            {t('logs.jsonInspector', 'JSON 检查器')}
-          </span>
+    <div
+      className={`h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[var(--code-bg)] ${
+        hideHeader ? '' : 'rounded-xl border border-[var(--border-subtle)]'
+      }`}
+    >
+      {/* Action Toolbar Header (only when hideHeader is false) */}
+      {!hideHeader && (
+        <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] select-none text-[11px] shrink-0">
+          <div className="flex items-center space-x-1.5 text-slate-400">
+            <ChevronsUpDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span className="font-mono text-[10px] text-[var(--text-primary)] font-semibold">
+              {t('logs.jsonInspector', 'JSON 检查器')}
+            </span>
+          </div>
+          <div className="flex items-center space-x-1">
+            <button
+              onClick={handleExpandAll}
+              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+              title="Expand all nodes"
+            >
+              {t('logs.expandAll', '全部展开')}
+            </button>
+            <button
+              onClick={handleCollapseAll}
+              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
+              title="Collapse all nodes"
+            >
+              {t('logs.collapseAll', '全部折叠')}
+            </button>
+            <button
+              onClick={handleCopyAll}
+              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] flex items-center space-x-1 transition-colors ml-1"
+              title="Copy full JSON"
+            >
+              {copiedAll ? (
+                <>
+                  <Check className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400" />
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    {t('logs.copied', '已复制')}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-2.5 h-2.5" />
+                  <span>{t('logs.copy', '复制 JSON')}</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center space-x-1">
-          <button
-            onClick={handleExpandAll}
-            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-            title="Expand all nodes"
-          >
-            {t('logs.expandAll', '全部展开')}
-          </button>
-          <button
-            onClick={handleCollapseAll}
-            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-            title="Collapse all nodes"
-          >
-            {t('logs.collapseAll', '全部折叠')}
-          </button>
-          <button
-            onClick={handleCopyAll}
-            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] flex items-center space-x-1 transition-colors ml-1"
-            title="Copy full JSON"
-          >
-            {copiedAll ? (
-              <>
-                <Check className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400" />
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  {t('logs.copied', '已复制')}
-                </span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-2.5 h-2.5" />
-                <span>{t('logs.copy', '复制 JSON')}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* JSON Tree Viewport */}
       <div className="flex-1 min-h-0 overflow-auto p-3">

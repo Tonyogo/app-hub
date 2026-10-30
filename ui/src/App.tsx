@@ -441,7 +441,7 @@ export default function App() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="flex items-center justify-between text-xs font-medium text-slate-300">
+              <label className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
                 <span className="flex items-center space-x-1.5">
                   <KeyRound className="w-3.5 h-3.5 text-slate-400" />
                   <span>{t('nav.adminKeyPlaceholder')}</span>
@@ -491,7 +491,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')}
-                className="text-slate-400 hover:text-slate-200 transition-colors flex items-center space-x-1.5 py-1 px-2 rounded-lg hover:bg-white/[0.04]"
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center space-x-1.5 py-1 px-2 rounded-lg hover:bg-[var(--bg-surface-hover)]"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>{lang === 'zh' ? 'Switch to English' : '切换至中文'}</span>
@@ -514,7 +514,7 @@ export default function App() {
             {lang === 'zh' ? (
               <>
                 注意：如果后端环境变量中未设置{' '}
-                <code className="text-slate-400 font-mono bg-white/[0.04] px-1 py-0.5 rounded border border-white/[0.06]">
+                <code className="text-[var(--text-secondary)] font-mono bg-[var(--bg-surface-sub)] px-1 py-0.5 rounded border border-[var(--border-subtle)]">
                   ADMIN_SECRET_KEY
                 </code>
                 ，请留空并直接点击登录。
@@ -522,7 +522,7 @@ export default function App() {
             ) : (
               <>
                 Note: If{' '}
-                <code className="text-slate-400 font-mono bg-white/[0.04] px-1 py-0.5 rounded border border-white/[0.06]">
+                <code className="text-[var(--text-secondary)] font-mono bg-[var(--bg-surface-sub)] px-1 py-0.5 rounded border border-[var(--border-subtle)]">
                   ADMIN_SECRET_KEY
                 </code>{' '}
                 is not set in backend environment, leave blank and click Login directly.
@@ -944,7 +944,7 @@ export default function App() {
                     </button>
 
                     {isMoreOpen && (
-                      <div className="absolute right-0 top-full mt-2 w-48 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl shadow-xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+                      <div className="absolute right-0 top-full mt-2 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
                         {/* Theme Toggle */}
                         <button
                           type="button"

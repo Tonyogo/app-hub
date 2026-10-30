@@ -140,13 +140,13 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
       <div
-        className="w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-scaleIn"
+        className="w-full max-w-lg ui-card overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
           <div className="flex items-center space-x-2.5">
             <div
               className={`w-8 h-8 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center text-white shadow-sm`}
@@ -193,7 +193,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('discover.appNamePlaceholder', '如 Ubuntu Web UI')}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
               autoFocus
             />
           </div>
@@ -212,7 +212,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder={t('discover.appUrlPlaceholder', '如 https://ubuntu.yatao.cc.cd/ui/')}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm font-mono"
             />
           </div>
 
@@ -231,7 +231,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
                 'discover.appDescPlaceholder',
                 '简要介绍该应用，留空时卡片默认显示域名'
               )}
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-indigo-500 transition-colors"
+              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
             />
           </div>
 
@@ -279,20 +279,16 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
             )}
 
             <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
-              >
-                取消
+              <button type="button" onClick={onClose} className="px-4 py-2 ui-btn-secondary">
+                {t('common.cancel', '取消')}
               </button>
               <button
                 type="submit"
                 data-testid="app-submit-btn"
-                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-sm transition-colors flex items-center space-x-1.5"
+                className="px-4 py-2 ui-btn-primary flex items-center space-x-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>保存</span>
+                <span>{t('config.save', '保存')}</span>
               </button>
             </div>
           </div>

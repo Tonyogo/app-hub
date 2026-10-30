@@ -851,7 +851,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       'playground.customModelPlaceholder',
                       'Enter model ID, e.g. gemini-2.5-pro'
                     )}
-                    className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="w-full ui-input px-3 py-2 text-xs font-mono"
                   />
                 )}
               </div>
@@ -981,7 +981,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   step="256"
                   value={maxTokens}
                   onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 8192)}
-                  className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full ui-input px-3 py-2 text-xs font-mono"
                 />
               </div>
 
@@ -1012,7 +1012,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       'playground.customApiKeyPlaceholder',
                       'Leave empty to use admin key or pool'
                     )}
-                    className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="w-full ui-input px-3 py-2 text-xs font-mono"
                   />
                 </div>
                 <p className="text-[10px] text-[var(--text-muted)] mt-1 leading-relaxed">

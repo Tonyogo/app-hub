@@ -118,6 +118,14 @@
 }
 
 @layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
   .border-subtle {
     border-color: var(--border-subtle);
   }
@@ -150,6 +158,12 @@
 }
 
 @layer components {
+  /* 统一浮动弹出菜单 / Tooltip 面板 */
+  .ui-popover {
+    background-color: color-mix(in srgb, var(--bg-surface) 95%, transparent);
+    @apply backdrop-blur-xl border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10;
+  }
+
   /* 主卡片面板 */
   .ui-card {
     @apply bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-2xl shadow-sm dark:shadow-2xl backdrop-blur-md;

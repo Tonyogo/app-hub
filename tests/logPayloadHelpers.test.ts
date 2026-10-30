@@ -8,6 +8,8 @@ import {
   formatLogCardItem,
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
+  buildLogDateOptions,
+  buildLogHourOptions,
 } from '../ui/src/utils/logPayloadHelpers';
 
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
@@ -147,5 +149,33 @@ describe('logPayloadHelpers - nextJsonTreeExpandCommand', () => {
 
     const third = nextJsonTreeExpandCommand(second);
     expect(third).toEqual({ action: 'expandAll', version: 3 });
+  });
+});
+
+describe('logPayloadHelpers - buildLogDateOptions & buildLogHourOptions', () => {
+  const sampleTree = {
+    '2026-10-30': { '09': 5, '14': 12 },
+    '2026-10-31': { '08': 10, '16': 25, '11': 4 },
+  };
+
+  it('builds sorted date options with summed daily log count badges', () => {
+    const dateOptions = buildLogDateOptions(sampleTree);
+    expect(dateOptions).toEqual([
+      { value: '2026-10-31', label: '2026-10-31', badge: 39 },
+      { value: '2026-10-30', label: '2026-10-30', badge: 17 },
+    ]);
+    expect(buildLogDateOptions({})).toEqual([]);
+    expect(buildLogDateOptions(null)).toEqual([]);
+  });
+
+  it('builds sorted hour options prefixed with an All Hours option and per-hour count badges', () => {
+    const hourOptions = buildLogHourOptions(sampleTree, '2026-10-31', '全部小时');
+    expect(hourOptions).toEqual([
+      { value: 'all', label: '全部小时', badge: 39 },
+      { value: '16', label: '16:00', badge: 25 },
+      { value: '11', label: '11:00', badge: 4 },
+      { value: '08', label: '08:00', badge: 10 },
+    ]);
+    expect(buildLogHourOptions(sampleTree, '2026-01-01', 'All Hours')).toEqual([]);
   });
 });

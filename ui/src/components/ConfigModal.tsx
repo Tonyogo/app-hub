@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { EffortLevel, EffortModelMappings } from './EffortSelector';
+import CustomSelect from './CustomSelect';
 
 export interface UpstreamServerConfig {
   url: string;
@@ -242,6 +243,26 @@ export default function ConfigModal({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
+
+  const logLevelOptions = useMemo(
+    () => [
+      { value: 'error', label: t('config.logLevelError') },
+      { value: 'warn', label: t('config.logLevelWarn') },
+      { value: 'info', label: t('config.logLevelInfo') },
+      { value: 'debug', label: t('config.logLevelDebug') },
+    ],
+    [t]
+  );
+
+  const strategyOptions = useMemo(
+    () => [
+      { value: '', label: t('config.strategyDefault') },
+      { value: 'least-used', label: t('config.strategyLeastUsed') },
+      { value: 'round-robin', label: t('config.strategyRoundRobin') },
+      { value: 'weighted', label: t('config.strategyWeighted') },
+    ],
+    [t]
+  );
 
   const fetchConfig = () => {
     setLoading(true);
@@ -1078,19 +1099,16 @@ export default function ConfigModal({
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-200 block">
+                          <label className="text-xs font-semibold text-[var(--text-primary)] block">
                             LOG_LEVEL
                           </label>
-                          <select
+                          <CustomSelect
+                            size="md"
                             value={logLevel}
-                            onChange={(e) => setLogLevel(e.target.value)}
-                            className="w-full ui-input p-2.5 text-xs appearance-none cursor-pointer"
-                          >
-                            <option value="error">{t('config.logLevelError')}</option>
-                            <option value="warn">{t('config.logLevelWarn')}</option>
-                            <option value="info">{t('config.logLevelInfo')}</option>
-                            <option value="debug">{t('config.logLevelDebug')}</option>
-                          </select>
+                            onChange={setLogLevel}
+                            options={logLevelOptions}
+                            ariaLabel="LOG_LEVEL"
+                          />
                           <p className="hidden sm:block text-[10px] text-slate-400">
                             {t('config.logLevelDesc')}
                           </p>
@@ -1131,7 +1149,9 @@ export default function ConfigModal({
                               type="button"
                               onClick={() => setEnableTransactionLogs(!enableTransactionLogs)}
                               className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                                enableTransactionLogs ? 'bg-indigo-600' : 'bg-slate-700'
+                                enableTransactionLogs
+                                  ? 'bg-indigo-600'
+                                  : 'bg-slate-300 dark:bg-slate-700'
                               }`}
                             >
                               <span
@@ -1194,9 +1214,9 @@ export default function ConfigModal({
                           </div>
 
                           {/* Traffic Split Preview Bar */}
-                          <div className="space-y-2 p-3 rounded-lg bg-slate-900/40 border border-slate-700/60">
+                          <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-slate-300 flex items-center space-x-1.5">
+                              <span className="font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
                                 <Sparkles className="w-3.5 h-3.5 text-blue-400" />
                                 <span>{t('config.trafficSplitPreview', '实时流量分配预览')}</span>
                               </span>
@@ -1207,7 +1227,7 @@ export default function ConfigModal({
                               </span>
                             </div>
 
-                            <div className="h-3 w-full bg-slate-850 rounded-full overflow-hidden flex border border-slate-700/60 shadow-inner">
+                            <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
                               {upstreamServers.map((server, idx) => {
                                 const pct = getEffectivePercent(server);
                                 if (!server.enabled || pct <= 0) return null;
@@ -1272,31 +1292,31 @@ export default function ConfigModal({
                                   key={idx}
                                   className={`relative p-3 rounded-lg border border-l-4 transition-all ${
                                     server.enabled
-                                      ? `bg-slate-800/40 border-slate-700/70 hover:border-slate-600 ${borderColor}`
-                                      : 'bg-slate-900/30 border-slate-800/60 opacity-60 border-l-slate-600'
+                                      ? `bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
+                                      : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] opacity-60 border-l-slate-400 dark:border-l-slate-600'
                                   }`}
                                 >
                                   <div
                                     onClick={() => toggleServerExpand(idx)}
-                                    className={`cursor-pointer select-none ${isExpanded ? 'pb-2.5 mb-2.5 border-b border-slate-700/40' : ''}`}
+                                    className={`cursor-pointer select-none ${isExpanded ? 'pb-2.5 mb-2.5 border-b border-[var(--border-subtle)]' : ''}`}
                                   >
                                     {/* First Row: Status, Node Name, Percentage, Controls */}
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center space-x-2 min-w-0 flex-1">
-                                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-slate-900/80 px-1.5 py-0.5 rounded border border-slate-700/80 shrink-0">
+                                        <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
                                           #{idx + 1}
                                         </span>
                                         <span
                                           className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-600'}`}
                                         />
-                                        <span className="text-xs font-semibold text-slate-200 truncate">
+                                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                           {server.name || `Node ${idx + 1}`}
                                         </span>
                                         <span
                                           className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
                                             server.enabled
                                               ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                                              : 'bg-slate-800 text-slate-400 border border-slate-700'
+                                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
                                           }`}
                                         >
                                           {server.enabled
@@ -1307,7 +1327,7 @@ export default function ConfigModal({
                                         {/* Desktop-only Server Type Switcher */}
                                         <div
                                           onClick={(e) => e.stopPropagation()}
-                                          className="hidden sm:inline-flex rounded p-0.5 bg-slate-900 border border-slate-700/80 ml-1.5 shrink-0"
+                                          className="hidden sm:inline-flex rounded p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] ml-1.5 shrink-0"
                                         >
                                           <button
                                             type="button"
@@ -1382,7 +1402,7 @@ export default function ConfigModal({
                                           }
                                         >
                                           <div
-                                            className={`w-7 h-4 rounded-full transition-colors relative ${server.enabled ? 'bg-blue-600' : 'bg-slate-700'}`}
+                                            className={`w-7 h-4 rounded-full transition-colors relative ${server.enabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'}`}
                                           >
                                             <div
                                               className={`w-3 h-3 rounded-full bg-white absolute top-0.5 transition-transform ${server.enabled ? 'translate-x-3.5' : 'translate-x-0.5'}`}
@@ -1468,7 +1488,7 @@ export default function ConfigModal({
                                           className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                                             server.useProxy
                                               ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                                              : 'bg-slate-800 text-slate-300 border border-slate-700'
+                                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
                                           }`}
                                         >
                                           {server.useProxy
@@ -1489,7 +1509,7 @@ export default function ConfigModal({
                                       {/* Mobile-only Full-Width Segmented Mode Switcher */}
                                       <div
                                         onClick={(e) => e.stopPropagation()}
-                                        className="col-span-12 grid grid-cols-2 p-0.5 bg-slate-900 border border-slate-700/80 rounded-lg mt-2 sm:hidden gap-1"
+                                        className="col-span-12 grid grid-cols-2 p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg mt-2 sm:hidden gap-1"
                                       >
                                         <button
                                           type="button"
@@ -1787,7 +1807,8 @@ export default function ConfigModal({
                                 setUpstreamServers(updated);
                                 setExpandedServers({ [newIndex]: true });
                               }}
-                              className="w-full py-2.5 px-3 border border-dashed border-slate-700 hover:border-blue-500/50 rounded-lg text-xs font-medium text-slate-400 hover:text-blue-400 transition-colors flex items-center justify-center space-x-1.5 bg-slate-850 hover:bg-blue-500/5"
+                              className="w-full py-2.5 px-3 border border-dashed border-[var(--border-subtle)] hover:border-indigo-500/50 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-indigo-400 transition-colors flex items-center justify-center space-x-1.5 bg-[var(--bg-surface)] hover:bg-indigo-500/5"
+                              title={t('config.addUpstreamServer', '添加上游节点')}
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>{t('config.addUpstreamServer', '添加上游节点')}</span>
@@ -1893,7 +1914,9 @@ export default function ConfigModal({
                           type="button"
                           onClick={() => setStripSystemFingerprints(!stripSystemFingerprints)}
                           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            stripSystemFingerprints ? 'bg-emerald-500' : 'bg-slate-800'
+                            stripSystemFingerprints
+                              ? 'bg-emerald-500'
+                              : 'bg-slate-300 dark:bg-slate-700'
                           }`}
                         >
                           <span
@@ -1938,7 +1961,7 @@ export default function ConfigModal({
                         </div>
 
                         {/* Tag list */}
-                        <div className="min-h-[38px] p-2 bg-slate-900/40 border border-slate-700/40 rounded-xl flex flex-wrap items-center gap-1.5">
+                        <div className="min-h-[38px] p-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl flex flex-wrap items-center gap-1.5">
                           {ignoredTools.length > 0 ? (
                             ignoredTools.map((tool) => (
                               <span
@@ -2196,17 +2219,17 @@ export default function ConfigModal({
                             value={effortMappingsRaw[editingEffortTab] || '{}'}
                             onChange={(e) => handleRawJsonChange(e.target.value)}
                             placeholder={t('config.mappingsPlaceholder')}
-                            className="w-full ui-input p-3 text-xs text-amber-300 leading-relaxed font-mono"
+                            className="w-full ui-input p-3 text-xs text-amber-700 dark:text-amber-300 leading-relaxed font-mono"
                           />
                         </div>
                       ) : (
                         <div className="space-y-3">
                           {(effortMappingEntries[editingEffortTab] || []).length === 0 ? (
-                            <div className="p-6 text-center border border-dashed border-white/[0.08] rounded-xl text-xs text-slate-500">
+                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-slate-500">
                               {t('config.emptyMappings')}
                             </div>
                           ) : filteredMappingEntries.length === 0 ? (
-                            <div className="p-6 text-center border border-dashed border-white/[0.08] rounded-xl text-xs text-slate-500">
+                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-slate-500">
                               未找到匹配的模型映射规则
                             </div>
                           ) : (
@@ -2230,32 +2253,25 @@ export default function ConfigModal({
                                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-y-2 sm:gap-y-0 sm:gap-x-1.5">
                                       {/* Index Badge: Order 1 on mobile and desktop */}
                                       <div className="order-1 flex items-center space-x-1 shrink-0">
-                                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-white/[0.04] px-1.5 py-0.5 rounded border border-white/[0.06]">
+                                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)]">
                                           #{index + 1}
                                         </span>
                                       </div>
 
                                       {/* Compact Action Buttons: Order 2 on mobile (aligned right in header), Order 3 on desktop */}
                                       <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-1 shrink-0 ml-auto sm:ml-0">
-                                        <select
+                                        <CustomSelect
+                                          size="xs"
+                                          align="right"
                                           value={entry.strategy || ''}
-                                          onChange={(e) =>
-                                            handleEntryChange(entry.id, 'strategy', e.target.value)
+                                          onChange={(val) =>
+                                            handleEntryChange(entry.id, 'strategy', val)
                                           }
-                                          className="w-[88px] sm:w-[94px] h-7 sm:h-8 ui-input p-1 sm:p-2 text-[10px] sm:text-[11px] shrink-0 appearance-none cursor-pointer"
+                                          options={strategyOptions}
+                                          className="w-[96px] sm:w-[108px] shrink-0"
                                           title={t('config.strategy')}
-                                        >
-                                          <option value="">{t('config.strategyDefault')}</option>
-                                          <option value="least-used">
-                                            {t('config.strategyLeastUsed')}
-                                          </option>
-                                          <option value="round-robin">
-                                            {t('config.strategyRoundRobin')}
-                                          </option>
-                                          <option value="weighted">
-                                            {t('config.strategyWeighted')}
-                                          </option>
-                                        </select>
+                                          ariaLabel={t('config.strategy')}
+                                        />
                                         <button
                                           type="button"
                                           onClick={() => handleToggleHigh(entry.id, entry.target)}
@@ -2272,7 +2288,7 @@ export default function ConfigModal({
                                         <button
                                           type="button"
                                           onClick={() => handleRemoveMapping(entry.id)}
-                                          className="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 rounded-lg transition-colors text-xs shrink-0 active:scale-95"
+                                          className="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center text-slate-500 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors text-xs shrink-0 active:scale-95"
                                           title="Remove mapping"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -2381,8 +2397,8 @@ export default function ConfigModal({
                         </p>
                       </div>
 
-                      <div className="bg-rose-950/20 border border-rose-800/30 p-3 sm:p-4 rounded-xl space-y-2 sm:space-y-3">
-                        <div className="flex items-center space-x-2 text-xs font-bold text-rose-300">
+                      <div className="bg-rose-500/[0.06] dark:bg-rose-950/20 border border-rose-500/25 p-3 sm:p-4 rounded-xl space-y-2 sm:space-y-3">
+                        <div className="flex items-center space-x-2 text-xs font-bold text-rose-600 dark:text-rose-300">
                           <AlertCircle className="w-4 h-4 text-rose-400" />
                           <span>{t('config.factoryResetTitle')}</span>
                         </div>
@@ -2393,7 +2409,7 @@ export default function ConfigModal({
                           type="button"
                           onClick={handleResetToEnv}
                           disabled={saving}
-                          className="px-3.5 sm:px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 rounded-xl font-semibold text-xs transition-colors flex items-center space-x-1.5 active:scale-95"
+                          className="px-3.5 sm:px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-300 rounded-xl font-semibold text-xs transition-colors flex items-center space-x-1.5 active:scale-95"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>{t('config.resetDefault')}</span>
@@ -2407,7 +2423,9 @@ export default function ConfigModal({
               {/* Modal Sticky Footer */}
               <div
                 className={`sticky bottom-0 bg-[var(--bg-surface-sub)]/95 backdrop-blur-xl border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
-                  isDirty ? 'border-amber-500/40 bg-amber-950/10' : 'border-[var(--border-subtle)]'
+                  isDirty
+                    ? 'border-amber-500/40 bg-amber-500/[0.06] dark:bg-amber-950/15'
+                    : 'border-[var(--border-subtle)]'
                 }`}
               >
                 {/* Left Status Area */}
@@ -2415,13 +2433,13 @@ export default function ConfigModal({
                   {isDirty ? (
                     <div className="flex items-center space-x-2 text-xs">
                       <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
-                      <span className="text-amber-400 font-medium truncate">
+                      <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
                         {t('config.unsavedChanges').replace('{count}', String(dirtyCount))}
                       </span>
                       <button
                         type="button"
                         onClick={handleRevertChanges}
-                        className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors ml-1 border border-slate-700/60"
+                        className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors ml-1 border border-[var(--border-subtle)]"
                         title={t('config.confirmRevert')}
                       >
                         <RotateCcw className="w-3 h-3" />
@@ -2447,7 +2465,7 @@ export default function ConfigModal({
                     <button
                       type="button"
                       onClick={handleRevertChanges}
-                      className="md:hidden px-2.5 py-1.5 text-xs text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-slate-700/60 flex items-center space-x-1"
+                      className="md:hidden px-2.5 py-1.5 text-xs text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-[var(--border-subtle)] flex items-center space-x-1"
                       title={t('config.confirmRevert')}
                     >
                       <RotateCcw className="w-3 h-3" />

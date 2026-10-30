@@ -264,3 +264,69 @@ export function nextJsonTreeExpandCommand(current: JsonExpandCommandState): Json
     version: current.version + 1,
   };
 }
+
+export interface SelectOptionItem {
+  value: string;
+  label: string;
+  badge?: string | number;
+  description?: string;
+}
+
+export function buildLogDateOptions(
+  tree: Record<string, Record<string, number>> | null | undefined
+): SelectOptionItem[] {
+  if (!tree || typeof tree !== 'object') {
+    return [];
+  }
+  const dates = Object.keys(tree).sort((a, b) => b.localeCompare(a));
+  return dates.map((date) => {
+    const hoursMap = tree[date] || {};
+    const count = Object.values(hoursMap).reduce(
+      (sum, c) => sum + (typeof c === 'number' && !isNaN(c) ? c : 0),
+      0
+    );
+    return {
+      value: date,
+      label: date,
+      badge: count,
+    };
+  });
+}
+
+export function buildLogHourOptions(
+  tree: Record<string, Record<string, number>> | null | undefined,
+  selectedDate: string,
+  allHoursLabel = 'All Hours'
+): SelectOptionItem[] {
+  if (!tree || !selectedDate || !tree[selectedDate]) {
+    return [];
+  }
+  const hoursMap = tree[selectedDate];
+  const hourKeys = Object.keys(hoursMap);
+  if (hourKeys.length === 0) {
+    return [];
+  }
+  const sortedHours = hourKeys.sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
+  const totalDayCount = sortedHours.reduce(
+    (sum, h) => sum + (typeof hoursMap[h] === 'number' && !isNaN(hoursMap[h]) ? hoursMap[h] : 0),
+    0
+  );
+
+  const options: SelectOptionItem[] = [
+    {
+      value: 'all',
+      label: allHoursLabel,
+      badge: totalDayCount,
+    },
+  ];
+
+  for (const h of sortedHours) {
+    options.push({
+      value: h,
+      label: `${h}:00`,
+      badge: hoursMap[h],
+    });
+  }
+
+  return options;
+}

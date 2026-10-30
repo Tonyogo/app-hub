@@ -24,6 +24,7 @@ import {
 import JsonTreeView, { JsonTreeExpandCommand } from './JsonTreeView';
 import SseStreamPreview from './SseStreamPreview';
 import ConversationView from './ConversationView';
+import CustomSelect from './CustomSelect';
 import { defineGeminiProxyTheme } from '../utils/monacoTheme';
 import {
   calculatePayloadSize,
@@ -32,6 +33,8 @@ import {
   isStreamPayload,
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
+  buildLogDateOptions,
+  buildLogHourOptions,
 } from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
@@ -96,6 +99,21 @@ export default function LogsView({
   const [limit, setLimit] = useState<number>(50);
   const [totalLogs, setTotalLogs] = useState<number>(0);
   const [upstreamServers, setUpstreamServers] = useState<any[]>([]);
+
+  const dateOptions = useMemo(() => buildLogDateOptions(tree), [tree]);
+  const hourOptions = useMemo(
+    () => buildLogHourOptions(tree, selectedDate, t('logs.allHours', '全部小时')),
+    [tree, selectedDate, t]
+  );
+  const limitOptions = useMemo(
+    () => [
+      { value: '30', label: '30 / page' },
+      { value: '50', label: '50 / page' },
+      { value: '100', label: '100 / page' },
+      { value: '200', label: '200 / page' },
+    ],
+    []
+  );
 
   // External expand/collapse commands for borderless JsonTreeView
   const [clientExpandCmd, setClientExpandCmd] = useState<JsonTreeExpandCommand>({
@@ -189,7 +207,13 @@ export default function LogsView({
         if (fetchedLogs.length > 0) {
           // Sync dropdowns to the top log without secondary refetch
           setSelectedDate(fetchedLogs[0].date);
-          setSelectedHour(fetchedLogs[0].hour);
+          if (forceAutoJump || !targetHour) {
+            setSelectedHour(fetchedLogs[0].hour);
+          } else if (targetHour === 'all') {
+            setSelectedHour('all');
+          } else {
+            setSelectedHour(fetchedLogs[0].hour);
+          }
           loadDetail(fetchedLogs[0], false);
         } else {
           setSelectedLog(null);
@@ -312,7 +336,7 @@ export default function LogsView({
   const handleDateChange = (date: string) => {
     setSelectedDate(date);
     const hours = Object.keys(tree[date] || {}).sort((a, b) => parseInt(b, 10) - parseInt(a, 10));
-    const newHour = hours.length > 0 ? hours[0] : '';
+    const newHour = hours.length > 0 ? (selectedHour === 'all' ? 'all' : hours[0]) : '';
     setSelectedHour(newHour);
     setPage(1);
     fetchLogs(false, date, newHour, 1, limit);
@@ -334,11 +358,6 @@ export default function LogsView({
     setPage(1);
     fetchLogs(false, selectedDate, selectedHour, 1, newLimit);
   };
-
-  const availableHours =
-    selectedDate && tree[selectedDate]
-      ? Object.keys(tree[selectedDate]).sort((a, b) => parseInt(b, 10) - parseInt(a, 10))
-      : [];
 
   const responseMeta = useMemo(() => {
     return selectedLog
@@ -492,12 +511,12 @@ export default function LogsView({
           }`}
         >
           {/* Header Bar (Desktop only, hidden on mobile to avoid duplicate header with App bar) */}
-          <div className="hidden md:flex items-center justify-between pb-2.5 mb-2 border-b border-white/[0.08] shrink-0">
+          <div className="hidden md:flex items-center justify-between pb-2.5 mb-2 border-b border-[var(--border-subtle)] shrink-0">
             <div className="flex items-center space-x-2">
               <div className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
                 <FileText className="w-3.5 h-3.5" />
               </div>
-              <h3 className="font-bold text-slate-100 text-xs uppercase tracking-wider">
+              <h3 className="font-bold text-[var(--text-primary)] text-xs uppercase tracking-wider">
                 {t('logs.title')}
               </h3>
               {hourCount > 0 && (
@@ -521,7 +540,7 @@ export default function LogsView({
           </div>
 
           {/* Mobile All-in-One Single-Row Bar (Date/Hour + Status + Search + Refresh) */}
-          <div className="flex md:hidden items-center justify-between gap-1 mb-2 pb-2 border-b border-white/[0.08] shrink-0">
+          <div className="flex md:hidden items-center justify-between gap-1 mb-2 pb-2 border-b border-[var(--border-subtle)] shrink-0">
             {isMobileSearchOpen ? (
               <div className="flex items-center gap-1.5 w-full animate-in fade-in duration-150">
                 <div className="relative flex-1 min-w-0">
@@ -549,7 +568,7 @@ export default function LogsView({
                     setSearchFilter('');
                     setIsMobileSearchOpen(false);
                   }}
-                  className="px-2 py-1 text-xs text-slate-400 hover:text-white shrink-0"
+                  className="px-2 py-1 text-xs text-slate-400 hover:text-[var(--text-primary)] shrink-0"
                 >
                   {t('common.cancel', '取消')}
                 </button>
@@ -558,30 +577,24 @@ export default function LogsView({
               <div className="flex items-center justify-between gap-1 w-full min-w-0">
                 {/* Left: Date & Hour Pickers */}
                 <div className="flex items-center space-x-1 min-w-0">
-                  <select
+                  <CustomSelect
+                    size="xs"
+                    icon={<Calendar className="w-3 h-3" />}
                     value={selectedDate}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className="ui-input px-1 py-1 text-[11px] appearance-none cursor-pointer max-w-[92px] truncate"
-                  >
-                    {Object.keys(tree)
-                      .sort((a, b) => b.localeCompare(a))
-                      .map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                  </select>
-                  <select
+                    options={dateOptions}
+                    onChange={handleDateChange}
+                    className="max-w-[108px] shrink-0"
+                    ariaLabel={t('logs.dateLabel')}
+                  />
+                  <CustomSelect
+                    size="xs"
+                    icon={<Clock className="w-3 h-3" />}
                     value={selectedHour}
-                    onChange={(e) => handleHourChange(e.target.value)}
-                    className="ui-input px-1 py-1 text-[11px] appearance-none cursor-pointer max-w-[58px]"
-                  >
-                    {availableHours.map((h) => (
-                      <option key={h} value={h}>
-                        {h}:00
-                      </option>
-                    ))}
-                  </select>
+                    options={hourOptions}
+                    onChange={handleHourChange}
+                    className="max-w-[84px] shrink-0"
+                    ariaLabel={t('logs.hourLabel')}
+                  />
                 </div>
 
                 {/* Center: Status Pills */}
@@ -620,7 +633,7 @@ export default function LogsView({
                     className={`p-1.5 rounded-lg border transition-all ${
                       searchFilter
                         ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
-                        : 'bg-black/[0.04] dark:bg-white/[0.05] text-slate-400 hover:text-white border-white/[0.06]'
+                        : 'bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
                     }`}
                     title={t('logs.searchPlaceholder', '搜索')}
                   >
@@ -633,7 +646,7 @@ export default function LogsView({
                       detailCacheRef.current.clear();
                       fetchLogs(true);
                     }}
-                    className="p-1.5 rounded-lg bg-black/[0.04] dark:bg-white/[0.05] text-slate-400 hover:text-white border border-white/[0.06] transition-all active:scale-95"
+                    className="p-1.5 rounded-lg bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-all active:scale-95"
                     title="Refresh logs list"
                   >
                     <RefreshCw
@@ -647,50 +660,31 @@ export default function LogsView({
 
           {/* Desktop Controls (Date & Hour Dropdown Pickers) */}
           <div
-            className="hidden md:grid grid-cols-2 gap-2 mb-2.5 shrink-0"
+            className="hidden md:grid grid-cols-2 gap-2 mb-2 shrink-0"
             aria-label="Date & Hour Dropdown Pickers"
           >
-            <div>
-              <label className="text-[10px] font-semibold text-slate-400 block mb-1 flex items-center space-x-1">
-                <Calendar className="w-2.5 h-2.5 text-slate-500" />
-                <span>{t('logs.dateLabel')}</span>
-              </label>
-              <select
-                value={selectedDate}
-                onChange={(e) => handleDateChange(e.target.value)}
-                className="w-full ui-input p-1.5 text-xs appearance-none cursor-pointer"
-              >
-                {Object.keys(tree)
-                  .sort((a, b) => b.localeCompare(a))
-                  .map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[10px] font-semibold text-slate-400 block mb-1 flex items-center space-x-1">
-                <Clock className="w-2.5 h-2.5 text-slate-500" />
-                <span>{t('logs.hourLabel')}</span>
-              </label>
-              <select
-                value={selectedHour}
-                onChange={(e) => handleHourChange(e.target.value)}
-                className="w-full ui-input p-1.5 text-xs appearance-none cursor-pointer"
-              >
-                {availableHours.map((h) => (
-                  <option key={h} value={h}>
-                    {h}:00
-                  </option>
-                ))}
-              </select>
-            </div>
+            <CustomSelect
+              size="sm"
+              icon={<Calendar className="w-3.5 h-3.5" />}
+              value={selectedDate}
+              options={dateOptions}
+              onChange={handleDateChange}
+              title={t('logs.dateLabel')}
+              ariaLabel={t('logs.dateLabel')}
+            />
+            <CustomSelect
+              size="sm"
+              icon={<Clock className="w-3.5 h-3.5" />}
+              value={selectedHour}
+              options={hourOptions}
+              onChange={handleHourChange}
+              title={t('logs.hourLabel')}
+              ariaLabel={t('logs.hourLabel')}
+            />
           </div>
 
           {/* Desktop Status Filter Pills & Quick Search */}
-          <div className="hidden md:block space-y-2 mb-2.5 pb-2.5 border-b border-white/[0.08] shrink-0">
+          <div className="hidden md:block space-y-2 mb-2.5 pb-2.5 border-b border-[var(--border-subtle)] shrink-0">
             <div className="ui-tab-container p-0.5 text-[10px] font-medium space-x-0.5">
               <button
                 onClick={() => setStatusFilter('all')}
@@ -879,16 +873,15 @@ export default function LogsView({
                     .replace('{end}', String(Math.min(page * limit, totalLogs)))
                     .replace('{total}', String(totalLogs))}
                 </span>
-                <select
-                  value={limit}
-                  onChange={(e) => handleLimitChange(Number(e.target.value))}
-                  className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5 text-[var(--text-primary)] text-[10px] focus:outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value={30}>30</option>
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                  <option value={200}>200</option>
-                </select>
+                <CustomSelect
+                  size="xs"
+                  placement="top"
+                  value={String(limit)}
+                  options={limitOptions}
+                  onChange={(val) => handleLimitChange(Number(val))}
+                  className="w-24 shrink-0"
+                  ariaLabel="Logs per page"
+                />
               </div>
 
               <div className="flex items-center space-x-1 shrink-0">
@@ -926,7 +919,7 @@ export default function LogsView({
         }`}
       >
         {/* Top Header & Navigation Bar */}
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.08] gap-2.5 shrink-0">
+        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border-subtle)] gap-2.5 shrink-0">
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             {/* Desktop Sidebar toggle button */}
             <button

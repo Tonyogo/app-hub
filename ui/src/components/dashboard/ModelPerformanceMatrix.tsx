@@ -723,7 +723,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
       {/* Floating Glassmorphic Tooltip Card */}
       {activeTooltip && (
         <div
-          className="fixed z-[9999] pointer-events-none p-3 rounded-xl bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-md border border-slate-700/60 shadow-2xl text-[11px] font-mono text-[var(--text-primary)] transition-all duration-150 w-[270px] space-y-2 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed z-[9999] pointer-events-none p-3 ui-popover text-[11px] font-mono text-[var(--text-primary)] transition-all duration-150 w-[270px] space-y-2 animate-in fade-in zoom-in-95 duration-100"
           style={{
             left: Math.max(
               12,
@@ -738,11 +738,11 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           }}
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
             <div className="flex items-center space-x-1.5 min-w-0">
               <Server className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
               <span
-                className="font-bold text-white truncate max-w-[150px]"
+                className="font-bold text-[var(--text-primary)] truncate max-w-[150px]"
                 title={activeTooltip.node.nodeName}
               >
                 {activeTooltip.node.nodeName}
@@ -772,36 +772,36 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
           {/* Metric Grid */}
           <div className="grid grid-cols-2 gap-2 text-[10px]">
-            <div className="bg-slate-800/60 p-1.5 rounded-lg border border-slate-700/40">
-              <div className="text-slate-400 text-[9px] uppercase">
+            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-secondary)] text-[9px] uppercase">
                 {t('dashboard.upstreamNodeShare', '流量占比')}
               </div>
-              <div className="text-white font-bold text-[11px] mt-0.5">
+              <div className="text-[var(--text-primary)] font-bold text-[11px] mt-0.5">
                 {activeTooltip.node.percentage.toFixed(1)}%
               </div>
             </div>
-            <div className="bg-slate-800/60 p-1.5 rounded-lg border border-slate-700/40">
-              <div className="text-slate-400 text-[9px] uppercase">
+            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-secondary)] text-[9px] uppercase">
                 {t('dashboard.upstreamNodeLatency', '平均延迟')}
               </div>
-              <div className="text-white font-bold text-[11px] mt-0.5">
+              <div className="text-[var(--text-primary)] font-bold text-[11px] mt-0.5">
                 ~{activeTooltip.node.avgLatency}ms
               </div>
             </div>
-            <div className="bg-slate-800/60 p-1.5 rounded-lg border border-slate-700/40 col-span-2">
-              <div className="flex justify-between items-center text-slate-400 text-[9px] uppercase">
+            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)] col-span-2">
+              <div className="flex justify-between items-center text-[var(--text-secondary)] text-[9px] uppercase">
                 <span>{t('dashboard.upstreamNodeSuccessRate', '成功率')}</span>
-                <span className="text-slate-400">
+                <span className="text-[var(--text-secondary)]">
                   {activeTooltip.node.requests.toLocaleString()} 总请求
                 </span>
               </div>
               <div className="flex justify-between items-center mt-0.5">
                 <span
-                  className={`font-bold text-[11px] ${activeTooltip.node.successRate >= 98 ? 'text-emerald-400' : 'text-amber-400'}`}
+                  className={`font-bold text-[11px] ${activeTooltip.node.successRate >= 98 ? 'text-emerald-500 dark:text-emerald-400' : 'text-amber-500 dark:text-amber-400'}`}
                 >
                   {activeTooltip.node.successRate.toFixed(1)}%
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-[var(--text-secondary)]">
                   ({activeTooltip.node.success.toLocaleString()} 成功 /{' '}
                   {activeTooltip.node.error.toLocaleString()} 失败)
                 </span>
@@ -811,7 +811,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
           {/* Weight & URL */}
           {activeTooltip.node.weight !== undefined && (
-            <div className="flex justify-between items-center text-[10px] text-slate-400 pt-1 border-t border-slate-800/60">
+            <div className="flex justify-between items-center text-[10px] text-[var(--text-secondary)] pt-1 border-t border-[var(--border-subtle)]">
               <span>{t('dashboard.upstreamNodeWeight', '调度权重')}:</span>
               <span className="text-[var(--text-primary)] font-semibold">
                 {activeTooltip.node.weight}
@@ -820,14 +820,14 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           )}
 
           {activeTooltip.node.url && (
-            <div className="text-[9px] text-slate-400 break-all bg-slate-950/60 p-1.5 rounded border border-slate-800/80">
-              <span className="text-slate-500 mr-1">URL:</span>
-              <span className="text-slate-300 select-all">{activeTooltip.node.url}</span>
+            <div className="text-[9px] text-[var(--text-secondary)] break-all bg-[var(--code-bg)] p-1.5 rounded border border-[var(--border-subtle)]">
+              <span className="text-[var(--text-secondary)] mr-1">URL:</span>
+              <span className="text-[var(--code-text)] select-all">{activeTooltip.node.url}</span>
             </div>
           )}
 
           {activeTooltip.node.isLegacy && (
-            <div className="text-[9px] text-slate-400 bg-slate-800/40 p-1.5 rounded border border-slate-700/30">
+            <div className="text-[9px] text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] p-1.5 rounded border border-[var(--border-subtle)]">
               升级前或未绑定上游节点索引的历史请求
             </div>
           )}

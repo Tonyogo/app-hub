@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronDown, Check, ArrowRightLeft } from 'lucide-react';
+import { ChevronDown, ArrowRightLeft } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 
 export type EffortLevel = 'low' | 'medium' | 'high';
@@ -109,7 +109,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
       {isOpen && (
         <div
           role="menu"
-          className="absolute left-0 mt-1.5 w-64 sm:w-72 max-w-[calc(100vw-24px)] bg-white dark:bg-[#11131C] border border-slate-200/90 dark:border-slate-700/80 rounded-xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10 z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+          className="absolute left-0 mt-1.5 w-64 sm:w-72 max-w-[calc(100vw-24px)] ui-popover z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
         >
           <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between select-none border-b border-[var(--border-subtle)] mb-1">
             <span>{t('effort.title')}</span>
@@ -142,18 +142,28 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                 }`}
                 data-testid={`effort-option-${lvl}`}
               >
-                <div className="flex items-start space-x-2.5 min-w-0">
+                <div className="flex items-start space-x-2.5 min-w-0 flex-1">
                   <div className="pt-0.5 shrink-0 flex items-center space-x-1">
                     <SignalBars level={lvl} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center space-x-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`text-xs font-semibold ${isActive ? 'text-[var(--text-primary)] font-bold' : 'text-[var(--text-primary)]'}`}
+                        className={`text-xs ${
+                          isActive
+                            ? 'text-indigo-600 dark:text-indigo-300 font-bold'
+                            : 'text-[var(--text-primary)] font-semibold'
+                        }`}
                       >
                         {t(`effort.${lvl}`)}
                       </span>
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-[var(--text-secondary)] border border-slate-200/70 dark:border-slate-700/70">
+                      <span
+                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded border transition-colors shrink-0 ${
+                          isActive
+                            ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border-indigo-500/40 font-semibold'
+                            : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                        }`}
+                      >
                         {t('effort.rulesCount', { count: ruleCount })}
                       </span>
                     </div>
@@ -162,7 +172,6 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                     </p>
                   </div>
                 </div>
-                {isActive && <Check className="w-4 h-4 text-emerald-500 shrink-0 ml-2 mt-0.5" />}
               </button>
             );
           })}

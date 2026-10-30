@@ -1,0 +1,431 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { maskApiKey, sanitizeData } from '../src/utils/requestHelper';
+import { payloadLogger, parseSseStreamToEvents } from '../src/services/payloadLogger';
+import { configManager } from '../src/config/configManager';
+
+describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
+  beforeEach(() => {
+    payloadLogger.resetMemoryStore();
+    configManager.resetMemoryCache();
+  });
+
+  it('masks API keys and omits large base64 data without mutating input', () => {
+    expect(maskApiKey('sk-ant-api03-1234567890abcdef')).toBe('sk-ant...cdef');
+    expect(maskApiKey('short')).toBe('***');
+    expect(maskApiKey('')).toBeNull();
+
+    const rawBase64 = 'A'.repeat(300);
+    const original = {
+      model: 'claude-sonnet-4-5',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: rawBase64 } },
+            { inlineData: { mimeType: 'image/jpeg', data: rawBase64 } },
+          ],
+        },
+      ],
+    };
+
+    const sanitized = sanitizeData(original);
+    expect(sanitized.messages[0].content[0].source.data).toBe('[base64_data_omitted]');
+    expect(sanitized.messages[0].content[1].inlineData.data).toBe('[base64_data_omitted]');
+    expect((original.messages[0].content[0] as any).source.data).toBe(rawBase64);
+  });
+
+  it('reassembles chunked SSE streams into parsed JSON events', async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-4-5"}}\n\n',
+      'data: {"type":"content_block_delta",',
+      '"delta":{"type":"text_delta","text":"Hello"}}\n\ndata: [DONE]\n\n',
+    ];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const c of chunks) controller.enqueue(encoder.encode(c));
+        controller.close();
+      },
+    });
+
+    const events = await parseSseStreamToEvents(stream);
+    expect(events).toHaveLength(2);
+    expect(events[0].type).toBe('message_start');
+    expect(events[1].delta.text).toBe('Hello');
+  });
+
+  it('saves, lists, fetches detail, and prunes expired logs in memory and mock D1', async () => {
+    await payloadLogger.saveTransaction(undefined, {
+      transactionId: 'tx-1001',
+      clientReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      gemRes: {
+        id: 'msg_1',
+        model: 'claude-sonnet-4-5',
+        content: [{ type: 'text', text: 'Hello!' }],
+      },
+      claudeRes: {
+        id: 'msg_1',
+        model: 'claude-sonnet-4-5',
+        content: [{ type: 'text', text: 'Hello!' }],
+      },
+      duration: 420,
+      reqPath: '/v1/messages',
+      method: 'POST',
+      status: 200,
+      isStream: false,
+      account: 'sk-ant...1234',
+      serverIndex: 0,
+    });
+
+    const listResult = await payloadLogger.listLogs(undefined, 1, 50);
+    expect(listResult.total).toBe(1);
+    expect(listResult.logs).toHaveLength(1);
+    const item = listResult.logs[0];
+    expect(item.model).toBe('claude-sonnet-4-5');
+    expect(item.status).toBe(200);
+    expect(item.reqSize).toBeGreaterThan(0);
+    expect((item as any).client_req).toBeUndefined();
+
+    const detail = await payloadLogger.getLogDetail(undefined, item.date, item.hour, item.filename);
+    expect(detail).not.toBeNull();
+    expect(detail?.client_req.messages[0].content).toBe('Hi');
+    expect(detail?.claude_res.content[0].text).toBe('Hello!');
+
+    const missing = await payloadLogger.getLogDetail(
+      undefined,
+      item.date,
+      item.hour,
+      'nonexistent.json'
+    );
+    expect(missing).toBeNull();
+  });
+
+  it('initializes schema via D1 batch/prepare (without multi-line db.exec) and persists logs to D1', async () => {
+    const rows: any[] = [];
+    const executedSql: string[] = [];
+
+    const mockDb = {
+      exec: async (sql: string) => {
+        // Cloudflare Workers D1 splits exec() by newline; multi-line CREATE TABLE throws SQLITE_ERROR
+        for (const line of sql.split('\n')) {
+          const trimmed = line.trim();
+          if (trimmed && !trimmed.endsWith(';')) {
+            throw new Error(`D1_EXEC_ERROR: incomplete input: ${trimmed}`);
+          }
+        }
+        executedSql.push(sql);
+      },
+      batch: async (stmts: any[]) => {
+        for (const s of stmts) {
+          await s.run();
+        }
+        return [];
+      },
+      prepare: (sql: string) => {
+        executedSql.push(sql);
+        let boundArgs: any[] = [];
+        const stmt = {
+          bind: (...args: any[]) => {
+            boundArgs = args;
+            return stmt;
+          },
+          run: async () => {
+            if (sql.includes('INSERT INTO request_logs')) {
+              rows.push({
+                id: boundArgs[0],
+                timestamp: boundArgs[1],
+                date: boundArgs[2],
+                hour: boundArgs[3],
+                filename: boundArgs[4],
+                r2_key: boundArgs[5],
+                protocol: boundArgs[6],
+                req_path: boundArgs[7],
+                method: boundArgs[8],
+                status: boundArgs[9],
+                duration_ms: boundArgs[10],
+                original_model: boundArgs[11],
+                target_model: boundArgs[12],
+                is_stream: boundArgs[13],
+                client_key_masked: boundArgs[14],
+                server_index: boundArgs[15],
+                server_name: boundArgs[16],
+                req_size: boundArgs[17],
+                res_size: boundArgs[18],
+              });
+            }
+            return { meta: { changes: 1 } };
+          },
+          all: async () => {
+            if (sql.includes('PRAGMA table_info')) {
+              return { results: [{ name: 'r2_key' }] };
+            }
+            if (sql.includes('GROUP BY date, hour')) {
+              return {
+                results: rows.map((r) => ({ date: r.date, hour: r.hour, count: 1 })),
+              };
+            }
+            return {
+              results: rows.map((r) => ({
+                id: r.id,
+                timestamp: r.timestamp,
+                date: r.date,
+                hour: r.hour,
+                filename: r.filename,
+                path: `${r.date}/${r.hour}/${r.filename}`,
+                r2Key: r.r2_key,
+                protocol: r.protocol,
+                reqPath: r.req_path,
+                method: r.method,
+                status: r.status,
+                durationMs: r.duration_ms,
+                originalModel: r.original_model,
+                targetModel: r.target_model,
+                isStream: r.is_stream,
+                account: r.client_key_masked,
+                serverIndex: r.server_index,
+                serverName: r.server_name,
+                reqSize: r.req_size,
+                resSize: r.res_size,
+              })),
+            };
+          },
+          first: async () => {
+            if (sql.includes('COUNT(*)')) {
+              return { total: rows.length };
+            }
+            return rows[0] || null;
+          },
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const env = { LOGS_DB: mockDb };
+    await payloadLogger.saveTransaction(env, {
+      transactionId: 'd1-tx-1',
+      clientReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Test D1' }] },
+      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Test D1' }] },
+      gemRes: { id: 'msg_d1', content: [{ type: 'text', text: 'OK' }] },
+      claudeRes: { id: 'msg_d1', content: [{ type: 'text', text: 'OK' }] },
+      duration: 123,
+      reqPath: '/v1/messages',
+      method: 'POST',
+      status: 200,
+      isStream: false,
+      account: 'sk-ant...9999',
+      serverIndex: 0,
+    });
+
+    expect(rows).toHaveLength(1);
+    const list = await payloadLogger.listLogs(env, 1, 50);
+    expect(list.total).toBe(1);
+    expect(list.logs[0].id).toBe('d1-tx-1');
+  });
+
+  it('aggregates hourly stats with models, durations, and node metrics', async () => {
+    await payloadLogger.saveTransaction(undefined, {
+      transactionId: 'tx-stats-1',
+      clientReq: { model: 'claude-sonnet-4-5-high', messages: [{ role: 'user', content: 'Hi' }] },
+      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      gemRes: {
+        id: 'msg_1',
+        model: 'claude-sonnet-4-5',
+        content: [{ type: 'text', text: 'Hello!' }],
+      },
+      claudeRes: {
+        id: 'msg_1',
+        model: 'claude-sonnet-4-5',
+        content: [{ type: 'text', text: 'Hello!' }],
+      },
+      duration: 350,
+      reqPath: '/v1/messages',
+      method: 'POST',
+      status: 200,
+      isStream: false,
+      serverIndex: 0,
+      model: 'claude-sonnet-4-5',
+    });
+
+    const stats = await (payloadLogger as any).getStats(undefined, 6, 'Asia/Shanghai');
+    expect(stats.totalLogs).toBe(1);
+    expect(stats.successCount).toBe(1);
+    expect(stats.errorCount).toBe(0);
+    expect(stats.avgDurationMs).toBe(350);
+    expect(stats.timeSeries.length).toBe(6);
+
+    const currentBucket = stats.timeSeries[stats.timeSeries.length - 1];
+    expect(currentBucket.total).toBe(1);
+    expect(currentBucket.success).toBe(1);
+    expect(currentBucket.models['claude-sonnet-4-5']).toBe(1);
+    expect(currentBucket.modelDurations?.['claude-sonnet-4-5']).toBe(350);
+    expect(currentBucket.modelNodes?.['claude-sonnet-4-5']?.['node_0']?.requests).toBe(1);
+    expect(currentBucket.modelNodes?.['claude-sonnet-4-5']?.['node_0']?.success).toBe(1);
+  });
+
+  it('stores lightweight metadata index in D1 and full payload in R2, supporting single-copy response and debounced cleanup', async () => {
+    const d1Rows: any[] = [];
+    const r2Storage = new Map<string, string>();
+    const d1Statements: string[] = [];
+    const r2DeleteCalledWith: string[] = [];
+
+    const mockDb = {
+      prepare: (sql: string) => {
+        d1Statements.push(sql);
+        let boundArgs: any[] = [];
+        const stmt = {
+          bind: (...args: any[]) => {
+            boundArgs = args;
+            return stmt;
+          },
+          run: async () => {
+            if (sql.includes('INSERT INTO request_logs')) {
+              d1Rows.push(boundArgs);
+            }
+            if (sql.includes('DELETE FROM request_logs')) {
+              return { meta: { changes: 1 } };
+            }
+            return { meta: { changes: 1 } };
+          },
+          all: async () => {
+            if (sql.includes('PRAGMA table_info')) {
+              return { results: [{ name: 'id' }, { name: 'r2_key' }] };
+            }
+            if (sql.includes('SELECT * FROM request_logs')) {
+              return { results: [] };
+            }
+            return { results: [] };
+          },
+          first: async () => {
+            if (sql.includes('SELECT * FROM request_logs')) {
+              if (d1Rows.length > 0) {
+                const r = d1Rows[0];
+                return {
+                  id: r[0],
+                  timestamp: r[1],
+                  date: r[2],
+                  hour: r[3],
+                  filename: r[4],
+                  r2_key: r[5],
+                  protocol: r[6],
+                  req_path: r[7],
+                  method: r[8],
+                  status: r[9],
+                  duration_ms: r[10],
+                  original_model: r[11],
+                  target_model: r[12],
+                  is_stream: r[13],
+                  client_key_masked: r[14],
+                  server_index: r[15],
+                  server_name: r[16],
+                  req_size: r[17],
+                  res_size: r[18],
+                };
+              }
+            }
+            return null;
+          },
+        };
+        return stmt;
+      },
+      batch: async (stmts: any[]) => {
+        for (const s of stmts) await s.run();
+        return [];
+      },
+    } as unknown as D1Database;
+
+    const mockR2 = {
+      put: async (key: string, val: string) => {
+        r2Storage.set(key, val);
+      },
+      get: async (key: string) => {
+        const val = r2Storage.get(key);
+        if (!val) return null;
+        return {
+          text: async () => val,
+          json: async () => JSON.parse(val),
+        };
+      },
+      list: async (opts?: { prefix?: string }) => {
+        const keys = Array.from(r2Storage.keys()).filter((k) =>
+          opts?.prefix ? k.startsWith(opts.prefix) : true
+        );
+        return {
+          objects: keys.map((k) => ({ key: k })),
+          truncated: false,
+        };
+      },
+      delete: async (keys: string | string[]) => {
+        const arr = Array.isArray(keys) ? keys : [keys];
+        r2DeleteCalledWith.push(...arr);
+        for (const k of arr) r2Storage.delete(k);
+      },
+    } as unknown as R2Bucket;
+
+    const env = { DB: mockDb, STORAGE_BUCKET: mockR2 } as any;
+
+    await payloadLogger.saveTransaction(env, {
+      transactionId: 'r2-tx-1',
+      protocol: 'claude',
+      originalModel: 'claude-3-5-sonnet',
+      targetModel: 'claude-sonnet-4-5',
+      serverName: 's1',
+      serverIndex: 0,
+      clientRequest: { messages: [{ role: 'user', content: 'Hello R2' }] },
+      upstreamRequest: {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Hello R2' }],
+      },
+      response: { id: 'msg_r2', content: [{ type: 'text', text: 'From R2' }] },
+      status: 200,
+      duration: 95,
+      reqPath: '/v1/messages',
+    });
+
+    // 1. D1 INSERT has 19 columns and does NOT contain client_req / gem_req / gem_res / claude_res
+    expect(d1Rows).toHaveLength(1);
+    expect(d1Rows[0]).toHaveLength(19);
+    const insertSql = d1Statements.find((s) => s.includes('INSERT INTO request_logs'));
+    expect(insertSql).toBeDefined();
+    expect(insertSql).toContain('r2_key');
+    expect(insertSql).toContain('target_model');
+    expect(insertSql).not.toContain('client_req');
+    expect(insertSql).not.toContain('claude_res');
+
+    // 2. R2 put called once with logs/YYYY-MM-DD/HH/mmss_r2-tx-1.json and single-copy response
+    expect(r2Storage.size).toBe(1);
+    const [storedKey, storedVal] = Array.from(r2Storage.entries())[0];
+    expect(storedKey).toMatch(/^logs\/\d{4}-\d{2}-\d{2}\/\d{2}\/\d{4}_r2-tx-1\.json$/);
+    const parsedStored = JSON.parse(storedVal);
+    expect(parsedStored.response).toBeDefined();
+    expect(parsedStored.gem_res).toBeUndefined();
+    expect(parsedStored.claude_res).toBeUndefined();
+    expect(parsedStored.clientRequest).toBeDefined();
+    expect(parsedStored.upstreamRequest).toBeDefined();
+
+    // 3. getLogDetail reads from R2 and returns canonical + legacy fields
+    const parts = storedKey.split('/');
+    const date = parts[1];
+    const hour = parts[2];
+    const filename = parts[3];
+    const detail = await payloadLogger.getLogDetail(env, date, hour, filename);
+    expect(detail).not.toBeNull();
+    expect(detail?.response).toEqual({
+      id: 'msg_r2',
+      content: [{ type: 'text', text: 'From R2' }],
+    });
+    expect(detail?.claude_res).toEqual(detail?.response);
+    expect(detail?.gem_res).toEqual(detail?.response);
+    expect(detail?.clientRequest).toEqual({ messages: [{ role: 'user', content: 'Hello R2' }] });
+    expect(detail?.client_req).toEqual(detail?.clientRequest);
+    expect(detail?.originalModel).toBe('claude-3-5-sonnet');
+    expect(detail?.targetModel).toBe('claude-sonnet-4-5');
+    expect(detail?.serverName).toBe('s1');
+
+    // 4. cleanupExpiredLogs deletes expired R2 objects & D1 rows
+    r2Storage.set('logs/2020-01-01/10/0000_old.json', '{}');
+    await payloadLogger.cleanupExpiredLogs(env, 30);
+    expect(r2DeleteCalledWith).toContain('logs/2020-01-01/10/0000_old.json');
+    expect(r2Storage.has('logs/2020-01-01/10/0000_old.json')).toBe(false);
+  });
+});

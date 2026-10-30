@@ -1,0 +1,20 @@
+name = "app-hub"
+main = "src/index.ts"
+compatibility_date = "2024-10-22"
+
+[assets]
+directory = "./dist/ui"
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "CONFIG_KV"
+id = "961464bfad2648c2b67c2abe76994fd0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "app-hub"
+database_id = "2f5ca06f-c8fe-48cb-8abf-5a92ecca9989"
+
+[[r2_buckets]]
+binding = "STORAGE_BUCKET"
+bucket_name = "app-hub"

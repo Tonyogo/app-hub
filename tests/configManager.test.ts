@@ -1,0 +1,128 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import defaultConfigJson from '../config/defaultConfig.json';
+import { configManager, parseUpstreamServers } from '../src/config/configManager';
+import {
+  parseModelThinkingSuffix,
+  applyThinkingConfigHigh,
+} from '../src/services/modelThinkingHelper';
+
+describe('modelThinkingHelper & ConfigManager', () => {
+  beforeEach(() => {
+    configManager.resetMemoryCache();
+  });
+
+  it('parses -high suffix and injects thinkingConfig', () => {
+    expect(parseModelThinkingSuffix('gemini-2.5-pro-high')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      isHigh: true,
+    });
+    const genCfg: Record<string, any> = {};
+    applyThinkingConfigHigh(genCfg);
+    expect(genCfg.thinkingConfig).toEqual({ includeThoughts: true, thinkingBudget: 24576 });
+  });
+
+  it('parses upstream servers from string and array and defaults type to direct', () => {
+    const servers = parseUpstreamServers(
+      'https://node1.example.com#weight=3&name=Node1&models=claude-sonnet-4-5&keys=k1|k2'
+    );
+    expect(servers).toHaveLength(1);
+    expect(servers[0]).toMatchObject({
+      url: 'https://node1.example.com',
+      weight: 3,
+      name: 'Node1',
+      type: 'direct',
+      allowedModels: ['claude-sonnet-4-5'],
+      apiKeys: ['k1', 'k2'],
+      enabled: true,
+    });
+  });
+
+  it('loads defaults from env, persists updates to KV, and falls back gracefully on corrupt KV JSON', async () => {
+    const store = new Map<string, string>();
+    const mockKv = {
+      get: async (k: string) => store.get(k) ?? null,
+      put: async (k: string, v: string) => {
+        store.set(k, v);
+      },
+      delete: async (k: string) => {
+        store.delete(k);
+      },
+    } as unknown as KVNamespace;
+
+    const env = {
+      GEMINI_BASE_URL: 'https://api.example.com',
+      EFFORT_LEVEL: 'high',
+      MODEL_MAPPINGS: JSON.stringify({ 'claude-opus': 'gemini-2.5-pro-high' }),
+      CONFIG_KV: mockKv,
+    };
+
+    const initial = await configManager.getConfig(env);
+    expect(initial.effortLevel).toBe('high');
+    expect(initial.modelMappings['claude-opus']).toBe('gemini-2.5-pro-high');
+
+    const updated = await configManager.updateConfig(env, {
+      effortLevel: 'low',
+      customSystemInstruction: 'Be concise',
+    });
+    expect(updated.effortLevel).toBe('low');
+    expect(updated.customSystemInstruction).toBe('Be concise');
+    expect(store.has('runtime_config')).toBe(true);
+
+    // Corrupt KV payload resilience
+    store.set('runtime_config', '{corrupt-json');
+    configManager.resetMemoryCache();
+    const recovered = await configManager.getConfig(env);
+    expect(recovered.effortLevel).toBe('high');
+  });
+
+  it('persists and loads customWebApps and discoverApps in config', async () => {
+    const store = new Map<string, string>();
+    const mockKv = {
+      get: async (key: string) => store.get(key) || null,
+      put: async (key: string, val: string) => {
+        store.set(key, val);
+      },
+      delete: async (key: string) => {
+        store.delete(key);
+      },
+    } as unknown as KVNamespace;
+
+    const env = { CONFIG_KV: mockKv };
+    const customWebApps = [
+      { id: 'app_1', name: 'Chat App', url: 'https://example.com', createdAt: 1700000000000 },
+    ];
+    const discoverApps = [
+      {
+        id: 'playground',
+        type: 'builtin' as const,
+        name: '演练',
+        icon: 'Play',
+        color: 'from-orange-500 to-amber-600',
+        enabled: true,
+        order: 0,
+      },
+    ];
+
+    await configManager.updateConfig(env, { customWebApps, discoverApps });
+    const loaded = await configManager.getConfig(env);
+    expect(loaded.customWebApps).toEqual(customWebApps);
+    expect(loaded.discoverApps).toEqual(discoverApps);
+  });
+
+  it('resolves baseline defaults directly from config/defaultConfig.json when env and KV are empty', async () => {
+    const cfg = await configManager.getConfig(undefined);
+    expect(cfg.logLevel).toBe(defaultConfigJson.logLevel);
+    expect(cfg.effortLevel).toBe(defaultConfigJson.effortLevel);
+    expect(cfg.timeZone).toBe(defaultConfigJson.timeZone);
+    expect(cfg.upstreamTimeoutMs).toBe(defaultConfigJson.upstreamTimeoutMs);
+    expect(cfg.enableTransactionLogs).toBe(defaultConfigJson.enableTransactionLogs);
+    expect(cfg.logRetentionDays).toBe(defaultConfigJson.logRetentionDays);
+    expect(cfg.stripSystemFingerprints).toBe(defaultConfigJson.stripSystemFingerprints);
+    expect(cfg.ignoredTools).toEqual(defaultConfigJson.ignoredTools);
+    expect(cfg.ephemeralUserMessages).toEqual(defaultConfigJson.ephemeralUserMessages);
+    expect(cfg.upstreamServers).toEqual(defaultConfigJson.upstreamServers);
+    expect(cfg.discoverApps).toEqual(defaultConfigJson.discoverApps);
+    expect(cfg.customWebApps).toEqual(defaultConfigJson.customWebApps);
+    expect(cfg.playgroundModels).toEqual(defaultConfigJson.playgroundModels);
+  });
+});

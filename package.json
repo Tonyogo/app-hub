@@ -1,0 +1,31 @@
+{
+  "name": "app-hub",
+  "version": "1.0.0",
+  "description": "Cloudflare Workers Edge LLM Gateway for Claude and Gemini Direct Mode",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck:worker": "tsc --noEmit",
+    "typecheck:ui": "npm --prefix ui run typecheck",
+    "typecheck": "npm run typecheck:worker && npm run typecheck:ui",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run typecheck && npm run format:check && npm test",
+    "dev": "wrangler dev",
+    "build:ui": "cd ui && npm run build",
+    "build": "npm run build:ui && npm run typecheck",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241022.0",
+    "prettier": "^3.9.10",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "wrangler": "^3.83.0"
+  }
+}

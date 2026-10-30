@@ -1,0 +1,242 @@
+import React, { useMemo } from 'react';
+import { Server, ShieldCheck, ShieldAlert, KeyRound, RefreshCw } from 'lucide-react';
+import { useTranslation } from '../../i18n/LanguageContext';
+import {
+  calculateUpstreamNodeSummary,
+  UpstreamNodeSummaryItem,
+} from '../../utils/upstreamNodeHelpers';
+
+export interface UpstreamProbeNodeResult {
+  serverIndex: number;
+  name: string;
+  url: string;
+  probeUrl: string;
+  healthy: boolean;
+  status?: number;
+  latencyMs?: number;
+  error?: string;
+}
+
+export interface UpstreamProbeSummary {
+  total: number;
+  healthyCount: number;
+  degraded: boolean;
+  summaryStatus: 'healthy' | 'degraded' | 'down' | 'no_nodes';
+  timestamp: number;
+  nodes: UpstreamProbeNodeResult[];
+}
+
+export interface UpstreamNodesOverviewProps {
+  upstreamServers?: any[];
+  timeSeries?: any[];
+  range?: number | 'today';
+  onEditNodes?: () => void;
+  probeData?: UpstreamProbeSummary | null;
+  probing?: boolean;
+  onReprobe?: () => void;
+}
+
+export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
+  upstreamServers,
+  timeSeries,
+  onEditNodes,
+  probeData,
+  probing,
+  onReprobe,
+}) => {
+  const { t } = useTranslation();
+
+  const summary = useMemo(() => {
+    return calculateUpstreamNodeSummary(upstreamServers, timeSeries);
+  }, [upstreamServers, timeSeries]);
+
+  const probeMap = useMemo(() => {
+    const map = new Map<number, UpstreamProbeNodeResult>();
+    if (probeData?.nodes) {
+      probeData.nodes.forEach((n) => {
+        map.set(n.serverIndex, n);
+      });
+    }
+    return map;
+  }, [probeData]);
+
+  if (!summary || summary.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Top Section Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-2">
+          <Server className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+          <h3 className="text-sm font-bold text-[var(--text-primary)] tracking-tight">
+            {t('dashboard.upstreamNodesTitle', '上游集群节点列表')}
+          </h3>
+        </div>
+        <div className="flex items-center space-x-3">
+          {onReprobe && (
+            <button
+              type="button"
+              onClick={onReprobe}
+              disabled={probing}
+              className="inline-flex items-center space-x-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
+              title={t('dashboard.reprobe', '重新探测')}
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${probing ? 'animate-spin text-indigo-500' : ''}`}
+              />
+              <span className="hidden sm:inline">
+                {probing ? t('dashboard.probing', '探测中...') : t('dashboard.reprobe', '重新探测')}
+              </span>
+            </button>
+          )}
+          {onReprobe && onEditNodes && (
+            <span className="text-slate-300 dark:text-slate-600">|</span>
+          )}
+          {onEditNodes && (
+            <button
+              type="button"
+              onClick={onEditNodes}
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors cursor-pointer"
+            >
+              {t('dashboard.editClusterNodes', '编辑集群节点')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 2-Column Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        {summary.map((node: UpstreamNodeSummaryItem) => {
+          const isDirect = node.type === 'direct';
+          const probe = probeMap.get(node.serverIndex);
+          const isProbeDown = probe && !probe.healthy && node.enabled;
+
+          return (
+            <div
+              key={node.serverIndex}
+              className={`ui-card p-4 sm:p-5 rounded-2xl transition-all ${
+                node.isIsolated ? 'border-rose-500/30' : isProbeDown ? 'border-amber-500/30' : ''
+              }`}
+            >
+              {/* Row 1: Node Title, Weight, DIRECT/PROXY Badge & Status Pill */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2 min-w-0">
+                  <span className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
+                    {node.name}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] shrink-0">
+                    {t('dashboard.nodeWeightLabel', '权重')}: {node.weight}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
+                    {isDirect ? 'DIRECT' : 'PROXY'}
+                  </span>
+                </div>
+
+                {node.isIsolated ? (
+                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0">
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <span>{t('dashboard.nodesIsolated', '熔断隔离')}</span>
+                  </span>
+                ) : !node.enabled ? (
+                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
+                    <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
+                  </span>
+                ) : probing && !probe ? (
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                    <span>{t('dashboard.probing', '探测中...')}</span>
+                  </span>
+                ) : probe?.healthy ? (
+                  <span
+                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0"
+                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
+                    {probe.latencyMs !== undefined && (
+                      <span className="text-[10px] font-mono opacity-80">
+                        ⚡{probe.latencyMs}ms
+                      </span>
+                    )}
+                  </span>
+                ) : probe && !probe.healthy ? (
+                  <span
+                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0"
+                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms`}
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <span>{probe.error || t('dashboard.probeDown', '离线/异常')}</span>
+                    {probe.latencyMs !== undefined && (
+                      <span className="text-[10px] font-mono opacity-80">
+                        ({probe.latencyMs}ms)
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Row 2: Full URL */}
+              <div
+                className="mt-1.5 text-xs sm:text-sm font-mono text-[var(--text-secondary)] truncate"
+                title={node.url || node.host}
+              >
+                {node.url || node.host}
+              </div>
+
+              {/* Divider + Bottom Row: Key Pool, Average Latency & Health Probe Status */}
+              <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+                <div className="flex items-center space-x-4 sm:space-x-5">
+                  <div className="flex items-center space-x-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>
+                      {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
+                        '{count}',
+                        String(node.keyCount ?? 1)
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center space-x-1.5 font-mono tabular-nums">
+                    <span>
+                      {t('dashboard.nodeAvgLatencyItem', '平均延迟: {ms}ms').replace(
+                        '{ms}',
+                        String(node.avgLatency)
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                {probe && (
+                  <div
+                    className="flex items-center space-x-1 font-mono text-[11px] shrink-0"
+                    title={`探测目标: ${probe.probeUrl}`}
+                  >
+                    <span className="text-slate-400">/health:</span>
+                    <span
+                      className={`font-semibold ${
+                        probe.healthy
+                          ? 'text-emerald-500 dark:text-emerald-400'
+                          : 'text-rose-500 dark:text-rose-400'
+                      }`}
+                    >
+                      {probe.healthy ? `${probe.latencyMs}ms` : probe.error || 'FAIL'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default UpstreamNodesOverview;

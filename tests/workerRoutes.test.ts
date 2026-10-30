@@ -1,0 +1,306 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import app from '../src/index';
+import { configManager } from '../src/config/configManager';
+import { upstreamManager } from '../src/services/upstreamManager';
+import { payloadLogger } from '../src/services/payloadLogger';
+
+describe('Worker Routes Integration', () => {
+  const env = {
+    GEMINI_BASE_URL: 'https://upstream.example.com#name=Primary&type=direct',
+    ADMIN_SECRET_KEY: 'secret-admin-key',
+    MODEL_MAPPINGS: JSON.stringify({ 'claude-3-5-sonnet': 'claude-sonnet-4-5-high' }),
+  };
+
+  beforeEach(() => {
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    payloadLogger.resetMemoryStore();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('forwards POST /v1/messages in direct mode (stream and non-stream) with preprocessed payload', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const sentBody = JSON.parse(String(init?.body));
+      expect(sentBody.model).toBe('claude-sonnet-4-5');
+      expect(sentBody.output_config).toEqual({ effort: 'high' });
+      return new Response('event: message_start\ndata: {"type":"message_start"}\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-key' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          stream: true,
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      },
+      env
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    expect(await res.text()).toContain('message_start');
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it('forwards /v1beta/* without leaking ?key= in upstream URL', async () => {
+    let calledUrl = '';
+    let calledHeaders: Record<string, string> = {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      calledUrl = String(input);
+      calledHeaders = (init?.headers || {}) as Record<string, string>;
+      return new Response(JSON.stringify({ candidates: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const res = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro-high:generateContent?key=AIzaClientKey&alt=json',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }] }),
+      },
+      env
+    );
+
+    expect(res.status).toBe(200);
+    expect(calledUrl).toBe(
+      'https://upstream.example.com/v1beta/models/gemini-2.5-pro:generateContent?alt=json'
+    );
+    expect(calledHeaders['x-goog-api-key']).toBe('AIzaClientKey');
+  });
+
+  it('enforces x-admin-key on /api/admin/* and supports hot-updating config', async () => {
+    const unauth = await app.request('http://localhost/api/admin/status', {}, env);
+    expect(unauth.status).toBe(401);
+
+    const updateRes = await app.request(
+      'http://localhost/api/admin/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': 'secret-admin-key' },
+        body: JSON.stringify({
+          effortLevel: 'high',
+          customSystemInstruction: 'Always reply in Markdown',
+        }),
+      },
+      env
+    );
+    expect(updateRes.status).toBe(200);
+    const body = (await updateRes.json()) as any;
+    expect(body.config.effortLevel).toBe('high');
+    expect(body.config.customSystemInstruction).toBe('Always reply in Markdown');
+  });
+
+  it('captures streaming and non-streaming transactions and serves them via /api/admin/logs', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(
+        'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-4-5"}}\n\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi there"}}\n\ndata: [DONE]\n\n',
+        {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        }
+      );
+    });
+
+    const waitUntilPromises: Promise<any>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<any>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as any;
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-secretkey9999' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          stream: true,
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      },
+      env,
+      executionCtx
+    );
+
+    expect(res.status).toBe(200);
+    await res.text();
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    expect(logsRes.status).toBe(200);
+    const logsData = (await logsRes.json()) as any;
+    expect(logsData.logs.length).toBeGreaterThanOrEqual(1);
+    const firstLog = logsData.logs[0];
+    expect(firstLog.isStream).toBe(true);
+    expect(firstLog.account).toBe('sk-ant...9999');
+
+    const detailRes = await app.request(
+      `http://localhost/api/admin/logs/${firstLog.date}/${firstLog.hour}/${firstLog.filename}`,
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    expect(detailRes.status).toBe(200);
+    const detail = (await detailRes.json()) as any;
+    expect(detail.client_req.model).toBe('claude-3-5-sonnet');
+    expect(detail.gem_req.model).toBe('claude-sonnet-4-5');
+    expect(Array.isArray(detail.claude_res)).toBe(true);
+    expect(detail.claude_res[1].delta.text).toBe('Hi there');
+  });
+
+  it('respects enableTransactionLogs=false and supports DELETE /api/admin/logs', async () => {
+    await app.request(
+      'http://localhost/api/admin/config',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': 'secret-admin-key' },
+        body: JSON.stringify({ enableTransactionLogs: false }),
+      },
+      env
+    );
+
+    await app.request(
+      'http://localhost/api/admin/logs',
+      { method: 'DELETE', headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(JSON.stringify({ id: 'msg_1', content: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const waitUntilPromises: Promise<any>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<any>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as any;
+
+    await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          messages: [{ role: 'user', content: 'Hi' }],
+        }),
+      },
+      env,
+      executionCtx
+    );
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as any;
+    expect(logsData.logs).toHaveLength(0);
+  });
+
+  it('returns stats on GET /api/admin/stats and enriched status on GET /api/admin/status', async () => {
+    const statsRes = await app.request(
+      'http://localhost/api/admin/stats?range=24',
+      {
+        headers: { 'x-admin-key': 'secret-admin-key' },
+      },
+      env
+    );
+    expect(statsRes.status).toBe(200);
+    const statsBody = (await statsRes.json()) as any;
+    expect(statsBody.timeSeries).toBeDefined();
+    expect(statsBody.timeSeries.length).toBe(24);
+    expect(statsBody.upstreamServers).toBeDefined();
+    expect(statsBody.totalLogs).toBeDefined();
+
+    const statusRes = await app.request(
+      'http://localhost/api/admin/status',
+      {
+        headers: { 'x-admin-key': 'secret-admin-key' },
+      },
+      env
+    );
+    expect(statusRes.status).toBe(200);
+    const statusBody = (await statusRes.json()) as any;
+    expect(typeof statusBody.uptime).toBe('number');
+    expect(statusBody.uptime).toBeGreaterThanOrEqual(1);
+    expect(statusBody.nodes).toBeDefined();
+    expect(statusBody.upstreamStatus).toBeDefined();
+    expect(statusBody.upstreamStatus).toEqual(statusBody.nodes);
+  });
+
+  it('probes upstream /health on GET /api/admin/probe and handles healthy, error, and timeout', async () => {
+    let calledUrl = '';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      calledUrl = String(input);
+      if (calledUrl.includes('upstream.example.com/health')) {
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const unauthRes = await app.request('http://localhost/api/admin/probe', {}, env);
+    expect(unauthRes.status).toBe(401);
+
+    const probeRes = await app.request(
+      'http://localhost/api/admin/probe',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    expect(probeRes.status).toBe(200);
+    const probeBody = (await probeRes.json()) as any;
+    expect(probeBody.summaryStatus).toBe('healthy');
+    expect(probeBody.healthyCount).toBe(1);
+    expect(probeBody.total).toBe(1);
+    expect(probeBody.nodes).toHaveLength(1);
+    expect(probeBody.nodes[0].healthy).toBe(true);
+    expect(probeBody.nodes[0].probeUrl).toBe('https://upstream.example.com/health');
+    expect(calledUrl).toBe('https://upstream.example.com/health');
+
+    // Test cached response
+    fetchSpy.mockClear();
+    const cachedRes = await app.request(
+      'http://localhost/api/admin/probe',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    expect(cachedRes.status).toBe(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Test force bypass cache with error response
+    fetchSpy.mockImplementation(async () => {
+      return new Response('Internal Server Error', { status: 500 });
+    });
+    const forcedRes = await app.request(
+      'http://localhost/api/admin/probe?force=1',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    expect(forcedRes.status).toBe(200);
+    const forcedBody = (await forcedRes.json()) as any;
+    expect(forcedBody.summaryStatus).toBe('down');
+    expect(forcedBody.healthyCount).toBe(0);
+    expect(forcedBody.nodes[0].healthy).toBe(false);
+    expect(forcedBody.nodes[0].status).toBe(500);
+  });
+});

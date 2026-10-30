@@ -1,0 +1,294 @@
+import { Hono } from 'hono';
+import { Env, RuntimeConfig, UpstreamProbeNodeResult, UpstreamProbeSummary } from '../types';
+import { configManager } from '../config/configManager';
+import { upstreamManager } from '../services/upstreamManager';
+import { payloadLogger } from '../services/payloadLogger';
+
+const adminRoutes = new Hono<{ Bindings: Env }>();
+const isolateStartTime = Date.now();
+
+let probeCache: { timestamp: number; data: UpstreamProbeSummary } | null = null;
+const PROBE_CACHE_TTL_MS = 5000;
+
+// Authentication middleware
+adminRoutes.use('*', async (c, next) => {
+  const adminSecret = c.env.ADMIN_SECRET_KEY;
+  if (adminSecret && adminSecret.trim()) {
+    const xAdminKey = c.req.header('x-admin-key');
+    let bearerToken: string | undefined;
+    const authHeader = c.req.header('authorization');
+    if (authHeader) {
+      const match = authHeader.match(/^Bearer\s+(.+)$/i);
+      if (match) bearerToken = match[1];
+    }
+    const queryKey = new URL(c.req.url).searchParams.get('admin_key');
+
+    const effectiveKey = (xAdminKey || bearerToken || queryKey || '').trim();
+    if (effectiveKey !== adminSecret.trim()) {
+      return c.json({ error: 'Unauthorized: invalid admin key' }, 401);
+    }
+  }
+  await next();
+});
+
+adminRoutes.get('/status', async (c) => {
+  const config = await configManager.getConfig(c.env);
+  const nodes = upstreamManager.getUpstreamServerStatusList(config.upstreamServers);
+  return c.json({
+    status: 'ok',
+    uptime: Math.max(1, Math.floor((Date.now() - isolateStartTime) / 1000)),
+    effortLevel: config.effortLevel,
+    nodes,
+    upstreamStatus: nodes,
+    modelMappings: config.modelMappings,
+    config,
+  });
+});
+
+adminRoutes.get('/probe', async (c) => {
+  const force = c.req.query('force') === '1' || c.req.query('refresh') === 'true';
+  const now = Date.now();
+  if (!force && probeCache && now - probeCache.timestamp < PROBE_CACHE_TTL_MS) {
+    return c.json(probeCache.data);
+  }
+
+  const config = await configManager.getConfig(c.env);
+  const servers = config.upstreamServers || [];
+
+  const nodeResults: UpstreamProbeNodeResult[] = await Promise.all(
+    servers.map(async (server, idx) => {
+      const serverIndex = idx;
+      const fallbackName = `s${serverIndex + 1}`;
+      const name = server.name?.trim() ? server.name.trim() : fallbackName;
+      const baseUrl = (server.url || '').trim();
+      const probeUrl = `${baseUrl.replace(/\/+$/, '')}/health`;
+
+      if (server.enabled === false) {
+        return {
+          serverIndex,
+          name,
+          url: baseUrl,
+          probeUrl,
+          healthy: false,
+          error: 'Disabled',
+        };
+      }
+
+      if (!baseUrl) {
+        return {
+          serverIndex,
+          name,
+          url: baseUrl,
+          probeUrl,
+          healthy: false,
+          error: 'Empty URL',
+        };
+      }
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json, text/plain, */*',
+        'User-Agent': 'app-hub-probe/1.0',
+      };
+
+      if (server.apiKeys && server.apiKeys.length > 0) {
+        const apiKey = server.apiKeys[0];
+        if (apiKey) {
+          headers['authorization'] = `Bearer ${apiKey}`;
+          headers['x-api-key'] = apiKey;
+          headers['x-goog-api-key'] = apiKey;
+        }
+      }
+
+      const startTime = Date.now();
+      try {
+        const res = await fetch(probeUrl, {
+          method: 'GET',
+          headers,
+          signal: AbortSignal.timeout(3000),
+        });
+        const latencyMs = Date.now() - startTime;
+
+        if (res.ok) {
+          return {
+            serverIndex,
+            name,
+            url: baseUrl,
+            probeUrl,
+            healthy: true,
+            status: res.status,
+            latencyMs,
+          };
+        }
+
+        let errorMsg = `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) {
+          errorMsg = `Auth Failed (${res.status})`;
+        } else if (res.status === 404) {
+          errorMsg = '404 Not Found';
+        } else if (res.status >= 500) {
+          errorMsg = `Server Error (${res.status})`;
+        }
+
+        return {
+          serverIndex,
+          name,
+          url: baseUrl,
+          probeUrl,
+          healthy: false,
+          status: res.status,
+          latencyMs,
+          error: errorMsg,
+        };
+      } catch (err: unknown) {
+        const latencyMs = Date.now() - startTime;
+        const isTimeout =
+          (err instanceof Error && err.name === 'TimeoutError') ||
+          (err instanceof Error && err.name === 'AbortError') ||
+          String(err).includes('timed out');
+        return {
+          serverIndex,
+          name,
+          url: baseUrl,
+          probeUrl,
+          healthy: false,
+          latencyMs,
+          error: isTimeout ? 'Timeout (3s)' : err instanceof Error ? err.message : 'Network Error',
+        };
+      }
+    })
+  );
+
+  const activeNodes = nodeResults.filter((_, idx) => servers[idx]?.enabled !== false);
+  const healthyCount = activeNodes.filter((n) => n.healthy).length;
+  let summaryStatus: 'healthy' | 'degraded' | 'down' | 'no_nodes';
+  let degraded = false;
+
+  if (activeNodes.length === 0) {
+    summaryStatus = 'no_nodes';
+  } else if (healthyCount === activeNodes.length) {
+    summaryStatus = 'healthy';
+  } else if (healthyCount === 0) {
+    summaryStatus = 'down';
+  } else {
+    summaryStatus = 'degraded';
+    degraded = true;
+  }
+
+  const result: UpstreamProbeSummary = {
+    total: activeNodes.length,
+    healthyCount,
+    degraded,
+    summaryStatus,
+    timestamp: Date.now(),
+    nodes: nodeResults,
+  };
+
+  probeCache = { timestamp: Date.now(), data: result };
+  return c.json(result);
+});
+
+adminRoutes.get('/stats', async (c) => {
+  const rangeParam = c.req.query('range');
+  let range: number | 'today' = 'today';
+  if (rangeParam) {
+    if (rangeParam === 'today') {
+      range = 'today';
+    } else {
+      const parsedRange = parseInt(rangeParam, 10);
+      if ([6, 12, 24, 48].includes(parsedRange)) {
+        range = parsedRange as 6 | 12 | 24 | 48;
+      }
+    }
+  }
+
+  const config = await configManager.getConfig(c.env);
+  const stats = await payloadLogger.getStats(c.env, range, config.timeZone);
+  const upstreamServers = upstreamManager.getUpstreamServerStatusList(config.upstreamServers);
+
+  return c.json({
+    ...stats,
+    upstreamServers,
+  });
+});
+
+adminRoutes.get('/models', async (c) => {
+  const config = await configManager.getConfig(c.env);
+  const modelsSet = new Set<string>();
+
+  for (const server of config.upstreamServers) {
+    if (server.allowedModels) {
+      for (const m of server.allowedModels) modelsSet.add(m);
+    }
+  }
+  for (const k of Object.keys(config.modelMappings)) {
+    modelsSet.add(k);
+  }
+
+  return c.json({
+    models: Array.from(modelsSet),
+  });
+});
+
+adminRoutes.post('/config', async (c) => {
+  let body: (Partial<RuntimeConfig> & { resetToEnv?: boolean }) | undefined;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  if (body?.resetToEnv) {
+    const reset = await configManager.updateConfig(c.env, {}, { resetToEnv: true });
+    return c.json({ success: true, config: reset });
+  }
+
+  const updated = await configManager.updateConfig(c.env, body || {});
+  return c.json({ success: true, config: updated });
+});
+
+adminRoutes.put('/config', async (c) => {
+  let body: (Partial<RuntimeConfig> & { resetToEnv?: boolean }) | undefined;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  if (body?.resetToEnv) {
+    const reset = await configManager.updateConfig(c.env, {}, { resetToEnv: true });
+    return c.json({ success: true, config: reset });
+  }
+
+  const updated = await configManager.updateConfig(c.env, body || {});
+  return c.json({ success: true, config: updated });
+});
+
+adminRoutes.get('/logs', async (c) => {
+  const page = parseInt(c.req.query('page') || '1', 10);
+  const limit = parseInt(c.req.query('limit') || '50', 10);
+  const date = c.req.query('date') || undefined;
+  const hour = c.req.query('hour') || undefined;
+
+  const result = await payloadLogger.listLogs(c.env, page, limit, date, hour);
+  return c.json(result);
+});
+
+adminRoutes.get('/logs/:date/:hour/:filename', async (c) => {
+  const date = c.req.param('date');
+  const hour = c.req.param('hour');
+  const filename = c.req.param('filename');
+
+  const detail = await payloadLogger.getLogDetail(c.env, date, hour, filename);
+  if (!detail) {
+    return c.json({ error: 'Log not found' }, 404);
+  }
+  return c.json(detail);
+});
+
+adminRoutes.delete('/logs', async (c) => {
+  const date = c.req.query('date') || undefined;
+  const result = await payloadLogger.clearLogs(c.env, date);
+  return c.json({ success: true, ...result });
+});
+
+export default adminRoutes;

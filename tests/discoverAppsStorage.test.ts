@@ -1,0 +1,125 @@
+import { describe, it, expect } from 'vitest';
+import {
+  DEFAULT_BUILTIN_APPS,
+  sanitizeDiscoverAppsList,
+  mergeBuiltinDiscoverApps,
+  reindexApps,
+  upsertCustomAppInList,
+  deleteCustomAppInList,
+} from '../ui/src/utils/discoverAppsStorage';
+import { DiscoverAppItem } from '../ui/src/types/discoverApps';
+
+describe('discoverAppsStorage', () => {
+  it('only has playground in DEFAULT_BUILTIN_APPS', () => {
+    expect(DEFAULT_BUILTIN_APPS).toHaveLength(1);
+    expect(DEFAULT_BUILTIN_APPS[0].id).toBe('playground');
+    expect(DEFAULT_BUILTIN_APPS[0].type).toBe('builtin');
+  });
+
+  it('filters out legacy built-in applications while preserving playground and custom apps', () => {
+    const legacyApps: DiscoverAppItem[] = [
+      {
+        id: 'systemLogs',
+        type: 'builtin',
+        name: '系统日志',
+        icon: 'FileText',
+        color: '',
+        enabled: true,
+        order: 0,
+      },
+      {
+        id: 'playground',
+        type: 'builtin',
+        name: '接口演练',
+        icon: 'Play',
+        color: '',
+        enabled: true,
+        order: 1,
+      },
+      {
+        id: 'translate',
+        type: 'builtin',
+        name: '双语对照',
+        icon: 'Languages',
+        color: '',
+        enabled: true,
+        order: 2,
+      },
+      {
+        id: 'tasks',
+        type: 'builtin',
+        name: '在线事项',
+        icon: 'CheckSquare',
+        color: '',
+        enabled: true,
+        order: 3,
+      },
+      {
+        id: 'upstreamNodes',
+        type: 'builtin',
+        name: '上游节点信息',
+        icon: 'Server',
+        color: '',
+        enabled: true,
+        order: 4,
+      },
+      {
+        id: 'custom_1',
+        type: 'custom',
+        name: 'My Tool',
+        icon: 'Globe',
+        color: '',
+        enabled: true,
+        order: 5,
+        url: 'https://example.com',
+      },
+    ];
+
+    const sanitized = sanitizeDiscoverAppsList(legacyApps);
+    expect(sanitized).toHaveLength(2);
+    expect(sanitized.map((a) => a.id)).toEqual(['playground', 'custom_1']);
+  });
+
+  it('merges playground into existing apps if missing and maintains continuous ordering', () => {
+    const customOnly: DiscoverAppItem[] = [
+      {
+        id: 'custom_app',
+        type: 'custom',
+        name: 'External App',
+        icon: 'Globe',
+        color: '',
+        enabled: true,
+        order: 0,
+        url: 'https://app.example.com',
+      },
+    ];
+
+    const merged = mergeBuiltinDiscoverApps(customOnly);
+    expect(merged.some((a) => a.id === 'playground')).toBe(true);
+    expect(merged.some((a) => a.id === 'custom_app')).toBe(true);
+    expect(merged.map((a) => a.order)).toEqual([0, 1]);
+  });
+
+  it('upserts and deletes custom web apps properly', () => {
+    let list: DiscoverAppItem[] = [...DEFAULT_BUILTIN_APPS];
+    list = upsertCustomAppInList(list, {
+      id: 'app_test_1',
+      name: 'Test App',
+      url: 'https://test.example.com',
+    });
+
+    expect(list.length).toBe(2);
+    expect(list[1].id).toBe('app_test_1');
+    expect(list[1].type).toBe('custom');
+    expect(list[1].name).toBe('Test App');
+
+    list = deleteCustomAppInList(list, 'app_test_1');
+    expect(list.length).toBe(1);
+    expect(list[0].id).toBe('playground');
+
+    // Trying to delete playground should be rejected by deleteCustomAppInList
+    list = deleteCustomAppInList(list, 'playground');
+    expect(list.length).toBe(1);
+    expect(list[0].id).toBe('playground');
+  });
+});

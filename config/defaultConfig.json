@@ -1,0 +1,85 @@
+{
+  "logLevel": "info",
+  "effortLevel": "medium",
+  "timeZone": "Asia/Shanghai",
+  "upstreamTimeoutMs": 180000,
+  "enableTransactionLogs": true,
+  "logRetentionDays": 7,
+  "stripSystemFingerprints": true,
+  "customSystemInstruction": "",
+  "countTokensModel": "gemini-flash-lite-latest",
+  "upstreamServers": [
+    {
+      "url": "https://generativelanguage.googleapis.com",
+      "name": "Official Gemini API",
+      "weight": 1,
+      "enabled": true,
+      "type": "direct"
+    }
+  ],
+  "modelMappings": {},
+  "effortModelMappings": {
+    "low": {
+      "gemini-pro-latest": {
+        "target": "gemini-3.7-flash",
+        "strategy": "least-used"
+      },
+      "gemini-flash-latest": {
+        "target": "gemini-3.7-flash",
+        "strategy": "least-used"
+      },
+      "gemini-flash-lite-latest": {
+        "target": "gemini-3.5-flash-lite",
+        "strategy": "least-used"
+      }
+    },
+    "medium": {
+      "gemini-pro-latest": {
+        "target": "gemini-3.8-flash-high",
+        "strategy": "least-used"
+      },
+      "gemini-flash-latest": {
+        "target": "gemini-3.7-flash",
+        "strategy": "least-used"
+      },
+      "gemini-flash-lite-latest": {
+        "target": "gemini-3.5-flash-lite",
+        "strategy": "least-used"
+      }
+    },
+    "high": {
+      "gemini-pro-latest": {
+        "target": "gemini-4-argon-high",
+        "strategy": "least-used"
+      },
+      "gemini-flash-latest": {
+        "target": "gemini-3.8-flash",
+        "strategy": "least-used"
+      },
+      "gemini-flash-lite-latest": {
+        "target": "gemini-3.5-flash-lite",
+        "strategy": "least-used"
+      }
+    }
+  },
+  "ignoredTools": ["Artifact"],
+  "ephemeralUserMessages": [
+    "[Your previous response had no visible output. Please continue and produce a user-visible response.]"
+  ],
+  "ephemeralSystemMessages": [],
+  "playgroundModels": ["gemini-pro-latest", "gemini-flash-latest", "gemini-flash-lite-latest"],
+  "discoverApps": [
+    {
+      "id": "playground",
+      "type": "builtin",
+      "name": "接口演练",
+      "description": "在线测试 Claude / Gemini API 对话与流式调用",
+      "icon": "Play",
+      "color": "from-orange-500 to-amber-600",
+      "badge": "REST & STREAM",
+      "enabled": true,
+      "order": 0
+    }
+  ],
+  "customWebApps": []
+}

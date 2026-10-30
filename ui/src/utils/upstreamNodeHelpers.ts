@@ -102,11 +102,7 @@ export function parseServerApiKeysInput(
   fallbackKeys?: ReadonlyArray<string>
 ): string[] {
   const source =
-    rawInput !== undefined
-      ? rawInput
-      : Array.isArray(fallbackKeys)
-        ? fallbackKeys.join('\n')
-        : '';
+    rawInput !== undefined ? rawInput : Array.isArray(fallbackKeys) ? fallbackKeys.join('\n') : '';
   const parts = source
     .split(/[\n,]/)
     .map((s) => s.trim())

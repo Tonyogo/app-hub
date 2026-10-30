@@ -25,6 +25,14 @@ import {
 import { useTranslation } from '../i18n/LanguageContext';
 import type { EffortLevel, EffortModelMappings } from './EffortSelector';
 import CustomSelect from './CustomSelect';
+import {
+  getCompactHost,
+  resolveServerDisplayName,
+  parseServerModelsInput,
+  parseServerApiKeysInput,
+  shouldShowTrafficSplitPreview,
+  reindexRecordAfterRemove,
+} from '../utils/upstreamNodeHelpers';
 
 export interface UpstreamServerConfig {
   url: string;
@@ -34,8 +42,6 @@ export interface UpstreamServerConfig {
   allowedModels?: string[];
   type?: 'proxy' | 'direct';
   apiKeys?: string[];
-  proxyUrl?: string;
-  useProxy?: boolean;
 }
 
 const SPLIT_COLORS = [
@@ -59,18 +65,6 @@ const SPLIT_BORDER_COLORS = [
   'border-l-indigo-500',
   'border-l-teal-500',
 ];
-
-const getCompactHost = (rawUrl?: string) => {
-  const target = (rawUrl || '').trim();
-  if (!target) return '';
-  try {
-    const withProto = /^https?:\/\//i.test(target) ? target : `https://${target}`;
-    const u = new URL(withProto);
-    return u.host + (u.pathname && u.pathname !== '/' ? u.pathname : '');
-  } catch {
-    return target.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  }
-};
 
 import defaultConfigJson from '../../../config/defaultConfig.json';
 
@@ -100,7 +94,6 @@ interface ConfigSnapshot {
   stripSystemFingerprints: boolean;
   ignoredTools: string[];
   customSystemInstruction: string;
-  proxyUrl: string;
   upstreamServers: UpstreamServerConfig[];
   serverKeyInputs: Record<number, string>;
   serverModelInputs: Record<number, string>;
@@ -155,7 +148,11 @@ export default function ConfigModal({
 
   const initialConfigRef = useRef<ConfigSnapshot | null>(null);
   const [snapshotRevision, setSnapshotRevision] = useState<number>(0);
-  const [expandedServers, setExpandedServers] = useState<Record<number, boolean>>({ 0: true });
+  const [expandedServers, setExpandedServers] = useState<Record<number, boolean>>({});
+  const [expandedAdvancedServers, setExpandedAdvancedServers] = useState<Record<number, boolean>>(
+    {}
+  );
+  const [showAdvancedNetwork, setShowAdvancedNetwork] = useState<boolean>(false);
   const [mappingSearchQuery, setMappingSearchQuery] = useState<string>('');
 
   const [stripSystemFingerprints, setStripSystemFingerprints] = useState<boolean>(true);
@@ -168,7 +165,6 @@ export default function ConfigModal({
   const [logRetentionDays, setLogRetentionDays] = useState<number>(3);
   const [enableTransactionLogs, setEnableTransactionLogs] = useState<boolean>(true);
   const [countTokensModel, setCountTokensModel] = useState<string>('');
-  const [proxyUrl, setProxyUrl] = useState<string>('');
   const [ephemeralUserMessagesText, setEphemeralUserMessagesText] = useState<string>('');
   const [ephemeralSystemMessagesText, setEphemeralSystemMessagesText] = useState<string>('');
   const [serverModelInputs, setServerModelInputs] = useState<Record<number, string>>({});
@@ -193,9 +189,12 @@ export default function ConfigModal({
         weight: 1,
         enabled: true,
         name: 'Official Gemini API',
+        type: 'direct',
       },
     ];
     setUpstreamServers(official);
+    setServerModelInputs({});
+    setServerKeyInputs({});
   };
 
   const handleAddTool = () => {
@@ -310,7 +309,7 @@ export default function ConfigModal({
                 weight: 1,
                 enabled: true,
                 name: 'Official Gemini API',
-                type: 'proxy',
+                type: 'direct',
               },
             ];
             setUpstreamServers(normalizedServers);
@@ -320,7 +319,6 @@ export default function ConfigModal({
           setLogRetentionDays(data.config.logRetentionDays || 3);
           setEnableTransactionLogs(data.config.enableTransactionLogs !== false);
           setCountTokensModel(data.config.countTokensModel || '');
-          setProxyUrl(data.config.proxyUrl || '');
           const userMsgs = Array.isArray(data.config.ephemeralUserMessages)
             ? data.config.ephemeralUserMessages.join('\n')
             : '';
@@ -368,7 +366,6 @@ export default function ConfigModal({
               ? [...data.config.ignoredTools]
               : [...DEFAULT_IGNORED_TOOLS],
             customSystemInstruction: data.config.customSystemInstruction || '',
-            proxyUrl: (data.config.proxyUrl || '').trim(),
             upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
             serverKeyInputs: { ...keyInputs },
             serverModelInputs: { ...modelInputs },
@@ -383,7 +380,7 @@ export default function ConfigModal({
             effortMappingsRaw: { ...initialRaw },
           };
           setSnapshotRevision((prev) => prev + 1);
-          setExpandedServers({ 0: true });
+          setExpandedServers({});
         }
       })
       .catch(() => {})
@@ -520,6 +517,27 @@ export default function ConfigModal({
       ...(adminKey ? { 'x-admin-key': adminKey } : {}),
     };
 
+    const nextModelInputs: Record<number, string> = {};
+    const nextKeyInputs: Record<number, string> = {};
+
+    const normalizedServers: UpstreamServerConfig[] = upstreamServers.map((s, idx) => {
+      const parsedModels = parseServerModelsInput(serverModelInputs[idx], s.allowedModels);
+      const parsedKeys = parseServerApiKeysInput(serverKeyInputs[idx], s.apiKeys);
+
+      nextModelInputs[idx] = parsedModels.join(', ');
+      nextKeyInputs[idx] = parsedKeys.join('\n');
+
+      return {
+        url: s.url.trim().replace(/\/+$/, ''),
+        weight: Math.max(1, Math.min(1000, Number(s.weight) || 1)),
+        enabled: s.enabled !== false,
+        type: s.type || 'direct',
+        ...(s.name?.trim() ? { name: s.name.trim() } : {}),
+        ...(parsedModels.length > 0 ? { allowedModels: parsedModels } : {}),
+        ...(parsedKeys.length > 0 ? { apiKeys: parsedKeys } : {}),
+      };
+    });
+
     try {
       const res = await fetch('/api/admin/config', {
         method: 'POST',
@@ -528,21 +546,7 @@ export default function ConfigModal({
           stripSystemFingerprints,
           ignoredTools,
           customSystemInstruction,
-          proxyUrl: proxyUrl.trim(),
-          upstreamServers: upstreamServers.map((s) => {
-            return {
-              url: s.url.trim().replace(/\/+$/, ''),
-              weight: Math.max(1, Math.min(1000, Number(s.weight) || 1)),
-              enabled: s.enabled !== false,
-              type: s.type || 'direct',
-              useProxy: Boolean(s.useProxy),
-              ...(s.name?.trim() ? { name: s.name.trim() } : {}),
-              ...(Array.isArray(s.allowedModels) && s.allowedModels.length > 0
-                ? { allowedModels: s.allowedModels }
-                : {}),
-              ...(s.proxyUrl?.trim() ? { proxyUrl: s.proxyUrl.trim() } : {}),
-            };
-          }),
+          upstreamServers: normalizedServers,
           upstreamTimeoutMs,
           logLevel,
           logRetentionDays,
@@ -564,14 +568,16 @@ export default function ConfigModal({
 
       if (res.ok) {
         setToast(t('config.toastSaved'));
+        setUpstreamServers(normalizedServers);
+        setServerModelInputs(nextModelInputs);
+        setServerKeyInputs(nextKeyInputs);
         initialConfigRef.current = {
           stripSystemFingerprints,
           ignoredTools: [...ignoredTools],
           customSystemInstruction,
-          proxyUrl: proxyUrl.trim(),
-          upstreamServers: JSON.parse(JSON.stringify(upstreamServers)),
-          serverKeyInputs: { ...serverKeyInputs },
-          serverModelInputs: { ...serverModelInputs },
+          upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
+          serverKeyInputs: { ...nextKeyInputs },
+          serverModelInputs: { ...nextModelInputs },
           upstreamTimeoutMs,
           logLevel,
           logRetentionDays,
@@ -636,7 +642,6 @@ export default function ConfigModal({
       setStripSystemFingerprints(snap.stripSystemFingerprints);
       setIgnoredTools([...snap.ignoredTools]);
       setCustomSystemInstruction(snap.customSystemInstruction);
-      setProxyUrl(snap.proxyUrl);
       setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
       setServerKeyInputs({ ...snap.serverKeyInputs });
       setServerModelInputs({ ...snap.serverModelInputs });
@@ -705,18 +710,6 @@ export default function ConfigModal({
       count++;
       generalDirty = true;
     }
-    if (countTokensModel !== snap.countTokensModel) {
-      count++;
-      generalDirty = true;
-    }
-    if (proxyUrl.trim() !== snap.proxyUrl.trim()) {
-      count++;
-      generalDirty = true;
-    }
-    if (upstreamTimeoutMs !== snap.upstreamTimeoutMs) {
-      count++;
-      generalDirty = true;
-    }
     dirtyTabs.general = generalDirty;
 
     let upstreamDirty = false;
@@ -725,6 +718,14 @@ export default function ConfigModal({
       JSON.stringify(serverKeyInputs) !== JSON.stringify(snap.serverKeyInputs) ||
       JSON.stringify(serverModelInputs) !== JSON.stringify(snap.serverModelInputs);
     if (serversChanged) {
+      count++;
+      upstreamDirty = true;
+    }
+    if (countTokensModel !== snap.countTokensModel) {
+      count++;
+      upstreamDirty = true;
+    }
+    if (upstreamTimeoutMs !== snap.upstreamTimeoutMs) {
       count++;
       upstreamDirty = true;
     }
@@ -776,7 +777,6 @@ export default function ConfigModal({
     logRetentionDays,
     enableTransactionLogs,
     countTokensModel,
-    proxyUrl,
     upstreamTimeoutMs,
     upstreamServers,
     serverKeyInputs,
@@ -792,7 +792,11 @@ export default function ConfigModal({
   ]);
 
   const toggleServerExpand = (idx: number) => {
-    setExpandedServers((prev) => ({ [idx]: !prev[idx] }));
+    setExpandedServers((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const toggleAdvancedExpand = (idx: number) => {
+    setExpandedAdvancedServers((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
   const handleExpandAllServers = () => {
@@ -805,6 +809,32 @@ export default function ConfigModal({
 
   const handleCollapseAllServers = () => {
     setExpandedServers({});
+  };
+
+  const handleAddServer = () => {
+    const newIndex = upstreamServers.length;
+    const updated: UpstreamServerConfig[] = [
+      ...upstreamServers,
+      {
+        url: 'https://generativelanguage.googleapis.com',
+        weight: 1,
+        enabled: true,
+        name: '',
+        type: 'direct',
+      },
+    ];
+    setUpstreamServers(updated);
+    setExpandedServers((prev) => ({ ...prev, [newIndex]: true }));
+  };
+
+  const handleDeleteServer = (idx: number) => {
+    if (upstreamServers.length <= 1) return;
+    const updated = upstreamServers.filter((_, i) => i !== idx);
+    setUpstreamServers(updated);
+    setServerModelInputs((prev) => reindexRecordAfterRemove(prev, idx));
+    setServerKeyInputs((prev) => reindexRecordAfterRemove(prev, idx));
+    setExpandedServers((prev) => reindexRecordAfterRemove(prev, idx));
+    setExpandedAdvancedServers((prev) => reindexRecordAfterRemove(prev, idx));
   };
 
   const filteredMappingEntries = useMemo(() => {
@@ -1092,39 +1122,34 @@ export default function ConfigModal({
                 {activeTab === 'general' && (
                   <div className="space-y-3.5 sm:space-y-4 animate-in fade-in duration-150">
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-                      <div className="hidden sm:flex items-center space-x-2 text-xs font-bold text-indigo-400 uppercase tracking-wider">
-                        <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                        <span>{t('config.generalGroup')}</span>
-                      </div>
-
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
                         <div className="space-y-1.5">
                           <label className="text-xs font-semibold text-[var(--text-primary)] block">
-                            LOG_LEVEL
+                            {t('config.logLevelTitle', '日志输出级别')}
                           </label>
                           <CustomSelect
                             size="md"
                             value={logLevel}
                             onChange={setLogLevel}
                             options={logLevelOptions}
-                            ariaLabel="LOG_LEVEL"
+                            ariaLabel={t('config.logLevelTitle', '日志输出级别')}
                           />
-                          <p className="hidden sm:block text-[10px] text-slate-400">
+                          <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
                             {t('config.logLevelDesc')}
                           </p>
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-200 block">
-                            LOG_RETENTION_DAYS
+                          <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                            {t('config.logRetentionDaysTitle', '日志保留天数')}
                           </label>
                           <input
                             type="number"
                             value={logRetentionDays}
                             onChange={(e) => setLogRetentionDays(parseInt(e.target.value, 10) || 0)}
-                            className="w-full ui-input p-2.5 text-xs"
+                            className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)]"
                           />
-                          <p className="hidden sm:block text-[10px] text-slate-400">
+                          <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
                             {t('config.logRetentionDesc')}
                           </p>
                         </div>
@@ -1132,13 +1157,10 @@ export default function ConfigModal({
                         <div className="col-span-1 md:col-span-2 pt-2 border-t border-[var(--border-subtle)]">
                           <div className="flex items-center justify-between">
                             <div>
-                              <div className="text-xs font-semibold text-slate-200">
-                                {t(
-                                  'config.enableTransactionLogs',
-                                  'ENABLE_TRANSACTION_LOGS (请求日志记录)'
-                                )}
+                              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                                {t('config.enableTransactionLogs', '记录请求日志')}
                               </div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">
+                              <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                                 {t(
                                   'config.enableTransactionLogsDesc',
                                   '控制是否将调用元数据与请求响应上下文记录到 D1 数据库 / 内存中'
@@ -1167,45 +1189,40 @@ export default function ConfigModal({
                   </div>
                 )}
 
-                {/* TAB 2: Proxy & Upstream */}
+                {/* TAB 2: Upstream Nodes */}
                 {activeTab === 'upstream' && (
                   <div className="space-y-3.5 sm:space-y-4 animate-in fade-in duration-150">
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-                      <div className="hidden sm:flex items-center space-x-2 text-xs font-bold text-blue-400 uppercase tracking-wider">
-                        <Globe className="w-3.5 h-3.5 text-blue-400" />
-                        <span>{t('config.upstreamGroup')}</span>
-                      </div>
-
                       <div className="space-y-3.5 sm:space-y-4">
                         {/* UPSTREAM SERVERS & TRAFFIC ALLOCATION */}
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
                             <div>
-                              <label className="text-xs font-semibold text-slate-200 block">
-                                {t('config.upstreamServersTitle', '上游代理服务器与流量分配')}
+                              <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                                {t('config.upstreamServersTitle', '上游服务节点')}
                               </label>
                             </div>
                             <div className="flex items-center space-x-2">
                               <button
                                 type="button"
                                 onClick={handleExpandAllServers}
-                                className="text-[10px] font-mono text-indigo-400 hover:text-indigo-300 transition-colors flex items-center space-x-1"
+                                className="text-[10px] font-mono text-indigo-500 hover:text-indigo-400 transition-colors flex items-center space-x-1 cursor-pointer"
                               >
                                 <span>{t('config.expandAll', '全部展开')}</span>
                               </button>
-                              <span className="text-slate-600">|</span>
+                              <span className="text-[var(--text-muted)]">|</span>
                               <button
                                 type="button"
                                 onClick={handleCollapseAllServers}
-                                className="text-[10px] font-mono text-slate-400 hover:text-slate-300 transition-colors flex items-center space-x-1"
+                                className="text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center space-x-1 cursor-pointer"
                               >
                                 <span>{t('config.collapseAll', '全部折叠')}</span>
                               </button>
-                              <span className="text-slate-600">|</span>
+                              <span className="text-[var(--text-muted)]">|</span>
                               <button
                                 type="button"
                                 onClick={handleOfficialDefault}
-                                className="text-[10px] font-mono text-blue-400 hover:text-blue-300 transition-colors flex items-center space-x-1 flex-shrink-0"
+                                className="text-[10px] font-mono text-blue-500 hover:text-blue-400 transition-colors flex items-center space-x-1 flex-shrink-0 cursor-pointer"
                               >
                                 <Zap className="w-2.5 h-2.5" />
                                 <span>{t('config.useOfficialDefault', '填入官方默认')}</span>
@@ -1214,60 +1231,72 @@ export default function ConfigModal({
                           </div>
 
                           {/* Traffic Split Preview Bar */}
-                          <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
-                                <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                                <span>{t('config.trafficSplitPreview', '实时流量分配预览')}</span>
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono">
-                                {activeTotalWeight > 0
-                                  ? `Total Weight: ${activeTotalWeight}`
-                                  : t('config.nodeDisabled', '已禁用')}
-                              </span>
-                            </div>
+                          {shouldShowTrafficSplitPreview(upstreamServers) && (
+                            <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
+                                  <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                                  <span>{t('config.trafficSplitPreview', '实时流量分配预览')}</span>
+                                </span>
+                                <span className="text-[11px] text-[var(--text-secondary)] font-mono">
+                                  {activeTotalWeight > 0
+                                    ? `Total Weight: ${activeTotalWeight}`
+                                    : t('config.nodeDisabled', '已禁用')}
+                                </span>
+                              </div>
 
-                            <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
-                              {upstreamServers.map((server, idx) => {
-                                const pct = getEffectivePercent(server);
-                                if (!server.enabled || pct <= 0) return null;
-                                const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
-                                return (
-                                  <div
-                                    key={idx}
-                                    style={{ width: `${pct}%` }}
-                                    className={`${color} h-full transition-all duration-300 relative group`}
-                                    title={`${server.name || server.url || `Node ${idx + 1}`}: ${pct}%`}
-                                  />
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex flex-wrap gap-2 pt-1">
-                              {upstreamServers.map((server, idx) => {
-                                const pct = getEffectivePercent(server);
-                                const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
-                                return (
-                                  <div
-                                    key={idx}
-                                    className="flex items-center space-x-1.5 text-[11px] text-slate-300"
-                                  >
-                                    <span
-                                      className={`w-2 h-2 rounded-full ${server.enabled ? color : 'bg-slate-600'}`}
+                              <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
+                                {upstreamServers.map((server, idx) => {
+                                  const pct = getEffectivePercent(server);
+                                  if (!server.enabled || pct <= 0) return null;
+                                  const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
+                                  const displayName = resolveServerDisplayName(
+                                    server,
+                                    idx,
+                                    t('config.nodeFallbackPrefix', '节点')
+                                  );
+                                  return (
+                                    <div
+                                      key={idx}
+                                      style={{ width: `${pct}%` }}
+                                      className={`${color} h-full transition-all duration-300 relative group`}
+                                      title={`${displayName}: ${pct}%`}
                                     />
-                                    <span className="font-medium truncate max-w-[120px]">
-                                      {server.name || `Node ${idx + 1}`}
-                                    </span>
-                                    <span
-                                      className={`font-mono ${server.enabled ? 'text-blue-400' : 'text-slate-500'}`}
+                                  );
+                                })}
+                              </div>
+
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {upstreamServers.map((server, idx) => {
+                                  const pct = getEffectivePercent(server);
+                                  const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
+                                  const displayName = resolveServerDisplayName(
+                                    server,
+                                    idx,
+                                    t('config.nodeFallbackPrefix', '节点')
+                                  );
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center space-x-1.5 text-[11px] text-[var(--text-secondary)]"
                                     >
-                                      {pct}%
-                                    </span>
-                                  </div>
-                                );
-                              })}
+                                      <span
+                                        className={`w-2 h-2 rounded-full ${server.enabled ? color : 'bg-slate-500'}`}
+                                      />
+                                      <span className="font-medium truncate max-w-[140px] text-[var(--text-primary)]">
+                                        {displayName}
+                                      </span>
+                                      <span
+                                        className={`font-mono ${server.enabled ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'}`}
+                                      >
+                                        {pct}%
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             </div>
-                          </div>
+                          )}
 
                           {/* Gateway Nodes List */}
                           <div className="space-y-2.5">
@@ -1276,21 +1305,30 @@ export default function ConfigModal({
                               const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
                               const borderColor =
                                 SPLIT_BORDER_COLORS[idx % SPLIT_BORDER_COLORS.length];
-                              const isExpanded = expandedServers[idx] !== false;
+                              const isExpanded = Boolean(expandedServers[idx]);
+                              const isAdvancedExpanded = Boolean(expandedAdvancedServers[idx]);
                               const compactHost = getCompactHost(server.url);
-                              const currentModelCount = (
-                                serverModelInputs[idx] !== undefined
-                                  ? serverModelInputs[idx]
-                                  : (server.allowedModels || []).join(', ')
-                              )
-                                .split(',')
-                                .map((s) => s.trim())
-                                .filter(Boolean).length;
+                              const displayName = resolveServerDisplayName(
+                                server,
+                                idx,
+                                t('config.nodeFallbackPrefix', '节点')
+                              );
+                              const currentModels = parseServerModelsInput(
+                                serverModelInputs[idx],
+                                server.allowedModels
+                              );
+                              const currentModelCount = currentModels.length;
+                              const currentKeys = parseServerApiKeysInput(
+                                serverKeyInputs[idx],
+                                server.apiKeys
+                              );
+                              const currentKeyCount = currentKeys.length;
+                              const hasCustomName = Boolean(server.name?.trim());
 
                               return (
                                 <div
                                   key={idx}
-                                  className={`relative p-3 rounded-lg border border-l-4 transition-all ${
+                                  className={`relative p-3 rounded-xl border border-l-4 transition-all ${
                                     server.enabled
                                       ? `bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
                                       : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] opacity-60 border-l-slate-400 dark:border-l-slate-600'
@@ -1300,22 +1338,40 @@ export default function ConfigModal({
                                     onClick={() => toggleServerExpand(idx)}
                                     className={`cursor-pointer select-none ${isExpanded ? 'pb-2.5 mb-2.5 border-b border-[var(--border-subtle)]' : ''}`}
                                   >
-                                    {/* First Row: Status, Node Name, Percentage, Controls */}
+                                    {/* Collapsed Single-Line Row */}
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center space-x-2 min-w-0 flex-1">
                                         <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
                                           #{idx + 1}
                                         </span>
                                         <span
-                                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-600'}`}
+                                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-500'}`}
                                         />
-                                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                                          {server.name || `Node ${idx + 1}`}
+                                        <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-[200px]">
+                                          {displayName}
                                         </span>
+                                        {hasCustomName && compactHost && (
+                                          <span
+                                            className="font-mono text-[11px] text-[var(--text-secondary)] truncate hidden sm:inline max-w-[200px]"
+                                            title={server.url}
+                                          >
+                                            {compactHost}
+                                          </span>
+                                        )}
+                                        {currentModelCount > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0 hidden sm:inline">
+                                            模型 ×{currentModelCount}
+                                          </span>
+                                        )}
+                                        {currentKeyCount > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0 hidden sm:inline">
+                                            Key ×{currentKeyCount}
+                                          </span>
+                                        )}
                                         <span
                                           className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
                                             server.enabled
-                                              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                              ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
                                               : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
                                           }`}
                                         >
@@ -1323,59 +1379,11 @@ export default function ConfigModal({
                                             ? `${pct}%`
                                             : t('config.nodeDisabled', '已禁用')}
                                         </span>
-
-                                        {/* Desktop-only Server Type Switcher */}
-                                        <div
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="hidden sm:inline-flex rounded p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] ml-1.5 shrink-0"
-                                        >
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              const updated = [...upstreamServers];
-                                              let nextUrl = (updated[idx].url || '').trim();
-                                              if (!nextUrl) {
-                                                nextUrl =
-                                                  'https://generativelanguage.googleapis.com';
-                                              }
-                                              updated[idx] = {
-                                                ...updated[idx],
-                                                type: 'direct',
-                                                url: nextUrl,
-                                              };
-                                              setUpstreamServers(updated);
-                                            }}
-                                            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-all ${
-                                              server.type === 'direct'
-                                                ? 'bg-cyan-600 text-white shadow-xs'
-                                                : 'text-slate-400 hover:text-slate-200'
-                                            }`}
-                                          >
-                                            {t('config.serverTypeDirect', '直连模式 (Direct)')}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              const updated = [...upstreamServers];
-                                              updated[idx] = { ...updated[idx], type: 'proxy' };
-                                              setUpstreamServers(updated);
-                                            }}
-                                            className={`px-2 py-0.5 text-[10px] rounded font-medium transition-all ${
-                                              (server.type || 'proxy') === 'proxy'
-                                                ? 'bg-purple-600 text-white shadow-xs'
-                                                : 'text-slate-400 hover:text-slate-200'
-                                            }`}
-                                          >
-                                            {t('config.serverTypeProxy', '代理模式 (Proxy)')}
-                                          </button>
-                                        </div>
                                       </div>
 
                                       {/* Right Controls: Enable Toggle & Delete Button & Chevron */}
                                       <div
-                                        className="flex items-center space-x-2 sm:space-x-3 shrink-0"
+                                        className="flex items-center space-x-2 sm:space-x-2.5 shrink-0"
                                         onClick={(e) => e.stopPropagation()}
                                       >
                                         <button
@@ -1408,7 +1416,7 @@ export default function ConfigModal({
                                               className={`w-3 h-3 rounded-full bg-white absolute top-0.5 transition-transform ${server.enabled ? 'translate-x-3.5' : 'translate-x-0.5'}`}
                                             />
                                           </div>
-                                          <span className="hidden sm:inline text-[11px] text-slate-400">
+                                          <span className="hidden sm:inline text-[11px] text-[var(--text-secondary)]">
                                             {server.enabled
                                               ? t('config.nodeEnabled', '已启用')
                                               : t('config.nodeDisabled', '已禁用')}
@@ -1420,13 +1428,9 @@ export default function ConfigModal({
                                           disabled={upstreamServers.length <= 1}
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            if (upstreamServers.length <= 1) return;
-                                            const updated = upstreamServers.filter(
-                                              (_, i) => i !== idx
-                                            );
-                                            setUpstreamServers(updated);
+                                            handleDeleteServer(idx);
                                           }}
-                                          className={`p-1.5 sm:p-1 text-slate-400 hover:text-red-400 transition-colors ${
+                                          className={`p-1 text-[var(--text-secondary)] hover:text-red-500 transition-colors ${
                                             upstreamServers.length <= 1
                                               ? 'opacity-30 cursor-not-allowed'
                                               : 'cursor-pointer'
@@ -1449,7 +1453,7 @@ export default function ConfigModal({
                                             e.stopPropagation();
                                             toggleServerExpand(idx);
                                           }}
-                                          className="p-1 text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                                          className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                                           title={
                                             isExpanded
                                               ? t('config.collapseAll', '折叠')
@@ -1462,100 +1466,16 @@ export default function ConfigModal({
                                         </button>
                                       </div>
                                     </div>
-
-                                    {/* Collapsed State Compact Summary Pills */}
-                                    {!isExpanded && (
-                                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                            server.type === 'direct'
-                                              ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                                              : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                                          }`}
-                                        >
-                                          {server.type === 'direct'
-                                            ? t('config.modeDirectShort', '直连')
-                                            : t('config.modeProxyShort', '代理')}
-                                        </span>
-                                        <span
-                                          className="font-mono text-slate-300 truncate max-w-[280px]"
-                                          title={server.url}
-                                        >
-                                          {compactHost || t('config.noEndpointSet', '未设置端点')}
-                                        </span>
-                                        <span className="text-slate-600">•</span>
-                                        <span
-                                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                                            server.useProxy
-                                              ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                                              : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
-                                          }`}
-                                        >
-                                          {server.useProxy
-                                            ? t('config.egressProxyShort', '代理通道')
-                                            : t('config.egressLocalShort', '本机直连')}
-                                        </span>
-                                        {currentModelCount > 0 && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                                            模型 ×{currentModelCount}
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
                                   </div>
 
+                                  {/* Streamlined Expanded Node Body */}
                                   {isExpanded && (
-                                    <div className="grid grid-cols-12 gap-2 sm:gap-2.5 text-xs animate-in fade-in duration-150">
-                                      {/* Mobile-only Full-Width Segmented Mode Switcher */}
-                                      <div
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="col-span-12 grid grid-cols-2 p-0.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg mt-2 sm:hidden gap-1"
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            const updated = [...upstreamServers];
-                                            let nextUrl = (updated[idx].url || '').trim();
-                                            if (!nextUrl) {
-                                              nextUrl = 'https://generativelanguage.googleapis.com';
-                                            }
-                                            updated[idx] = {
-                                              ...updated[idx],
-                                              type: 'direct',
-                                              url: nextUrl,
-                                            };
-                                            setUpstreamServers(updated);
-                                          }}
-                                          className={`py-1.5 px-2 text-xs rounded-md font-medium text-center transition-all ${
-                                            server.type === 'direct'
-                                              ? 'bg-cyan-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-200'
-                                          }`}
-                                        >
-                                          {t('config.serverTypeDirect', '直连模式 (Direct)')}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            const updated = [...upstreamServers];
-                                            updated[idx] = { ...updated[idx], type: 'proxy' };
-                                            setUpstreamServers(updated);
-                                          }}
-                                          className={`py-1.5 px-2 text-xs rounded-md font-medium text-center transition-all ${
-                                            (server.type || 'proxy') === 'proxy'
-                                              ? 'bg-purple-600 text-white shadow-sm'
-                                              : 'text-slate-400 hover:text-slate-200'
-                                          }`}
-                                        >
-                                          {t('config.serverTypeProxy', '代理模式 (Proxy)')}
-                                        </button>
-                                      </div>
-                                      <div className="col-span-12 grid grid-cols-12 gap-2 sm:gap-2.5">
-                                        <div className="col-span-8 sm:col-span-3 space-y-1">
-                                          <label className="text-[11px] text-slate-400 block">
-                                            {t('config.nodeName', '节点备注名')}
+                                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                                      {/* Primary 12-col row */}
+                                      <div className="grid grid-cols-12 gap-2 sm:gap-2.5">
+                                        <div className="col-span-12 sm:col-span-4 space-y-1">
+                                          <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                                            {t('config.nodeName', '节点名称')}
                                           </label>
                                           <input
                                             type="text"
@@ -1568,16 +1488,42 @@ export default function ConfigModal({
                                               };
                                               setUpstreamServers(updated);
                                             }}
-                                            placeholder={
-                                              server.type === 'direct'
-                                                ? 'e.g. Gemini-Official'
-                                                : 'e.g. HK-Gateway'
-                                            }
-                                            className="w-full ui-input py-1.5 px-2 text-xs"
+                                            placeholder="e.g. Gemini-Official"
+                                            className="w-full ui-input py-1.5 px-2.5 text-xs text-[var(--text-primary)]"
                                           />
                                         </div>
-                                        <div className="col-span-4 sm:col-span-2 space-y-1 sm:order-last">
-                                          <label className="text-[11px] text-slate-400 block">
+                                        <div className="col-span-8 sm:col-span-6 space-y-1">
+                                          <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                                            {t('config.nodeUrl', '接口地址 (URL)')}
+                                          </label>
+                                          <input
+                                            type="text"
+                                            value={server.url}
+                                            onChange={(e) => {
+                                              const updated = [...upstreamServers];
+                                              updated[idx] = {
+                                                ...updated[idx],
+                                                url: e.target.value,
+                                              };
+                                              setUpstreamServers(updated);
+                                            }}
+                                            onBlur={() => {
+                                              const updated = [...upstreamServers];
+                                              let clean = (updated[idx].url || '')
+                                                .trim()
+                                                .replace(/\/+$/, '');
+                                              if (clean && !/^https?:\/\//i.test(clean)) {
+                                                clean = `https://${clean}`;
+                                              }
+                                              updated[idx] = { ...updated[idx], url: clean };
+                                              setUpstreamServers(updated);
+                                            }}
+                                            placeholder="https://generativelanguage.googleapis.com"
+                                            className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
+                                          />
+                                        </div>
+                                        <div className="col-span-4 sm:col-span-2 space-y-1">
+                                          <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
                                             {t('config.nodeWeight', '权重')}
                                           </label>
                                           <input
@@ -1596,192 +1542,144 @@ export default function ConfigModal({
                                               };
                                               setUpstreamServers(updated);
                                             }}
-                                            className="w-full ui-input py-1.5 px-2 text-xs font-mono"
-                                          />
-                                        </div>
-                                        <div className="col-span-12 sm:col-span-7 space-y-1">
-                                          <label className="text-[11px] text-slate-400 block">
-                                            {t('config.nodeUrl', '网关 / 端点 URL')}
-                                          </label>
-                                          <input
-                                            type="text"
-                                            value={server.url}
-                                            onChange={(e) => {
-                                              const updated = [...upstreamServers];
-                                              updated[idx] = {
-                                                ...updated[idx],
-                                                url: e.target.value,
-                                              };
-                                              setUpstreamServers(updated);
-                                            }}
-                                            onBlur={() => {
-                                              const updated = [...upstreamServers];
-                                              let clean = (updated[idx].url || '')
-                                                .trim()
-                                                .replace(/\/+$/, '');
-                                              if (clean && !/^https?:\/\//i.test(clean))
-                                                clean = `https://${clean}`;
-                                              updated[idx] = { ...updated[idx], url: clean };
-                                              setUpstreamServers(updated);
-                                            }}
-                                            placeholder={
-                                              server.type === 'direct'
-                                                ? 'https://generativelanguage.googleapis.com'
-                                                : 'https://api.example.com'
-                                            }
-                                            className="w-full ui-input py-1.5 px-2 text-xs font-mono"
+                                            className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
                                           />
                                         </div>
                                       </div>
 
-                                      {/* Row 2: Allowed Models + Unified Egress Channel */}
-                                      <div className="col-span-12 grid grid-cols-12 gap-2 sm:gap-2.5 items-end">
-                                        <div className="col-span-12 sm:col-span-7 space-y-1">
-                                          <label className="text-[11px] text-slate-400 block">
-                                            {t('config.serverAllowedModelsTitle', '允许模型')}
-                                          </label>
-                                          <div className="relative flex items-center">
-                                            <input
-                                              type="text"
-                                              value={
-                                                serverModelInputs[idx] !== undefined
-                                                  ? serverModelInputs[idx]
-                                                  : (server.allowedModels || []).join(', ')
-                                              }
-                                              onChange={(e) => {
-                                                const val = e.target.value;
-                                                setServerModelInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: val,
-                                                }));
-                                              }}
-                                              onBlur={() => {
-                                                const raw =
-                                                  serverModelInputs[idx] !== undefined
-                                                    ? serverModelInputs[idx]
-                                                    : (server.allowedModels || []).join(', ');
-                                                const parts = raw
-                                                  .split(',')
-                                                  .map((s) => s.trim())
-                                                  .filter(Boolean);
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = {
-                                                  ...updated[idx],
-                                                  allowedModels:
-                                                    parts.length > 0
-                                                      ? Array.from(new Set(parts))
-                                                      : undefined,
-                                                };
-                                                setUpstreamServers(updated);
-                                                setServerModelInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: parts.join(', '),
-                                                }));
-                                              }}
-                                              placeholder={t(
-                                                'config.serverAllowedModelsPlaceholder',
-                                                '全部模型 (逗号分隔过滤)'
-                                              )}
-                                              className="w-full ui-input py-1.5 px-2 text-xs font-mono pr-8"
-                                            />
-                                            {(() => {
-                                              const currentVal =
-                                                serverModelInputs[idx] !== undefined
-                                                  ? serverModelInputs[idx]
-                                                  : (server.allowedModels || []).join(', ');
-                                              const count = currentVal
-                                                .split(',')
-                                                .map((s) => s.trim())
-                                                .filter(Boolean).length;
-                                              if (count <= 1) return null;
-                                              return (
-                                                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none z-10 flex items-center">
-                                                  <span
-                                                    className="text-[9px] font-mono font-bold text-blue-400 bg-[var(--bg-surface-sub)] border border-blue-500/40 shadow-sm px-1 py-0.5 rounded leading-none select-none"
-                                                    title={`${count} models configured`}
-                                                  >
-                                                    ×{count}
-                                                  </span>
-                                                </div>
-                                              );
-                                            })()}
-                                          </div>
-                                        </div>
+                                      {/* Collapsible per-node advanced toggle */}
+                                      <div className="pt-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleAdvancedExpand(idx)}
+                                          className="inline-flex items-center space-x-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors cursor-pointer select-none"
+                                        >
+                                          <ChevronDown
+                                            className={`w-3.5 h-3.5 transition-transform duration-200 ${isAdvancedExpanded ? 'rotate-180' : ''}`}
+                                          />
+                                          <span>
+                                            {t(
+                                              'config.nodeAdvancedOptions',
+                                              '高级选项（模型过滤 / 专属密钥池）'
+                                            )}
+                                          </span>
+                                          {currentModelCount > 0 && (
+                                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                              模型 ×{currentModelCount}
+                                            </span>
+                                          )}
+                                          {currentKeyCount > 0 && (
+                                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                                              Key ×{currentKeyCount}
+                                            </span>
+                                          )}
+                                        </button>
 
-                                        <div className="col-span-12 sm:col-span-5 space-y-1">
-                                          <div className="flex items-center justify-between">
-                                            <div className="flex items-center space-x-1.5">
-                                              <ArrowRightLeft
-                                                className={`w-3.5 h-3.5 shrink-0 ${server.type === 'direct' ? 'text-cyan-400' : 'text-indigo-400'}`}
-                                              />
-                                              <span
-                                                className={`text-[11px] font-semibold ${server.type === 'direct' ? 'text-cyan-400' : 'text-slate-300'}`}
-                                              >
-                                                {t('config.egressChannelTitle', '出口通道')}
-                                              </span>
-                                            </div>
-                                            {server.useProxy ? (
-                                              proxyUrl.trim() ? (
-                                                <span
-                                                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded border truncate max-w-[160px] ${
-                                                    server.type === 'direct'
-                                                      ? 'text-cyan-300 bg-slate-800/80 border-cyan-500/30'
-                                                      : 'text-indigo-300 bg-slate-800/80 border-indigo-500/30'
-                                                  }`}
-                                                  title={proxyUrl.trim()}
-                                                >
-                                                  {t(
-                                                    'config.viaGlobalProxyBadge',
-                                                    '全局代理: {proxy}'
-                                                  ).replace('{proxy}', proxyUrl.trim())}
-                                                </span>
-                                              ) : (
-                                                <span className="text-[10px] font-medium text-amber-300 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-500/30">
-                                                  {t(
-                                                    'config.globalProxyNotConfigured',
-                                                    '需配置全局代理'
+                                        {isAdvancedExpanded && (
+                                          <div className="mt-2.5 p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-3 animate-in fade-in duration-150">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                              {/* Allowed Models */}
+                                              <div className="space-y-1">
+                                                <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                                                  {t('config.serverAllowedModelsTitle', '允许模型')}
+                                                </label>
+                                                <input
+                                                  type="text"
+                                                  value={
+                                                    serverModelInputs[idx] !== undefined
+                                                      ? serverModelInputs[idx]
+                                                      : (server.allowedModels || []).join(', ')
+                                                  }
+                                                  onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setServerModelInputs((prev) => ({
+                                                      ...prev,
+                                                      [idx]: val,
+                                                    }));
+                                                  }}
+                                                  onBlur={() => {
+                                                    const parts = parseServerModelsInput(
+                                                      serverModelInputs[idx],
+                                                      server.allowedModels
+                                                    );
+                                                    const updated = [...upstreamServers];
+                                                    updated[idx] = {
+                                                      ...updated[idx],
+                                                      allowedModels:
+                                                        parts.length > 0 ? parts : undefined,
+                                                    };
+                                                    setUpstreamServers(updated);
+                                                    setServerModelInputs((prev) => ({
+                                                      ...prev,
+                                                      [idx]: parts.join(', '),
+                                                    }));
+                                                  }}
+                                                  placeholder={t(
+                                                    'config.serverAllowedModelsPlaceholder',
+                                                    '全部模型 (逗号分隔过滤)'
                                                   )}
-                                                </span>
-                                              )
-                                            ) : null}
+                                                  className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
+                                                />
+                                              </div>
+
+                                              {/* Gemini API Keys */}
+                                              <div className="space-y-1">
+                                                <div className="flex items-center justify-between">
+                                                  <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                                                    {t(
+                                                      'config.serverApiKeys',
+                                                      'Gemini API Keys (直连密钥池)'
+                                                    )}
+                                                  </label>
+                                                  {currentKeyCount > 0 && (
+                                                    <span className="text-[10px] text-[var(--text-secondary)] font-mono">
+                                                      {t(
+                                                        'config.serverApiKeysHelp',
+                                                        '{count} 个密钥'
+                                                      ).replace('{count}', String(currentKeyCount))}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <textarea
+                                                  rows={2}
+                                                  value={
+                                                    serverKeyInputs[idx] !== undefined
+                                                      ? serverKeyInputs[idx]
+                                                      : (server.apiKeys || []).join('\n')
+                                                  }
+                                                  onChange={(e) => {
+                                                    const val = e.target.value;
+                                                    setServerKeyInputs((prev) => ({
+                                                      ...prev,
+                                                      [idx]: val,
+                                                    }));
+                                                  }}
+                                                  onBlur={() => {
+                                                    const keys = parseServerApiKeysInput(
+                                                      serverKeyInputs[idx],
+                                                      server.apiKeys
+                                                    );
+                                                    const updated = [...upstreamServers];
+                                                    updated[idx] = {
+                                                      ...updated[idx],
+                                                      apiKeys: keys.length > 0 ? keys : undefined,
+                                                    };
+                                                    setUpstreamServers(updated);
+                                                    setServerKeyInputs((prev) => ({
+                                                      ...prev,
+                                                      [idx]: keys.join('\n'),
+                                                    }));
+                                                  }}
+                                                  placeholder={t(
+                                                    'config.serverApiKeysPlaceholder',
+                                                    '每行一个 API Key，请求将在配置的 Key 之间均衡轮询负载'
+                                                  )}
+                                                  className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)] leading-relaxed"
+                                                />
+                                              </div>
+                                            </div>
                                           </div>
-                                          <div className="grid grid-cols-2 p-0.5 rounded-md bg-slate-950 border border-slate-700/80 h-[30px]">
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = { ...updated[idx], useProxy: false };
-                                                setUpstreamServers(updated);
-                                              }}
-                                              className={`h-full flex items-center justify-center text-[10px] rounded font-medium transition-all ${
-                                                !server.useProxy
-                                                  ? server.type === 'direct'
-                                                    ? 'bg-cyan-600 text-white shadow-xs font-semibold'
-                                                    : 'bg-indigo-600 text-white shadow-xs font-semibold'
-                                                  : 'text-slate-400 hover:text-slate-200'
-                                              }`}
-                                            >
-                                              {t('config.egressLocalShort', '本机直连')}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = { ...updated[idx], useProxy: true };
-                                                setUpstreamServers(updated);
-                                              }}
-                                              className={`h-full flex items-center justify-center text-[10px] rounded font-medium transition-all ${
-                                                Boolean(server.useProxy)
-                                                  ? server.type === 'direct'
-                                                    ? 'bg-cyan-600 text-white shadow-xs font-semibold'
-                                                    : 'bg-indigo-600 text-white shadow-xs font-semibold'
-                                                  : 'text-slate-400 hover:text-slate-200'
-                                              }`}
-                                            >
-                                              {t('config.egressProxyShort', '代理通道')}
-                                            </button>
-                                          </div>
-                                        </div>
+                                        )}
                                       </div>
                                     </div>
                                   )}
@@ -1791,23 +1689,8 @@ export default function ConfigModal({
 
                             <button
                               type="button"
-                              onClick={() => {
-                                const newIndex = upstreamServers.length;
-                                const updated: UpstreamServerConfig[] = [
-                                  ...upstreamServers,
-                                  {
-                                    url: 'https://generativelanguage.googleapis.com',
-                                    weight: 1,
-                                    enabled: true,
-                                    name: '',
-                                    type: 'direct',
-                                    apiKeys: [],
-                                  },
-                                ];
-                                setUpstreamServers(updated);
-                                setExpandedServers({ [newIndex]: true });
-                              }}
-                              className="w-full py-2.5 px-3 border border-dashed border-[var(--border-subtle)] hover:border-indigo-500/50 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-indigo-400 transition-colors flex items-center justify-center space-x-1.5 bg-[var(--bg-surface)] hover:bg-indigo-500/5"
+                              onClick={handleAddServer}
+                              className="w-full py-2.5 px-3 border border-dashed border-[var(--border-subtle)] hover:border-indigo-500/50 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-indigo-400 transition-colors flex items-center justify-center space-x-1.5 bg-[var(--bg-surface)] hover:bg-indigo-500/5 cursor-pointer"
                               title={t('config.addUpstreamServer', '添加上游节点')}
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -1816,74 +1699,73 @@ export default function ConfigModal({
                           </div>
                         </div>
 
-                        {/* Global Network & Timeout Parameters */}
-                        <div className="pt-2 border-t border-slate-700/60 space-y-3">
-                          <div className="flex items-center space-x-2 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                            <Sliders className="w-3 h-3 text-slate-400" />
-                            <span>{t('config.globalNetworkGroup', '全局网络与超时策略')}</span>
-                          </div>
+                        {/* Collapsible Bottom Advanced Network & Timeout Panel */}
+                        <div className="pt-2 border-t border-[var(--border-subtle)]">
+                          <button
+                            type="button"
+                            onClick={() => setShowAdvancedNetwork(!showAdvancedNetwork)}
+                            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer text-left"
+                          >
+                            <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
+                              <Sliders className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+                              <span>
+                                {t('config.advancedNetworkOptions', '高级网络与超时参数')}
+                              </span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
+                                {upstreamTimeoutMs} ms
+                                {countTokensModel ? ` · ${countTokensModel}` : ''}
+                              </span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 text-[var(--text-secondary)] transition-transform duration-200 ${showAdvancedNetwork ? 'rotate-180' : ''}`}
+                              />
+                            </div>
+                          </button>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-300 block">
-                                UPSTREAM_TIMEOUT_MS
-                              </label>
-                              <div className="relative">
-                                <input
-                                  type="number"
-                                  value={upstreamTimeoutMs}
-                                  onChange={(e) =>
-                                    setUpstreamTimeoutMs(parseInt(e.target.value, 10) || 0)
-                                  }
-                                  className="w-full ui-input p-2 text-xs font-mono"
-                                />
-                                <span className="absolute right-2.5 top-2 text-[11px] text-slate-500 font-mono">
-                                  ms
-                                </span>
+                          {showAdvancedNetwork && (
+                            <div className="mt-3 p-3.5 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] animate-in fade-in duration-150">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div className="space-y-1.5">
+                                  <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                                    {t('config.upstreamTimeoutTitle', '请求超时时间')}
+                                  </label>
+                                  <div className="relative">
+                                    <input
+                                      type="number"
+                                      value={upstreamTimeoutMs}
+                                      onChange={(e) =>
+                                        setUpstreamTimeoutMs(parseInt(e.target.value, 10) || 0)
+                                      }
+                                      className="w-full ui-input p-2 text-xs font-mono text-[var(--text-primary)]"
+                                    />
+                                    <span className="absolute right-2.5 top-2 text-[11px] text-[var(--text-secondary)] font-mono">
+                                      ms
+                                    </span>
+                                  </div>
+                                  <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
+                                    {t('config.upstreamTimeoutDesc')}
+                                  </p>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                                    {t('config.countTokensModelTitle', 'Token 计数模型')}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={countTokensModel}
+                                    onChange={(e) => setCountTokensModel(e.target.value)}
+                                    placeholder="e.g. gemini-2.5-flash"
+                                    className="w-full ui-input p-2 text-xs font-mono text-[var(--text-primary)]"
+                                  />
+                                  <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
+                                    {t('config.countTokensDesc')}
+                                  </p>
+                                </div>
                               </div>
-                              <p className="hidden sm:block text-[10px] text-slate-400">
-                                {t('config.upstreamTimeoutDesc')}
-                              </p>
                             </div>
-
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-300 block">
-                                COUNT_TOKENS_MODEL
-                              </label>
-                              <input
-                                type="text"
-                                value={countTokensModel}
-                                onChange={(e) => setCountTokensModel(e.target.value)}
-                                placeholder="e.g. gemini-2.5-flash"
-                                className="w-full ui-input p-2 text-xs font-mono"
-                              />
-                              <p className="hidden sm:block text-[10px] text-slate-400">
-                                {t('config.countTokensDesc')}
-                              </p>
-                            </div>
-
-                            <div className="col-span-1 sm:col-span-2 space-y-1">
-                              <label className="text-[11px] font-semibold text-slate-300 block">
-                                {t('config.globalProxyTitle', '全局出站代理')}
-                              </label>
-                              <input
-                                type="text"
-                                value={proxyUrl}
-                                onChange={(e) => setProxyUrl(e.target.value)}
-                                placeholder={t(
-                                  'config.globalProxyPlaceholder',
-                                  'http://127.0.0.1:7890 或 socks5://127.0.0.1:10808 (留空直连)'
-                                )}
-                                className="w-full ui-input p-2 text-xs font-mono"
-                              />
-                              <p className="hidden sm:block text-[10px] text-slate-400">
-                                {t(
-                                  'config.globalProxyDesc',
-                                  '支持 HTTP / HTTPS / SOCKS5 代理。服务器无法直连 Google 时配置'
-                                )}
-                              </p>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1894,18 +1776,13 @@ export default function ConfigModal({
                 {activeTab === 'instructions' && (
                   <div className="space-y-3.5 sm:space-y-4 animate-in fade-in duration-150">
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-                      <div className="hidden sm:flex items-center space-x-2 text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                        <FileCode className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>{t('config.translationGroup')}</span>
-                      </div>
-
                       {/* STRIP_SYSTEM_FINGERPRINTS Toggle Switch */}
                       <div className="ui-card-sub p-3 sm:p-4 flex items-center justify-between gap-3">
                         <div>
-                          <span className="text-xs font-semibold text-slate-200 block">
+                          <span className="text-xs font-semibold text-[var(--text-primary)] block">
                             {t('config.stripFingerprintsTitle')}
                           </span>
-                          <p className="hidden sm:block text-[10px] text-slate-400 mt-0.5">
+                          <p className="hidden sm:block text-[10px] text-[var(--text-secondary)] mt-0.5">
                             {t('config.stripFingerprintsDesc')}
                           </p>
                         </div>
@@ -1931,10 +1808,10 @@ export default function ConfigModal({
                       <div className="ui-card-sub p-3 sm:p-4 space-y-3">
                         <div className="flex items-start sm:items-center justify-between gap-2 flex-col sm:flex-row">
                           <div>
-                            <span className="text-xs font-semibold text-slate-200 block">
+                            <span className="text-xs font-semibold text-[var(--text-primary)] block">
                               {t('config.ignoredToolsTitle')}
                             </span>
-                            <p className="text-[10px] text-slate-400 mt-0.5">
+                            <p className="text-[10px] text-[var(--text-secondary)] mt-0.5">
                               {t('config.ignoredToolsDesc')}
                             </p>
                           </div>
@@ -2012,46 +1889,46 @@ export default function ConfigModal({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-200 block">
-                          CUSTOM_SYSTEM_INSTRUCTION
+                        <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                          {t('config.customInstructionTitle')}
                         </label>
                         <textarea
                           rows={2}
                           value={customSystemInstruction}
                           onChange={(e) => setCustomSystemInstruction(e.target.value)}
                           placeholder={t('config.customInstructionPlaceholder')}
-                          className="w-full ui-input p-2.5 text-xs leading-relaxed"
+                          className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-200 block">
-                          EPHEMERAL_USER_MESSAGES
+                        <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                          {t('config.ephemeralUserMessagesTitle')}
                         </label>
                         <textarea
                           rows={2}
                           value={ephemeralUserMessagesText}
                           onChange={(e) => setEphemeralUserMessagesText(e.target.value)}
                           placeholder={t('config.ephemeralUserMessagesPlaceholder')}
-                          className="w-full ui-input p-2.5 text-xs leading-relaxed"
+                          className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
                         />
-                        <p className="hidden sm:block text-[10px] text-slate-400">
+                        <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
                           {t('config.ephemeralUserMessagesDesc')}
                         </p>
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-200 block">
-                          EPHEMERAL_SYSTEM_MESSAGES
+                        <label className="text-xs font-semibold text-[var(--text-primary)] block">
+                          {t('config.ephemeralSystemMessagesTitle')}
                         </label>
                         <textarea
                           rows={2}
                           value={ephemeralSystemMessagesText}
                           onChange={(e) => setEphemeralSystemMessagesText(e.target.value)}
                           placeholder={t('config.ephemeralSystemMessagesPlaceholder')}
-                          className="w-full ui-input p-2.5 text-xs leading-relaxed"
+                          className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
                         />
-                        <p className="hidden sm:block text-[10px] text-slate-400">
+                        <p className="hidden sm:block text-[10px] text-[var(--text-secondary)]">
                           {t('config.ephemeralSystemMessagesDesc')}
                         </p>
                       </div>
@@ -2382,17 +2259,12 @@ export default function ConfigModal({
                 {activeTab === 'security' && (
                   <div className="space-y-3.5 sm:space-y-4 animate-in fade-in duration-150">
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
-                      <div className="hidden sm:flex items-center space-x-2 text-xs font-bold text-purple-400 uppercase tracking-wider">
-                        <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-                        <span>{t('config.securityGroup')}</span>
-                      </div>
-
                       <div className="ui-card-sub p-3 sm:p-4 space-y-1 sm:space-y-2">
-                        <div className="flex items-center space-x-2 text-xs font-semibold text-slate-200">
+                        <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
                           <Info className="w-4 h-4 text-indigo-400" />
                           <span>{t('config.adminSecretTitle')}</span>
                         </div>
-                        <p className="hidden sm:block text-[11px] text-slate-400 leading-relaxed">
+                        <p className="hidden sm:block text-[11px] text-[var(--text-secondary)] leading-relaxed">
                           {t('config.adminSecretDesc')}
                         </p>
                       </div>
@@ -2402,7 +2274,7 @@ export default function ConfigModal({
                           <AlertCircle className="w-4 h-4 text-rose-400" />
                           <span>{t('config.factoryResetTitle')}</span>
                         </div>
-                        <p className="hidden sm:block text-[11px] text-slate-400">
+                        <p className="hidden sm:block text-[11px] text-[var(--text-secondary)]">
                           {t('config.factoryResetDesc')}
                         </p>
                         <button

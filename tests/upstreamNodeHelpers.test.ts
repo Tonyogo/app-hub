@@ -21,11 +21,7 @@ describe('upstreamNodeHelpers', () => {
 
   it('resolveServerDisplayName prefers custom name, then hostname, then indexed fallback', () => {
     expect(
-      resolveServerDisplayName(
-        { name: 'HK-Gateway', url: 'https://hk.example.com' },
-        0,
-        '节点'
-      )
+      resolveServerDisplayName({ name: 'HK-Gateway', url: 'https://hk.example.com' }, 0, '节点')
     ).toBe('HK-Gateway');
     expect(
       resolveServerDisplayName(

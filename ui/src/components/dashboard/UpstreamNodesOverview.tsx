@@ -109,7 +109,6 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
       {/* 2-Column Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {summary.map((node: UpstreamNodeSummaryItem) => {
-          const isDirect = node.type === 'direct';
           const probe = probeMap.get(node.serverIndex);
           const isProbeDown = probe && !probe.healthy && node.enabled;
 
@@ -120,7 +119,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                 node.isIsolated ? 'border-rose-500/30' : isProbeDown ? 'border-amber-500/30' : ''
               }`}
             >
-              {/* Row 1: Node Title, Weight, DIRECT/PROXY Badge & Status Pill */}
+              {/* Row 1: Node Title, Weight & Status Pill */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
                   <span className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
@@ -128,9 +127,6 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   </span>
                   <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] shrink-0">
                     {t('dashboard.nodeWeightLabel', '权重')}: {node.weight}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
-                    {isDirect ? 'DIRECT' : 'PROXY'}
                   </span>
                 </div>
 

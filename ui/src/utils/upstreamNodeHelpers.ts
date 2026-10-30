@@ -179,9 +179,32 @@ export function calculateUpstreamNodeSummary(
 
     series.forEach((point) => {
       if (!point || !point.modelNodes || typeof point.modelNodes !== 'object') return;
-      Object.values(point.modelNodes).forEach((nodeMap) => {
+      const modelNodes = point.modelNodes as Record<
+        string,
+        Record<
+          string,
+          {
+            requests?: number;
+            success?: number;
+            error?: number;
+            totalDuration?: number;
+            durationCount?: number;
+          }
+        >
+      >;
+      Object.values(modelNodes).forEach((nodeMap) => {
         if (!nodeMap || typeof nodeMap !== 'object') return;
-        const m = nodeMap[nodeKey] || nodeMap[`node_${nodeKey}`];
+        const map = nodeMap as Record<
+          string,
+          {
+            requests?: number;
+            success?: number;
+            error?: number;
+            totalDuration?: number;
+            durationCount?: number;
+          }
+        >;
+        const m = map[nodeKey] || map[`node_${nodeKey}`];
         if (m) {
           requests += Number(m.requests) || 0;
           success += Number(m.success) || 0;

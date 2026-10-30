@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronDown, Check, Zap, ArrowRightLeft } from 'lucide-react';
+import { ChevronDown, Check, ArrowRightLeft } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 
 export type EffortLevel = 'low' | 'medium' | 'high';
@@ -100,9 +100,6 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         data-testid="effort-selector-trigger"
       >
         <SignalBars level={safeEffortLevel} />
-        {safeEffortLevel === 'high' && (
-          <Zap className="w-3 h-3 text-amber-500 fill-amber-500/30 shrink-0" />
-        )}
         <span className="hidden sm:inline font-semibold">{t(`effort.${safeEffortLevel}`)}</span>
         <ChevronDown
           className={`hidden sm:inline w-3 h-3 transition-transform duration-200 opacity-60 ${isOpen ? 'rotate-180' : ''}`}
@@ -148,9 +145,6 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                 <div className="flex items-start space-x-2.5 min-w-0">
                   <div className="pt-0.5 shrink-0 flex items-center space-x-1">
                     <SignalBars level={lvl} />
-                    {lvl === 'high' && (
-                      <Zap className="w-3 h-3 text-amber-500 fill-amber-500/30 shrink-0" />
-                    )}
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center space-x-1.5">

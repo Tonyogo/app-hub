@@ -2123,9 +2123,6 @@ export default function ConfigModal({
                                       />
                                     </div>
                                     <span className="truncate">{t(`effort.${lvl}`)}</span>
-                                    {lvl === 'high' && (
-                                      <Zap className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                                    )}
                                   </div>
                                   <div className="flex items-center space-x-1 shrink-0">
                                     <span className="text-[10px] font-mono text-[var(--text-secondary)] bg-black/5 dark:bg-white/10 px-1 py-0.2 rounded">

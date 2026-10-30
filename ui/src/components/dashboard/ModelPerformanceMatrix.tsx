@@ -310,11 +310,11 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                   {/* Total Requests */}
                   <th
-                    className="py-2.5 px-3 font-semibold text-right cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className="py-2.5 px-3 font-semibold cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
                     onClick={() => handleSort('requests')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
-                    <div className="flex items-center justify-end space-x-1.5">
+                    <div className="flex items-center space-x-1.5">
                       <span>{t('dashboard.totalTransactions', '总调用量')}</span>
                       {renderSortIcon('requests')}
                     </div>
@@ -449,7 +449,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       </td>
 
                       {/* Total Requests */}
-                      <td className="py-3 px-3 text-right font-bold tabular-nums text-indigo-400">
+                      <td className="py-3 px-3 font-bold tabular-nums text-indigo-400">
                         {item.requests.toLocaleString()}
                       </td>
 

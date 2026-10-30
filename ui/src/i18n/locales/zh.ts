@@ -15,6 +15,8 @@ export const zh: Translations = {
     themeSystem: '跟随系统',
     themeToggle: '切换主题 (深色 / 浅色 / 系统)',
     github: 'GitHub 源码',
+    more: '更多',
+    back: '返回',
   },
   accounts: {
     title: '账号管理',
@@ -253,6 +255,7 @@ export const zh: Translations = {
   },
   logs: {
     title: '请求日志列表',
+    detailTitle: '请求详情',
     searchPlaceholder: '按模型 / 路径 / 文件名过滤...',
     copyFilename: '复制文件名',
     filenameCopied: '文件名已复制！',

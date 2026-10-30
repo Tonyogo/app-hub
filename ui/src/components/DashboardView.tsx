@@ -369,7 +369,7 @@ export default function DashboardView({
     <div className="space-y-2.5 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
       {/* Tier 1: Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-        <div>
+        <div className="hidden md:block">
           <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tracking-tight flex items-center space-x-2">
             <span>{t('dashboard.title')}</span>
             <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
@@ -379,7 +379,7 @@ export default function DashboardView({
         </div>
 
         {/* Time Range Selector */}
-        <div className="ui-tab-container">
+        <div className="ui-tab-container w-full sm:w-auto justify-between sm:justify-start">
           <span className="text-[10px] text-slate-500 uppercase font-semibold px-1.5 sm:px-2 tracking-wider select-none">
             {t('dashboard.timeRange')}
           </span>
@@ -388,7 +388,7 @@ export default function DashboardView({
               key={r}
               type="button"
               onClick={() => setRange(r)}
-              className={`ui-tab-pill font-mono px-1.5 sm:px-3 py-0.5 sm:py-1.5 text-[11px] sm:text-xs ${
+              className={`ui-tab-pill font-mono px-1.5 sm:px-3 py-0.5 sm:py-1.5 text-[11px] sm:text-xs flex-1 sm:flex-initial text-center ${
                 range === r ? 'ui-tab-pill-active' : ''
               }`}
             >

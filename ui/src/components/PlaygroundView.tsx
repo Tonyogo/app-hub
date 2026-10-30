@@ -31,6 +31,7 @@ import {
   extractNonStreamResult,
   buildPlaygroundCurlCommand,
 } from '../utils/playgroundChatHelper';
+import { getInitialPlaygroundSettingsOpen } from '../utils/mobileViewportHelper';
 import MarkdownContent from './chat/MarkdownContent';
 import ThinkingBlock from './chat/ThinkingBlock';
 
@@ -58,7 +59,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [systemInstruction, setSystemInstruction] = useState<string>('');
   const [isSystemOpen, setIsSystemOpen] = useState<boolean>(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(true);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
+    getInitialPlaygroundSettingsOpen()
+  );
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
 
   // UI feedback states
@@ -406,7 +409,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   ];
 
   return (
-    <div className="flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden rounded-xl border border-[var(--border-subtle)] shadow-sm">
+    <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden rounded-xl border border-[var(--border-subtle)] shadow-sm">
       {/* Main Chat Column */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)]">
         {/* Top Header Bar */}
@@ -772,248 +775,256 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
       </div>
 
-      {/* Right Run Settings Sidebar */}
+      {/* Right Run Settings Sidebar / Mobile Overlay Drawer */}
       {isSettingsOpen && (
-        <div className="w-72 sm:w-80 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
-          {/* Sidebar Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
-            <div className="flex items-center space-x-2">
-              <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
-              <span className="font-semibold text-xs text-[var(--text-primary)]">
-                {t('playground.runSettings', 'Run Settings')}
-              </span>
-            </div>
-            <button
-              onClick={() => setIsSettingsOpen(false)}
-              className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-              title="Close settings"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+        <>
+          {/* Mobile-only backdrop */}
+          <div
+            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            onClick={() => setIsSettingsOpen(false)}
+          />
 
-          <div className="p-4 space-y-5 flex-1 overflow-y-auto">
-            {/* Model Selection */}
-            <div>
-              <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
-                {t('playground.model', 'Model')}
-              </label>
-              <div className="space-y-1.5 mb-2">
-                {PLAYGROUND_DEFAULT_MODELS.map((m) => (
+          <div className="fixed right-0 top-12 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
+            {/* Sidebar Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+              <div className="flex items-center space-x-2">
+                <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
+                <span className="font-semibold text-xs text-[var(--text-primary)]">
+                  {t('playground.runSettings', 'Run Settings')}
+                </span>
+              </div>
+              <button
+                onClick={() => setIsSettingsOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                title="Close settings"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-5 flex-1 overflow-y-auto">
+              {/* Model Selection */}
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
+                  {t('playground.model', 'Model')}
+                </label>
+                <div className="space-y-1.5 mb-2">
+                  {PLAYGROUND_DEFAULT_MODELS.map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => handleSelectModel(m)}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-all border flex items-center justify-between ${
+                        model === m && !isCustomModel
+                          ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-medium'
+                          : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
+                      }`}
+                    >
+                      <span>{m}</span>
+                      {model === m && !isCustomModel && (
+                        <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 ml-1.5" />
+                      )}
+                    </button>
+                  ))}
+
+                  {/* Custom Model Card */}
                   <button
-                    key={m}
-                    onClick={() => handleSelectModel(m)}
+                    onClick={handleSelectCustomModel}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-all border flex items-center justify-between ${
-                      model === m && !isCustomModel
+                      isCustomModel
                         ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-medium'
                         : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
                     }`}
                   >
-                    <span>{m}</span>
-                    {model === m && !isCustomModel && (
+                    <span>{t('playground.customModel', 'Custom Model')}</span>
+                    {isCustomModel && (
                       <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 ml-1.5" />
                     )}
                   </button>
-                ))}
-
-                {/* Custom Model Card */}
-                <button
-                  onClick={handleSelectCustomModel}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-all border flex items-center justify-between ${
-                    isCustomModel
-                      ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-medium'
-                      : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
-                  }`}
-                >
-                  <span>{t('playground.customModel', 'Custom Model')}</span>
-                  {isCustomModel && (
-                    <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 ml-1.5" />
-                  )}
-                </button>
-              </div>
-
-              {isCustomModel && (
-                <input
-                  type="text"
-                  value={customModelName}
-                  onChange={(e) => setCustomModelName(e.target.value)}
-                  placeholder={t(
-                    'playground.customModelPlaceholder',
-                    'Enter model ID, e.g. gemini-2.5-pro'
-                  )}
-                  className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              )}
-            </div>
-
-            {/* Protocol Switcher */}
-            <div>
-              <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
-                {t('playground.protocol', 'API Protocol')}
-              </label>
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
-                <button
-                  onClick={() => setProtocol('gemini')}
-                  className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
-                    protocol === 'gemini'
-                      ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Gemini /v1beta
-                </button>
-                <button
-                  onClick={() => setProtocol('claude')}
-                  className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
-                    protocol === 'claude'
-                      ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Claude /v1
-                </button>
-              </div>
-            </div>
-
-            {/* Thinking Mode Toggle */}
-            <div className="pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{t('playground.thinkingMode', 'Thinking Mode')}</span>
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                    {t('playground.thinkingModeDesc', 'Include chain-of-thought reasoning')}
-                  </div>
                 </div>
-                <button
-                  onClick={() => setThinkingEnabled(!thinkingEnabled)}
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
-                    thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                      thinkingEnabled ? 'translate-x-5' : 'translate-x-0'
-                    }`}
+
+                {isCustomModel && (
+                  <input
+                    type="text"
+                    value={customModelName}
+                    onChange={(e) => setCustomModelName(e.target.value)}
+                    placeholder={t(
+                      'playground.customModelPlaceholder',
+                      'Enter model ID, e.g. gemini-2.5-pro'
+                    )}
+                    className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
-                </button>
-              </div>
-            </div>
-
-            {/* Stream Toggle */}
-            <div className="pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('playground.streaming', 'Streaming')}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                    {t('playground.streamingDesc', 'Real-time SSE token stream')}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setStream(!stream)}
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
-                    stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                      stream ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            {/* Temperature Slider */}
-            <div className="pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-[var(--text-primary)]">
-                  {t('playground.temperature', 'Temperature')}
-                </label>
-                <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
-                  {temperature.toFixed(1)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="2"
-                step="0.1"
-                value={temperature}
-                onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
-              />
-              <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
-                <span>0.0 (Precise)</span>
-                <span>1.0</span>
-                <span>2.0 (Creative)</span>
-              </div>
-            </div>
-
-            {/* Max Output Tokens */}
-            <div className="pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-[var(--text-primary)]">
-                  {t('playground.maxTokens', 'Max Output Tokens')}
-                </label>
-                <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400">
-                  {maxTokens}
-                </span>
-              </div>
-              <input
-                type="number"
-                min="256"
-                max="65536"
-                step="256"
-                value={maxTokens}
-                onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 8192)}
-                className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
-
-            {/* Custom API Key */}
-            <div className="pt-2 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-[var(--text-primary)]">
-                  {t('playground.customApiKey', 'Custom API Key')}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey(!showApiKey)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
-                >
-                  {showApiKey ? (
-                    <EyeOff className="w-3.5 h-3.5" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={t(
-                    'playground.customApiKeyPlaceholder',
-                    'Leave empty to use admin key or pool'
-                  )}
-                  className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div>
-              <p className="text-[10px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                {t(
-                  'playground.customApiKeyDesc',
-                  'Optional override. Falls back to configured admin secret or upstream pool.'
                 )}
-              </p>
+              </div>
+
+              {/* Protocol Switcher */}
+              <div>
+                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
+                  {t('playground.protocol', 'API Protocol')}
+                </label>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
+                  <button
+                    onClick={() => setProtocol('gemini')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
+                      protocol === 'gemini'
+                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Gemini /v1beta
+                  </button>
+                  <button
+                    onClick={() => setProtocol('claude')}
+                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
+                      protocol === 'claude'
+                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Claude /v1
+                  </button>
+                </div>
+              </div>
+
+              {/* Thinking Mode Toggle */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>{t('playground.thinkingMode', 'Thinking Mode')}</span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {t('playground.thinkingModeDesc', 'Include chain-of-thought reasoning')}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setThinkingEnabled(!thinkingEnabled)}
+                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
+                      thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <div
+                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                        thinkingEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Stream Toggle */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      {t('playground.streaming', 'Streaming')}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {t('playground.streamingDesc', 'Real-time SSE token stream')}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setStream(!stream)}
+                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
+                      stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <div
+                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                        stream ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Temperature Slider */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.temperature', 'Temperature')}
+                  </label>
+                  <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                    {temperature.toFixed(1)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="2"
+                  step="0.1"
+                  value={temperature}
+                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                />
+                <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
+                  <span>0.0 (Precise)</span>
+                  <span>1.0</span>
+                  <span>2.0 (Creative)</span>
+                </div>
+              </div>
+
+              {/* Max Output Tokens */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.maxTokens', 'Max Output Tokens')}
+                  </label>
+                  <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400">
+                    {maxTokens}
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  min="256"
+                  max="65536"
+                  step="256"
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 8192)}
+                  className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+              </div>
+
+              {/* Custom API Key */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.customApiKey', 'Custom API Key')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
+                  >
+                    {showApiKey ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={t(
+                      'playground.customApiKeyPlaceholder',
+                      'Leave empty to use admin key or pool'
+                    )}
+                    className="w-full text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+                <p className="text-[10px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                  {t(
+                    'playground.customApiKeyDesc',
+                    'Optional override. Falls back to configured admin secret or upstream pool.'
+                  )}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

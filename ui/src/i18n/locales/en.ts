@@ -13,6 +13,8 @@ export const en = {
     themeSystem: 'System Default',
     themeToggle: 'Toggle Theme (Dark / Light / System)',
     github: 'GitHub Repository',
+    more: 'More',
+    back: 'Back',
   },
   accounts: {
     title: 'Account Management',
@@ -255,6 +257,7 @@ export const en = {
   },
   logs: {
     title: 'Request Logs',
+    detailTitle: 'Request Detail',
     searchPlaceholder: 'Filter model / path / filename...',
     copyFilename: 'Copy filename',
     filenameCopied: 'Filename copied!',

@@ -158,10 +158,20 @@ describe('Worker Routes Integration', () => {
     );
     expect(detailRes.status).toBe(200);
     const detail = (await detailRes.json()) as any;
-    expect(detail.client_req.model).toBe('claude-3-5-sonnet');
-    expect(detail.gem_req.model).toBe('claude-sonnet-4-5');
-    expect(Array.isArray(detail.claude_res)).toBe(true);
-    expect(detail.claude_res[1].delta.text).toBe('Hi there');
+    expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
+    expect(detail.upstreamRequest.model).toBe('claude-sonnet-4-5');
+    expect(Array.isArray(detail.response)).toBe(true);
+    expect(detail.response[1].delta.text).toBe('Hi there');
+    expect(detail.client_req).toBeUndefined();
+    expect(detail.gem_req).toBeUndefined();
+    expect(detail.gem_res).toBeUndefined();
+    expect(detail.claude_res).toBeUndefined();
+    expect(detail.is_stream).toBeUndefined();
+    expect(detail.server_index).toBeUndefined();
+    expect(detail.duration).toBeUndefined();
+    expect(detail.r2Key).toBeUndefined();
+    expect(detail.path).toBeUndefined();
+    expect(detail.model).toBeUndefined();
   });
 
   it('respects enableTransactionLogs=false and supports DELETE /api/admin/logs', async () => {

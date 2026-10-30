@@ -154,30 +154,33 @@ export class PayloadLogger {
       const txId = params.transactionId || crypto.randomUUID();
       const filename = `${minStr}${secStr}_${txId}.json`;
       const r2Key = `logs/${dateStr}/${hourStr}/${filename}`;
-      const path = `${dateStr}/${hourStr}/${filename}`;
       const timestamp = new Date().toISOString();
       const method = params.method || 'POST';
 
+      const resRecord =
+        params.response && typeof params.response === 'object'
+          ? (params.response as Record<string, unknown>)
+          : null;
       const resolvedStatus =
         params.status !== undefined
           ? params.status
-          : (params.response &&
-                ((params.response as any).error || (params.response as any).type === 'error')) ||
-              (params.claudeRes && (params.claudeRes.error || params.claudeRes.type === 'error'))
+          : resRecord && (resRecord.error || resRecord.type === 'error')
             ? 500
             : 200;
 
-      const isStream =
-        params.isStream !== undefined
-          ? params.isStream
-          : Boolean((params.clientRequest as any)?.stream || (params.clientReq as any)?.stream);
+      const reqRecord =
+        params.clientRequest && typeof params.clientRequest === 'object'
+          ? (params.clientRequest as Record<string, unknown>)
+          : null;
+      const upReqRecord =
+        params.upstreamRequest && typeof params.upstreamRequest === 'object'
+          ? (params.upstreamRequest as Record<string, unknown>)
+          : null;
 
-      const duration =
-        params.durationMs !== undefined && params.durationMs !== null
-          ? params.durationMs
-          : params.duration !== undefined
-            ? params.duration
-            : null;
+      const isStream = params.isStream !== undefined ? params.isStream : Boolean(reqRecord?.stream);
+
+      const durationMs =
+        params.durationMs !== undefined && params.durationMs !== null ? params.durationMs : null;
 
       const serverIndex =
         typeof params.serverIndex === 'number' && !isNaN(params.serverIndex)
@@ -192,27 +195,21 @@ export class PayloadLogger {
           ? 'gemini'
           : 'claude');
 
+      const reqModel = typeof reqRecord?.model === 'string' ? reqRecord.model : null;
+      const upReqModel = typeof upReqRecord?.model === 'string' ? upReqRecord.model : null;
+
       const originalModel =
         params.originalModel ||
-        params.model ||
-        (params.clientRequest as any)?.model ||
-        (params.clientReq as any)?.model ||
-        (params.upstreamRequest as any)?.model ||
-        (params.gemReq as any)?.model ||
+        reqModel ||
+        upReqModel ||
         (params.reqPath ? params.reqPath.match(/models\/([^:/?]+)/)?.[1] || null : null) ||
         null;
 
-      const targetModel =
-        params.targetModel ||
-        (params.upstreamRequest as any)?.model ||
-        (params.gemReq as any)?.model ||
-        params.model ||
-        originalModel;
+      const targetModel = params.targetModel || upReqModel || originalModel;
 
       const account = params.account || null;
 
-      const rawReqObj =
-        params.clientRequest ?? params.clientReq ?? params.upstreamRequest ?? params.gemReq;
+      const rawReqObj = params.clientRequest ?? params.upstreamRequest;
       let reqSize = 0;
       if (rawReqObj !== undefined && rawReqObj !== null) {
         try {
@@ -223,7 +220,7 @@ export class PayloadLogger {
         }
       }
 
-      const rawResObj = params.response ?? params.claudeRes ?? params.gemRes;
+      const rawResObj = params.response;
       let resSize = 0;
       if (rawResObj !== undefined && rawResObj !== null) {
         try {
@@ -234,9 +231,9 @@ export class PayloadLogger {
         }
       }
 
-      const clientRequest = sanitizeData(params.clientRequest ?? params.clientReq) ?? null;
-      const upstreamRequest = sanitizeData(params.upstreamRequest ?? params.gemReq) ?? null;
-      const response = sanitizeData(params.response ?? params.claudeRes ?? params.gemRes) ?? null;
+      const clientRequest = sanitizeData(params.clientRequest) ?? null;
+      const upstreamRequest = sanitizeData(params.upstreamRequest) ?? null;
+      const response = sanitizeData(params.response) ?? null;
 
       const r2Payload: R2TransactionPayload = {
         id: txId,
@@ -244,12 +241,11 @@ export class PayloadLogger {
         date: dateStr,
         hour: hourStr,
         filename,
-        r2Key,
         protocol,
         reqPath: params.reqPath || null,
         method,
         status: resolvedStatus,
-        durationMs: duration,
+        durationMs,
         isStream,
         originalModel,
         targetModel,
@@ -264,37 +260,7 @@ export class PayloadLogger {
       };
 
       const memoryRecord: LogDetailRecord = {
-        id: txId,
-        date: dateStr,
-        hour: hourStr,
-        filename,
-        path,
-        reqPath: params.reqPath || null,
-        method,
-        timestamp,
-        status: resolvedStatus,
-        isStream,
-        is_stream: isStream,
-        duration,
-        durationMs: duration,
-        model: targetModel || originalModel,
-        originalModel,
-        targetModel,
-        account,
-        serverIndex,
-        server_index: serverIndex,
-        serverName,
-        protocol,
-        r2Key,
-        reqSize,
-        resSize,
-        clientRequest,
-        upstreamRequest,
-        response,
-        client_req: clientRequest,
-        gem_req: upstreamRequest,
-        gem_res: response,
-        claude_res: response,
+        ...r2Payload,
       };
 
       this.memoryStore.unshift(memoryRecord);
@@ -338,7 +304,7 @@ export class PayloadLogger {
                 params.reqPath || null,
                 method,
                 resolvedStatus,
-                duration,
+                durationMs,
                 originalModel,
                 targetModel,
                 isStream ? 1 : 0,
@@ -558,22 +524,22 @@ export class PayloadLogger {
       date: r.date,
       hour: r.hour,
       filename: r.filename,
-      path: r.path,
+      path: `${r.date}/${r.hour}/${r.filename}`,
       reqPath: r.reqPath,
       method: r.method,
       timestamp: r.timestamp,
       status: r.status,
       isStream: r.isStream,
-      duration: r.durationMs ?? r.duration ?? null,
-      durationMs: r.durationMs ?? r.duration ?? null,
-      model: r.targetModel || r.originalModel || r.model || null,
+      duration: r.durationMs ?? null,
+      durationMs: r.durationMs ?? null,
+      model: r.targetModel || r.originalModel || null,
       originalModel: r.originalModel || null,
       targetModel: r.targetModel || null,
       account: r.account,
       serverIndex: r.serverIndex,
       serverName: r.serverName || null,
       protocol: r.protocol,
-      r2Key: r.r2Key,
+      r2Key: `logs/${r.date}/${r.hour}/${r.filename}`,
       reqSize: r.reqSize,
       resSize: r.resSize,
     }));
@@ -608,36 +574,26 @@ export class PayloadLogger {
           const isStream = Boolean(parsed.isStream);
           return {
             id: parsed.id,
+            timestamp: parsed.timestamp,
             date: parsed.date,
             hour: parsed.hour,
             filename: parsed.filename,
-            path: `${parsed.date}/${parsed.hour}/${parsed.filename}`,
+            protocol: parsed.protocol || 'claude',
             reqPath: parsed.reqPath,
             method: parsed.method || 'POST',
-            timestamp: parsed.timestamp,
             status: parsed.status,
+            durationMs: parsed.durationMs ?? null,
             isStream,
-            is_stream: isStream,
-            duration: parsed.durationMs,
-            durationMs: parsed.durationMs,
-            model: parsed.targetModel || parsed.originalModel,
-            originalModel: parsed.originalModel,
-            targetModel: parsed.targetModel,
-            account: parsed.account,
-            serverIndex: parsed.serverIndex,
-            server_index: parsed.serverIndex,
-            serverName: parsed.serverName,
-            protocol: parsed.protocol,
-            r2Key: parsed.r2Key,
+            originalModel: parsed.originalModel ?? null,
+            targetModel: parsed.targetModel ?? null,
+            account: parsed.account ?? null,
+            serverIndex: parsed.serverIndex ?? null,
+            serverName: parsed.serverName ?? null,
             reqSize: parsed.reqSize || 0,
             resSize: parsed.resSize || 0,
-            clientRequest: parsed.clientRequest,
-            upstreamRequest: parsed.upstreamRequest,
-            response: parsed.response,
-            client_req: parsed.clientRequest,
-            gem_req: parsed.upstreamRequest,
-            gem_res: parsed.response,
-            claude_res: parsed.response,
+            clientRequest: parsed.clientRequest ?? null,
+            upstreamRequest: parsed.upstreamRequest ?? null,
+            response: parsed.response ?? null,
           };
         }
       } catch (err) {
@@ -651,7 +607,7 @@ export class PayloadLogger {
       const row = await db
         .prepare(`SELECT * FROM request_logs WHERE date = ? AND hour = ? AND filename = ? LIMIT 1`)
         .bind(date, hour, filename)
-        .first<any>();
+        .first<Record<string, unknown>>();
 
       if (!row) {
         const mem = this.memoryStore.find(
@@ -665,57 +621,56 @@ export class PayloadLogger {
         (r) => r.date === date && r.hour === hour && r.filename === filename
       );
 
-      const parseJsonSafe = (raw: any) => {
+      const parseJsonSafe = (raw: unknown): unknown => {
         if (!raw) return null;
         if (typeof raw === 'object') return raw;
-        try {
-          return JSON.parse(raw);
-        } catch {
-          return raw;
+        if (typeof raw === 'string') {
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return raw;
+          }
         }
+        return raw;
       };
 
       const isStream = Boolean(row.is_stream);
-      const clientReq = mem?.clientRequest ?? mem?.client_req ?? parseJsonSafe(row.client_req);
-      const upstreamReq = mem?.upstreamRequest ?? mem?.gem_req ?? parseJsonSafe(row.gem_req);
-      const responsePayload =
-        mem?.response ??
-        mem?.claude_res ??
-        mem?.gem_res ??
-        parseJsonSafe(row.claude_res ?? row.gem_res);
+      const clientReq = mem?.clientRequest ?? parseJsonSafe(row.client_req);
+      const upstreamReq = mem?.upstreamRequest ?? parseJsonSafe(row.gem_req);
+      const responsePayload = mem?.response ?? parseJsonSafe(row.claude_res ?? row.gem_res);
 
       return {
-        id: row.id,
-        date: row.date,
-        hour: row.hour,
-        filename: row.filename,
-        path: row.path || `${row.date}/${row.hour}/${row.filename}`,
-        reqPath: row.req_path,
-        method: row.method || 'POST',
-        timestamp: row.timestamp,
-        status: row.status,
+        id: String(row.id || ''),
+        timestamp: String(row.timestamp || ''),
+        date: String(row.date || date),
+        hour: String(row.hour || hour),
+        filename: String(row.filename || filename),
+        protocol: (row.protocol as LogProtocol) || 'claude',
+        reqPath: typeof row.req_path === 'string' ? row.req_path : null,
+        method: typeof row.method === 'string' ? row.method : 'POST',
+        status: typeof row.status === 'number' ? row.status : 200,
+        durationMs:
+          typeof row.duration_ms === 'number'
+            ? row.duration_ms
+            : typeof row.duration === 'number'
+              ? row.duration
+              : null,
         isStream,
-        is_stream: isStream,
-        duration: row.duration_ms ?? row.duration ?? null,
-        durationMs: row.duration_ms ?? row.duration ?? null,
-        model: row.target_model || row.original_model || row.model || null,
-        originalModel: row.original_model || null,
-        targetModel: row.target_model || null,
-        account: row.client_key_masked ?? row.account ?? null,
-        serverIndex: row.server_index ?? null,
-        server_index: row.server_index ?? null,
-        serverName: row.server_name ?? null,
-        protocol: row.protocol || 'claude',
-        r2Key: row.r2_key || r2Key,
-        reqSize: row.req_size || 0,
-        resSize: row.res_size || 0,
+        originalModel: typeof row.original_model === 'string' ? row.original_model : null,
+        targetModel: typeof row.target_model === 'string' ? row.target_model : null,
+        account:
+          typeof row.client_key_masked === 'string'
+            ? row.client_key_masked
+            : typeof row.account === 'string'
+              ? row.account
+              : null,
+        serverIndex: typeof row.server_index === 'number' ? row.server_index : null,
+        serverName: typeof row.server_name === 'string' ? row.server_name : null,
+        reqSize: typeof row.req_size === 'number' ? row.req_size : 0,
+        resSize: typeof row.res_size === 'number' ? row.res_size : 0,
         clientRequest: clientReq,
         upstreamRequest: upstreamReq,
         response: responsePayload,
-        client_req: clientReq,
-        gem_req: upstreamReq,
-        gem_res: responsePayload,
-        claude_res: responsePayload,
       };
     }
 
@@ -997,9 +952,9 @@ export class PayloadLogger {
           date: r.date,
           hour: r.hour,
           status: r.status,
-          duration: r.duration,
-          model: r.model,
-          server_index: r.serverIndex ?? (r as any).server_index ?? null,
+          duration: r.durationMs,
+          model: r.targetModel || r.originalModel || null,
+          server_index: r.serverIndex ?? null,
         }));
     }
 

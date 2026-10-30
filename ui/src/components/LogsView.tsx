@@ -212,23 +212,15 @@ export default function LogsView({
         const enriched = {
           ...data,
           filename: log.filename || data.filename,
-          model:
-            log.model ||
-            data.model ||
-            data.targetModel ||
-            data.originalModel ||
-            data.clientRequest?.model ||
-            data.client_req?.model,
           originalModel: data.originalModel || log.originalModel || null,
           targetModel: data.targetModel || log.targetModel || null,
           serverName: data.serverName || log.serverName || null,
           account: data.account || log.account || null,
-          isStream:
-            data.isStream !== undefined
-              ? data.isStream
-              : data.is_stream !== undefined
-                ? data.is_stream
-                : log.isStream,
+          isStream: data.isStream !== undefined ? data.isStream : log.isStream,
+          durationMs:
+            data.durationMs !== undefined && data.durationMs !== null
+              ? data.durationMs
+              : (log.durationMs ?? log.duration ?? null),
         };
         detailCacheRef.current.set(log.path, enriched);
         setSelectedLog(enriched);
@@ -350,9 +342,9 @@ export default function LogsView({
     if (!selectedLog) return;
     try {
       const origin = window.location.origin;
-      const targetUrl = `${origin}${selectedLog.path || '/v1/messages'}`;
+      const targetUrl = `${origin}${selectedLog.reqPath || '/v1/messages'}`;
       const method = selectedLog.method || 'POST';
-      const clientReq = selectedLog.clientRequest ?? selectedLog.client_req;
+      const clientReq = selectedLog.clientRequest;
       const body = clientReq ? JSON.stringify(clientReq, null, 2) : '';
       const apiKeyToUse = adminKey || 'YOUR_API_KEY';
 
@@ -379,19 +371,18 @@ export default function LogsView({
         baseUrl = activeServer.url || 'https://generativelanguage.googleapis.com';
       }
       baseUrl = baseUrl.replace(/\/+$/, '');
-      const cleanModelName = (selectedLog.model || 'gemini-2.5-pro').replace(/^models\//, '');
-      const reqPath = selectedLog.path || selectedLog.reqPath || '/v1/messages';
-      const isStream = Boolean(
-        selectedLog.is_stream ||
-        selectedLog.isStream ||
-        selectedLog.clientRequest?.stream ||
-        selectedLog.client_req?.stream
-      );
+      const cleanModelName = (
+        selectedLog.targetModel ||
+        selectedLog.originalModel ||
+        'gemini-2.5-pro'
+      ).replace(/^models\//, '');
+      const reqPath = selectedLog.reqPath || '/v1/messages';
+      const isStream = Boolean(selectedLog.isStream || selectedLog.clientRequest?.stream);
       const apiKeyToUse = adminKey || 'YOUR_GEMINI_API_KEY';
 
       let targetUrl = `${baseUrl}/v1beta/models/${cleanModelName}:generateContent`;
       let method = 'POST';
-      let bodyData = selectedLog.upstreamRequest ?? selectedLog.gem_req;
+      let bodyData = selectedLog.upstreamRequest;
 
       if (reqPath.startsWith('/v1beta/')) {
         targetUrl = `${baseUrl}${reqPath}`;
@@ -1045,13 +1036,13 @@ export default function LogsView({
                 </div>
               )}
 
-              {/* 3. Path */}
-              {selectedLog.path && (
+              {/* 3. Request Path */}
+              {selectedLog.reqPath && (
                 <span
                   className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[160px] sm:max-w-[220px] md:max-w-[280px] lg:max-w-[360px] truncate inline-block"
-                  title={selectedLog.path}
+                  title={selectedLog.reqPath}
                 >
-                  {selectedLog.path}
+                  {selectedLog.reqPath}
                 </span>
               )}
 
@@ -1076,12 +1067,12 @@ export default function LogsView({
                   <span className="text-purple-400">→</span>
                   <span className="truncate">{selectedLog.targetModel}</span>
                 </span>
-              ) : selectedLog.model ? (
+              ) : selectedLog.targetModel || selectedLog.originalModel ? (
                 <span
                   className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate"
-                  title={selectedLog.model}
+                  title={selectedLog.targetModel || selectedLog.originalModel}
                 >
-                  {selectedLog.model}
+                  {selectedLog.targetModel || selectedLog.originalModel}
                 </span>
               ) : null}
 
@@ -1125,19 +1116,19 @@ export default function LogsView({
               )}
 
               {/* 6. Latency */}
-              {selectedLog.duration !== undefined && selectedLog.duration !== null && (
+              {selectedLog.durationMs !== undefined && selectedLog.durationMs !== null && (
                 <span
                   className={`border px-2 py-0.5 rounded font-medium ${
-                    selectedLog.duration < 1000
+                    selectedLog.durationMs < 1000
                       ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/20'
-                      : selectedLog.duration < 5000
+                      : selectedLog.durationMs < 5000
                         ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/20'
                         : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/20'
                   }`}
                 >
-                  {selectedLog.duration < 1000
-                    ? `${selectedLog.duration}ms`
-                    : `${(selectedLog.duration / 1000).toFixed(2)}s`}
+                  {selectedLog.durationMs < 1000
+                    ? `${selectedLog.durationMs}ms`
+                    : `${(selectedLog.durationMs / 1000).toFixed(2)}s`}
                 </span>
               )}
 
@@ -1281,18 +1272,14 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {clientViewMode === 'preview' ? (
-                        <JsonTreeView data={selectedLog.clientRequest ?? selectedLog.client_req} />
+                        <JsonTreeView data={selectedLog.clientRequest} />
                       ) : (
                         <Editor
                           height="100%"
                           language="json"
                           theme={monacoTheme}
                           beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(
-                            selectedLog.clientRequest ?? selectedLog.client_req,
-                            null,
-                            2
-                          )}
+                          value={JSON.stringify(selectedLog.clientRequest, null, 2)}
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },
@@ -1376,18 +1363,14 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {upstreamViewMode === 'preview' ? (
-                        <JsonTreeView data={selectedLog.upstreamRequest ?? selectedLog.gem_req} />
+                        <JsonTreeView data={selectedLog.upstreamRequest} />
                       ) : (
                         <Editor
                           height="100%"
                           language="json"
                           theme={monacoTheme}
                           beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(
-                            selectedLog.upstreamRequest ?? selectedLog.gem_req,
-                            null,
-                            2
-                          )}
+                          value={JSON.stringify(selectedLog.upstreamRequest, null, 2)}
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },
@@ -1449,7 +1432,7 @@ export default function LogsView({
                         <span>{t('logs.claudeFinalRes')}</span>
                       </div>
                       <div className="flex items-center space-x-2">
-                        {isStreamPayload(selectedLog.response ?? selectedLog.claude_res) && (
+                        {isStreamPayload(selectedLog.response) && (
                           <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold">
                             SSE Stream
                           </span>
@@ -1480,14 +1463,12 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {clientViewMode === 'preview' ? (
-                        isStreamPayload(selectedLog.response ?? selectedLog.claude_res) ? (
+                        isStreamPayload(selectedLog.response) ? (
                           <div className="flex-1 min-h-0 h-full overflow-y-auto pr-1">
-                            <SseStreamPreview
-                              streamData={selectedLog.response ?? selectedLog.claude_res}
-                            />
+                            <SseStreamPreview streamData={selectedLog.response} />
                           </div>
                         ) : (
-                          <JsonTreeView data={selectedLog.response ?? selectedLog.claude_res} />
+                          <JsonTreeView data={selectedLog.response} />
                         )
                       ) : (
                         <Editor
@@ -1495,11 +1476,7 @@ export default function LogsView({
                           language="json"
                           theme={monacoTheme}
                           beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(
-                            selectedLog.response ?? selectedLog.claude_res,
-                            null,
-                            2
-                          )}
+                          value={JSON.stringify(selectedLog.response, null, 2)}
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },
@@ -1529,7 +1506,7 @@ export default function LogsView({
                         <span>{t('logs.geminiUpstreamRes')}</span>
                       </div>
                       <div className="flex items-center space-x-2">
-                        {isStreamPayload(selectedLog.response ?? selectedLog.gem_res) && (
+                        {isStreamPayload(selectedLog.response) && (
                           <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold">
                             SSE Stream
                           </span>
@@ -1562,14 +1539,12 @@ export default function LogsView({
                     {/* Body Viewport */}
                     <div className="flex-1 min-h-0 overflow-hidden">
                       {upstreamViewMode === 'preview' ? (
-                        isStreamPayload(selectedLog.response ?? selectedLog.gem_res) ? (
+                        isStreamPayload(selectedLog.response) ? (
                           <div className="flex-1 min-h-0 h-full overflow-y-auto pr-1">
-                            <SseStreamPreview
-                              streamData={selectedLog.response ?? selectedLog.gem_res}
-                            />
+                            <SseStreamPreview streamData={selectedLog.response} />
                           </div>
                         ) : (
-                          <JsonTreeView data={selectedLog.response ?? selectedLog.gem_res} />
+                          <JsonTreeView data={selectedLog.response} />
                         )
                       ) : (
                         <Editor
@@ -1577,11 +1552,7 @@ export default function LogsView({
                           language="json"
                           theme={monacoTheme}
                           beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(
-                            selectedLog.response ?? selectedLog.gem_res,
-                            null,
-                            2
-                          )}
+                          value={JSON.stringify(selectedLog.response, null, 2)}
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },

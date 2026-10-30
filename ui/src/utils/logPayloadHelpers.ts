@@ -39,8 +39,8 @@ export function calculatePayloadSize(log: any): PayloadSizeInfo {
     };
   }
 
-  const rawReqObj = log.clientRequest ?? log.client_req ?? log.upstreamRequest ?? log.gem_req;
-  const rawResObj = log.response ?? log.claude_res ?? log.gem_res;
+  const rawReqObj = log.clientRequest ?? log.upstreamRequest;
+  const rawResObj = log.response;
 
   let reqBytes = getObjectByteLength(rawReqObj);
   if (reqBytes === 0 && typeof log.reqSize === 'number' && log.reqSize > 0) {

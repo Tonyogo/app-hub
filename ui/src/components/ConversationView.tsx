@@ -48,8 +48,8 @@ export default function ConversationView({ log }: ConversationViewProps) {
   const { systemPrompt, conversationMessages } = useMemo(() => {
     if (!log) return { systemPrompt: '', conversationMessages: [] };
 
-    const clientReq = log.clientRequest || log.client_req || {};
-    const assistantRes = log.response || log.claude_res || log.gem_res;
+    const clientReq = log.clientRequest || {};
+    const assistantRes = log.response;
 
     // 1. 提取 System Prompt (支持 Claude clientReq.system 或 Gemini clientReq.systemInstruction)
     let extractedSystem = '';

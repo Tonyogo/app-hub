@@ -186,7 +186,6 @@ export interface R2TransactionPayload {
   date: string;
   hour: string;
   filename: string;
-  r2Key: string;
   protocol: LogProtocol;
   reqPath: string | null;
   method: string;
@@ -230,16 +229,28 @@ export interface LogItem {
   resSize?: number;
 }
 
-export interface LogDetailRecord extends LogItem {
-  is_stream: boolean;
-  server_index: number | null;
-  clientRequest?: unknown;
-  upstreamRequest?: unknown;
-  response?: unknown;
-  client_req: any;
-  gem_req: any;
-  gem_res: any;
-  claude_res: any;
+export interface LogDetailRecord {
+  id: string;
+  timestamp: string;
+  date: string;
+  hour: string;
+  filename: string;
+  protocol: LogProtocol;
+  reqPath: string | null;
+  method: string;
+  status: number;
+  durationMs: number | null;
+  isStream: boolean;
+  originalModel: string | null;
+  targetModel: string | null;
+  account: string | null;
+  serverIndex: number | null;
+  serverName: string | null;
+  reqSize: number;
+  resSize: number;
+  clientRequest: unknown;
+  upstreamRequest: unknown;
+  response: unknown;
 }
 
 export type LogTreeStructure = Record<string, Record<string, number>>;
@@ -254,18 +265,12 @@ export interface SaveTransactionParams {
   clientRequest?: unknown;
   upstreamRequest?: unknown;
   response?: unknown;
-  clientReq?: any;
-  gemReq?: any;
-  gemRes?: any;
-  claudeRes?: any;
-  duration?: number | null;
   reqPath?: string | null;
   method?: string;
   status?: number;
   isStream?: boolean;
   account?: string | null;
   serverIndex?: number | null;
-  model?: string | null;
   timeZone?: string;
   retentionDays?: number;
 }

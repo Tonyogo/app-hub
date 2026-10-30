@@ -57,19 +57,16 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
   it('saves, lists, fetches detail, and prunes expired logs in memory and mock D1', async () => {
     await payloadLogger.saveTransaction(undefined, {
       transactionId: 'tx-1001',
-      clientReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
-      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
-      gemRes: {
+      originalModel: 'claude-sonnet-4-5',
+      targetModel: 'claude-sonnet-4-5',
+      clientRequest: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      upstreamRequest: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      response: {
         id: 'msg_1',
         model: 'claude-sonnet-4-5',
         content: [{ type: 'text', text: 'Hello!' }],
       },
-      claudeRes: {
-        id: 'msg_1',
-        model: 'claude-sonnet-4-5',
-        content: [{ type: 'text', text: 'Hello!' }],
-      },
-      duration: 420,
+      durationMs: 420,
       reqPath: '/v1/messages',
       method: 'POST',
       status: 200,
@@ -89,8 +86,20 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
 
     const detail = await payloadLogger.getLogDetail(undefined, item.date, item.hour, item.filename);
     expect(detail).not.toBeNull();
-    expect(detail?.client_req.messages[0].content).toBe('Hi');
-    expect(detail?.claude_res.content[0].text).toBe('Hello!');
+    expect((detail?.clientRequest as any).messages[0].content).toBe('Hi');
+    expect((detail?.response as any).content[0].text).toBe('Hello!');
+    expect(detail?.durationMs).toBe(420);
+    // Redundant fields must be omitted
+    expect((detail as any)?.client_req).toBeUndefined();
+    expect((detail as any)?.gem_req).toBeUndefined();
+    expect((detail as any)?.gem_res).toBeUndefined();
+    expect((detail as any)?.claude_res).toBeUndefined();
+    expect((detail as any)?.is_stream).toBeUndefined();
+    expect((detail as any)?.server_index).toBeUndefined();
+    expect((detail as any)?.duration).toBeUndefined();
+    expect((detail as any)?.r2Key).toBeUndefined();
+    expect((detail as any)?.path).toBeUndefined();
+    expect((detail as any)?.model).toBeUndefined();
 
     const missing = await payloadLogger.getLogDetail(
       undefined,
@@ -204,11 +213,18 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     const env = { LOGS_DB: mockDb };
     await payloadLogger.saveTransaction(env, {
       transactionId: 'd1-tx-1',
-      clientReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Test D1' }] },
-      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Test D1' }] },
-      gemRes: { id: 'msg_d1', content: [{ type: 'text', text: 'OK' }] },
-      claudeRes: { id: 'msg_d1', content: [{ type: 'text', text: 'OK' }] },
-      duration: 123,
+      originalModel: 'claude-sonnet-4-5',
+      targetModel: 'claude-sonnet-4-5',
+      clientRequest: {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Test D1' }],
+      },
+      upstreamRequest: {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Test D1' }],
+      },
+      response: { id: 'msg_d1', content: [{ type: 'text', text: 'OK' }] },
+      durationMs: 123,
       reqPath: '/v1/messages',
       method: 'POST',
       status: 200,
@@ -221,30 +237,44 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     const list = await payloadLogger.listLogs(env, 1, 50);
     expect(list.total).toBe(1);
     expect(list.logs[0].id).toBe('d1-tx-1');
+
+    const d1Detail = await payloadLogger.getLogDetail(
+      env,
+      list.logs[0].date,
+      list.logs[0].hour,
+      list.logs[0].filename
+    );
+    expect(d1Detail).not.toBeNull();
+    expect(d1Detail?.id).toBe('d1-tx-1');
+    expect(d1Detail?.durationMs).toBe(123);
+    expect((d1Detail as any)?.client_req).toBeUndefined();
+    expect((d1Detail as any)?.claude_res).toBeUndefined();
+    expect((d1Detail as any)?.r2Key).toBeUndefined();
+    expect((d1Detail as any)?.path).toBeUndefined();
+    expect((d1Detail as any)?.model).toBeUndefined();
   });
 
   it('aggregates hourly stats with models, durations, and node metrics', async () => {
     await payloadLogger.saveTransaction(undefined, {
       transactionId: 'tx-stats-1',
-      clientReq: { model: 'claude-sonnet-4-5-high', messages: [{ role: 'user', content: 'Hi' }] },
-      gemReq: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
-      gemRes: {
+      originalModel: 'claude-sonnet-4-5-high',
+      targetModel: 'claude-sonnet-4-5',
+      clientRequest: {
+        model: 'claude-sonnet-4-5-high',
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      upstreamRequest: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] },
+      response: {
         id: 'msg_1',
         model: 'claude-sonnet-4-5',
         content: [{ type: 'text', text: 'Hello!' }],
       },
-      claudeRes: {
-        id: 'msg_1',
-        model: 'claude-sonnet-4-5',
-        content: [{ type: 'text', text: 'Hello!' }],
-      },
-      duration: 350,
+      durationMs: 350,
       reqPath: '/v1/messages',
       method: 'POST',
       status: 200,
       isStream: false,
       serverIndex: 0,
-      model: 'claude-sonnet-4-5',
     });
 
     const stats = await (payloadLogger as any).getStats(undefined, 6, 'Asia/Shanghai');
@@ -378,7 +408,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       },
       response: { id: 'msg_r2', content: [{ type: 'text', text: 'From R2' }] },
       status: 200,
-      duration: 95,
+      durationMs: 95,
       reqPath: '/v1/messages',
     });
 
@@ -403,7 +433,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(parsedStored.clientRequest).toBeDefined();
     expect(parsedStored.upstreamRequest).toBeDefined();
 
-    // 3. getLogDetail reads from R2 and returns canonical + legacy fields
+    // 3. getLogDetail reads from R2 and returns only canonical fields (no legacy/redundant fields)
     const parts = storedKey.split('/');
     const date = parts[1];
     const hour = parts[2];
@@ -414,13 +444,24 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       id: 'msg_r2',
       content: [{ type: 'text', text: 'From R2' }],
     });
-    expect(detail?.claude_res).toEqual(detail?.response);
-    expect(detail?.gem_res).toEqual(detail?.response);
     expect(detail?.clientRequest).toEqual({ messages: [{ role: 'user', content: 'Hello R2' }] });
-    expect(detail?.client_req).toEqual(detail?.clientRequest);
+    expect(detail?.upstreamRequest).toEqual({
+      model: 'claude-sonnet-4-5',
+      messages: [{ role: 'user', content: 'Hello R2' }],
+    });
     expect(detail?.originalModel).toBe('claude-3-5-sonnet');
     expect(detail?.targetModel).toBe('claude-sonnet-4-5');
     expect(detail?.serverName).toBe('s1');
+    expect((detail as any)?.claude_res).toBeUndefined();
+    expect((detail as any)?.gem_res).toBeUndefined();
+    expect((detail as any)?.client_req).toBeUndefined();
+    expect((detail as any)?.gem_req).toBeUndefined();
+    expect((detail as any)?.is_stream).toBeUndefined();
+    expect((detail as any)?.server_index).toBeUndefined();
+    expect((detail as any)?.duration).toBeUndefined();
+    expect((detail as any)?.r2Key).toBeUndefined();
+    expect((detail as any)?.path).toBeUndefined();
+    expect((detail as any)?.model).toBeUndefined();
 
     // 4. cleanupExpiredLogs deletes expired R2 objects & D1 rows
     r2Storage.set('logs/2020-01-01/10/0000_old.json', '{}');

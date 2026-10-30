@@ -1,6 +1,7 @@
 import {
   ClaudeMessage,
   ClaudeRequest,
+  ClaudeTool,
   NormalizedErrorResponse,
   RuntimeConfig,
   SchedulingStrategy,
@@ -196,6 +197,128 @@ export class DirectPreprocessor {
         ...msg,
         content: filteredContent.length > 0 ? filteredContent : [{ type: 'text', text: '...' }],
       };
+    });
+  }
+
+  public cleanClaudeTools(tools: ClaudeTool[]): ClaudeTool[] {
+    if (!Array.isArray(tools) || tools.length === 0) {
+      return tools || [];
+    }
+
+    return tools.map((tool) => {
+      if (!tool || typeof tool !== 'object') {
+        return tool;
+      }
+
+      const toolName = (
+        tool.name ||
+        (tool as { function?: { name?: string } }).function?.name ||
+        ''
+      ).trim();
+
+      if (toolName.toLowerCase() !== 'askuserquestion') {
+        return tool;
+      }
+
+      let updatedTool: ClaudeTool = { ...tool };
+
+      // Prune answers and annotations from tool.input_schema.properties
+      if (
+        tool.input_schema &&
+        typeof tool.input_schema === 'object' &&
+        !Array.isArray(tool.input_schema)
+      ) {
+        const inputSchema = tool.input_schema as Record<string, unknown>;
+        if (
+          inputSchema.properties &&
+          typeof inputSchema.properties === 'object' &&
+          !Array.isArray(inputSchema.properties)
+        ) {
+          const properties = { ...(inputSchema.properties as Record<string, unknown>) };
+          let modified = false;
+
+          if ('answers' in properties) {
+            delete properties.answers;
+            modified = true;
+          }
+          if ('annotations' in properties) {
+            delete properties.annotations;
+            modified = true;
+          }
+
+          if (modified) {
+            const updatedSchema: Record<string, unknown> = {
+              ...inputSchema,
+              properties,
+            };
+
+            if (Array.isArray(updatedSchema.required)) {
+              updatedSchema.required = (updatedSchema.required as unknown[]).filter(
+                (key) => key !== 'answers' && key !== 'annotations'
+              );
+            }
+
+            updatedTool = {
+              ...updatedTool,
+              input_schema: updatedSchema,
+            };
+          }
+        }
+      }
+
+      // Defensively prune from tool.function.parameters.properties if present
+      const toolWithFn = updatedTool as {
+        function?: { name?: string; parameters?: Record<string, unknown> };
+      };
+      if (
+        toolWithFn.function &&
+        typeof toolWithFn.function === 'object' &&
+        toolWithFn.function.parameters &&
+        typeof toolWithFn.function.parameters === 'object' &&
+        !Array.isArray(toolWithFn.function.parameters)
+      ) {
+        const params = toolWithFn.function.parameters;
+        if (
+          params.properties &&
+          typeof params.properties === 'object' &&
+          !Array.isArray(params.properties)
+        ) {
+          const properties = { ...(params.properties as Record<string, unknown>) };
+          let modified = false;
+
+          if ('answers' in properties) {
+            delete properties.answers;
+            modified = true;
+          }
+          if ('annotations' in properties) {
+            delete properties.annotations;
+            modified = true;
+          }
+
+          if (modified) {
+            const updatedParams: Record<string, unknown> = {
+              ...params,
+              properties,
+            };
+
+            if (Array.isArray(updatedParams.required)) {
+              updatedParams.required = (updatedParams.required as unknown[]).filter(
+                (key) => key !== 'answers' && key !== 'annotations'
+              );
+            }
+
+            updatedTool = {
+              ...updatedTool,
+              function: {
+                ...toolWithFn.function,
+                parameters: updatedParams,
+              },
+            };
+          }
+        }
+      }
+
+      return updatedTool;
     });
   }
 
@@ -433,6 +556,11 @@ export class DirectPreprocessor {
           delete directRequest.tools;
         }
       }
+    }
+
+    // Clean specific tool input_schema (e.g. prune answers and annotations from AskUserQuestion)
+    if (Array.isArray(directRequest.tools) && directRequest.tools.length > 0) {
+      directRequest.tools = this.cleanClaudeTools(directRequest.tools);
     }
 
     return {

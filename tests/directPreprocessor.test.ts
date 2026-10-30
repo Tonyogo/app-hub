@@ -80,4 +80,80 @@ describe('DirectPreprocessor & RequestHelper', () => {
     const headers = buildDirectGeminiHeaders('AIzaSecret');
     expect(headers['x-goog-api-key']).toBe('AIzaSecret');
   });
+
+  it('prunes answers and annotations from AskUserQuestion input_schema.properties when preprocessing Claude direct requests', async () => {
+    const cfg = await configManager.getConfig();
+
+    const askUserQuestionTool = {
+      name: 'AskUserQuestion',
+      description: 'Use this tool only when you are blocked on a decision',
+      input_schema: {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        type: 'object',
+        properties: {
+          questions: {
+            description: 'Questions to ask the user (1-4 questions)',
+            type: 'array',
+            items: { type: 'object' },
+          },
+          answers: {
+            description: 'User answers collected by the permission component',
+            type: 'object',
+          },
+          annotations: {
+            description: 'Optional per-question annotations from the user',
+            type: 'object',
+          },
+          metadata: {
+            description: 'Optional metadata for tracking and analytics purposes',
+            type: 'object',
+          },
+        },
+        required: ['questions', 'answers'],
+        additionalProperties: false,
+      },
+    };
+
+    const normalTool = {
+      name: 'Bash',
+      description: 'Run bash command',
+      input_schema: {
+        type: 'object',
+        properties: {
+          command: { type: 'string' },
+          answers: { type: 'string' }, // normal tool's answers should NOT be touched
+        },
+        required: ['command'],
+      },
+    };
+
+    const body = {
+      model: 'claude-sonnet-4-5',
+      messages: [{ role: 'user', content: 'Please ask a question' }],
+      tools: [askUserQuestionTool, normalTool],
+    };
+
+    const res = directPreprocessor.preprocessClaudeDirectRequest(body as any, cfg);
+
+    expect(res.directRequest.tools).toBeDefined();
+    expect(res.directRequest.tools).toHaveLength(2);
+
+    const processedAskTool = res.directRequest.tools![0];
+    expect(processedAskTool.name).toBe('AskUserQuestion');
+    expect(processedAskTool.input_schema.properties.questions).toBeDefined();
+    expect(processedAskTool.input_schema.properties.metadata).toBeDefined();
+    expect(processedAskTool.input_schema.properties.answers).toBeUndefined();
+    expect(processedAskTool.input_schema.properties.annotations).toBeUndefined();
+    expect(processedAskTool.input_schema.required).toEqual(['questions']);
+    expect(processedAskTool.input_schema.additionalProperties).toBe(false);
+
+    // Ensure normal tool properties were untouched
+    const processedNormalTool = res.directRequest.tools![1];
+    expect(processedNormalTool.input_schema.properties.answers).toBeDefined();
+
+    // Ensure original object was not mutated
+    expect(askUserQuestionTool.input_schema.properties.answers).toBeDefined();
+    expect(askUserQuestionTool.input_schema.properties.annotations).toBeDefined();
+    expect(askUserQuestionTool.input_schema.required).toContain('answers');
+  });
 });

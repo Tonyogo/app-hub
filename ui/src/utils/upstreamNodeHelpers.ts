@@ -16,6 +16,36 @@ export interface UpstreamNodeSummaryItem {
   avgLatency: number;
 }
 
+export interface UpstreamServerInput {
+  serverIndex?: number;
+  index?: number;
+  name?: string;
+  url?: string;
+  type?: string;
+  weight?: number;
+  effectivePercent?: number;
+  enabled?: boolean;
+  isIsolated?: boolean;
+  keyCount?: number;
+  apiKeys?: string[];
+}
+
+export interface UpstreamTimeSeriesPoint {
+  modelNodes?: Record<
+    string,
+    Record<
+      string,
+      {
+        requests?: number;
+        success?: number;
+        error?: number;
+        totalDuration?: number;
+        durationCount?: number;
+      }
+    >
+  >;
+}
+
 export function extractHost(urlStr?: string): string {
   if (!urlStr) return '';
   try {
@@ -25,9 +55,90 @@ export function extractHost(urlStr?: string): string {
   }
 }
 
+export function getCompactHost(rawUrl?: string): string {
+  const target = (rawUrl || '').trim();
+  if (!target) return '';
+  try {
+    const withProto = /^https?:\/\//i.test(target) ? target : `https://${target}`;
+    const u = new URL(withProto);
+    const cleanPath = u.pathname.replace(/\/+$/, '');
+    return u.host + (cleanPath && cleanPath !== '/' ? cleanPath : '');
+  } catch {
+    return target.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  }
+}
+
+export function resolveServerDisplayName(
+  server: { name?: string; url?: string },
+  index: number,
+  fallbackPrefix = 'Node'
+): string {
+  const customName = server.name?.trim();
+  if (customName) return customName;
+  const host = extractHost(server.url);
+  if (host) return host;
+  return `${fallbackPrefix} #${index + 1}`;
+}
+
+export function parseServerModelsInput(
+  rawInput?: string,
+  fallbackModels?: ReadonlyArray<string>
+): string[] {
+  const source =
+    rawInput !== undefined
+      ? rawInput
+      : Array.isArray(fallbackModels)
+        ? fallbackModels.join(', ')
+        : '';
+  const parts = source
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Array.from(new Set(parts));
+}
+
+export function parseServerApiKeysInput(
+  rawInput?: string,
+  fallbackKeys?: ReadonlyArray<string>
+): string[] {
+  const source =
+    rawInput !== undefined
+      ? rawInput
+      : Array.isArray(fallbackKeys)
+        ? fallbackKeys.join('\n')
+        : '';
+  const parts = source
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Array.from(new Set(parts));
+}
+
+export function shouldShowTrafficSplitPreview(
+  servers: ReadonlyArray<{ enabled?: boolean }>
+): boolean {
+  if (!Array.isArray(servers)) return false;
+  const enabledCount = servers.filter((s) => s && s.enabled !== false).length;
+  return enabledCount >= 2;
+}
+
+export function reindexRecordAfterRemove<T>(
+  record: Record<number, T>,
+  removedIndex: number
+): Record<number, T> {
+  const next: Record<number, T> = {};
+  for (const [k, val] of Object.entries(record)) {
+    const numKey = Number(k);
+    if (Number.isNaN(numKey) || numKey === removedIndex) continue;
+    const targetKey = numKey > removedIndex ? numKey - 1 : numKey;
+    next[targetKey] = val;
+  }
+  return next;
+}
+
 export function calculateUpstreamNodeSummary(
-  upstreamServers?: any[],
-  timeSeries?: any[]
+  upstreamServers?: ReadonlyArray<UpstreamServerInput>,
+  timeSeries?: ReadonlyArray<UpstreamTimeSeriesPoint>
 ): UpstreamNodeSummaryItem[] {
   if (!Array.isArray(upstreamServers) || upstreamServers.length === 0) {
     return [];
@@ -44,8 +155,7 @@ export function calculateUpstreamNodeSummary(
           : idx;
     const url = server.url || '';
     const host = extractHost(url);
-    const fallbackName = `s${serverIndex + 1}`;
-    const name = server.name?.trim() ? server.name.trim() : fallbackName;
+    const name = resolveServerDisplayName(server, serverIndex);
     const type = server.type === 'direct' ? 'direct' : 'proxy';
     const weight = typeof server.weight === 'number' ? server.weight : 1;
     const effectivePercent =
@@ -69,7 +179,7 @@ export function calculateUpstreamNodeSummary(
 
     series.forEach((point) => {
       if (!point || !point.modelNodes || typeof point.modelNodes !== 'object') return;
-      Object.values(point.modelNodes).forEach((nodeMap: any) => {
+      Object.values(point.modelNodes).forEach((nodeMap) => {
         if (!nodeMap || typeof nodeMap !== 'object') return;
         const m = nodeMap[nodeKey] || nodeMap[`node_${nodeKey}`];
         if (m) {

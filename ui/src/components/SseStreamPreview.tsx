@@ -1,15 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Sparkles,
-  Zap,
-  Copy,
-  Check,
-  Play,
-  Pause,
-  RotateCcw,
-  Layers,
-  ArrowDown,
-} from 'lucide-react';
+import { Sparkles, Zap, Copy, Check, Play, Pause, RotateCcw, Layers } from 'lucide-react';
 import JsonTreeView from './JsonTreeView';
 
 export interface SseStreamPreviewProps {
@@ -66,12 +56,10 @@ interface ChunkAbstract {
 
 export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) {
   const [selectedChunkIndex, setSelectedChunkIndex] = useState<number | null>(null);
-  const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [copiedText, setCopiedText] = useState<boolean>(false);
   const [isPlayingTypewriter, setIsPlayingTypewriter] = useState<boolean>(false);
   const [typewriterText, setTypewriterText] = useState<string>('');
   const [typewriterProgress, setTypewriterProgress] = useState<number>(0);
-  const timelineEndRef = useRef<HTMLDivElement>(null);
   const typewriterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   if (!streamData) {
@@ -367,12 +355,6 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
   };
 
   useEffect(() => {
-    if (autoScroll && timelineEndRef.current) {
-      timelineEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [chunks.length, autoScroll]);
-
-  useEffect(() => {
     return () => {
       if (typewriterTimerRef.current) {
         clearInterval(typewriterTimerRef.current);
@@ -494,18 +476,6 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             <span>EventSource Timeline ({chunks.length} Events)</span>
           </div>
           <div className="flex items-center space-x-2">
-            <button
-              onClick={() => setAutoScroll(!autoScroll)}
-              className={`px-2 py-0.5 rounded border text-[10px] transition-colors flex items-center space-x-1 ${
-                autoScroll ? 'bg-blue-600/20 border-blue-500/50 text-blue-300' : 'ui-btn-secondary'
-              }`}
-              title="Auto-scroll to latest chunk"
-            >
-              <ArrowDown
-                className={`w-2.5 h-2.5 ${autoScroll ? 'text-blue-400' : 'text-slate-500'}`}
-              />
-              <span>Auto-scroll</span>
-            </button>
             <span className="text-[var(--text-muted)] text-[10px] font-mono lowercase hidden sm:inline">
               click row to inspect raw payload
             </span>
@@ -564,7 +534,6 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
               </div>
             );
           })}
-          <div ref={timelineEndRef} />
         </div>
       </div>
     </div>

@@ -280,6 +280,8 @@ export const en = {
     response: 'Response',
     previewMode: 'Preview Mode',
     rawJsonTab: 'Raw JSON',
+    previewShort: 'Preview',
+    rawShort: 'JSON',
     loadingDetail: 'Loading request log...',
     detailLoadError: 'Log detail file not found or failed to load',
     detailLoadErrorDesc:

@@ -249,3 +249,18 @@ export function resolveResponsePanelMeta(log: {
     isStream,
   };
 }
+
+export interface JsonExpandCommandState {
+  action: 'expandAll' | 'collapseAll';
+  version: number;
+}
+
+export function nextJsonTreeExpandCommand(current: JsonExpandCommandState): JsonExpandCommandState {
+  if (current.version === 0) {
+    return { action: 'expandAll', version: 1 };
+  }
+  return {
+    action: current.action === 'expandAll' ? 'collapseAll' : 'expandAll',
+    version: current.version + 1,
+  };
+}

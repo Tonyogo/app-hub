@@ -19,6 +19,7 @@ import {
   User,
   HardDrive,
   AlertCircle,
+  ChevronsUpDown,
 } from 'lucide-react';
 import JsonTreeView, { JsonTreeExpandCommand } from './JsonTreeView';
 import SseStreamPreview from './SseStreamPreview';
@@ -30,6 +31,7 @@ import {
   formatLogCardItem,
   isStreamPayload,
   resolveResponsePanelMeta,
+  nextJsonTreeExpandCommand,
 } from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
@@ -61,6 +63,7 @@ export default function LogsView({
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailAbortControllerRef = useRef<AbortController | null>(null);
+  const responseScrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Status Filter: 'all' | '2xx' | '4xx' | '5xx'
   const [statusFilter, setStatusFilter] = useState<'all' | '2xx' | '4xx' | '5xx'>('all');
@@ -218,6 +221,12 @@ export default function LogsView({
     };
   }, []);
 
+  useEffect(() => {
+    if (activeTab === 'response') {
+      responseScrollContainerRef.current?.scrollTo({ top: 0 });
+    }
+  }, [activeTab, selectedFile]);
+
   const loadDetail = (log: any, openMobile = true) => {
     setSelectedFile(log.path);
     if (openMobile) {
@@ -229,6 +238,11 @@ export default function LogsView({
     }
     const controller = new AbortController();
     detailAbortControllerRef.current = controller;
+
+    // Reset expand commands so default expanded depth (1) is properly toggled on next click
+    setClientExpandCmd({ action: 'expandAll', version: 0 });
+    setUpstreamExpandCmd({ action: 'expandAll', version: 0 });
+    setResponseExpandCmd({ action: 'expandAll', version: 0 });
 
     if (detailCacheRef.current.has(log.path)) {
       setSelectedLog(detailCacheRef.current.get(log.path));
@@ -963,82 +977,25 @@ export default function LogsView({
             </div>
           </div>
 
-          {/* Right Header Actions: Layout Switcher & Full Transaction JSON */}
+          {/* Right Header Actions: Full Transaction JSON */}
           <div className="flex items-center space-x-2 shrink-0">
-            {activeTab === 'payload' && selectedLog && (
-              <>
-                {/* Desktop 3-Way Layout Switcher */}
-                <div className="hidden md:flex ui-tab-container p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setDesktopPayloadLayout('split')}
-                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
-                      desktopPayloadLayout === 'split' ? 'ui-tab-pill-active font-semibold' : ''
-                    }`}
-                  >
-                    {t('logs.splitView', '双栏对比')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesktopPayloadLayout('client')}
-                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
-                      desktopPayloadLayout === 'client' ? 'ui-tab-pill-active font-semibold' : ''
-                    }`}
-                  >
-                    {t('logs.singleClientView', t('logs.clientReqTab', '仅客户端'))}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDesktopPayloadLayout('upstream')}
-                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
-                      desktopPayloadLayout === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
-                    }`}
-                  >
-                    {t('logs.singleUpstreamView', t('logs.upstreamReqTab', '仅上游'))}
-                  </button>
-                </div>
-
-                {/* Mobile 2-Way Subtab Switcher */}
-                <div className="flex md:hidden ui-tab-container p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setMobilePayloadSubtab('client')}
-                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
-                      mobilePayloadSubtab === 'client' ? 'ui-tab-pill-active font-semibold' : ''
-                    }`}
-                  >
-                    {t('logs.clientReqTab', '客户端请求')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobilePayloadSubtab('upstream')}
-                    className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all ${
-                      mobilePayloadSubtab === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
-                    }`}
-                  >
-                    {t('logs.upstreamReqTab', '上游请求')}
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* Global Action: Full Transaction JSON */}
             {selectedLog && (
               <button
+                type="button"
                 onClick={handleCopyJson}
-                className="px-2 sm:px-2.5 py-1.5 ui-btn-secondary text-[11px] sm:text-xs font-mono flex items-center space-x-1"
+                className="px-2 sm:px-2.5 py-1.5 ui-btn-secondary text-[11px] sm:text-xs font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
                 title="Copy full transaction JSON"
               >
                 {copiedJson ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="text-emerald-400 font-semibold hidden sm:inline">
                       {t('logs.copied', '已复制')}
                     </span>
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
                     <span className="hidden sm:inline">JSON</span>
                   </>
                 )}
@@ -1047,13 +1004,13 @@ export default function LogsView({
           </div>
         </div>
 
-        {/* Wrap-Friendly Metadata Summary Header Ribbon */}
+        {/* Single-Line Horizontally Scrollable Metadata Ribbon */}
         {selectedLog && (
-          <div className="ui-card-sub px-3 py-2 mb-3 flex flex-wrap items-center gap-1.5 text-[11px] font-mono shrink-0">
+          <div className="ui-card-sub px-3 py-1.5 mb-2.5 flex items-center gap-1.5 text-[11px] font-mono shrink-0 overflow-x-auto no-scrollbar whitespace-nowrap">
             {/* 1. Status Code */}
             {selectedLog.status !== null && selectedLog.status !== undefined && (
               <span
-                className={`px-2 py-0.5 rounded font-bold border text-[10px] ${
+                className={`px-2 py-0.5 rounded font-bold border text-[10px] shrink-0 ${
                   selectedLog.status >= 200 && selectedLog.status < 300
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
                     : selectedLog.status >= 400 && selectedLog.status < 500
@@ -1068,17 +1025,19 @@ export default function LogsView({
             {/* 2. Method + Request Path */}
             {selectedLog.reqPath && (
               <span
-                className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[280px] sm:max-w-[360px] truncate inline-flex items-center gap-1 text-[11px]"
+                className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[280px] sm:max-w-[360px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.reqPath}
               >
-                <span className="font-bold opacity-75">{selectedLog.method || 'POST'}</span>
+                <span className="font-bold opacity-75 shrink-0">
+                  {selectedLog.method || 'POST'}
+                </span>
                 <span className="truncate">{selectedLog.reqPath}</span>
               </span>
             )}
 
             {/* 3. Stream Badge */}
             {selectedLog.isStream && (
-              <span className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 px-1.5 py-0.5 rounded font-bold text-[10px]">
+              <span className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0">
                 STREAM
               </span>
             )}
@@ -1088,16 +1047,16 @@ export default function LogsView({
             selectedLog.targetModel &&
             selectedLog.originalModel !== selectedLog.targetModel ? (
               <span
-                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-[11px]"
+                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={`${selectedLog.originalModel} → ${selectedLog.targetModel}`}
               >
                 <span className="truncate">{selectedLog.originalModel}</span>
-                <span className="text-purple-400">→</span>
+                <span className="text-purple-400 shrink-0">→</span>
                 <span className="truncate">{selectedLog.targetModel}</span>
               </span>
             ) : selectedLog.targetModel || selectedLog.originalModel ? (
               <span
-                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate text-[11px]"
+                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate text-[11px] shrink-0"
                 title={selectedLog.targetModel || selectedLog.originalModel}
               >
                 {selectedLog.targetModel || selectedLog.originalModel}
@@ -1107,7 +1066,7 @@ export default function LogsView({
             {/* 5. Server Name Badge */}
             {selectedLog.serverName && (
               <span
-                className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-[11px]"
+                className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.serverName}
               >
                 <span className="truncate">{selectedLog.serverName}</span>
@@ -1117,7 +1076,7 @@ export default function LogsView({
             {/* 6. Account */}
             {selectedLog.account && (
               <span
-                className="bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded font-medium max-w-[200px] truncate inline-flex items-center gap-1 text-[11px]"
+                className="bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded font-medium max-w-[200px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.account}
               >
                 <User className="w-3 h-3 inline shrink-0" />
@@ -1128,7 +1087,7 @@ export default function LogsView({
             {/* 7. Latency */}
             {selectedLog.durationMs !== undefined && selectedLog.durationMs !== null && (
               <span
-                className={`border px-2 py-0.5 rounded font-medium text-[11px] ${
+                className={`border px-2 py-0.5 rounded font-medium text-[11px] shrink-0 ${
                   selectedLog.durationMs < 1000
                     ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/20'
                     : selectedLog.durationMs < 3000
@@ -1145,7 +1104,7 @@ export default function LogsView({
             {/* 8. Payload Size */}
             {payloadSize && payloadSize.totalBytes > 0 && (
               <span
-                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 text-[11px] font-mono"
+                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 text-[11px] font-mono shrink-0"
                 title={t(
                   'logs.reqSizeTooltip',
                   `Req: ${payloadSize.formattedReq} / Res: ${payloadSize.formattedRes}`,
@@ -1163,10 +1122,10 @@ export default function LogsView({
             {/* 9. Timestamp */}
             {selectedLog.timestamp && (
               <span
-                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 text-[11px]"
+                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 text-[11px] shrink-0"
                 title={new Date(selectedLog.timestamp).toLocaleString()}
               >
-                <Clock className="w-3 h-3 inline mr-1 text-slate-400" />
+                <Clock className="w-3 h-3 inline mr-1 text-slate-400 shrink-0" />
                 {new Date(selectedLog.timestamp).toLocaleTimeString([], {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -1180,7 +1139,7 @@ export default function LogsView({
             {selectedLog.filename && (
               <div
                 onClick={handleCopyDetailFilename}
-                className="flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300 cursor-pointer transition-colors text-[11px]"
+                className="flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300 cursor-pointer transition-colors text-[11px] shrink-0"
                 title={`${t('logs.copyFilename', 'Copy filename')}: ${selectedLog.filename}`}
               >
                 <FileText className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
@@ -1225,6 +1184,64 @@ export default function LogsView({
           >
             {activeTab === 'payload' && (
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
+                {/* Dedicated Payload Sub-Toolbar */}
+                <div className="flex items-center justify-between mb-2 shrink-0">
+                  {/* Desktop 3-Way Layout Switcher */}
+                  <div className="hidden md:flex ui-tab-container p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setDesktopPayloadLayout('split')}
+                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                        desktopPayloadLayout === 'split' ? 'ui-tab-pill-active font-semibold' : ''
+                      }`}
+                    >
+                      {t('logs.splitView', '双栏对比')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDesktopPayloadLayout('client')}
+                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                        desktopPayloadLayout === 'client' ? 'ui-tab-pill-active font-semibold' : ''
+                      }`}
+                    >
+                      {t('logs.singleClientView', t('logs.clientReqTab', '仅客户端'))}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDesktopPayloadLayout('upstream')}
+                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                        desktopPayloadLayout === 'upstream'
+                          ? 'ui-tab-pill-active font-semibold'
+                          : ''
+                      }`}
+                    >
+                      {t('logs.singleUpstreamView', t('logs.upstreamReqTab', '仅上游'))}
+                    </button>
+                  </div>
+
+                  {/* Mobile 2-Way Subtab Switcher */}
+                  <div className="flex md:hidden ui-tab-container p-0.5 text-[11px] w-full">
+                    <button
+                      type="button"
+                      onClick={() => setMobilePayloadSubtab('client')}
+                      className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                        mobilePayloadSubtab === 'client' ? 'ui-tab-pill-active font-semibold' : ''
+                      }`}
+                    >
+                      {t('logs.clientReqTab', '客户端请求')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePayloadSubtab('upstream')}
+                      className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                        mobilePayloadSubtab === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
+                      }`}
+                    >
+                      {t('logs.upstreamReqTab', '上游请求')}
+                    </button>
+                  </div>
+                </div>
+
                 <div
                   className={`flex-1 min-h-0 h-full overflow-hidden ${
                     desktopPayloadLayout === 'split'
@@ -1244,108 +1261,82 @@ export default function LogsView({
                   >
                     {/* VS Code Style Header Bar */}
                     <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-2 text-[11px] font-semibold text-indigo-400">
-                        <span className="w-2 h-2 rounded-full bg-indigo-400" />
-                        <span>{t('logs.claudeClientReq')}</span>
+                      <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-indigo-400 min-w-0 truncate pr-2">
+                        <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
+                        <span className="truncate">{t('logs.claudeClientReq')}</span>
                       </div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
                         {clientViewMode === 'preview' && (
-                          <div className="flex items-center space-x-1">
-                            <button
-                              onClick={() =>
-                                setClientExpandCmd((prev) => ({
-                                  action: 'expandAll',
-                                  version: prev.version + 1,
-                                }))
-                              }
-                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                              title="Expand all nodes"
-                            >
-                              {t('logs.expandAll', '全部展开')}
-                            </button>
-                            <button
-                              onClick={() =>
-                                setClientExpandCmd((prev) => ({
-                                  action: 'collapseAll',
-                                  version: prev.version + 1,
-                                }))
-                              }
-                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                              title="Collapse all nodes"
-                            >
-                              {t('logs.collapseAll', '全部折叠')}
-                            </button>
-                            <button
-                              onClick={() =>
-                                handleCopyPanelJson(selectedLog.clientRequest, 'client')
-                              }
-                              className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
-                              title="Copy JSON"
-                            >
-                              {copiedClientReqJson ? (
-                                <>
-                                  <Check className="w-2.5 h-2.5 text-emerald-400" />
-                                  <span className="text-emerald-400 text-[10px]">
-                                    {t('logs.copied', '已复制')}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-2.5 h-2.5" />
-                                  <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setClientExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
+                            }
+                            className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
+                            title={
+                              clientExpandCmd.version > 0 && clientExpandCmd.action === 'expandAll'
+                                ? t('logs.collapseAll', '全部折叠')
+                                : t('logs.expandAll', '全部展开')
+                            }
+                          >
+                            <ChevronsUpDown className="w-3.5 h-3.5" />
+                          </button>
                         )}
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPanelJson(selectedLog.clientRequest, 'client')}
+                          className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
+                          title={t('logs.copy', '复制 JSON')}
+                        >
+                          {copiedClientReqJson ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
 
                         {/* View Mode Pill */}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5">
+                        <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
                           <button
+                            type="button"
                             onClick={() => setClientViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                               clientViewMode === 'preview' ? 'ui-tab-pill-active font-semibold' : ''
                             }`}
                           >
-                            <Eye className="w-3 h-3" />
-                            <span>{t('logs.previewMode', 'Preview')}</span>
+                            <Eye className="w-3 h-3 shrink-0" />
+                            <span>{t('logs.previewShort', '预览')}</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => setClientViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                               clientViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
                             }`}
                           >
-                            <Code className="w-3 h-3" />
-                            <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
+                            <Code className="w-3 h-3 shrink-0" />
+                            <span>{t('logs.rawShort', 'JSON')}</span>
                           </button>
                         </div>
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
 
                         {/* Action: Client cURL */}
                         <button
+                          type="button"
                           onClick={handleCopyClaudeCurl}
-                          className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
-                          title="Copy client proxy cURL command"
+                          className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
+                          title={t('logs.copyClaudeCurl', 'Client cURL')}
                         >
                           {copiedClaudeCurl ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-400" />
-                              <span className="text-emerald-400 hidden sm:inline">
-                                {t('logs.claudeCurlCopied', '已复制')}
-                              </span>
-                            </>
+                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
                           ) : (
-                            <>
-                              <Terminal className="w-3 h-3 text-indigo-400" />
-                              <span className="hidden sm:inline">
-                                {t('logs.copyClaudeCurl', 'Client cURL')}
-                              </span>
-                            </>
+                            <Terminal className="w-3 h-3 text-indigo-400 shrink-0" />
                           )}
+                          <span>cURL</span>
                         </button>
                       </div>
                     </div>
@@ -1391,110 +1382,87 @@ export default function LogsView({
                   >
                     {/* VS Code Style Header Bar */}
                     <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-2 text-[11px] font-semibold text-emerald-400">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                        <span>{t('logs.geminiUpstreamReq')}</span>
+                      <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-400 min-w-0 truncate pr-2">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                        <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
                       </div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
                         {upstreamViewMode === 'preview' && (
-                          <div className="flex items-center space-x-1">
-                            <button
-                              onClick={() =>
-                                setUpstreamExpandCmd((prev) => ({
-                                  action: 'expandAll',
-                                  version: prev.version + 1,
-                                }))
-                              }
-                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                              title="Expand all nodes"
-                            >
-                              {t('logs.expandAll', '全部展开')}
-                            </button>
-                            <button
-                              onClick={() =>
-                                setUpstreamExpandCmd((prev) => ({
-                                  action: 'collapseAll',
-                                  version: prev.version + 1,
-                                }))
-                              }
-                              className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                              title="Collapse all nodes"
-                            >
-                              {t('logs.collapseAll', '全部折叠')}
-                            </button>
-                            <button
-                              onClick={() =>
-                                handleCopyPanelJson(selectedLog.upstreamRequest, 'upstream')
-                              }
-                              className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
-                              title="Copy JSON"
-                            >
-                              {copiedUpstreamReqJson ? (
-                                <>
-                                  <Check className="w-2.5 h-2.5 text-emerald-400" />
-                                  <span className="text-emerald-400 text-[10px]">
-                                    {t('logs.copied', '已复制')}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-2.5 h-2.5" />
-                                  <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setUpstreamExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
+                            }
+                            className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
+                            title={
+                              upstreamExpandCmd.version > 0 &&
+                              upstreamExpandCmd.action === 'expandAll'
+                                ? t('logs.collapseAll', '全部折叠')
+                                : t('logs.expandAll', '全部展开')
+                            }
+                          >
+                            <ChevronsUpDown className="w-3.5 h-3.5" />
+                          </button>
                         )}
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyPanelJson(selectedLog.upstreamRequest, 'upstream')
+                          }
+                          className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
+                          title={t('logs.copy', '复制 JSON')}
+                        >
+                          {copiedUpstreamReqJson ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
 
                         {/* View Mode Pill */}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5">
+                        <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
                           <button
+                            type="button"
                             onClick={() => setUpstreamViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                               upstreamViewMode === 'preview'
                                 ? 'ui-tab-pill-active font-semibold'
                                 : ''
                             }`}
                           >
-                            <Eye className="w-3 h-3" />
-                            <span>{t('logs.previewMode', 'Preview')}</span>
+                            <Eye className="w-3 h-3 shrink-0" />
+                            <span>{t('logs.previewShort', '预览')}</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => setUpstreamViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                               upstreamViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
                             }`}
                           >
-                            <Code className="w-3 h-3" />
-                            <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
+                            <Code className="w-3 h-3 shrink-0" />
+                            <span>{t('logs.rawShort', 'JSON')}</span>
                           </button>
                         </div>
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
 
                         {/* Action: Upstream cURL */}
                         <button
+                          type="button"
                           onClick={handleCopyGeminiCurl}
-                          className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
-                          title="Copy upstream cURL command"
+                          className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
+                          title={t('logs.copyGeminiCurl', 'Upstream cURL')}
                         >
                           {copiedGeminiCurl ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-400" />
-                              <span className="text-emerald-400 hidden sm:inline">
-                                {t('logs.geminiCurlCopied', '已复制')}
-                              </span>
-                            </>
+                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
                           ) : (
-                            <>
-                              <Terminal className="w-3 h-3 text-emerald-400" />
-                              <span className="hidden sm:inline">
-                                {t('logs.copyGeminiCurl', 'Upstream cURL')}
-                              </span>
-                            </>
+                            <Terminal className="w-3 h-3 text-emerald-400 shrink-0" />
                           )}
+                          <span>cURL</span>
                         </button>
                       </div>
                     </div>
@@ -1536,94 +1504,78 @@ export default function LogsView({
                 <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
                   {/* Unified Header */}
                   <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                    <div className="flex items-center space-x-2 text-[11px] font-semibold text-amber-400">
-                      <span className="w-2 h-2 rounded-full bg-amber-400" />
-                      <span>
+                    <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-amber-400 min-w-0 truncate pr-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                      <span className="truncate">
                         {responseMeta.protocolLabel === 'Gemini'
                           ? t('logs.geminiUpstreamRes', '上游响应')
                           : t('logs.claudeFinalRes', '客户端响应')}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 shrink-0">
                         {responseMeta.protocolLabel}
                       </span>
                       {responseMeta.isStream && (
-                        <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold font-mono">
+                        <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold font-mono shrink-0">
                           SSE Stream
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
                       {responseViewMode === 'preview' && !responseMeta.isStream && (
-                        <div className="flex items-center space-x-1">
-                          <button
-                            onClick={() =>
-                              setResponseExpandCmd((prev) => ({
-                                action: 'expandAll',
-                                version: prev.version + 1,
-                              }))
-                            }
-                            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                            title="Expand all nodes"
-                          >
-                            {t('logs.expandAll', '全部展开')}
-                          </button>
-                          <button
-                            onClick={() =>
-                              setResponseExpandCmd((prev) => ({
-                                action: 'collapseAll',
-                                version: prev.version + 1,
-                              }))
-                            }
-                            className="px-2 py-0.5 rounded ui-btn-secondary text-[10px] transition-colors"
-                            title="Collapse all nodes"
-                          >
-                            {t('logs.collapseAll', '全部折叠')}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResponseExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
+                          }
+                          className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
+                          title={
+                            responseExpandCmd.version > 0 &&
+                            responseExpandCmd.action === 'expandAll'
+                              ? t('logs.collapseAll', '全部折叠')
+                              : t('logs.expandAll', '全部展开')
+                          }
+                        >
+                          <ChevronsUpDown className="w-3.5 h-3.5" />
+                        </button>
                       )}
 
                       {/* Copy Response JSON button */}
                       <button
+                        type="button"
                         onClick={() => handleCopyPanelJson(selectedLog.response, 'response')}
-                        className="px-2 py-0.5 ui-btn-secondary text-[10px] font-mono flex items-center space-x-1"
-                        title="Copy response JSON"
+                        className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
+                        title={t('logs.copy', '复制 JSON')}
                       >
                         {copiedResponseJson ? (
-                          <>
-                            <Check className="w-2.5 h-2.5 text-emerald-400" />
-                            <span className="text-emerald-400 text-[10px]">
-                              {t('logs.copied', '已复制')}
-                            </span>
-                          </>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
                         ) : (
-                          <>
-                            <Copy className="w-2.5 h-2.5" />
-                            <span className="text-[10px]">{t('logs.copy', '复制 JSON')}</span>
-                          </>
+                          <Copy className="w-3.5 h-3.5" />
                         )}
                       </button>
 
-                      <div className="w-[1px] h-3 bg-[var(--border-subtle)]" />
+                      <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
 
                       {/* View Mode Pill */}
-                      <div className="ui-tab-container text-[10px] font-medium p-0.5">
+                      <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
                         <button
+                          type="button"
                           onClick={() => setResponseViewMode('preview')}
-                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                             responseViewMode === 'preview' ? 'ui-tab-pill-active font-semibold' : ''
                           }`}
                         >
-                          <Eye className="w-3 h-3" />
-                          <span>{t('logs.previewMode', 'Preview')}</span>
+                          <Eye className="w-3 h-3 shrink-0" />
+                          <span>{t('logs.previewShort', '预览')}</span>
                         </button>
                         <button
+                          type="button"
                           onClick={() => setResponseViewMode('raw')}
-                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 ${
+                          className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
                             responseViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
                           }`}
                         >
-                          <Code className="w-3 h-3" />
-                          <span>{t('logs.rawJsonTab', 'Raw JSON')}</span>
+                          <Code className="w-3 h-3 shrink-0" />
+                          <span>{t('logs.rawShort', 'JSON')}</span>
                         </button>
                       </div>
                     </div>
@@ -1633,7 +1585,10 @@ export default function LogsView({
                   <div className="flex-1 min-h-0 overflow-hidden">
                     {responseViewMode === 'preview' ? (
                       responseMeta.isStream ? (
-                        <div className="flex-1 min-h-0 h-full overflow-y-auto p-3">
+                        <div
+                          ref={responseScrollContainerRef}
+                          className="flex-1 min-h-0 h-full overflow-y-auto p-3"
+                        >
                           <SseStreamPreview streamData={selectedLog.response} />
                         </div>
                       ) : (

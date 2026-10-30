@@ -7,6 +7,7 @@ import {
   extractShortPathBadge,
   formatLogCardItem,
   resolveResponsePanelMeta,
+  nextJsonTreeExpandCommand,
 } from '../ui/src/utils/logPayloadHelpers';
 
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
@@ -132,5 +133,19 @@ describe('logPayloadHelpers - isStreamPayload & resolveResponsePanelMeta', () =>
       response: { b: 2 },
     });
     expect(info.totalBytes).toBeGreaterThan(0);
+  });
+});
+
+describe('logPayloadHelpers - nextJsonTreeExpandCommand', () => {
+  it('expands all on first click (version 0 -> 1) and alternates between collapseAll and expandAll thereafter', () => {
+    const initial = { action: 'expandAll' as const, version: 0 };
+    const first = nextJsonTreeExpandCommand(initial);
+    expect(first).toEqual({ action: 'expandAll', version: 1 });
+
+    const second = nextJsonTreeExpandCommand(first);
+    expect(second).toEqual({ action: 'collapseAll', version: 2 });
+
+    const third = nextJsonTreeExpandCommand(second);
+    expect(third).toEqual({ action: 'expandAll', version: 3 });
   });
 });

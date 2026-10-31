@@ -286,7 +286,6 @@ export default function App() {
         if (data?.config) {
           syncEffortStateFromConfig(data.config);
         }
-        setRefreshTrigger((prev) => prev + 1);
       } else {
         setEffortLevel(previousLevel);
       }

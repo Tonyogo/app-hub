@@ -1087,8 +1087,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     onClick={() => setProtocol('gemini')}
                     className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
                       protocol === 'gemini'
-                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                     }`}
                   >
                     Gemini /v1beta
@@ -1097,8 +1097,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     onClick={() => setProtocol('claude')}
                     className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
                       protocol === 'claude'
-                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                     }`}
                   >
                     Claude /v1
@@ -1190,7 +1190,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       <div className="flex items-center space-x-2">
                         {/* Token usage badge */}
                         {(turn.inputTokens !== undefined || turn.outputTokens !== undefined) && (
-                          <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:white/[0.05] px-2 py-0.5 rounded">
+                          <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
                             {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
                           </span>
                         )}
@@ -1409,10 +1409,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     onClick={() => {
                       if (!protocolLocked) setProtocol('gemini');
                     }}
-                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
+                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all border ${
                       protocol === 'gemini'
-                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-transparent'
                     } ${protocolLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     Gemini /v1beta
@@ -1422,10 +1422,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     onClick={() => {
                       if (!protocolLocked) setProtocol('claude');
                     }}
-                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
+                    className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all border ${
                       protocol === 'claude'
-                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-transparent'
                     } ${protocolLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     Claude /v1

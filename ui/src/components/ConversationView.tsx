@@ -118,7 +118,7 @@ export default function ConversationView({ log }: ConversationViewProps) {
   if (!log) {
     return (
       <div className="flex flex-col items-center justify-center h-96 text-slate-500 text-xs space-y-2 font-mono">
-        <MessageSquare className="w-8 h-8 text-slate-600" />
+        <MessageSquare className="w-8 h-8 text-slate-300 dark:text-slate-700" />
         <span>
           {t('logs.selectPrompt', 'Select a log entry on the left to inspect conversation.')}
         </span>

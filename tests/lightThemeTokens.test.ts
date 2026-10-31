@@ -60,4 +60,10 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(matrix).not.toContain('bg-slate-700 text-slate-300');
     expect(ssePreview).not.toContain('bg-slate-700/30 text-slate-400');
   });
+
+  it('resets background-color with dark:bg-transparent on dark gradient active nav items and uses zero-specificity :where(:root:not(.dark))', () => {
+    const appContent = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appContent).toContain('bg-indigo-50/90 dark:bg-transparent dark:bg-gradient-to-r');
+    expect(cssContent).toContain(':where(:root:not(.dark))');
+  });
 });

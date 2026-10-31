@@ -1618,7 +1618,7 @@ export default function LogsView({
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center flex-1 text-slate-500 text-xs space-y-2">
-            <FileText className="w-10 h-10 text-slate-700" />
+            <FileText className="w-10 h-10 text-slate-300 dark:text-slate-700" />
             <span>{t('logs.selectPrompt')}</span>
           </div>
         )}

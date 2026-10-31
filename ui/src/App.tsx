@@ -605,7 +605,7 @@ export default function App() {
                   isSidebarCollapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5 space-x-3'
                 } ${
                   isActive
-                    ? 'bg-indigo-50/90 dark:bg-gradient-to-r dark:from-indigo-500/15 dark:via-purple-500/10 dark:to-transparent text-indigo-700 dark:text-white font-semibold border border-indigo-200/80 dark:border-indigo-500/20 shadow-2xs dark:shadow-[0_0_15px_rgba(99,102,241,0.08)]'
+                    ? 'bg-indigo-50/90 dark:bg-transparent dark:bg-gradient-to-r dark:from-indigo-500/15 dark:via-purple-500/10 dark:to-transparent text-indigo-700 dark:text-white font-semibold border border-indigo-200/80 dark:border-indigo-500/20 shadow-2xs dark:shadow-[0_0_15px_rgba(99,102,241,0.08)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-transparent'
                 }`}
               >
@@ -782,7 +782,7 @@ export default function App() {
               }`}
             >
               <span className="hidden sm:inline text-slate-500 shrink-0">App Hub</span>
-              <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-600 shrink-0" />
+              <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-400 dark:text-slate-600 shrink-0" />
               {activeTab === 'discover' && discoverSubView !== 'hub' ? (
                 <>
                   <button
@@ -795,7 +795,7 @@ export default function App() {
                   >
                     {t('nav.discover')}
                   </button>
-                  <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-600 shrink-0" />
+                  <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-400 dark:text-slate-600 shrink-0" />
                   <span className="text-[var(--text-primary)] font-semibold truncate min-w-0">
                     {discoverSubView === 'playground' && t('discover.playgroundTitle', '接口演练')}
                     {discoverSubView === 'embeddedWeb' &&

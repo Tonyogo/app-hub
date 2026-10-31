@@ -93,7 +93,7 @@
   }
 }
 
-:root:not(.dark) {
+:where(:root:not(.dark)) {
   .text-slate-100,
   .text-slate-200 {
     color: var(--text-primary);
@@ -238,7 +238,7 @@
 
   /* 统一按钮系统 */
   .ui-btn-primary {
-    @apply bg-indigo-600 hover:bg-indigo-500 dark:bg-gradient-to-r dark:from-indigo-600 dark:to-purple-600 text-white rounded-xl font-medium text-xs shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.25)] transition-all active:scale-[0.98];
+    @apply bg-indigo-600 hover:bg-indigo-500 dark:bg-gradient-to-r dark:from-indigo-600 dark:to-purple-600 dark:hover:from-indigo-500 dark:hover:to-purple-500 text-white rounded-xl font-medium text-xs shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.25)] transition-all active:scale-[0.98];
   }
   .ui-btn-secondary {
     @apply bg-[var(--bg-input)] dark:bg-white/[0.04] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl text-xs font-medium shadow-2xs dark:shadow-none transition-all active:scale-[0.98];

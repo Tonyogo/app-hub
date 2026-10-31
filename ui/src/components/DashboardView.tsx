@@ -539,7 +539,14 @@ export default function DashboardView({
           <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono mt-1 sm:mt-3 flex items-center justify-between">
             <div className="flex items-center space-x-1.5">
               <span>{t('dashboard.uptime')}:</span>
-              <span className="text-[var(--text-primary)] font-semibold">
+              <span
+                className="text-[var(--text-primary)] font-semibold"
+                title={
+                  status?.buildTime
+                    ? `${t('dashboard.uptime')}: ${formatUptime(status.uptime)} (${new Date(status.buildTime).toLocaleString()})`
+                    : undefined
+                }
+              >
                 {status ? formatUptime(status.uptime) : 'N/A'}
               </span>
             </div>

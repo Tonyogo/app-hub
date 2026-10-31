@@ -14,8 +14,9 @@
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run format:check && npm test",
     "dev": "wrangler dev",
+    "build:info": "node scripts/update-build-info.mjs",
     "build:ui": "cd ui && npm run build",
-    "build": "npm run build:ui && npm run typecheck",
+    "build": "npm run build:info && npm run build:ui && npm run typecheck",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

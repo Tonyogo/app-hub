@@ -775,6 +775,31 @@ export const en = {
     configureMappings: 'Configure Effort Mappings...',
     invalidJsonInLevel: 'Invalid JSON in [{level}] effort mappings: ',
   },
+  quickTranslate: {
+    triggerLabel: 'Translate',
+    title: 'AI Quick Translate',
+    autoDetectZhToEn: 'Auto (ZH → EN)',
+    autoDetectToZh: 'Auto (Any → ZH)',
+    modeZhToEn: 'ZH → EN',
+    modeToZh: 'Any → ZH',
+    swapDirection: 'Swap direction',
+    sourceLabel: 'Source Text',
+    readClipboard: 'Paste Clipboard',
+    clear: 'Clear',
+    sourcePlaceholder:
+      'Paste or type text to translate (reads clipboard on open, ⌘+Enter to run)...',
+    resultLabel: 'Translation',
+    translating: 'Translating...',
+    copyResult: 'Copy',
+    copied: 'Copied!',
+    autoCopiedBadge: 'Auto-copied!',
+    autoCopyToggle: 'Auto-copy translation when done',
+    retranslate: 'Translate',
+    stop: 'Stop',
+    emptyResultHint: 'Translation will stream here',
+    clipboardPermissionHint:
+      'Clipboard auto-read blocked by browser. Press ⌘V or click Paste Clipboard.',
+  },
 };
 
 export type Translations = typeof en;

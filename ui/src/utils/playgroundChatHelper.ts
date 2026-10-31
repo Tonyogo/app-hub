@@ -1,4 +1,5 @@
 import defaultConfigJson from '../../../config/defaultConfig.json';
+import type { SelectOptionItem } from './logPayloadHelpers';
 
 export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
   Array.isArray(defaultConfigJson.playgroundModels) && defaultConfigJson.playgroundModels.length > 0
@@ -278,4 +279,178 @@ export function extractNonStreamResult(
   }
 
   return { text, thinking, inputTokens, outputTokens };
+}
+
+export const PLAYGROUND_SESSIONS_STORAGE_KEY = 'app_hub_playground_sessions_v1';
+export const PLAYGROUND_CUSTOM_MODEL_VALUE = '__custom__';
+export const MAX_PLAYGROUND_SESSIONS = 50;
+
+export interface PlaygroundChatSession {
+  id: string;
+  title: string;
+  isCustomTitle?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  protocol: PlaygroundProtocol;
+  model: string;
+  isCustomModel: boolean;
+  customModelName: string;
+  temperature: number;
+  maxTokens: number;
+  stream: boolean;
+  thinkingEnabled: boolean;
+  systemInstruction: string;
+  turns: PlaygroundChatTurn[];
+}
+
+export function createPlaygroundSession(
+  partial: Partial<PlaygroundChatSession> = {}
+): PlaygroundChatSession {
+  const now = Date.now();
+  return {
+    id: partial.id || `chat-${now}-${Math.random().toString(36).slice(2, 7)}`,
+    title: partial.title ?? '',
+    isCustomTitle: Boolean(partial.isCustomTitle),
+    createdAt: typeof partial.createdAt === 'number' ? partial.createdAt : now,
+    updatedAt: typeof partial.updatedAt === 'number' ? partial.updatedAt : now,
+    protocol: partial.protocol === 'claude' ? 'claude' : 'gemini',
+    model: partial.model || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-pro-latest',
+    isCustomModel: Boolean(partial.isCustomModel),
+    customModelName: partial.customModelName || '',
+    temperature: typeof partial.temperature === 'number' ? partial.temperature : 1.0,
+    maxTokens: typeof partial.maxTokens === 'number' ? partial.maxTokens : 8192,
+    stream: partial.stream !== false,
+    thinkingEnabled: Boolean(partial.thinkingEnabled),
+    systemInstruction: partial.systemInstruction || '',
+    turns: Array.isArray(partial.turns) ? [...partial.turns] : [],
+  };
+}
+
+export function deriveSessionTitleFromTurns(
+  turns: ReadonlyArray<PlaygroundChatTurn>,
+  fallbackTitle = 'New Chat'
+): string {
+  const firstUser = turns.find((t) => t.role === 'user' && t.content.trim().length > 0);
+  if (!firstUser) return fallbackTitle;
+  const singleLine = firstUser.content.replace(/\s+/g, ' ').trim();
+  if (singleLine.length <= 28) return singleLine;
+  return `${singleLine.slice(0, 27)}…`;
+}
+
+export function isPlaygroundProtocolLocked(
+  turns: ReadonlyArray<PlaygroundChatTurn>,
+  isStreaming: boolean
+): boolean {
+  return isStreaming || turns.length > 0;
+}
+
+export function buildPlaygroundModelSelectOptions(
+  models: ReadonlyArray<string>,
+  customLabel: string
+): SelectOptionItem[] {
+  const items: SelectOptionItem[] = models.map((m) => ({
+    value: m,
+    label: m,
+  }));
+  items.push({
+    value: PLAYGROUND_CUSTOM_MODEL_VALUE,
+    label: customLabel,
+  });
+  return items;
+}
+
+export function upsertPlaygroundSession(
+  sessions: ReadonlyArray<PlaygroundChatSession>,
+  updated: PlaygroundChatSession,
+  maxSessions = MAX_PLAYGROUND_SESSIONS
+): PlaygroundChatSession[] {
+  const filtered = sessions.filter((s) => s.id !== updated.id);
+  const merged = [updated, ...filtered];
+  merged.sort((a, b) => b.updatedAt - a.updatedAt);
+  return merged.slice(0, maxSessions);
+}
+
+export interface PlaygroundStorageReader {
+  getItem(key: string): string | null;
+}
+
+export interface PlaygroundStorageWriter {
+  setItem(key: string, value: string): void;
+}
+
+export function loadPlaygroundSessionsFromStorage(
+  storage?: PlaygroundStorageReader
+): PlaygroundChatSession[] {
+  const targetStorage =
+    storage ??
+    (typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+      ? (globalThis as unknown as { localStorage?: PlaygroundStorageReader }).localStorage
+      : undefined);
+  if (!targetStorage) return [];
+  try {
+    const raw = targetStorage.getItem(PLAYGROUND_SESSIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) =>
+        createPlaygroundSession({
+          id: typeof item.id === 'string' ? item.id : undefined,
+          title: typeof item.title === 'string' ? item.title : '',
+          isCustomTitle: Boolean(item.isCustomTitle),
+          createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+          updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
+          protocol: item.protocol === 'claude' ? 'claude' : 'gemini',
+          model: typeof item.model === 'string' ? item.model : 'gemini-pro-latest',
+          isCustomModel: Boolean(item.isCustomModel),
+          customModelName: typeof item.customModelName === 'string' ? item.customModelName : '',
+          temperature: typeof item.temperature === 'number' ? item.temperature : 1.0,
+          maxTokens: typeof item.maxTokens === 'number' ? item.maxTokens : 8192,
+          stream: item.stream !== false,
+          thinkingEnabled: Boolean(item.thinkingEnabled),
+          systemInstruction:
+            typeof item.systemInstruction === 'string' ? item.systemInstruction : '',
+          turns: Array.isArray(item.turns) ? (item.turns as PlaygroundChatTurn[]) : [],
+        })
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_PLAYGROUND_SESSIONS);
+  } catch {
+    return [];
+  }
+}
+
+export function savePlaygroundSessionsToStorage(
+  sessions: ReadonlyArray<PlaygroundChatSession>,
+  storage?: PlaygroundStorageWriter
+): void {
+  const targetStorage =
+    storage ??
+    (typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+      ? (globalThis as unknown as { localStorage?: PlaygroundStorageWriter }).localStorage
+      : undefined);
+  if (!targetStorage) return;
+  try {
+    const sanitized = sessions.slice(0, MAX_PLAYGROUND_SESSIONS).map((s) => ({
+      id: s.id,
+      title: s.title,
+      isCustomTitle: Boolean(s.isCustomTitle),
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      protocol: s.protocol,
+      model: s.model,
+      isCustomModel: s.isCustomModel,
+      customModelName: s.customModelName,
+      temperature: s.temperature,
+      maxTokens: s.maxTokens,
+      stream: s.stream,
+      thinkingEnabled: s.thinkingEnabled,
+      systemInstruction: s.systemInstruction,
+      turns: s.turns,
+    }));
+    targetStorage.setItem(PLAYGROUND_SESSIONS_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch {
+    // Ignore storage quota errors
+  }
 }

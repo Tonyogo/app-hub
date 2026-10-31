@@ -1,12 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import {
   PLAYGROUND_DEFAULT_MODELS,
+  PLAYGROUND_CUSTOM_MODEL_VALUE,
   PlaygroundChatTurn,
   PlaygroundRunSettings,
+  PlaygroundChatSession,
   buildPlaygroundRequest,
   extractSseDataDelta,
   extractNonStreamResult,
   buildPlaygroundCurlCommand,
+  createPlaygroundSession,
+  deriveSessionTitleFromTurns,
+  isPlaygroundProtocolLocked,
+  buildPlaygroundModelSelectOptions,
+  upsertPlaygroundSession,
+  loadPlaygroundSessionsFromStorage,
+  savePlaygroundSessionsToStorage,
 } from '../ui/src/utils/playgroundChatHelper';
 
 describe('playgroundChatHelper', () => {
@@ -134,5 +143,73 @@ describe('playgroundChatHelper', () => {
       inputTokens: 10,
       outputTokens: 20,
     });
+  });
+
+  it('locks protocol switching when turns exist or streaming is active, and unlocks when empty', () => {
+    expect(isPlaygroundProtocolLocked([], false)).toBe(false);
+    expect(isPlaygroundProtocolLocked([], true)).toBe(true);
+    expect(isPlaygroundProtocolLocked(sampleTurns, false)).toBe(true);
+  });
+
+  it('derives concise session title from first user turn and falls back when empty', () => {
+    expect(deriveSessionTitleFromTurns([], '新对话')).toBe('新对话');
+    expect(
+      deriveSessionTitleFromTurns([
+        {
+          id: 'u1',
+          role: 'user',
+          content: '   用 TypeScript 实现一个支持重试与指数退避的 fetchWithRetry 包装器函数   ',
+          timestamp: 100,
+        },
+      ])
+    ).toBe('用 TypeScript 实现一个支持重试与指数退避的…');
+  });
+
+  it('builds CustomSelect options for preset models plus custom model option', () => {
+    const opts = buildPlaygroundModelSelectOptions(PLAYGROUND_DEFAULT_MODELS, '自定义模型...');
+    expect(opts).toHaveLength(4);
+    expect(opts[0]).toEqual({ value: 'gemini-pro-latest', label: 'gemini-pro-latest' });
+    expect(opts[3]).toEqual({
+      value: PLAYGROUND_CUSTOM_MODEL_VALUE,
+      label: '自定义模型...',
+    });
+  });
+
+  it('upserts, sorts by updatedAt desc, caps at maxSessions, and round-trips through storage without credentials', () => {
+    const store: Record<string, string> = {};
+    const mockStorage = {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => {
+        store[k] = v;
+      },
+    };
+
+    const s1 = createPlaygroundSession({
+      id: 'sess-1',
+      title: 'First Chat',
+      protocol: 'gemini',
+      updatedAt: 1000,
+      turns: [{ id: 't1', role: 'user', content: 'Hi', timestamp: 1000 }],
+    });
+    const s2 = createPlaygroundSession({
+      id: 'sess-2',
+      title: 'Second Chat',
+      protocol: 'claude',
+      updatedAt: 2000,
+      turns: [{ id: 't2', role: 'user', content: 'Hello Claude', timestamp: 2000 }],
+    });
+
+    const list = upsertPlaygroundSession([s1], s2, 50);
+    expect(list.map((s) => s.id)).toEqual(['sess-2', 'sess-1']);
+
+    savePlaygroundSessionsToStorage(list, mockStorage);
+    const rawSaved = Object.values(store)[0] || '';
+    expect(rawSaved).not.toContain('apiKey');
+    expect(rawSaved).not.toContain('adminKey');
+
+    const loaded = loadPlaygroundSessionsFromStorage(mockStorage);
+    expect(loaded).toHaveLength(2);
+    expect(loaded[0]?.id).toBe('sess-2');
+    expect(loaded[0]?.protocol).toBe('claude');
   });
 });

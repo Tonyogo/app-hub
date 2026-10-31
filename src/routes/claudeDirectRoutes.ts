@@ -7,10 +7,12 @@ import { payloadLogger, parseSseStreamToEvents } from '../services/payloadLogger
 import {
   buildDirectClaudeHeaders,
   createCombinedAbortSignal,
+  createMonitoredClientStream,
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   maskApiKey,
+  sanitizeData,
   scheduleBackgroundTask,
 } from '../utils/requestHelper';
 
@@ -47,11 +49,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   }
 
   const clientReqSnapshot =
-    config.enableTransactionLogs !== false
-      ? structuredClone
-        ? structuredClone(claudeBody)
-        : JSON.parse(JSON.stringify(claudeBody))
-      : null;
+    config.enableTransactionLogs !== false ? sanitizeData(claudeBody) : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
@@ -63,16 +61,39 @@ claudeDirectRoutes.post('/messages', async (c) => {
   if (
     !upstreamManager.hasUpstreamForModel(config.upstreamServers, claudeBody.model, cleanModelName)
   ) {
-    return c.json(
-      {
-        type: 'error',
-        error: {
-          type: 'permission_error',
-          message: `Model '${claudeBody.model || cleanModelName}' is not supported by any configured upstream server.`,
-        },
+    const errPayload = {
+      type: 'error',
+      error: {
+        type: 'permission_error',
+        message: `Model '${claudeBody.model || cleanModelName}' is not supported by any configured upstream server.`,
       },
-      403
-    );
+    };
+    if (config.enableTransactionLogs !== false) {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: claudeBody.model,
+          targetModel: cleanModelName,
+          serverName: null,
+          clientRequest: clientReqSnapshot,
+          upstreamRequest: null,
+          response: errPayload,
+          durationMs: duration,
+          reqPath: '/v1/messages',
+          method: 'POST',
+          status: 403,
+          isStream: Boolean(isStream),
+          account,
+          serverIndex: null,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errPayload, 403);
   }
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
@@ -122,21 +143,38 @@ claudeDirectRoutes.post('/messages', async (c) => {
 
     const resHeaders = new Headers(upstreamRes.headers);
     resHeaders.set('Access-Control-Allow-Origin', '*');
-    if (isStream) {
+
+    const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+    const isSseContentType = upstreamContentType.includes('text/event-stream');
+    const isNonStreamErrorOrJson =
+      !isSseContentType &&
+      (upstreamRes.status >= 400 || upstreamContentType.includes('application/json'));
+    const isStreamResponse =
+      Boolean(upstreamRes.body) && (isSseContentType || (isStream && !isNonStreamErrorOrJson));
+
+    if (isStreamResponse) {
       resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
       resHeaders.set('Cache-Control', 'no-cache');
       resHeaders.set('X-Accel-Buffering', 'no');
     }
 
     if (config.enableTransactionLogs !== false) {
-      const isStreamResponse =
-        isStream || (upstreamRes.headers.get('content-type') || '').includes('text/event-stream');
-
       if (isStreamResponse && upstreamRes.body) {
-        const [clientStream, logStream] = upstreamRes.body.tee();
+        const [rawClientStream, logStream] = upstreamRes.body.tee();
+        const streamCancelController = new AbortController();
+        const streamAbortSignal = createCombinedAbortSignal(
+          c.req.raw.signal,
+          streamCancelController.signal
+        );
+        const clientStream = createMonitoredClientStream(rawClientStream, () => {
+          streamCancelController.abort();
+        });
+
         const logTask = (async () => {
           try {
-            const sseEvents = await parseSseStreamToEvents(logStream);
+            const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
+              signal: streamAbortSignal,
+            });
             const duration = Date.now() - startTime;
             await payloadLogger.saveTransaction(c.env, {
               transactionId,
@@ -197,7 +235,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             reqPath: '/v1/messages',
             method: 'POST',
             status: upstreamRes.status,
-            isStream: false,
+            isStream: Boolean(isStream),
             account,
             serverIndex: selection.serverIndex,
             timeZone: config.timeZone,
@@ -280,11 +318,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   }
 
   const clientReqSnapshot =
-    config.enableTransactionLogs !== false
-      ? structuredClone
-        ? structuredClone(claudeBody)
-        : JSON.parse(JSON.stringify(claudeBody))
-      : null;
+    config.enableTransactionLogs !== false ? sanitizeData(claudeBody) : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
@@ -476,7 +510,33 @@ claudeDirectRoutes.get('/models', async (c) => {
       headers: upstreamRes.headers,
     });
   } catch (err: any) {
-    return c.json(directPreprocessor.normalizeError(err), 502);
+    const errorObj = directPreprocessor.normalizeError(err);
+    if (config.enableTransactionLogs !== false) {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: null,
+          targetModel: null,
+          serverName: selection?.server?.name || null,
+          clientRequest: null,
+          upstreamRequest: null,
+          response: errorObj,
+          durationMs: duration,
+          reqPath: '/v1/models',
+          method: 'GET',
+          status: 502,
+          isStream: false,
+          account,
+          serverIndex: selection?.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errorObj, 502);
   }
 });
 
@@ -559,7 +619,33 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       headers: upstreamRes.headers,
     });
   } catch (err: any) {
-    return c.json(directPreprocessor.normalizeError(err), 502);
+    const errorObj = directPreprocessor.normalizeError(err);
+    if (config.enableTransactionLogs !== false) {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: modelId,
+          targetModel: modelId,
+          serverName: selection?.server?.name || null,
+          clientRequest: null,
+          upstreamRequest: null,
+          response: errorObj,
+          durationMs: duration,
+          reqPath: `/v1/models/${modelId}`,
+          method: 'GET',
+          status: 502,
+          isStream: false,
+          account,
+          serverIndex: selection?.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errorObj, 502);
   }
 });
 

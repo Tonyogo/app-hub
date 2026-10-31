@@ -313,4 +313,165 @@ describe('Worker Routes Integration', () => {
     expect(forcedBody.nodes[0].healthy).toBe(false);
     expect(forcedBody.nodes[0].status).toBe(500);
   });
+
+  it('logs full JSON error body when upstream returns non-SSE 429/400 on a streaming request', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response(
+        JSON.stringify({
+          type: 'error',
+          error: { type: 'rate_limit_error', message: 'Upstream rate limit exceeded' },
+        }),
+        {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-test9999' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          stream: true,
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      },
+      env,
+      executionCtx
+    );
+
+    expect(res.status).toBe(429);
+    await res.text();
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ date: string; hour: string; filename: string; status: number }>;
+    };
+    expect(logsData.logs).toHaveLength(1);
+    expect(logsData.logs[0].status).toBe(429);
+
+    const detailRes = await app.request(
+      `http://localhost/api/admin/logs/${logsData.logs[0].date}/${logsData.logs[0].hour}/${logsData.logs[0].filename}`,
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const detail = (await detailRes.json()) as { response: { error?: { message?: string } } };
+    expect(detail.response?.error?.message).toBe('Upstream rate limit exceeded');
+  });
+
+  it('persists partial stream log immediately when client cancels response stream mid-flight', async () => {
+    const encoder = new TextEncoder();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              'event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-4-5"}}\n\n'
+            )
+          );
+          // Upstream never closes stream
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-cancel1234' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          stream: true,
+          messages: [{ role: 'user', content: 'Cancel me' }],
+        }),
+      },
+      env,
+      executionCtx
+    );
+
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    const firstChunk = await reader.read();
+    expect(firstChunk.done).toBe(false);
+    // Client cancels stream early
+    await reader.cancel('User clicked stop');
+
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as { logs: Array<{ isStream: boolean }> };
+    expect(logsData.logs).toHaveLength(1);
+    expect(logsData.logs[0].isStream).toBe(true);
+  });
+
+  it('logs 403 permission_error when requested model is not supported by any upstream server', async () => {
+    const restrictedEnv = {
+      ...env,
+      GEMINI_BASE_URL:
+        'https://upstream.example.com#name=OnlyGemini&models=gemini-flash-lite-latest',
+    };
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-unsupported' },
+        body: JSON.stringify({
+          model: 'claude-opus-4-6',
+          messages: [{ role: 'user', content: 'Unsupported model test' }],
+        }),
+      },
+      restrictedEnv,
+      executionCtx
+    );
+
+    expect(res.status).toBe(403);
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      restrictedEnv
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ status: number; originalModel: string }>;
+    };
+    expect(logsData.logs).toHaveLength(1);
+    expect(logsData.logs[0].status).toBe(403);
+    expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
+  });
 });

@@ -7,10 +7,12 @@ import { payloadLogger, parseSseStreamToEvents } from '../services/payloadLogger
 import {
   buildDirectGeminiHeaders,
   createCombinedAbortSignal,
+  createMonitoredClientStream,
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   maskApiKey,
+  sanitizeData,
   scheduleBackgroundTask,
   stripKeyQueryParam,
 } from '../utils/requestHelper';
@@ -34,11 +36,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   }
 
   const clientReqSnapshot =
-    config.enableTransactionLogs !== false && body !== undefined
-      ? structuredClone
-        ? structuredClone(body)
-        : JSON.parse(JSON.stringify(body))
-      : null;
+    config.enableTransactionLogs !== false && body !== undefined ? sanitizeData(body) : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
@@ -50,16 +48,40 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     originalModel &&
     !upstreamManager.hasUpstreamForModel(config.upstreamServers, originalModel, targetModelName)
   ) {
-    return c.json(
-      {
-        error: {
-          code: 403,
-          message: `Model '${originalModel || targetModelName}' is not supported by any configured upstream server.`,
-          status: 'PERMISSION_DENIED',
-        },
+    const errPayload = {
+      error: {
+        code: 403,
+        message: `Model '${originalModel || targetModelName}' is not supported by any configured upstream server.`,
+        status: 'PERMISSION_DENIED',
       },
-      403
-    );
+    };
+    if (config.enableTransactionLogs !== false) {
+      const duration = Date.now() - startTime;
+      const isStreamRequest = url.pathname.includes(':streamGenerateContent');
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'gemini',
+          originalModel: originalModel || targetModelName,
+          targetModel: targetModelName,
+          serverName: null,
+          clientRequest: clientReqSnapshot,
+          upstreamRequest: null,
+          response: errPayload,
+          durationMs: duration,
+          reqPath: `${url.pathname}${cleanSearch}`,
+          method: c.req.method,
+          status: 403,
+          isStream: isStreamRequest,
+          account,
+          serverIndex: null,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errPayload, 403);
   }
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
@@ -109,16 +131,33 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     const resHeaders = new Headers(upstreamRes.headers);
     resHeaders.set('Access-Control-Allow-Origin', '*');
 
-    if (config.enableTransactionLogs !== false) {
-      const isStream =
-        url.pathname.includes(':streamGenerateContent') ||
-        (upstreamRes.headers.get('content-type') || '').includes('text/event-stream');
+    const isStreamRequest = url.pathname.includes(':streamGenerateContent');
+    const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+    const isSseContentType = upstreamContentType.includes('text/event-stream');
+    const isNonStreamErrorOrJson =
+      !isSseContentType &&
+      (upstreamRes.status >= 400 || upstreamContentType.includes('application/json'));
+    const isStreamResponse =
+      Boolean(upstreamRes.body) &&
+      (isSseContentType || (isStreamRequest && !isNonStreamErrorOrJson));
 
-      if (isStream && upstreamRes.body) {
-        const [clientStream, logStream] = upstreamRes.body.tee();
+    if (config.enableTransactionLogs !== false) {
+      if (isStreamResponse && upstreamRes.body) {
+        const [rawClientStream, logStream] = upstreamRes.body.tee();
+        const streamCancelController = new AbortController();
+        const streamAbortSignal = createCombinedAbortSignal(
+          c.req.raw.signal,
+          streamCancelController.signal
+        );
+        const clientStream = createMonitoredClientStream(rawClientStream, () => {
+          streamCancelController.abort();
+        });
+
         const logTask = (async () => {
           try {
-            const sseEvents = await parseSseStreamToEvents(logStream);
+            const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
+              signal: streamAbortSignal,
+            });
             const duration = Date.now() - startTime;
             await payloadLogger.saveTransaction(c.env, {
               transactionId,
@@ -179,7 +218,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
             reqPath: `${url.pathname}${cleanSearch}`,
             method: c.req.method,
             status: upstreamRes.status,
-            isStream: false,
+            isStream: isStreamRequest,
             account,
             serverIndex: selection.serverIndex,
             timeZone: config.timeZone,

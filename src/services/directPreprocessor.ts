@@ -330,6 +330,7 @@ export class DirectPreprocessor {
   ): {
     directRequest: ClaudeRequest;
     cleanModelName: string;
+    originalModel: string;
     strategy?: SchedulingStrategy;
     isStream: boolean;
   } {
@@ -337,9 +338,14 @@ export class DirectPreprocessor {
       throw { status: 400, message: "Missing required parameter: 'model'" };
     }
 
+    const originalModel = claudeBody.model;
+    const isCountTokensOverride =
+      Boolean(options?.isCountTokens) && Boolean(config.countTokensModel?.trim());
     const mappingInfo =
       preResolvedMapping || this.getModelMappingInfo(claudeBody.model, config, true);
-    const cleanModelName = mappingInfo.targetModel || claudeBody.model.replace(/^models\//, '');
+    const cleanModelName = isCountTokensOverride
+      ? config.countTokensModel.trim()
+      : mappingInfo.targetModel || claudeBody.model.replace(/^models\//, '');
     const thinkingInfo = parseModelThinkingSuffix(cleanModelName);
 
     // In-place shallow clone avoiding full JSON deep clone
@@ -566,6 +572,7 @@ export class DirectPreprocessor {
     return {
       directRequest,
       cleanModelName,
+      originalModel,
       strategy: mappingInfo.strategy,
       isStream: Boolean(directRequest.stream),
     };
@@ -573,7 +580,7 @@ export class DirectPreprocessor {
 
   public preprocessGeminiDirectRequest(
     pathname: string,
-    body: any,
+    body: unknown,
     config: RuntimeConfig
   ): {
     targetPath: string;
@@ -589,14 +596,20 @@ export class DirectPreprocessor {
     const rawModel = modelMatch ? modelMatch[2] : '';
     const rest = modelMatch ? modelMatch[3] : '';
 
+    const isCountTokensOverride =
+      rest.startsWith(':countTokens') && Boolean(config.countTokensModel?.trim());
+
     const mappingInfo = this.getModelMappingInfo(rawModel, config, true);
-    const targetModel = mappingInfo.targetModel || rawModel;
+    const targetModel = isCountTokensOverride
+      ? config.countTokensModel.trim()
+      : mappingInfo.targetModel || rawModel;
     const thinkingInfo = parseModelThinkingSuffix(targetModel);
     const finalModelName = thinkingInfo.isHigh ? thinkingInfo.baseModel : targetModel;
 
     const targetPath = `${prefix}/models/${finalModelName}${rest}`;
 
-    const modifiedBody = body && typeof body === 'object' ? { ...body } : {};
+    const modifiedBody =
+      body && typeof body === 'object' ? { ...(body as Record<string, any>) } : {};
     if (thinkingInfo.isHigh) {
       modifiedBody.generationConfig = { ...(modifiedBody.generationConfig || {}) };
       applyThinkingConfigHigh(modifiedBody.generationConfig);

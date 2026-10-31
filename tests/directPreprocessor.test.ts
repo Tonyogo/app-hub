@@ -156,4 +156,60 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(askUserQuestionTool.input_schema.properties.annotations).toBeDefined();
     expect(askUserQuestionTool.input_schema.required).toContain('answers');
   });
+
+  it('rewrites Claude target model to countTokensModel when isCountTokens is true', async () => {
+    const cfg = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest',
+      MODEL_MAPPINGS: JSON.stringify({ 'claude-3-7-sonnet': 'claude-sonnet-4-5-high' }),
+    });
+
+    const body = {
+      model: 'claude-3-7-sonnet',
+      messages: [{ role: 'user', content: 'Count my tokens' }],
+    };
+
+    const res = directPreprocessor.preprocessClaudeDirectRequest(body, cfg, undefined, {
+      isCountTokens: true,
+    });
+
+    expect(res.originalModel).toBe('claude-3-7-sonnet');
+    expect(res.cleanModelName).toBe('gemini-flash-lite-latest');
+    expect(res.directRequest.model).toBe('gemini-flash-lite-latest');
+  });
+
+  it('preserves model mapping for Claude count_tokens when countTokensModel is empty', async () => {
+    const cfg = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: '',
+      MODEL_MAPPINGS: JSON.stringify({ 'claude-3-7-sonnet': 'claude-sonnet-4-5' }),
+    });
+
+    const body = {
+      model: 'claude-3-7-sonnet',
+      messages: [{ role: 'user', content: 'Count my tokens' }],
+    };
+
+    const res = directPreprocessor.preprocessClaudeDirectRequest(body, cfg, undefined, {
+      isCountTokens: true,
+    });
+
+    expect(res.originalModel).toBe('claude-3-7-sonnet');
+    expect(res.cleanModelName).toBe('claude-sonnet-4-5');
+    expect(res.directRequest.model).toBe('claude-sonnet-4-5');
+  });
+
+  it('rewrites Gemini target path and model to countTokensModel on :countTokens endpoints', async () => {
+    const cfg = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest',
+    });
+
+    const res = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:countTokens',
+      { contents: [{ role: 'user', parts: [{ text: 'count' }] }] },
+      cfg
+    );
+
+    expect(res.originalModel).toBe('gemini-2.5-pro');
+    expect(res.targetModelName).toBe('gemini-flash-lite-latest');
+    expect(res.targetPath).toBe('v1beta/models/gemini-flash-lite-latest:countTokens');
+  });
 });

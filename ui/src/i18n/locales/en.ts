@@ -799,6 +799,15 @@ export const en = {
     emptyResultHint: 'Translation will stream here',
     clipboardPermissionHint:
       'Clipboard auto-read blocked by browser. Press ⌘V or click Paste Clipboard.',
+    modelLiteBadge: 'Fast',
+    modelLiteDesc: 'Millisecond latency for instant phrase lookup',
+    modelFlashBadge: 'Balanced',
+    modelFlashDesc: 'Balanced speed and contextual accuracy',
+    modelProBadge: 'Pro',
+    modelProDesc: 'High precision for technical & literary nuance',
+    customModelLabel: 'Custom Model...',
+    customModelDesc: 'Enter any gateway-supported model ID',
+    customModelPlaceholder: 'Enter model ID, e.g. gemini-2.5-pro',
   },
 };
 

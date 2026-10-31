@@ -24,11 +24,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   }, [reloadKey, app.url]);
 
   return (
-    <div
-      className={`w-full flex-1 flex flex-col min-h-0 animate-fadeIn ${
-        isFullscreen ? 'fixed inset-0 z-50 bg-[var(--bg-canvas)]' : 'h-full'
-      }`}
-    >
+    <div className="w-full flex-1 flex flex-col min-h-0 animate-fadeIn h-full">
       {/* Iframe Viewport Container */}
       <div
         className={`relative w-full flex-1 min-h-0 overflow-hidden bg-[var(--bg-canvas)] border border-[var(--border-subtle)] ${

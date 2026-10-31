@@ -824,6 +824,11 @@ export default function App() {
           {/* Right Action Controls: Embedded Web Actions vs Standard Actions */}
           {activeTab === 'discover' && discoverSubView === 'embeddedWeb' && activeEmbeddedApp ? (
             <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+              {/* AI Quick Translate */}
+              <HeaderQuickTranslate adminKey={adminKey} />
+
+              <div className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
+
               <button
                 type="button"
                 data-testid="embed-refresh-btn"
@@ -1022,11 +1027,13 @@ export default function App() {
         {/* Main View Workspace */}
         <main
           className={`flex-1 min-h-0 min-w-0 ${
-            isMobileDetailActive
-              ? 'p-0 md:p-6 flex flex-col h-full overflow-hidden'
-              : isWorkbenchTab
-                ? 'p-2 sm:p-4 md:p-6 flex flex-col h-full overflow-hidden'
-                : 'p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain'
+            isEmbeddedFullscreen
+              ? 'p-0 flex flex-col h-full overflow-hidden'
+              : isMobileDetailActive
+                ? 'p-0 md:p-6 flex flex-col h-full overflow-hidden'
+                : isWorkbenchTab
+                  ? 'p-2 sm:p-4 md:p-6 flex flex-col h-full overflow-hidden'
+                  : 'p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain'
           }`}
         >
           <Suspense fallback={<ViewLoadingFallback />}>

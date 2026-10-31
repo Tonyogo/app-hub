@@ -1,7 +1,65 @@
-import { PLAYGROUND_DEFAULT_MODELS } from './playgroundChatHelper';
+import type { SelectOptionItem } from './logPayloadHelpers';
+import { PLAYGROUND_DEFAULT_MODELS, PLAYGROUND_CUSTOM_MODEL_VALUE } from './playgroundChatHelper';
+
+export { PLAYGROUND_CUSTOM_MODEL_VALUE as QUICK_TRANSLATE_CUSTOM_MODEL_VALUE };
 
 export type TranslationDirection = 'zh-to-en' | 'to-zh';
 export type QuickTranslateDirectionMode = 'auto' | TranslationDirection;
+
+export interface QuickTranslateModelLabels {
+  liteBadge: string;
+  liteDesc: string;
+  flashBadge: string;
+  flashDesc: string;
+  proBadge: string;
+  proDesc: string;
+  customLabel: string;
+  customDesc: string;
+}
+
+export function buildQuickTranslateModelOptions(
+  models: ReadonlyArray<string>,
+  labels: QuickTranslateModelLabels
+): SelectOptionItem[] {
+  const items: SelectOptionItem[] = models.map((m) => {
+    if (m === 'gemini-flash-lite-latest') {
+      return {
+        value: m,
+        label: m,
+        badge: labels.liteBadge,
+        description: labels.liteDesc,
+      };
+    }
+    if (m === 'gemini-flash-latest') {
+      return {
+        value: m,
+        label: m,
+        badge: labels.flashBadge,
+        description: labels.flashDesc,
+      };
+    }
+    if (m === 'gemini-pro-latest') {
+      return {
+        value: m,
+        label: m,
+        badge: labels.proBadge,
+        description: labels.proDesc,
+      };
+    }
+    return {
+      value: m,
+      label: m,
+    };
+  });
+
+  items.push({
+    value: PLAYGROUND_CUSTOM_MODEL_VALUE,
+    label: labels.customLabel,
+    description: labels.customDesc,
+  });
+
+  return items;
+}
 
 export interface QuickTranslatePreferences {
   model: string;

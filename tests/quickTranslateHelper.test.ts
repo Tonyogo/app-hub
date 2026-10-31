@@ -5,6 +5,8 @@ import {
   flipTranslationDirection,
   shouldAutoTranslateClipboard,
   buildQuickTranslateRequest,
+  buildQuickTranslateModelOptions,
+  QUICK_TRANSLATE_CUSTOM_MODEL_VALUE,
   loadQuickTranslatePreferences,
   saveQuickTranslatePreferences,
 } from '../ui/src/utils/quickTranslateHelper';
@@ -135,6 +137,47 @@ describe('quickTranslateHelper', () => {
       model: 'gemini-flash-latest',
       autoCopy: false,
       directionMode: 'zh-to-en',
+    });
+  });
+
+  it('builds structured CustomSelect model options with tier badges, descriptions, and custom model option', () => {
+    const options = buildQuickTranslateModelOptions(
+      ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'],
+      {
+        liteBadge: '极速',
+        liteDesc: '毫秒级响应，适合短句速查',
+        flashBadge: '均衡',
+        flashDesc: '兼顾速度与上下文理解',
+        proBadge: '高精',
+        proDesc: '适合专业术语与深度润色',
+        customLabel: '自定义模型...',
+        customDesc: '输入任意网关支持的模型 ID',
+      }
+    );
+
+    expect(options).toHaveLength(4);
+    expect(options[0]).toEqual({
+      value: 'gemini-flash-lite-latest',
+      label: 'gemini-flash-lite-latest',
+      badge: '极速',
+      description: '毫秒级响应，适合短句速查',
+    });
+    expect(options[1]).toEqual({
+      value: 'gemini-flash-latest',
+      label: 'gemini-flash-latest',
+      badge: '均衡',
+      description: '兼顾速度与上下文理解',
+    });
+    expect(options[2]).toEqual({
+      value: 'gemini-pro-latest',
+      label: 'gemini-pro-latest',
+      badge: '高精',
+      description: '适合专业术语与深度润色',
+    });
+    expect(options[3]).toEqual({
+      value: QUICK_TRANSLATE_CUSTOM_MODEL_VALUE,
+      label: '自定义模型...',
+      description: '输入任意网关支持的模型 ID',
     });
   });
 });

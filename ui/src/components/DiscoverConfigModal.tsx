@@ -246,7 +246,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center space-x-2">
                       <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
-                        {app.name}
+                        {app.id === 'playground'
+                          ? t('discover.playgroundTitle', '接口演练')
+                          : app.name}
                       </span>
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded font-medium shrink-0 ${
@@ -261,8 +263,13 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       </span>
                     </div>
                     <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                      {app.description ||
-                        (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
+                      {app.id === 'playground'
+                        ? t(
+                            'discover.playgroundDesc',
+                            '在线测试 Claude / Gemini API 对话与流式调用'
+                          )
+                        : app.description ||
+                          (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
                     </p>
                   </div>
                 </div>

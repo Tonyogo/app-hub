@@ -158,6 +158,12 @@ export interface DefaultConfigFile {
   customWebApps?: CustomWebAppConfig[];
 }
 
+export interface WorkerVersionMetadata {
+  id: string;
+  tag?: string;
+  timestamp: string;
+}
+
 export interface Env {
   GEMINI_BASE_URL?: string;
   ADMIN_SECRET_KEY?: string;
@@ -176,6 +182,7 @@ export interface Env {
   STORAGE_BUCKET?: R2Bucket;
   CONFIG_KV?: KVNamespace;
   ASSETS?: { fetch: typeof fetch };
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 }
 
 export type LogProtocol = 'claude' | 'gemini';

@@ -8,18 +8,23 @@ describe('Uptime Calculation & Formatting', () => {
   });
 
   describe('calculateUptime', () => {
-    it('initializes isolateStartTime on first request and increments accurately', () => {
+    it('calculates consistent uptime across isolates using CF_VERSION_METADATA timestamp', () => {
+      const deployedAtStr = '2026-10-31T10:00:00.000Z';
+      const now = Date.parse('2026-10-31T11:01:05.000Z'); // 3665 seconds later
+
+      const uptime = calculateUptime(now, deployedAtStr);
+      expect(uptime).toBe(3665);
+    });
+
+    it('falls back to lazy isolateStartTime on first request when CF_VERSION_METADATA is absent', () => {
       const firstReqTime = 1730373600000;
-      // First request initializes isolateStartTime
       const firstUptime = calculateUptime(firstReqTime);
       expect(firstUptime).toBe(1);
 
-      // Subsequent request 15 seconds later
       const secondReqTime = firstReqTime + 15000;
       const secondUptime = calculateUptime(secondReqTime);
       expect(secondUptime).toBe(15);
 
-      // Subsequent request 2 hours later
       const thirdReqTime = firstReqTime + 7200000;
       const thirdUptime = calculateUptime(thirdReqTime);
       expect(thirdUptime).toBe(7200);
@@ -27,11 +32,10 @@ describe('Uptime Calculation & Formatting', () => {
 
     it('never calculates 20000+ days because it never evaluates at module-level epoch 0', () => {
       const now = 1730373600000;
-      const uptime = calculateUptime(now);
-      // Even after 100 seconds
+      calculateUptime(now);
       const laterUptime = calculateUptime(now + 100000);
       expect(laterUptime).toBe(100);
-      expect(laterUptime).toBeLessThan(86400); // Definitely not 20000+ days!
+      expect(laterUptime).toBeLessThan(86400);
     });
   });
 

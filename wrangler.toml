@@ -18,3 +18,6 @@ database_id = "2f5ca06f-c8fe-48cb-8abf-5a92ecca9989"
 [[r2_buckets]]
 binding = "STORAGE_BUCKET"
 bucket_name = "app-hub"
+
+[version_metadata]
+binding = "CF_VERSION_METADATA"

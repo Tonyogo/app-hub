@@ -12,7 +12,13 @@ export function resetIsolateStartTime(): void {
   isolateStartTime = null;
 }
 
-export function calculateUptime(now: number = Date.now()): number {
+export function calculateUptime(now: number = Date.now(), versionTimestamp?: string): number {
+  if (versionTimestamp) {
+    const deployedAt = Date.parse(versionTimestamp);
+    if (!Number.isNaN(deployedAt) && deployedAt > 0) {
+      return Math.max(1, Math.floor(Math.max(0, now - deployedAt) / 1000));
+    }
+  }
   if (isolateStartTime === null || isolateStartTime <= 0) {
     isolateStartTime = now;
   }
@@ -46,9 +52,12 @@ adminRoutes.use('*', async (c, next) => {
 adminRoutes.get('/status', async (c) => {
   const config = await configManager.getConfig(c.env);
   const nodes = upstreamManager.getUpstreamServerStatusList(config.upstreamServers);
+  const versionTimestamp = c.env?.CF_VERSION_METADATA?.timestamp;
   return c.json({
     status: 'ok',
-    uptime: calculateUptime(),
+    uptime: calculateUptime(Date.now(), versionTimestamp),
+    versionId: c.env?.CF_VERSION_METADATA?.id,
+    deployedAt: versionTimestamp,
     effortLevel: config.effortLevel,
     nodes,
     upstreamStatus: nodes,

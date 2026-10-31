@@ -324,7 +324,7 @@ export default function DashboardView({
             x2={svgWidth - paddingRight}
             y2={y}
             stroke="currentColor"
-            className="text-black/[0.06] dark:text-white/[0.06]"
+            className="text-slate-200 dark:text-white/[0.06]"
             strokeDasharray="4 4"
             strokeWidth="1"
           />
@@ -452,7 +452,7 @@ export default function DashboardView({
             <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
               {t('dashboard.totalTransactions')}
             </span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
@@ -460,7 +460,7 @@ export default function DashboardView({
             <div className="text-base sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)]">
               {totalLogsCount.toLocaleString()}
             </div>
-            <span className="text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium">
+            <span className="text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-500/20 font-medium">
               {range === 'today' ? 'TODAY' : `${range}H`}
             </span>
           </div>
@@ -478,7 +478,7 @@ export default function DashboardView({
             <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
               {t('dashboard.averageLatency')}
             </span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-purple-50 dark:bg-purple-500/10 border border-purple-200/80 dark:border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
               <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>

@@ -184,7 +184,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'content_block_stop':
           return {
             type: 'content_block_stop',
-            badgeColor: 'bg-slate-700/30 text-slate-400 border-slate-700/40',
+            badgeColor:
+              'bg-slate-200/70 dark:bg-slate-700/30 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700/40',
             summary: 'Block End',
             tokenDelta: null,
           };

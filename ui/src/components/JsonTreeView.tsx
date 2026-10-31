@@ -42,7 +42,7 @@ export function JsonNode({
     let displayValue = JSON.stringify(value);
 
     if (typeof value === 'number') {
-      valueColor = 'text-blue-600 dark:text-blue-300 font-semibold';
+      valueColor = 'text-blue-700 dark:text-blue-300 font-semibold';
     } else if (typeof value === 'boolean') {
       valueColor = 'text-amber-700 dark:text-amber-400 font-semibold';
     } else if (value === null) {
@@ -57,7 +57,7 @@ export function JsonNode({
       <div className="font-mono text-[11px] leading-relaxed flex items-center justify-between hover:bg-black/[0.04] dark:hover:bg-slate-800/50 px-1.5 py-0.5 rounded transition-colors">
         <div className="flex items-start space-x-1.5 min-w-0 pr-2">
           {name && (
-            <span className="text-indigo-600 dark:text-indigo-300 font-semibold shrink-0 select-none">
+            <span className="text-violet-700 dark:text-indigo-300 font-semibold shrink-0 select-none">
               "{name}":
             </span>
           )}
@@ -89,7 +89,7 @@ export function JsonNode({
             )}
           </span>
           {name && (
-            <span className="text-indigo-600 dark:text-indigo-300 font-semibold shrink-0">
+            <span className="text-violet-700 dark:text-indigo-300 font-semibold shrink-0">
               "{name}":
             </span>
           )}

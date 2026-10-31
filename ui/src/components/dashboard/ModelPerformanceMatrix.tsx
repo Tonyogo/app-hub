@@ -478,7 +478,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           <span className="text-[var(--text-primary)] font-semibold tabular-nums w-12 text-right shrink-0">
                             {item.percentage.toFixed(1)}%
                           </span>
-                          <div className="flex-1 bg-black/5 dark:bg-white/5 h-2 rounded-full overflow-hidden p-0.5 border border-black/5 dark:border-white/5">
+                          <div className="flex-1 bg-slate-200/70 dark:bg-white/5 h-2 rounded-full overflow-hidden p-0.5 border border-slate-300/60 dark:border-white/5">
                             <div
                               className="h-full transition-all duration-500 rounded-full"
                               style={{
@@ -631,7 +631,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   <div className="flex items-center justify-between pt-1 border-t border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
                     <div className="flex items-center space-x-2 flex-1 mr-3">
                       <span className="shrink-0">{t('dashboard.trafficShare', '流量占比')}</span>
-                      <div className="flex-1 bg-black/5 dark:bg-white/5 h-1.5 rounded-full overflow-hidden p-0.5 border border-black/5 dark:border-white/5">
+                      <div className="flex-1 bg-slate-200/70 dark:bg-white/5 h-1.5 rounded-full overflow-hidden p-0.5 border border-slate-300/60 dark:border-white/5">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
@@ -759,7 +759,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   {t('dashboard.upstreamNodeIsolated', '已熔断')}
                 </span>
               ) : activeTooltip.node.isLegacy ? (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-700 text-slate-300">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                   Legacy
                 </span>
               ) : (

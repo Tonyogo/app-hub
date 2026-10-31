@@ -556,7 +556,7 @@ export default function LogsView({
                   {searchFilter && (
                     <button
                       onClick={() => setSearchFilter('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs"
                     >
                       ✕
                     </button>
@@ -724,7 +724,7 @@ export default function LogsView({
               {searchFilter && (
                 <button
                   onClick={() => setSearchFilter('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-[10px]"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] text-[10px]"
                 >
                   ✕
                 </button>
@@ -741,7 +741,7 @@ export default function LogsView({
               </div>
             ) : filteredLogs.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-48 text-slate-500 text-xs text-center p-4">
-                <FileText className="w-8 h-8 text-slate-700 mb-2" />
+                <FileText className="w-8 h-8 text-slate-300 dark:text-slate-700 mb-2" />
                 <span>{t('logs.noLogsFound')}</span>
               </div>
             ) : (
@@ -782,7 +782,7 @@ export default function LogsView({
                     onClick={() => loadDetail(log, true)}
                     className={`p-2.5 rounded-xl cursor-pointer transition-all border relative overflow-hidden group ${
                       isSelected
-                        ? 'bg-indigo-50/80 border-indigo-400 text-indigo-950 dark:bg-indigo-600/15 dark:border-indigo-500/80 dark:text-indigo-100 shadow-sm ring-1 ring-indigo-400/30'
+                        ? 'bg-indigo-50/90 border-indigo-300 text-slate-900 dark:bg-indigo-600/15 dark:border-indigo-500/80 dark:text-indigo-100 shadow-xs ring-1 ring-indigo-500/20'
                         : 'ui-card-sub hover:bg-[var(--bg-surface-hover)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >

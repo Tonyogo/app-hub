@@ -46,4 +46,18 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(discoverModal).toContain('bg-slate-900/30 dark:bg-black/60');
     expect(customAppModal).toContain('bg-slate-900/30 dark:bg-black/60');
   });
+
+  it('eliminates hardcoded dark slate badges in ModelPerformanceMatrix and SseStreamPreview', () => {
+    const matrix = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/dashboard/ModelPerformanceMatrix.tsx'),
+      'utf-8'
+    );
+    const ssePreview = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/SseStreamPreview.tsx'),
+      'utf-8'
+    );
+
+    expect(matrix).not.toContain('bg-slate-700 text-slate-300');
+    expect(ssePreview).not.toContain('bg-slate-700/30 text-slate-400');
+  });
 });

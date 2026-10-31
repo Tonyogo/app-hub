@@ -449,22 +449,25 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
         >
           {/* Popover Top Bar */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                {t('quickTranslate.title')}
-              </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div
+                className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 dark:text-indigo-400 shrink-0"
+                title={t('quickTranslate.title')}
+              >
+                <Languages className="w-3.5 h-3.5" />
+              </div>
               <button
                 type="button"
                 onClick={handleSwapDirection}
                 title={t('quickTranslate.swapDirection')}
-                className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 transition-colors shrink-0 cursor-pointer"
+                className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 transition-colors shrink-0 cursor-pointer"
               >
                 <span>{directionBadgeLabel}</span>
-                <ArrowRightLeft className="w-2.5 h-2.5 ml-0.5 opacity-75" />
+                <ArrowRightLeft className="w-3 h-3 ml-0.5 opacity-75 shrink-0" />
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 min-w-0 flex-1">
               {/* Unified CustomSelect Model Selector */}
               <CustomSelect
                 size="xs"
@@ -473,7 +476,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
                 options={modelOptions}
                 onChange={handleModelDropdownChange}
                 icon={<Sparkles className="w-3 h-3 text-indigo-500" />}
-                className="w-auto min-w-[130px] max-w-[195px]"
+                className="w-full max-w-[155px] sm:max-w-[190px] min-w-0"
                 menuClassName="w-64 max-w-[85vw]"
                 title={t('playground.model', 'Model')}
               />
@@ -485,7 +488,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
                   stopTranslation();
                   setIsOpen(false);
                 }}
-                className="p-1 rounded-md text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                className="p-1 rounded-md text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0 cursor-pointer"
                 title={t('quickTranslate.clear')}
               >
                 <X className="w-3.5 h-3.5" />

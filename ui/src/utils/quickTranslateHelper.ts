@@ -22,10 +22,11 @@ export function buildQuickTranslateModelOptions(
   labels: QuickTranslateModelLabels
 ): SelectOptionItem[] {
   const items: SelectOptionItem[] = models.map((m) => {
+    const shortLabel = m.replace(/-latest$/i, '');
     if (m === 'gemini-flash-lite-latest') {
       return {
         value: m,
-        label: m,
+        label: shortLabel,
         badge: labels.liteBadge,
         description: labels.liteDesc,
       };
@@ -33,7 +34,7 @@ export function buildQuickTranslateModelOptions(
     if (m === 'gemini-flash-latest') {
       return {
         value: m,
-        label: m,
+        label: shortLabel,
         badge: labels.flashBadge,
         description: labels.flashDesc,
       };
@@ -41,14 +42,14 @@ export function buildQuickTranslateModelOptions(
     if (m === 'gemini-pro-latest') {
       return {
         value: m,
-        label: m,
+        label: shortLabel,
         badge: labels.proBadge,
         description: labels.proDesc,
       };
     }
     return {
       value: m,
-      label: m,
+      label: shortLabel,
     };
   });
 

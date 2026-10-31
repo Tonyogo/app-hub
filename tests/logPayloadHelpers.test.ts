@@ -9,7 +9,9 @@ import {
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
   buildLogDateOptions,
+  buildCompactLogDateOptions,
   buildLogHourOptions,
+  buildLogStatusOptions,
 } from '../ui/src/utils/logPayloadHelpers';
 
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
@@ -177,5 +179,26 @@ describe('logPayloadHelpers - buildLogDateOptions & buildLogHourOptions', () => 
       { value: '08', label: '08:00', badge: 10 },
     ]);
     expect(buildLogHourOptions(sampleTree, '2026-01-01', 'All Hours')).toEqual([]);
+  });
+
+  it('builds compact mobile date options (MM-DD label with full YYYY-MM-DD description) and status options', () => {
+    const compactDates = buildCompactLogDateOptions(sampleTree);
+    expect(compactDates).toEqual([
+      { value: '2026-10-31', label: '10-31', description: '2026-10-31', badge: 39 },
+      { value: '2026-10-30', label: '10-30', description: '2026-10-30', badge: 17 },
+    ]);
+
+    const statusOptions = buildLogStatusOptions([
+      { status: 200 },
+      { status: 201 },
+      { status: 400 },
+      { status: 502 },
+    ]);
+    expect(statusOptions).toEqual([
+      { value: 'all', label: 'All', badge: 4 },
+      { value: '2xx', label: '2xx', badge: 2 },
+      { value: '4xx', label: '4xx', badge: 1 },
+      { value: '5xx', label: '5xx', badge: 1 },
+    ]);
   });
 });

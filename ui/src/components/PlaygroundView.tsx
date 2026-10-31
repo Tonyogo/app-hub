@@ -111,6 +111,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const chatContainerRef = useRef<HTMLDivElement | null>(null);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -238,10 +239,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     t,
   ]);
 
-  // Scroll to bottom during streaming or when new turns added
+  // Scroll chat container to bottom during streaming or when new turns added
+  // (Uses container.scrollTo instead of element.scrollIntoView to prevent mobile Safari/WebView
+  // from scrolling the root document/body and pushing the app header off-screen)
   useEffect(() => {
-    if (isStreaming || turns.length > 0) {
-      chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if ((isStreaming || turns.length > 0) && chatContainerRef.current) {
+      const container = chatContainerRef.current;
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: isStreaming ? 'auto' : 'smooth',
+      });
     }
   }, [turns, isStreaming]);
 
@@ -1129,7 +1136,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
 
         {/* Chat Stream Canvas */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4 min-h-0">
+        <div
+          ref={chatContainerRef}
+          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4 min-h-0"
+        >
           {turns.length === 0 ? (
             /* Empty State Canvas */
             <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">

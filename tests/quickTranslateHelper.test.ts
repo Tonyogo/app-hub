@@ -158,19 +158,19 @@ describe('quickTranslateHelper', () => {
     expect(options).toHaveLength(4);
     expect(options[0]).toEqual({
       value: 'gemini-flash-lite-latest',
-      label: 'gemini-flash-lite-latest',
+      label: 'gemini-flash-lite',
       badge: '极速',
       description: '毫秒级响应，适合短句速查',
     });
     expect(options[1]).toEqual({
       value: 'gemini-flash-latest',
-      label: 'gemini-flash-latest',
+      label: 'gemini-flash',
       badge: '均衡',
       description: '兼顾速度与上下文理解',
     });
     expect(options[2]).toEqual({
       value: 'gemini-pro-latest',
-      label: 'gemini-pro-latest',
+      label: 'gemini-pro',
       badge: '高精',
       description: '适合专业术语与深度润色',
     });

@@ -293,6 +293,51 @@ export function buildLogDateOptions(
   });
 }
 
+export function buildCompactLogDateOptions(
+  tree: Record<string, Record<string, number>> | null | undefined
+): SelectOptionItem[] {
+  return buildLogDateOptions(tree).map((item) => {
+    const shortLabel = item.label.replace(/^\d{4}-/, '');
+    return {
+      ...item,
+      label: shortLabel,
+      description: item.label !== shortLabel ? item.label : undefined,
+    };
+  });
+}
+
+export function buildLogStatusOptions(
+  logs?: ReadonlyArray<{ status?: number | null }> | null
+): SelectOptionItem[] {
+  if (!Array.isArray(logs) || logs.length === 0) {
+    return [
+      { value: 'all', label: 'All' },
+      { value: '2xx', label: '2xx' },
+      { value: '4xx', label: '4xx' },
+      { value: '5xx', label: '5xx' },
+    ];
+  }
+
+  let c2xx = 0;
+  let c4xx = 0;
+  let c5xx = 0;
+  for (const l of logs) {
+    const s = l?.status;
+    if (typeof s === 'number') {
+      if (s >= 200 && s < 300) c2xx++;
+      else if (s >= 400 && s < 500) c4xx++;
+      else if (s >= 500) c5xx++;
+    }
+  }
+
+  return [
+    { value: 'all', label: 'All', badge: logs.length },
+    { value: '2xx', label: '2xx', badge: c2xx },
+    { value: '4xx', label: '4xx', badge: c4xx },
+    { value: '5xx', label: '5xx', badge: c5xx },
+  ];
+}
+
 export function buildLogHourOptions(
   tree: Record<string, Record<string, number>> | null | undefined,
   selectedDate: string,

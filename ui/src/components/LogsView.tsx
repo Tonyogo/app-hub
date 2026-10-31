@@ -20,6 +20,7 @@ import {
   HardDrive,
   AlertCircle,
   ChevronsUpDown,
+  Filter,
 } from 'lucide-react';
 import JsonTreeView, { JsonTreeExpandCommand } from './JsonTreeView';
 import SseStreamPreview from './SseStreamPreview';
@@ -34,7 +35,9 @@ import {
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
   buildLogDateOptions,
+  buildCompactLogDateOptions,
   buildLogHourOptions,
+  buildLogStatusOptions,
 } from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
@@ -101,10 +104,16 @@ export default function LogsView({
   const [upstreamServers, setUpstreamServers] = useState<any[]>([]);
 
   const dateOptions = useMemo(() => buildLogDateOptions(tree), [tree]);
+  const mobileDateOptions = useMemo(() => buildCompactLogDateOptions(tree), [tree]);
   const hourOptions = useMemo(
     () => buildLogHourOptions(tree, selectedDate, t('logs.allHours', '全部小时')),
     [tree, selectedDate, t]
   );
+  const mobileHourOptions = useMemo(
+    () => buildLogHourOptions(tree, selectedDate, t('logs.allHoursShort', '全部')),
+    [tree, selectedDate, t]
+  );
+  const statusOptions = useMemo(() => buildLogStatusOptions(logs), [logs]);
   const limitOptions = useMemo(
     () => [
       { value: '30', label: '30 / page' },
@@ -576,55 +585,49 @@ export default function LogsView({
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-1 w-full min-w-0">
-                {/* Left: Date & Hour Pickers */}
-                <div className="flex items-center space-x-1 min-w-0">
+              <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
+                {/* Left: 3 Compact Dropdowns (Date + Hour + Status) */}
+                <div className="grid grid-cols-3 gap-1 flex-1 min-w-0">
                   <CustomSelect
                     size="xs"
                     icon={<Calendar className="w-3 h-3" />}
                     value={selectedDate}
-                    options={dateOptions}
+                    options={mobileDateOptions}
                     onChange={handleDateChange}
-                    className="max-w-[108px] shrink-0"
+                    className="w-full min-w-0"
+                    menuClassName="w-48 max-w-[80vw]"
                     ariaLabel={t('logs.dateLabel')}
                   />
                   <CustomSelect
                     size="xs"
                     icon={<Clock className="w-3 h-3" />}
                     value={selectedHour}
-                    options={hourOptions}
+                    options={mobileHourOptions}
                     onChange={handleHourChange}
-                    className="max-w-[84px] shrink-0"
+                    className="w-full min-w-0"
+                    menuClassName="w-44 max-w-[80vw]"
                     ariaLabel={t('logs.hourLabel')}
                   />
-                </div>
-
-                {/* Center: Status Pills */}
-                <div className="ui-tab-container p-0.5 text-[10px] font-medium space-x-0.5 shrink-0">
-                  <button
-                    onClick={() => setStatusFilter('all')}
-                    className={`ui-tab-pill px-1.5 py-0.5 text-center ${statusFilter === 'all' ? 'ui-tab-pill-active font-semibold' : ''}`}
-                  >
-                    All
-                  </button>
-                  <button
-                    onClick={() => setStatusFilter('2xx')}
-                    className={`ui-tab-pill px-1.5 py-0.5 text-center ${statusFilter === '2xx' ? 'bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/40 shadow-sm' : 'hover:text-emerald-300'}`}
-                  >
-                    2xx
-                  </button>
-                  <button
-                    onClick={() => setStatusFilter('4xx')}
-                    className={`ui-tab-pill px-1.5 py-0.5 text-center ${statusFilter === '4xx' ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40 shadow-sm' : 'hover:text-amber-300'}`}
-                  >
-                    4xx
-                  </button>
-                  <button
-                    onClick={() => setStatusFilter('5xx')}
-                    className={`ui-tab-pill px-1.5 py-0.5 text-center ${statusFilter === '5xx' ? 'bg-rose-500/20 text-rose-300 font-semibold border border-rose-500/40 shadow-sm' : 'hover:text-rose-300'}`}
-                  >
-                    5xx
-                  </button>
+                  <CustomSelect
+                    size="xs"
+                    align="right"
+                    icon={<Filter className="w-3 h-3" />}
+                    value={statusFilter}
+                    options={statusOptions}
+                    onChange={(val) => setStatusFilter(val as 'all' | '2xx' | '4xx' | '5xx')}
+                    className="w-full min-w-0"
+                    menuClassName="w-36"
+                    triggerClassName={
+                      statusFilter === '2xx'
+                        ? '!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-600 dark:!text-emerald-300 font-semibold'
+                        : statusFilter === '4xx'
+                          ? '!border-amber-500/40 !bg-amber-500/10 !text-amber-600 dark:!text-amber-300 font-semibold'
+                          : statusFilter === '5xx'
+                            ? '!border-rose-500/40 !bg-rose-500/10 !text-rose-600 dark:!text-rose-300 font-semibold'
+                            : ''
+                    }
+                    ariaLabel="Filter by HTTP status"
+                  />
                 </div>
 
                 {/* Right: Actions (Search + Refresh) */}
@@ -634,7 +637,7 @@ export default function LogsView({
                     onClick={() => setIsMobileSearchOpen(true)}
                     className={`p-1.5 rounded-lg border transition-all ${
                       searchFilter
-                        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
+                        ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/30'
                         : 'bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
                     }`}
                     title={t('logs.searchPlaceholder', '搜索')}

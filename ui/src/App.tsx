@@ -206,6 +206,30 @@ export default function App() {
     };
   }, []);
 
+  // Guard against mobile root viewport displacement (e.g. soft keyboard or child focus scrolling window)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const resetRootScroll = () => {
+      if (
+        window.scrollY !== 0 ||
+        document.documentElement.scrollTop !== 0 ||
+        document.body.scrollTop !== 0
+      ) {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
+    };
+    resetRootScroll();
+    const handleFocusOut = () => {
+      setTimeout(resetRootScroll, 50);
+    };
+    window.addEventListener('focusout', handleFocusOut);
+    return () => {
+      window.removeEventListener('focusout', handleFocusOut);
+    };
+  }, [activeTab, discoverSubView, mobileLogDetailOpen, isConfigModalOpen]);
+
   // Close more menu when clicking outside
   useEffect(() => {
     if (!isMoreOpen) return;
@@ -560,7 +584,7 @@ export default function App() {
 
   return (
     <div
-      className={`flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased h-[100dvh] max-h-[100dvh] overflow-hidden`}
+      className={`fixed inset-0 flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased h-[100dvh] max-h-[100dvh] overflow-hidden`}
     >
       {/* Collapsible Sidebar (Desktop only) */}
       <aside

@@ -110,7 +110,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
 
-  const effectiveModel = isCustomModel ? customModelName.trim() || 'gemini-pro-latest' : model;
+  const effectiveModel = isCustomModel
+    ? customModelName.trim() || 'gemini-flash-lite-latest'
+    : model;
 
   const currentRunSettings: PlaygroundRunSettings = {
     protocol,

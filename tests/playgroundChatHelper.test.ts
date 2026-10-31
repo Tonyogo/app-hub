@@ -27,9 +27,9 @@ describe('playgroundChatHelper', () => {
 
   it('exposes the 3 required default Gemini models', () => {
     expect(PLAYGROUND_DEFAULT_MODELS).toEqual([
-      'gemini-pro-latest',
-      'gemini-flash-latest',
       'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+      'gemini-pro-latest',
     ]);
   });
 
@@ -168,7 +168,10 @@ describe('playgroundChatHelper', () => {
   it('builds CustomSelect options for preset models plus custom model option', () => {
     const opts = buildPlaygroundModelSelectOptions(PLAYGROUND_DEFAULT_MODELS, '自定义模型...');
     expect(opts).toHaveLength(4);
-    expect(opts[0]).toEqual({ value: 'gemini-pro-latest', label: 'gemini-pro-latest' });
+    expect(opts[0]).toEqual({
+      value: 'gemini-flash-lite-latest',
+      label: 'gemini-flash-lite-latest',
+    });
     expect(opts[3]).toEqual({
       value: PLAYGROUND_CUSTOM_MODEL_VALUE,
       label: '自定义模型...',

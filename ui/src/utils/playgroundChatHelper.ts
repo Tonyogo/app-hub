@@ -4,7 +4,7 @@ import type { SelectOptionItem } from './logPayloadHelpers';
 export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
   Array.isArray(defaultConfigJson.playgroundModels) && defaultConfigJson.playgroundModels.length > 0
     ? defaultConfigJson.playgroundModels
-    : ['gemini-pro-latest', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+    : ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'];
 
 export type PlaygroundProtocol = 'gemini' | 'claude';
 
@@ -44,7 +44,7 @@ export function buildPlaygroundRequest(
   turns: PlaygroundChatTurn[],
   settings: PlaygroundRunSettings
 ): PlaygroundRequestSpec {
-  const model = settings.model.trim() || 'gemini-pro-latest';
+  const model = settings.model.trim() || 'gemini-flash-lite-latest';
   const effectiveKey = settings.apiKey.trim() || settings.adminKey?.trim() || '';
   const validTurns = turns.filter((t) => !t.isError && t.content.trim().length > 0);
 
@@ -314,7 +314,7 @@ export function createPlaygroundSession(
     createdAt: typeof partial.createdAt === 'number' ? partial.createdAt : now,
     updatedAt: typeof partial.updatedAt === 'number' ? partial.updatedAt : now,
     protocol: partial.protocol === 'claude' ? 'claude' : 'gemini',
-    model: partial.model || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-pro-latest',
+    model: partial.model || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest',
     isCustomModel: Boolean(partial.isCustomModel),
     customModelName: partial.customModelName || '',
     temperature: typeof partial.temperature === 'number' ? partial.temperature : 1.0,
@@ -402,7 +402,7 @@ export function loadPlaygroundSessionsFromStorage(
           createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
           updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
           protocol: item.protocol === 'claude' ? 'claude' : 'gemini',
-          model: typeof item.model === 'string' ? item.model : 'gemini-pro-latest',
+          model: typeof item.model === 'string' ? item.model : 'gemini-flash-lite-latest',
           isCustomModel: Boolean(item.isCustomModel),
           customModelName: typeof item.customModelName === 'string' ? item.customModelName : '',
           temperature: typeof item.temperature === 'number' ? item.temperature : 1.0,

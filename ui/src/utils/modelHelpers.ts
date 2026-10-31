@@ -4,9 +4,9 @@ export interface NormalizedModelInfo {
 }
 
 export const STANDARD_MODELS = [
-  'gemini-pro-latest',
-  'gemini-flash-latest',
   'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+  'gemini-pro-latest',
 ] as const;
 
 export type StandardModel = (typeof STANDARD_MODELS)[number];

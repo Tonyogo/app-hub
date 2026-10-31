@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Send,
   Square,
@@ -19,21 +19,37 @@ import {
   EyeOff,
   User,
   Bot,
+  Plus,
+  MessageSquare,
+  PanelLeft,
+  Lock,
+  Search,
+  Edit3,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import {
   PLAYGROUND_DEFAULT_MODELS,
+  PLAYGROUND_CUSTOM_MODEL_VALUE,
   PlaygroundChatTurn,
   PlaygroundRunSettings,
   PlaygroundProtocol,
+  PlaygroundChatSession,
   buildPlaygroundRequest,
   extractSseDataDelta,
   extractNonStreamResult,
   buildPlaygroundCurlCommand,
+  createPlaygroundSession,
+  deriveSessionTitleFromTurns,
+  isPlaygroundProtocolLocked,
+  buildPlaygroundModelSelectOptions,
+  upsertPlaygroundSession,
+  loadPlaygroundSessionsFromStorage,
+  savePlaygroundSessionsToStorage,
 } from '../utils/playgroundChatHelper';
 import { getInitialPlaygroundSettingsOpen } from '../utils/mobileViewportHelper';
 import MarkdownContent from './chat/MarkdownContent';
 import ThinkingBlock from './chat/ThinkingBlock';
+import CustomSelect from './CustomSelect';
 
 export interface PlaygroundViewProps {
   adminKey?: string;
@@ -42,35 +58,57 @@ export interface PlaygroundViewProps {
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const { t } = useTranslation();
 
-  // Model & protocol settings
-  const [protocol, setProtocol] = useState<PlaygroundProtocol>('gemini');
-  const [model, setModel] = useState<string>('gemini-pro-latest');
-  const [isCustomModel, setIsCustomModel] = useState<boolean>(false);
-  const [customModelName, setCustomModelName] = useState<string>('');
-  const [thinkingEnabled, setThinkingEnabled] = useState<boolean>(false);
-  const [stream, setStream] = useState<boolean>(true);
-  const [temperature, setTemperature] = useState<number>(1.0);
-  const [maxTokens, setMaxTokens] = useState<number>(8192);
+  // Multi-session state initialization
+  const initialSessionsRef = useRef<PlaygroundChatSession[] | null>(null);
+  if (initialSessionsRef.current === null) {
+    const loaded = loadPlaygroundSessionsFromStorage();
+    initialSessionsRef.current = loaded.length > 0 ? loaded : [createPlaygroundSession()];
+  }
+  const firstSession = initialSessionsRef.current[0] || createPlaygroundSession();
+
+  const [sessions, setSessions] = useState<PlaygroundChatSession[]>(initialSessionsRef.current);
+  const [activeSessionId, setActiveSessionId] = useState<string>(firstSession.id);
+
+  // Active session parameters
+  const [protocol, setProtocol] = useState<PlaygroundProtocol>(firstSession.protocol);
+  const [model, setModel] = useState<string>(firstSession.model);
+  const [isCustomModel, setIsCustomModel] = useState<boolean>(firstSession.isCustomModel);
+  const [customModelName, setCustomModelName] = useState<string>(firstSession.customModelName);
+  const [thinkingEnabled, setThinkingEnabled] = useState<boolean>(firstSession.thinkingEnabled);
+  const [stream, setStream] = useState<boolean>(firstSession.stream);
+  const [temperature, setTemperature] = useState<number>(firstSession.temperature);
+  const [maxTokens, setMaxTokens] = useState<number>(firstSession.maxTokens);
   const [apiKey, setApiKey] = useState<string>('');
   const [showApiKey, setShowApiKey] = useState<boolean>(false);
+  const [turns, setTurns] = useState<PlaygroundChatTurn[]>(firstSession.turns);
+  const [systemInstruction, setSystemInstruction] = useState<string>(
+    firstSession.systemInstruction
+  );
+  const [sessionTitle, setSessionTitle] = useState<string>(firstSession.title);
+  const [isCustomTitle, setIsCustomTitle] = useState<boolean>(Boolean(firstSession.isCustomTitle));
 
-  // Chat conversation state
-  const [turns, setTurns] = useState<PlaygroundChatTurn[]>([]);
+  // History sidebar & Title edit states
+  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(() =>
+    getInitialPlaygroundSettingsOpen()
+  );
+  const [historySearch, setHistorySearch] = useState<string>('');
+  const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
+  const [editingTitleText, setEditingTitleText] = useState<string>('');
+
+  // UI state & panels
   const [inputPrompt, setInputPrompt] = useState<string>('');
-  const [systemInstruction, setSystemInstruction] = useState<string>('');
   const [isSystemOpen, setIsSystemOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
     getInitialPlaygroundSettingsOpen()
   );
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
-
-  // UI feedback states
   const [copiedCurl, setCopiedCurl] = useState<boolean>(false);
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   const effectiveModel = isCustomModel ? customModelName.trim() || 'gemini-pro-latest' : model;
 
@@ -86,6 +124,96 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     adminKey,
   };
 
+  // Model select options
+  const modelSelectOptions = useMemo(
+    () =>
+      buildPlaygroundModelSelectOptions(
+        PLAYGROUND_DEFAULT_MODELS,
+        t('playground.customModel', 'Custom Model')
+      ),
+    [t]
+  );
+
+  const selectModelValue = isCustomModel ? PLAYGROUND_CUSTOM_MODEL_VALUE : model;
+
+  // Protocol lock state
+  const protocolLocked = isPlaygroundProtocolLocked(turns, isStreaming);
+
+  // Derived display title
+  const displayTitle = useMemo(() => {
+    if (isCustomTitle && sessionTitle.trim()) {
+      return sessionTitle.trim();
+    }
+    return deriveSessionTitleFromTurns(turns, t('playground.untitledChat', 'New Chat'));
+  }, [isCustomTitle, sessionTitle, turns, t]);
+
+  // Synchronize changes in active session into sessions array & localStorage
+  useEffect(() => {
+    setSessions((prevSessions) => {
+      const existing = prevSessions.find((s) => s.id === activeSessionId);
+      if (!existing) return prevSessions;
+
+      const turnsEqual = existing.turns === turns;
+      const settingsEqual =
+        existing.protocol === protocol &&
+        existing.model === model &&
+        existing.isCustomModel === isCustomModel &&
+        existing.customModelName === customModelName &&
+        existing.thinkingEnabled === thinkingEnabled &&
+        existing.stream === stream &&
+        existing.temperature === temperature &&
+        existing.maxTokens === maxTokens &&
+        existing.systemInstruction === systemInstruction &&
+        existing.title === sessionTitle &&
+        Boolean(existing.isCustomTitle) === Boolean(isCustomTitle);
+
+      if (turnsEqual && settingsEqual) {
+        return prevSessions;
+      }
+
+      const effectiveTitle =
+        isCustomTitle && sessionTitle.trim()
+          ? sessionTitle.trim()
+          : deriveSessionTitleFromTurns(turns, t('playground.untitledChat', 'New Chat'));
+
+      const updated: PlaygroundChatSession = {
+        ...existing,
+        title: effectiveTitle,
+        isCustomTitle,
+        updatedAt: Date.now(),
+        protocol,
+        model,
+        isCustomModel,
+        customModelName,
+        temperature,
+        maxTokens,
+        stream,
+        thinkingEnabled,
+        systemInstruction,
+        turns,
+      };
+
+      const nextList = upsertPlaygroundSession(prevSessions, updated);
+      savePlaygroundSessionsToStorage(nextList);
+      return nextList;
+    });
+  }, [
+    activeSessionId,
+    protocol,
+    model,
+    isCustomModel,
+    customModelName,
+    thinkingEnabled,
+    stream,
+    temperature,
+    maxTokens,
+    systemInstruction,
+    turns,
+    sessionTitle,
+    isCustomTitle,
+    t,
+  ]);
+
   // Scroll to bottom during streaming or when new turns added
   useEffect(() => {
     if (isStreaming || turns.length > 0) {
@@ -93,7 +221,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     }
   }, [turns, isStreaming]);
 
-  // Handle model change
+  // Stop active generation
+  const handleStop = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+      setIsStreaming(false);
+    }
+  };
+
+  // Model selection handlers
   const handleSelectModel = (selected: string) => {
     setIsCustomModel(false);
     setModel(selected);
@@ -106,21 +243,186 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     }
   };
 
-  // Stop active generation
-  const handleStop = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      setIsStreaming(false);
+  const handleModelDropdownChange = (val: string) => {
+    if (val === PLAYGROUND_CUSTOM_MODEL_VALUE) {
+      handleSelectCustomModel();
+    } else {
+      handleSelectModel(val);
     }
   };
 
-  // Clear all turns
+  // Title renaming handlers
+  const handleStartRename = () => {
+    setEditingTitleText(displayTitle);
+    setIsEditingTitle(true);
+    setTimeout(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.select();
+    }, 50);
+  };
+
+  const handleSaveTitle = () => {
+    const trimmed = editingTitleText.trim();
+    if (trimmed) {
+      setIsCustomTitle(true);
+      setSessionTitle(trimmed);
+    } else {
+      setIsCustomTitle(false);
+      setSessionTitle('');
+    }
+    setIsEditingTitle(false);
+  };
+
+  // Session lifecycle actions
+  const handleNewChat = () => {
+    if (isStreaming) {
+      handleStop();
+    }
+    const fresh = createPlaygroundSession({
+      protocol,
+      model,
+      isCustomModel,
+      customModelName,
+    });
+    setSessions((prev) => {
+      const next = upsertPlaygroundSession(prev, fresh);
+      savePlaygroundSessionsToStorage(next);
+      return next;
+    });
+    setActiveSessionId(fresh.id);
+    setTurns([]);
+    setSessionTitle('');
+    setIsCustomTitle(false);
+    setSystemInstruction('');
+    setInputPrompt('');
+    setIsEditingTitle(false);
+  };
+
+  const handleSelectSession = (session: PlaygroundChatSession) => {
+    if (session.id === activeSessionId) return;
+    if (isStreaming) {
+      handleStop();
+    }
+    setActiveSessionId(session.id);
+    setProtocol(session.protocol);
+    setModel(session.model);
+    setIsCustomModel(session.isCustomModel);
+    setCustomModelName(session.customModelName);
+    setThinkingEnabled(session.thinkingEnabled);
+    setStream(session.stream);
+    setTemperature(session.temperature);
+    setMaxTokens(session.maxTokens);
+    setSystemInstruction(session.systemInstruction);
+    setTurns(session.turns);
+    setSessionTitle(session.title);
+    setIsCustomTitle(Boolean(session.isCustomTitle));
+    setIsEditingTitle(false);
+    setInputPrompt('');
+  };
+
+  const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (sessionId === activeSessionId && isStreaming) {
+      handleStop();
+    }
+
+    const remaining = sessions.filter((s) => s.id !== sessionId);
+
+    if (remaining.length === 0) {
+      const fresh = createPlaygroundSession({
+        protocol,
+        model,
+        isCustomModel,
+        customModelName,
+      });
+      setSessions([fresh]);
+      savePlaygroundSessionsToStorage([fresh]);
+      setActiveSessionId(fresh.id);
+      setTurns([]);
+      setSessionTitle('');
+      setIsCustomTitle(false);
+      setSystemInstruction('');
+      setInputPrompt('');
+      return;
+    }
+
+    setSessions(remaining);
+    savePlaygroundSessionsToStorage(remaining);
+
+    if (sessionId === activeSessionId) {
+      const nextActive = remaining[0];
+      setActiveSessionId(nextActive.id);
+      setProtocol(nextActive.protocol);
+      setModel(nextActive.model);
+      setIsCustomModel(nextActive.isCustomModel);
+      setCustomModelName(nextActive.customModelName);
+      setThinkingEnabled(nextActive.thinkingEnabled);
+      setStream(nextActive.stream);
+      setTemperature(nextActive.temperature);
+      setMaxTokens(nextActive.maxTokens);
+      setSystemInstruction(nextActive.systemInstruction);
+      setTurns(nextActive.turns);
+      setSessionTitle(nextActive.title);
+      setIsCustomTitle(Boolean(nextActive.isCustomTitle));
+      setIsEditingTitle(false);
+      setInputPrompt('');
+    }
+  };
+
+  const handleClearAllHistory = () => {
+    if (isStreaming) {
+      handleStop();
+    }
+    const confirmed = window.confirm(
+      t(
+        'playground.confirmClearAllHistory',
+        'Are you sure you want to delete all saved conversations from this browser?'
+      )
+    );
+    if (!confirmed) return;
+
+    const fresh = createPlaygroundSession({
+      protocol,
+      model,
+      isCustomModel,
+      customModelName,
+    });
+    setSessions([fresh]);
+    savePlaygroundSessionsToStorage([]);
+    setActiveSessionId(fresh.id);
+    setTurns([]);
+    setSessionTitle('');
+    setIsCustomTitle(false);
+    setSystemInstruction('');
+    setInputPrompt('');
+    setIsEditingTitle(false);
+  };
+
+  // Clear current active session turns
   const handleClearChat = () => {
     if (isStreaming) {
       handleStop();
     }
     setTurns([]);
+    if (!isCustomTitle) {
+      setSessionTitle('');
+    }
   };
+
+  // Filter sessions in history sidebar
+  const filteredSessions = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return sessions;
+    return sessions.filter((s) => {
+      const title = (
+        s.isCustomTitle && s.title.trim()
+          ? s.title.trim()
+          : deriveSessionTitleFromTurns(s.turns, t('playground.untitledChat', 'New Chat'))
+      ).toLowerCase();
+      const turnsMatch = s.turns.some((tItem) => tItem.content.toLowerCase().includes(q));
+      return title.includes(q) || turnsMatch || s.model.toLowerCase().includes(q);
+    });
+  }, [sessions, historySearch, t]);
 
   // Copy cURL command
   const handleCopyCurl = () => {
@@ -141,7 +443,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   // Delete a turn
   const handleDeleteTurn = (turnId: string) => {
     if (isStreaming) return;
-    setTurns((prev) => prev.filter((t) => t.id !== turnId));
+    setTurns((prev) => prev.filter((turn) => turn.id !== turnId));
   };
 
   // Execute or send prompt
@@ -196,16 +498,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       if (!res.ok) {
         const errText = await res.text();
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === assistantTurnId
+          prev.map((turn) =>
+            turn.id === assistantTurnId
               ? {
-                  ...t,
+                  ...turn,
                   content: `HTTP ${res.status}: ${errText}`,
                   isError: true,
                   latencyMs,
                   statusCode,
                 }
-              : t
+              : turn
           )
         );
         setIsStreaming(false);
@@ -214,13 +516,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
       // Non-streaming response
       if (!stream) {
-        const json = await res.json();
+        const json: unknown = await res.json();
         const extracted = extractNonStreamResult(json, protocol);
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === assistantTurnId
+          prev.map((turn) =>
+            turn.id === assistantTurnId
               ? {
-                  ...t,
+                  ...turn,
                   content: extracted.text,
                   thinking: extracted.thinking || undefined,
                   inputTokens: extracted.inputTokens,
@@ -228,7 +530,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   latencyMs,
                   statusCode,
                 }
-              : t
+              : turn
           )
         );
         setIsStreaming(false);
@@ -238,16 +540,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       // Streaming response
       if (!res.body) {
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === assistantTurnId
+          prev.map((turn) =>
+            turn.id === assistantTurnId
               ? {
-                  ...t,
+                  ...turn,
                   content: 'Error: No response body received from server.',
                   isError: true,
                   latencyMs,
                   statusCode,
                 }
-              : t
+              : turn
           )
         );
         setIsStreaming(false);
@@ -263,8 +565,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       let sseBuffer = '';
 
       while (true) {
+        if (abortController.signal.aborted) break;
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || abortController.signal.aborted) break;
 
         const chunk = decoder.decode(value, { stream: true });
         sseBuffer += chunk;
@@ -296,12 +599,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
           }
         }
 
-        if (updated) {
+        if (updated && !abortController.signal.aborted) {
           setTurns((prev) =>
-            prev.map((t) =>
-              t.id === assistantTurnId
+            prev.map((turn) =>
+              turn.id === assistantTurnId
                 ? {
-                    ...t,
+                    ...turn,
                     content: accumulatedText,
                     thinking: accumulatedThinking || undefined,
                     inputTokens: totalInputTokens,
@@ -309,14 +612,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     latencyMs: Date.now() - startTime,
                     statusCode,
                   }
-                : t
+                : turn
             )
           );
         }
       }
 
       // Final trailing chunk
-      if (sseBuffer.trim() && !sseBuffer.trim().startsWith(':')) {
+      if (
+        !abortController.signal.aborted &&
+        sseBuffer.trim() &&
+        !sseBuffer.trim().startsWith(':')
+      ) {
         const delta = extractSseDataDelta(sseBuffer.trim(), protocol);
         if (delta.textDelta) accumulatedText += delta.textDelta;
         if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
@@ -324,44 +631,53 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
       }
 
-      setTurns((prev) =>
-        prev.map((t) =>
-          t.id === assistantTurnId
-            ? {
-                ...t,
-                content: accumulatedText,
-                thinking: accumulatedThinking || undefined,
-                inputTokens: totalInputTokens,
-                outputTokens: totalOutputTokens,
-                latencyMs: Date.now() - startTime,
-                statusCode,
-              }
-            : t
-        )
-      );
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
+      if (!abortController.signal.aborted) {
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === assistantTurnId
+          prev.map((turn) =>
+            turn.id === assistantTurnId
               ? {
-                  ...t,
+                  ...turn,
+                  content: accumulatedText,
+                  thinking: accumulatedThinking || undefined,
+                  inputTokens: totalInputTokens,
+                  outputTokens: totalOutputTokens,
+                  latencyMs: Date.now() - startTime,
+                  statusCode,
+                }
+              : turn
+          )
+        );
+      }
+    } catch (err: unknown) {
+      const isAbort =
+        err instanceof Error
+          ? err.name === 'AbortError'
+          : (err as { name?: string })?.name === 'AbortError';
+      const errMsg =
+        err instanceof Error ? err.message : typeof err === 'string' ? err : String(err);
+
+      if (isAbort) {
+        setTurns((prev) =>
+          prev.map((turn) =>
+            turn.id === assistantTurnId
+              ? {
+                  ...turn,
                   latencyMs: Date.now() - startTime,
                 }
-              : t
+              : turn
           )
         );
       } else {
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === assistantTurnId
+          prev.map((turn) =>
+            turn.id === assistantTurnId
               ? {
-                  ...t,
-                  content: `Error: ${err.message || String(err)}`,
+                  ...turn,
+                  content: `Error: ${errMsg}`,
                   isError: true,
                   latencyMs: Date.now() - startTime,
                 }
-              : t
+              : turn
           )
         );
       }
@@ -410,26 +726,224 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
   return (
     <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden rounded-xl border border-[var(--border-subtle)] shadow-sm">
-      {/* Main Chat Column */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)]">
-        {/* Top Header Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none shrink-0">
-          <div className="flex items-center space-x-2 min-w-0">
-            {/* Model Badge */}
-            <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-medium border border-indigo-500/20 truncate">
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
-              <span className="truncate">{effectiveModel}</span>
+      {/* Column 1: Left Chat History Sidebar */}
+      {isHistoryOpen && (
+        <>
+          {/* Mobile backdrop */}
+          <div
+            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            onClick={() => setIsHistoryOpen(false)}
+          />
+
+          <div className="fixed left-0 top-12 bottom-0 z-30 w-64 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/80 flex flex-col shrink-0 h-full select-none">
+            {/* History Header */}
+            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface)]">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
+                  <MessageSquare className="w-4 h-4 text-indigo-500" />
+                  <span>{t('playground.historyTitle', 'Chat History')}</span>
+                </span>
+                <button
+                  onClick={() => setIsHistoryOpen(false)}
+                  className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors md:hidden cursor-pointer"
+                  title="Close sidebar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* New Chat Button */}
+              <button
+                onClick={handleNewChat}
+                className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-all shadow-xs active:scale-95 cursor-pointer"
+                title={t('playground.newChat', 'New Chat')}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t('playground.newChat', 'New Chat')}</span>
+              </button>
+
+              {/* Search History */}
+              <div className="relative flex items-center mt-0.5">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder={t('playground.searchHistoryPlaceholder', 'Search conversations...')}
+                  className="w-full ui-input pl-8 pr-7 py-1.5 text-xs font-sans"
+                />
+                {historySearch && (
+                  <button
+                    onClick={() => setHistorySearch('')}
+                    className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Protocol Badge */}
-            <div className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono uppercase bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-[var(--border-subtle)]">
-              {protocol === 'gemini' ? 'Gemini /v1beta' : 'Claude /v1'}
+            {/* Scrollable Sessions List */}
+            <div className="flex-1 overflow-y-auto p-2 space-y-1 min-h-0">
+              {filteredSessions.length === 0 ? (
+                <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-[var(--text-muted)] space-y-1 select-none">
+                  <MessageSquare className="w-6 h-6 text-slate-300 dark:text-slate-600 mb-1" />
+                  <span>{t('playground.noHistory', 'No saved conversations yet')}</span>
+                </div>
+              ) : (
+                filteredSessions.map((sessionItem) => {
+                  const isActive = sessionItem.id === activeSessionId;
+                  const itemTitle =
+                    sessionItem.isCustomTitle && sessionItem.title.trim()
+                      ? sessionItem.title.trim()
+                      : deriveSessionTitleFromTurns(
+                          sessionItem.turns,
+                          t('playground.untitledChat', 'New Chat')
+                        );
+                  const isClaude = sessionItem.protocol === 'claude';
+
+                  return (
+                    <div
+                      key={sessionItem.id}
+                      onClick={() => handleSelectSession(sessionItem)}
+                      className={`group relative flex flex-col px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isActive
+                          ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 font-medium shadow-2xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between min-w-0 mb-1">
+                        <div className="flex items-center space-x-1.5 min-w-0">
+                          <MessageSquare
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isActive ? 'text-indigo-500' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="truncate">{itemTitle}</span>
+                        </div>
+                        <button
+                          onClick={(e) => handleDeleteSession(sessionItem.id, e)}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all shrink-0 ml-1 cursor-pointer"
+                          title={t('playground.deleteSession', 'Delete conversation')}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center space-x-1.5 text-[10px] font-mono text-[var(--text-muted)]">
+                        <span
+                          className={`px-1 py-0.2 rounded uppercase ${
+                            isClaude
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          {isClaude ? 'Claude' : 'Gemini'}
+                        </span>
+                        <span>•</span>
+                        <span>
+                          {t('playground.turnsCount', '{count} turns').replace(
+                            '{count}',
+                            String(sessionItem.turns.length)
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Clear All History Footer */}
+            {sessions.length > 0 && (
+              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface)]">
+                <button
+                  onClick={handleClearAllHistory}
+                  className="w-full flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all cursor-pointer"
+                  title={t('playground.clearAllHistory', 'Clear All History')}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t('playground.clearAllHistory', 'Clear All History')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Column 2: Center Main Chat Workbench */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)]">
+        {/* Top Header Bar */}
+        <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none shrink-0 gap-2">
+          <div className="flex items-center space-x-2 min-w-0">
+            {/* Toggle History Sidebar */}
+            <button
+              onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                isHistoryOpen
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+              }`}
+              title={t('playground.toggleHistory', 'Toggle history sidebar')}
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+
+            {/* Editable Session Title */}
+            {isEditingTitle ? (
+              <input
+                ref={titleInputRef}
+                type="text"
+                value={editingTitleText}
+                onChange={(e) => setEditingTitleText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveTitle();
+                  if (e.key === 'Escape') setIsEditingTitle(false);
+                }}
+                onBlur={handleSaveTitle}
+                className="ui-input px-2 py-0.5 text-xs font-semibold max-w-[130px] sm:max-w-[180px] shrink-0"
+                autoFocus
+              />
+            ) : (
+              <button
+                onClick={handleStartRename}
+                className="group flex items-center space-x-1 px-1.5 py-0.5 rounded-md hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] max-w-[120px] sm:max-w-[180px] truncate transition-colors text-left shrink-0 cursor-pointer"
+                title={t('playground.renameSession', 'Rename chat')}
+              >
+                <span className="truncate">{displayTitle}</span>
+                <Edit3 className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+              </button>
+            )}
+
+            {/* Compact Header Model Selector */}
+            <div className="hidden sm:block shrink-0">
+              <CustomSelect
+                size="xs"
+                value={selectModelValue}
+                onChange={handleModelDropdownChange}
+                options={modelSelectOptions}
+                icon={<Sparkles className="w-3 h-3 text-indigo-500" />}
+                className="w-auto min-w-[120px] max-w-[180px]"
+              />
+            </div>
+
+            {/* Protocol Status Pill with Lock icon */}
+            <div
+              className={`hidden md:inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-mono uppercase border shrink-0 ${
+                protocolLocked
+                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-[var(--border-subtle)]'
+              }`}
+              title={protocolLocked ? t('playground.protocolLockedHint') : undefined}
+            >
+              {protocolLocked && <Lock className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
+              <span>{protocol === 'gemini' ? 'Gemini /v1beta' : 'Claude /v1'}</span>
             </div>
 
             {/* System Instructions Toggle */}
             <button
               onClick={() => setIsSystemOpen(!isSystemOpen)}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border ${
+              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border shrink-0 cursor-pointer ${
                 systemInstruction.trim() || isSystemOpen
                   ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
@@ -453,7 +967,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             {/* Get Code (cURL) */}
             <button
               onClick={handleCopyCurl}
-              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95"
+              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
               title="Get Code (cURL)"
             >
               {copiedCurl ? (
@@ -466,16 +980,26 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               ) : (
                 <>
                   <Code2 className="w-3.5 h-3.5 text-slate-500" />
-                  <span>{t('playground.getCode', 'Get Code')}</span>
+                  <span className="hidden sm:inline">{t('playground.getCode', 'Get Code')}</span>
                 </>
               )}
+            </button>
+
+            {/* Quick New Chat Button */}
+            <button
+              onClick={handleNewChat}
+              className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
+              title={t('playground.newChat', 'New Chat')}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t('playground.newChat', 'New Chat')}</span>
             </button>
 
             {/* Clear Chat */}
             {turns.length > 0 && (
               <button
                 onClick={handleClearChat}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 transition-colors active:scale-95"
+                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 transition-colors active:scale-95 cursor-pointer"
                 title={t('playground.clearChat', 'Clear Chat')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -486,7 +1010,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             {/* Toggle Run Settings Sidebar */}
             <button
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-              className={`p-1.5 rounded-lg border transition-colors ${
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isSettingsOpen
                   ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
@@ -508,7 +1032,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </span>
               <button
                 onClick={() => setIsSystemOpen(false)}
-                className="text-amber-700/60 dark:text-amber-400/60 hover:text-amber-900 dark:hover:text-amber-200 text-[11px]"
+                className="text-amber-700/60 dark:text-amber-400/60 hover:text-amber-900 dark:hover:text-amber-200 text-[11px] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -544,22 +1068,56 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 )}
               </p>
 
-              {/* Model quick select pills */}
-              <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
-                {PLAYGROUND_DEFAULT_MODELS.map((m) => (
+              {/* Model Dropdown + Protocol Selector */}
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 mb-4 w-full max-w-md">
+                <div className="w-full sm:w-64">
+                  <CustomSelect
+                    size="sm"
+                    value={selectModelValue}
+                    onChange={handleModelDropdownChange}
+                    options={modelSelectOptions}
+                    icon={<Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
                   <button
-                    key={m}
-                    onClick={() => handleSelectModel(m)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-mono font-medium border transition-all ${
-                      model === m && !isCustomModel
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                        : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/40 hover:text-[var(--text-primary)]'
+                    onClick={() => setProtocol('gemini')}
+                    className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
+                      protocol === 'gemini'
+                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {m}
+                    Gemini /v1beta
                   </button>
-                ))}
+                  <button
+                    onClick={() => setProtocol('claude')}
+                    className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
+                      protocol === 'claude'
+                        ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Claude /v1
+                  </button>
+                </div>
               </div>
+
+              {isCustomModel && (
+                <div className="w-full max-w-md mb-6">
+                  <input
+                    type="text"
+                    value={customModelName}
+                    onChange={(e) => setCustomModelName(e.target.value)}
+                    placeholder={t(
+                      'playground.customModelPlaceholder',
+                      'Enter model ID, e.g. gemini-2.5-pro'
+                    )}
+                    className="w-full ui-input px-3 py-2 text-xs font-mono"
+                  />
+                </div>
+              )}
 
               {/* Clickable Starter Prompts */}
               <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
@@ -630,7 +1188,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       <div className="flex items-center space-x-2">
                         {/* Token usage badge */}
                         {(turn.inputTokens !== undefined || turn.outputTokens !== undefined) && (
-                          <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
+                          <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:white/[0.05] px-2 py-0.5 rounded">
                             {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
                           </span>
                         )}
@@ -659,7 +1217,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         {/* Copy button */}
                         <button
                           onClick={() => handleCopyTurn(turn.id, turn.content)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors"
+                          className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                           title={t('playground.copyTurn', 'Copy')}
                         >
                           {copiedTurnId === turn.id ? (
@@ -673,7 +1231,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         {!isUser && isLastAssistant && !isStreaming && (
                           <button
                             onClick={() => handleRegenerate(index)}
-                            className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors"
+                            className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                             title={t('playground.regenerate', 'Regenerate')}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -684,7 +1242,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         {!isStreaming && (
                           <button
                             onClick={() => handleDeleteTurn(turn.id)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors"
+                            className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                             title={t('playground.deleteTurn', 'Delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -754,7 +1312,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 {isStreaming ? (
                   <button
                     onClick={handleStop}
-                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm active:scale-95"
+                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm active:scale-95 cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
                     <span>{t('playground.stop', 'Stop')}</span>
@@ -763,7 +1321,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   <button
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim()}
-                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95"
+                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('playground.run', 'Run')}</span>
@@ -775,7 +1333,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
       </div>
 
-      {/* Right Run Settings Sidebar / Mobile Overlay Drawer */}
+      {/* Column 3: Right Run Settings Sidebar / Mobile Overlay Drawer */}
       {isSettingsOpen && (
         <>
           {/* Mobile-only backdrop */}
@@ -795,7 +1353,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </div>
               <button
                 onClick={() => setIsSettingsOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
                 title="Close settings"
               >
                 <X className="w-4 h-4" />
@@ -803,44 +1361,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             </div>
 
             <div className="p-4 space-y-5 flex-1 overflow-y-auto">
-              {/* Model Selection */}
+              {/* Model Selection via CustomSelect */}
               <div>
                 <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
                   {t('playground.model', 'Model')}
                 </label>
-                <div className="space-y-1.5 mb-2">
-                  {PLAYGROUND_DEFAULT_MODELS.map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => handleSelectModel(m)}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-all border flex items-center justify-between ${
-                        model === m && !isCustomModel
-                          ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-medium'
-                          : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
-                      }`}
-                    >
-                      <span>{m}</span>
-                      {model === m && !isCustomModel && (
-                        <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 ml-1.5" />
-                      )}
-                    </button>
-                  ))}
-
-                  {/* Custom Model Card */}
-                  <button
-                    onClick={handleSelectCustomModel}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-all border flex items-center justify-between ${
-                      isCustomModel
-                        ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-medium'
-                        : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
-                    }`}
-                  >
-                    <span>{t('playground.customModel', 'Custom Model')}</span>
-                    {isCustomModel && (
-                      <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0 ml-1.5" />
-                    )}
-                  </button>
-                </div>
+                <CustomSelect
+                  size="md"
+                  value={selectModelValue}
+                  onChange={handleModelDropdownChange}
+                  options={modelSelectOptions}
+                  icon={<Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
+                />
 
                 {isCustomModel && (
                   <input
@@ -851,38 +1383,60 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       'playground.customModelPlaceholder',
                       'Enter model ID, e.g. gemini-2.5-pro'
                     )}
-                    className="w-full ui-input px-3 py-2 text-xs font-mono"
+                    className="w-full ui-input px-3 py-2 text-xs font-mono mt-2"
                   />
                 )}
               </div>
 
-              {/* Protocol Switcher */}
+              {/* Protocol Switcher (Locked once chat begins) */}
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
-                  {t('playground.protocol', 'API Protocol')}
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.protocol', 'API Protocol')}
+                  </label>
+                  {protocolLocked && (
+                    <span className="flex items-center space-x-1 text-[10px] font-mono text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>{t('playground.protocolLockedBadge', 'Protocol locked')}</span>
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
                   <button
-                    onClick={() => setProtocol('gemini')}
+                    disabled={protocolLocked}
+                    onClick={() => {
+                      if (!protocolLocked) setProtocol('gemini');
+                    }}
                     className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
                       protocol === 'gemini'
                         ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
+                    } ${protocolLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     Gemini /v1beta
                   </button>
                   <button
-                    onClick={() => setProtocol('claude')}
+                    disabled={protocolLocked}
+                    onClick={() => {
+                      if (!protocolLocked) setProtocol('claude');
+                    }}
                     className={`py-1.5 px-2 rounded-md text-xs font-mono font-medium transition-all ${
                       protocol === 'claude'
                         ? 'bg-[var(--bg-surface)] text-indigo-600 dark:text-indigo-400 shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
+                    } ${protocolLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                   >
                     Claude /v1
                   </button>
                 </div>
+                {protocolLocked && (
+                  <p className="text-[10px] text-amber-600/90 dark:text-amber-400/90 mt-1.5 leading-relaxed">
+                    {t(
+                      'playground.protocolLockedHint',
+                      'Protocol is locked once chat begins (start a new chat or clear turns to switch)'
+                    )}
+                  </p>
+                )}
               </div>
 
               {/* Thinking Mode Toggle */}
@@ -899,7 +1453,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   </div>
                   <button
                     onClick={() => setThinkingEnabled(!thinkingEnabled)}
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
+                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 cursor-pointer ${
                       thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
                     }`}
                   >
@@ -925,7 +1479,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   </div>
                   <button
                     onClick={() => setStream(!stream)}
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
+                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 cursor-pointer ${
                       stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
                     }`}
                   >
@@ -994,7 +1548,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   <button
                     type="button"
                     onClick={() => setShowApiKey(!showApiKey)}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
                   >
                     {showApiKey ? (
                       <EyeOff className="w-3.5 h-3.5" />

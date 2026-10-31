@@ -50,8 +50,8 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
 
     const events = await parseSseStreamToEvents(stream);
     expect(events).toHaveLength(2);
-    expect(events[0].type).toBe('message_start');
-    expect(events[1].delta.text).toBe('Hello');
+    expect((events[0] as Record<string, unknown>).type).toBe('message_start');
+    expect((events[1] as Record<string, any>).delta.text).toBe('Hello');
   });
 
   it('saves, lists, fetches detail, and prunes expired logs in memory and mock D1', async () => {
@@ -468,5 +468,174 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     await payloadLogger.cleanupExpiredLogs(env, 30);
     expect(r2DeleteCalledWith).toContain('logs/2020-01-01/10/0000_old.json');
     expect(r2Storage.has('logs/2020-01-01/10/0000_old.json')).toBe(false);
+  });
+
+  it('flushes collected SSE events immediately when AbortSignal fires or chunk reading times out', async () => {
+    const encoder = new TextEncoder();
+    const abortController = new AbortController();
+
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"type":"message_start","message":{"id":"msg_partial"}}\n\n')
+        );
+        // Intentionally never closes or enqueues more chunks
+      },
+    });
+
+    setTimeout(() => abortController.abort(), 30);
+
+    const events = await parseSseStreamToEvents(stalledStream, 2000, {
+      signal: abortController.signal,
+      chunkTimeoutMs: 5000,
+    });
+
+    expect(events).toHaveLength(1);
+    expect((events[0] as Record<string, unknown>).type).toBe('message_start');
+
+    const timeoutStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"type":"content_block_delta","delta":{"text":"chunk1"}}\n\n')
+        );
+      },
+    });
+
+    const timeoutEvents = await parseSseStreamToEvents(timeoutStream, 2000, {
+      chunkTimeoutMs: 40,
+    });
+    expect(timeoutEvents).toHaveLength(1);
+  });
+
+  it('deduplicates concurrent D1 schema initialization and isolates D1 index write from R2 failures', async () => {
+    let pragmaCalls = 0;
+    const d1Rows: unknown[][] = [];
+
+    const mockDb = {
+      prepare: (sql: string) => {
+        let boundArgs: unknown[] = [];
+        const stmt = {
+          bind: (...args: unknown[]) => {
+            boundArgs = args;
+            return stmt;
+          },
+          run: async () => {
+            if (sql.includes('INSERT INTO request_logs')) {
+              d1Rows.push(boundArgs);
+            }
+            return { meta: { changes: 1 } };
+          },
+          all: async () => {
+            if (sql.includes('PRAGMA table_info')) {
+              pragmaCalls += 1;
+              await new Promise((r) => setTimeout(r, 20));
+              return { results: [{ name: 'id' }, { name: 'r2_key' }] };
+            }
+            return { results: [] };
+          },
+          first: async () => null,
+        };
+        return stmt;
+      },
+      batch: async (stmts: Array<{ run: () => Promise<unknown> }>) => {
+        for (const s of stmts) await s.run();
+        return [];
+      },
+    } as unknown as D1Database;
+
+    const failingR2 = {
+      put: async () => {
+        throw new Error('R2 transient network error');
+      },
+      get: async () => null,
+    } as unknown as R2Bucket;
+
+    const env = { DB: mockDb, STORAGE_BUCKET: failingR2 };
+
+    await Promise.all([
+      payloadLogger.saveTransaction(env, {
+        transactionId: 'concurrent-1',
+        originalModel: 'gemini-flash-lite-latest',
+        targetModel: 'gemini-flash-lite-latest',
+        clientRequest: { contents: [] },
+        response: { candidates: [] },
+        status: 200,
+        reqPath: '/v1beta/models/gemini-flash-lite-latest:generateContent',
+      }),
+      payloadLogger.saveTransaction(env, {
+        transactionId: 'concurrent-2',
+        originalModel: 'gemini-flash-lite-latest',
+        targetModel: 'gemini-flash-lite-latest',
+        clientRequest: { contents: [] },
+        response: { candidates: [] },
+        status: 200,
+        reqPath: '/v1beta/models/gemini-flash-lite-latest:generateContent',
+      }),
+    ]);
+
+    expect(pragmaCalls).toBe(1);
+    expect(d1Rows).toHaveLength(2);
+  });
+
+  it('clamps out-of-range page numbers when total > 0 in memory and D1 modes', async () => {
+    await payloadLogger.saveTransaction(undefined, {
+      transactionId: 'tx-clamp-1',
+      originalModel: 'claude-sonnet-4-5',
+      status: 200,
+    });
+
+    // In-memory mode with page = 10 when total = 1
+    const memResult = await payloadLogger.listLogs(undefined, 10, 50);
+    expect(memResult.total).toBe(1);
+    expect(memResult.page).toBe(1);
+    expect(memResult.logs).toHaveLength(1);
+
+    // Mock D1 mode with page = 5 when total = 2
+    const mockDb = {
+      prepare: (sql: string) => {
+        let boundArgs: unknown[] = [];
+        const stmt = {
+          bind: (...args: unknown[]) => {
+            boundArgs = args;
+            return stmt;
+          },
+          run: async () => ({ meta: { changes: 1 } }),
+          all: async () => {
+            if (sql.includes('PRAGMA table_info')) {
+              return { results: [{ name: 'r2_key' }] };
+            }
+            if (sql.includes('GROUP BY date, hour')) {
+              return { results: [{ date: '2026-10-31', hour: '16', count: 2 }] };
+            }
+            if (sql.includes('SELECT id, timestamp')) {
+              return {
+                results: [
+                  {
+                    id: 'd1-clamp-1',
+                    date: '2026-10-31',
+                    hour: '16',
+                    filename: '0001_1.json',
+                    status: 200,
+                  },
+                ],
+              };
+            }
+            return { results: [] };
+          },
+          first: async () => {
+            if (sql.includes('COUNT(*) as total')) {
+              return { total: 2 };
+            }
+            return null;
+          },
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const d1Result = await payloadLogger.listLogs({ DB: mockDb } as any, 5, 50);
+    expect(d1Result.total).toBe(2);
+    expect(d1Result.page).toBe(1);
+    expect(d1Result.logs).toHaveLength(1);
   });
 });

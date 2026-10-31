@@ -66,6 +66,40 @@ export function scheduleBackgroundTask(c: any, task: Promise<any>): void {
   }
 }
 
+export function createMonitoredClientStream(
+  rawClientStream: ReadableStream<Uint8Array>,
+  onCancel: () => void
+): ReadableStream<Uint8Array> {
+  const reader = rawClientStream.getReader();
+  let cancelled = false;
+  const triggerCancel = () => {
+    if (!cancelled) {
+      cancelled = true;
+      onCancel();
+    }
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        triggerCancel();
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      triggerCancel();
+      return reader.cancel(reason);
+    },
+  });
+}
+
 export function createCombinedAbortSignal(
   clientSignal?: AbortSignal,
   timeoutSignal?: AbortSignal

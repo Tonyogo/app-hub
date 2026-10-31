@@ -12,60 +12,103 @@ import {
 } from '../types';
 import { sanitizeData } from '../utils/requestHelper';
 
+export interface ParseSseStreamOptions {
+  signal?: AbortSignal;
+  chunkTimeoutMs?: number;
+}
+
 export async function parseSseStreamToEvents(
   stream: ReadableStream<Uint8Array>,
-  maxEvents: number = 2000
-): Promise<any[]> {
-  const events: any[] = [];
+  maxEvents: number = 2000,
+  options?: ParseSseStreamOptions
+): Promise<unknown[]> {
+  const events: unknown[] = [];
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
 
+  const processLines = (lines: string[]) => {
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (line.startsWith('data:')) {
+        const dataStr = line.slice(5).trim();
+        if (!dataStr || dataStr === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(dataStr);
+          if (events.length < maxEvents) {
+            events.push(parsed);
+          }
+        } catch {
+          // Non-JSON SSE data chunk ignored
+        }
+      }
+    }
+  };
+
+  const signal = options?.signal;
+  const chunkTimeoutMs = options?.chunkTimeoutMs ?? 25_000;
+
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+
+      let timerId: ReturnType<typeof setTimeout> | undefined;
+      let abortHandler: (() => void) | undefined;
+
+      const readPromise = reader.read();
+
+      const timeoutPromise = new Promise<{ done: true; timeout: true }>((resolve) => {
+        timerId = setTimeout(() => {
+          resolve({ done: true, timeout: true });
+        }, chunkTimeoutMs);
+      });
+
+      const abortPromise = signal
+        ? new Promise<{ done: true; aborted: true }>((resolve) => {
+            if (signal.aborted) {
+              resolve({ done: true, aborted: true });
+            } else {
+              abortHandler = () => resolve({ done: true, aborted: true });
+              signal.addEventListener('abort', abortHandler, { once: true });
+            }
+          })
+        : null;
+
+      type ReadRaceResult =
+        | ReadableStreamReadResult<Uint8Array>
+        | { done: true; timeout: true; value?: undefined }
+        | { done: true; aborted: true; value?: undefined };
+
+      const racers: Promise<ReadRaceResult>[] = [readPromise, timeoutPromise];
+      if (abortPromise) racers.push(abortPromise);
+
+      const result = await Promise.race(racers);
+
+      if (timerId !== undefined) clearTimeout(timerId);
+      if (signal && abortHandler) signal.removeEventListener('abort', abortHandler);
+
+      if ('timeout' in result || 'aborted' in result) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+
+      const { done, value } = result;
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (line.startsWith('data:')) {
-          const dataStr = line.slice(5).trim();
-          if (!dataStr || dataStr === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (events.length < maxEvents) {
-              events.push(parsed);
-            }
-          } catch {
-            // Non-JSON SSE data chunk ignored
-          }
-        }
-      }
+      processLines(lines);
     }
 
     // Flush remaining buffer
     buffer += decoder.decode();
     if (buffer.trim()) {
       const remainingLines = buffer.split('\n');
-      for (const rawLine of remainingLines) {
-        const line = rawLine.trim();
-        if (line.startsWith('data:')) {
-          const dataStr = line.slice(5).trim();
-          if (!dataStr || dataStr === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (events.length < maxEvents) {
-              events.push(parsed);
-            }
-          } catch {
-            // Non-JSON chunk ignored
-          }
-        }
-      }
+      processLines(remainingLines);
     }
   } catch {
     // Stream read error or client abort
@@ -81,7 +124,7 @@ export async function parseSseStreamToEvents(
 }
 
 export class PayloadLogger {
-  private static d1Initialized = new WeakSet<D1Database>();
+  private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
   private memoryStore: LogDetailRecord[] = [];
   private lastCleanupDate: string | null = null;
 
@@ -91,38 +134,50 @@ export class PayloadLogger {
   }
 
   private async ensureD1Schema(db: D1Database): Promise<void> {
-    if (PayloadLogger.d1Initialized.has(db)) return;
+    let initPromise = PayloadLogger.d1InitPromises.get(db);
+    if (!initPromise) {
+      initPromise = (async () => {
+        try {
+          const tableInfo = await db
+            .prepare('PRAGMA table_info(request_logs)')
+            .all<{ name: string }>();
+          const columns = (tableInfo?.results || []).map((col) => col.name);
+          if (columns.length > 0 && !columns.includes('r2_key')) {
+            await db.prepare('DROP TABLE IF EXISTS request_logs').run();
+          }
+        } catch {
+          // Table may not exist yet or mock doesn't support PRAGMA
+        }
+
+        const createTableSql =
+          "CREATE TABLE IF NOT EXISTS request_logs (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, date TEXT NOT NULL, hour TEXT NOT NULL, filename TEXT NOT NULL, r2_key TEXT NOT NULL, protocol TEXT NOT NULL DEFAULT 'claude', req_path TEXT, method TEXT NOT NULL DEFAULT 'POST', status INTEGER NOT NULL, duration_ms INTEGER, original_model TEXT, target_model TEXT, is_stream INTEGER NOT NULL DEFAULT 0, client_key_masked TEXT, server_index INTEGER, server_name TEXT, req_size INTEGER DEFAULT 0, res_size INTEGER DEFAULT 0)";
+        const createIdxDateHourSql =
+          'CREATE INDEX IF NOT EXISTS idx_request_logs_date_hour_ts ON request_logs(date DESC, hour DESC, timestamp DESC)';
+        const createIdxLookupSql =
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_request_logs_lookup ON request_logs(date, hour, filename)';
+
+        if (typeof db.batch === 'function') {
+          await db.batch([
+            db.prepare(createTableSql),
+            db.prepare(createIdxDateHourSql),
+            db.prepare(createIdxLookupSql),
+          ]);
+        } else {
+          await db.prepare(createTableSql).run();
+          await db.prepare(createIdxDateHourSql).run();
+          await db.prepare(createIdxLookupSql).run();
+        }
+      })();
+
+      PayloadLogger.d1InitPromises.set(db, initPromise);
+    }
 
     try {
-      const tableInfo = await db.prepare('PRAGMA table_info(request_logs)').all<{ name: string }>();
-      const columns = (tableInfo?.results || []).map((col) => col.name);
-      if (columns.length > 0 && !columns.includes('r2_key')) {
-        await db.prepare('DROP TABLE IF EXISTS request_logs').run();
-      }
-    } catch {
-      // Table may not exist yet or mock doesn't support PRAGMA
+      await initPromise;
+    } catch (err) {
+      PayloadLogger.d1InitPromises.delete(db);
+      throw err;
     }
-
-    const createTableSql =
-      "CREATE TABLE IF NOT EXISTS request_logs (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, date TEXT NOT NULL, hour TEXT NOT NULL, filename TEXT NOT NULL, r2_key TEXT NOT NULL, protocol TEXT NOT NULL DEFAULT 'claude', req_path TEXT, method TEXT NOT NULL DEFAULT 'POST', status INTEGER NOT NULL, duration_ms INTEGER, original_model TEXT, target_model TEXT, is_stream INTEGER NOT NULL DEFAULT 0, client_key_masked TEXT, server_index INTEGER, server_name TEXT, req_size INTEGER DEFAULT 0, res_size INTEGER DEFAULT 0)";
-    const createIdxDateHourSql =
-      'CREATE INDEX IF NOT EXISTS idx_request_logs_date_hour_ts ON request_logs(date DESC, hour DESC, timestamp DESC)';
-    const createIdxLookupSql =
-      'CREATE UNIQUE INDEX IF NOT EXISTS idx_request_logs_lookup ON request_logs(date, hour, filename)';
-
-    if (typeof db.batch === 'function') {
-      await db.batch([
-        db.prepare(createTableSql),
-        db.prepare(createIdxDateHourSql),
-        db.prepare(createIdxLookupSql),
-      ]);
-    } else {
-      await db.prepare(createTableSql).run();
-      await db.prepare(createIdxDateHourSql).run();
-      await db.prepare(createIdxLookupSql).run();
-    }
-
-    PayloadLogger.d1Initialized.add(db);
   }
 
   public async saveTransaction(env: Env | undefined, params: SaveTransactionParams): Promise<void> {
@@ -209,7 +264,11 @@ export class PayloadLogger {
 
       const account = params.account || null;
 
-      const rawReqObj = params.clientRequest ?? params.upstreamRequest;
+      const clientRequest = sanitizeData(params.clientRequest) ?? null;
+      const upstreamRequest = sanitizeData(params.upstreamRequest) ?? null;
+      const response = sanitizeData(params.response) ?? null;
+
+      const rawReqObj = clientRequest ?? upstreamRequest;
       let reqSize = 0;
       if (rawReqObj !== undefined && rawReqObj !== null) {
         try {
@@ -220,7 +279,7 @@ export class PayloadLogger {
         }
       }
 
-      const rawResObj = params.response;
+      const rawResObj = response;
       let resSize = 0;
       if (rawResObj !== undefined && rawResObj !== null) {
         try {
@@ -230,10 +289,6 @@ export class PayloadLogger {
           resSize = 0;
         }
       }
-
-      const clientRequest = sanitizeData(params.clientRequest) ?? null;
-      const upstreamRequest = sanitizeData(params.upstreamRequest) ?? null;
-      const response = sanitizeData(params.response) ?? null;
 
       const r2Payload: R2TransactionPayload = {
         id: txId,
@@ -263,64 +318,76 @@ export class PayloadLogger {
         ...r2Payload,
       };
 
-      this.memoryStore.unshift(memoryRecord);
-      if (this.memoryStore.length > 200) {
-        this.memoryStore.length = 200;
-      }
-
       const db = env?.DB ?? env?.LOGS_DB;
       const bucket = env?.STORAGE_BUCKET;
 
+      let r2WriteFailed = false;
       const tasks: Promise<unknown>[] = [];
 
       if (bucket) {
         tasks.push(
-          bucket.put(r2Key, JSON.stringify(r2Payload), {
-            httpMetadata: { contentType: 'application/json' },
-          })
+          bucket
+            .put(r2Key, JSON.stringify(r2Payload), {
+              httpMetadata: { contentType: 'application/json' },
+            })
+            .catch((err) => {
+              r2WriteFailed = true;
+              console.error('[PayloadLogger] R2 put failed:', err);
+            })
         );
       }
 
       if (db) {
         tasks.push(
           (async () => {
-            await this.ensureD1Schema(db);
-            await db
-              .prepare(
-                `INSERT INTO request_logs (
-                  id, timestamp, date, hour, filename, r2_key, protocol, req_path, method, status,
-                  duration_ms, original_model, target_model, is_stream, client_key_masked, server_index,
-                  server_name, req_size, res_size
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-              )
-              .bind(
-                txId,
-                timestamp,
-                dateStr,
-                hourStr,
-                filename,
-                r2Key,
-                protocol,
-                params.reqPath || null,
-                method,
-                resolvedStatus,
-                durationMs,
-                originalModel,
-                targetModel,
-                isStream ? 1 : 0,
-                account,
-                serverIndex,
-                serverName,
-                reqSize,
-                resSize
-              )
-              .run();
+            try {
+              await this.ensureD1Schema(db);
+              await db
+                .prepare(
+                  `INSERT INTO request_logs (
+                    id, timestamp, date, hour, filename, r2_key, protocol, req_path, method, status,
+                    duration_ms, original_model, target_model, is_stream, client_key_masked, server_index,
+                    server_name, req_size, res_size
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                )
+                .bind(
+                  txId,
+                  timestamp,
+                  dateStr,
+                  hourStr,
+                  filename,
+                  r2Key,
+                  protocol,
+                  params.reqPath || null,
+                  method,
+                  resolvedStatus,
+                  durationMs,
+                  originalModel,
+                  targetModel,
+                  isStream ? 1 : 0,
+                  account,
+                  serverIndex,
+                  serverName,
+                  reqSize,
+                  resSize
+                )
+                .run();
+            } catch (err) {
+              console.error('[PayloadLogger] D1 insert failed:', err);
+            }
           })()
         );
       }
 
       if (tasks.length > 0) {
         await Promise.all(tasks);
+      }
+
+      if (!bucket || r2WriteFailed) {
+        this.memoryStore.unshift(memoryRecord);
+        if (this.memoryStore.length > 200) {
+          this.memoryStore.length = 200;
+        }
       }
 
       if (params.retentionDays && params.retentionDays > 0) {
@@ -422,7 +489,11 @@ export class PayloadLogger {
       }
 
       // 3. Paginated query with selective column projection
-      const offset = (safePage - 1) * safeLimit;
+      let effectivePage = safePage;
+      if (total > 0 && (safePage - 1) * safeLimit >= total) {
+        effectivePage = Math.max(1, Math.ceil(total / safeLimit));
+      }
+      const offset = (effectivePage - 1) * safeLimit;
       const query = isAllHours
         ? `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize FROM request_logs WHERE date = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`
         : `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize FROM request_logs WHERE date = ? AND hour = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`;
@@ -461,7 +532,7 @@ export class PayloadLogger {
         tree,
         hourCount,
         total,
-        page: safePage,
+        page: effectivePage,
         limit: safeLimit,
         logs,
       };
@@ -516,7 +587,12 @@ export class PayloadLogger {
     const total = filtered.length;
     const hourCount = isAllHours ? total : tree[targetDate]?.[targetHour!] || 0;
 
-    const offset = (safePage - 1) * safeLimit;
+    let effectivePage = safePage;
+    if (total > 0 && (safePage - 1) * safeLimit >= total) {
+      effectivePage = Math.max(1, Math.ceil(total / safeLimit));
+    }
+
+    const offset = (effectivePage - 1) * safeLimit;
     const pagedRecords = filtered.slice(offset, offset + safeLimit);
 
     const logs: LogItem[] = pagedRecords.map((r) => ({
@@ -548,7 +624,7 @@ export class PayloadLogger {
       tree,
       hourCount,
       total,
-      page: safePage,
+      page: effectivePage,
       limit: safeLimit,
       logs,
     };

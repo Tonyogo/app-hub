@@ -39,6 +39,7 @@ export default function DashboardView({
   const [focusedModel, setFocusedModel] = useState<string | null>(null);
   const [probeData, setProbeData] = useState<UpstreamProbeSummary | null>(null);
   const [probing, setProbing] = useState<boolean>(false);
+  const [togglingIndexes, setTogglingIndexes] = useState<Record<number, boolean>>({});
 
   const fetchProbe = useCallback(
     (force = false) => {
@@ -157,6 +158,111 @@ export default function DashboardView({
   const modelStatsSummary = useMemo(() => {
     return aggregateModelStats(timeSeries, upstreamServers);
   }, [timeSeries, upstreamServers]);
+
+  const handleToggleNode = useCallback(
+    async (serverIndex: number, nextEnabled: boolean) => {
+      const currentServers = Array.isArray(upstreamServers) ? upstreamServers : [];
+      const activeCount = currentServers.filter((s: any) => s.enabled !== false).length;
+      const isCurrentActive = currentServers[serverIndex]?.enabled !== false;
+      if (!nextEnabled && isCurrentActive && activeCount <= 1) {
+        alert(t('dashboard.cannotDisableLastNode', '至少需要保留一个启用的上游节点'));
+        return;
+      }
+
+      setTogglingIndexes((prev) => ({ ...prev, [serverIndex]: true }));
+
+      const prevStatus = status;
+      const prevStats = stats;
+
+      const updateServerList = (list: any[]) =>
+        list.map((s, idx) => (idx === serverIndex ? { ...s, enabled: nextEnabled } : s));
+
+      if (status) {
+        setStatus((prev: any) => {
+          if (!prev) return prev;
+          const nextConfigServers = prev.config?.upstreamServers
+            ? updateServerList(prev.config.upstreamServers)
+            : prev.config?.upstreamServers;
+          const nextNodes = prev.nodes ? updateServerList(prev.nodes) : prev.nodes;
+          const nextUpstreamStatus = prev.upstreamStatus
+            ? updateServerList(prev.upstreamStatus)
+            : prev.upstreamStatus;
+          return {
+            ...prev,
+            nodes: nextNodes,
+            upstreamStatus: nextUpstreamStatus,
+            config: prev.config
+              ? {
+                  ...prev.config,
+                  upstreamServers: nextConfigServers,
+                }
+              : prev.config,
+          };
+        });
+      }
+
+      if (stats) {
+        setStats((prev: any) => {
+          if (!prev) return prev;
+          const nextUpstreamServers = prev.upstreamServers
+            ? updateServerList(prev.upstreamServers)
+            : prev.upstreamServers;
+          return {
+            ...prev,
+            upstreamServers: nextUpstreamServers,
+          };
+        });
+      }
+
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(adminKey ? { 'x-admin-key': adminKey } : {}),
+        };
+        const res = await fetch(`/api/admin/upstream/${serverIndex}/toggle`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ enabled: nextEnabled }),
+        });
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(
+            errData.error || t('dashboard.nodeToggleFailed', '切换节点状态失败，请重试')
+          );
+        }
+
+        const data = await res.json();
+        if (data.config) {
+          setStatus((prev: any) =>
+            prev
+              ? {
+                  ...prev,
+                  config: data.config,
+                  nodes: data.nodes || prev.nodes,
+                  upstreamStatus: data.nodes || prev.upstreamStatus,
+                }
+              : prev
+          );
+        }
+        if (data.nodes) {
+          setStats((prev: any) => (prev ? { ...prev, upstreamServers: data.nodes } : prev));
+        }
+        fetchProbe(true);
+      } catch (err: any) {
+        setStatus(prevStatus);
+        setStats(prevStats);
+        alert(err.message || t('dashboard.nodeToggleFailed', '切换节点状态失败，请重试'));
+      } finally {
+        setTogglingIndexes((prev) => {
+          const next = { ...prev };
+          delete next[serverIndex];
+          return next;
+        });
+      }
+    },
+    [upstreamServers, status, stats, adminKey, t, fetchProbe]
+  );
 
   if (loading) {
     return (
@@ -557,6 +663,8 @@ export default function DashboardView({
         probeData={probeData}
         probing={probing}
         onReprobe={() => fetchProbe(true)}
+        onToggleNode={handleToggleNode}
+        togglingIndexes={togglingIndexes}
       />
 
       {/* Tier 2: Top Priority: Full-width Model Performance DataTable & Matrix */}

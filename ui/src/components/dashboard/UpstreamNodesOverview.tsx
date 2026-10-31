@@ -34,6 +34,8 @@ export interface UpstreamNodesOverviewProps {
   probeData?: UpstreamProbeSummary | null;
   probing?: boolean;
   onReprobe?: () => void;
+  onToggleNode?: (serverIndex: number, enabled: boolean) => void;
+  togglingIndexes?: Record<number, boolean>;
 }
 
 export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
@@ -43,6 +45,8 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
   probeData,
   probing,
   onReprobe,
+  onToggleNode,
+  togglingIndexes,
 }) => {
   const { t } = useTranslation();
 
@@ -117,7 +121,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               key={node.serverIndex}
               className={`ui-card p-4 sm:p-5 rounded-2xl transition-all ${
                 node.isIsolated ? 'border-rose-500/30' : isProbeDown ? 'border-amber-500/30' : ''
-              }`}
+              } ${!node.enabled ? 'opacity-65 bg-[var(--bg-surface-sub)]/50' : ''}`}
             >
               {/* Row 1: Node Title, Weight & Status Pill */}
               <div className="flex items-center justify-between gap-2">
@@ -130,70 +134,109 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   </span>
                 </div>
 
-                {node.isIsolated ? (
-                  <button
-                    type="button"
-                    onClick={onReprobe}
-                    disabled={probing}
-                    className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
-                    title={`${t('dashboard.nodesIsolated', '熔断隔离')} (${t('dashboard.clickToReprobe', '点击重新检测')})`}
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>{t('dashboard.nodesIsolated', '熔断隔离')}</span>
-                  </button>
-                ) : !node.enabled ? (
-                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
-                    <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
-                  </span>
-                ) : probing ? (
-                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
-                    <RefreshCw className="w-3 h-3 animate-spin" />
-                    <span>{t('dashboard.probing', '探测中...')}</span>
-                  </span>
-                ) : probe?.healthy ? (
-                  <button
-                    type="button"
-                    onClick={onReprobe}
-                    disabled={probing}
-                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
-                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                    <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
-                    {probe.latencyMs !== undefined && (
-                      <span className="text-[10px] font-mono opacity-80">
-                        ⚡{probe.latencyMs}ms
-                      </span>
-                    )}
-                  </button>
-                ) : probe && !probe.healthy ? (
-                  <button
-                    type="button"
-                    onClick={onReprobe}
-                    disabled={probing}
-                    className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
-                    title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                    <span>{probe.error || t('dashboard.probeDown', '离线/异常')}</span>
-                    {probe.latencyMs !== undefined && (
-                      <span className="text-[10px] font-mono opacity-80">
-                        ({probe.latencyMs}ms)
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onReprobe}
-                    disabled={probing}
-                    className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
-                    title={t('dashboard.clickToReprobe', '点击重新检测')}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                    <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
-                  </button>
-                )}
+                <div className="flex items-center space-x-2 shrink-0">
+                  {node.isIsolated ? (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+                      title={`${t('dashboard.nodesIsolated', '熔断隔离')} (${t('dashboard.clickToReprobe', '点击重新检测')})`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <span>{t('dashboard.nodesIsolated', '熔断隔离')}</span>
+                    </button>
+                  ) : !node.enabled ? (
+                    <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
+                      <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
+                    </span>
+                  ) : probing ? (
+                    <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>{t('dashboard.probing', '探测中...')}</span>
+                    </span>
+                  ) : probe?.healthy ? (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                      title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                      <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
+                      {probe.latencyMs !== undefined && (
+                        <span className="text-[10px] font-mono opacity-80">
+                          ⚡{probe.latencyMs}ms
+                        </span>
+                      )}
+                    </button>
+                  ) : probe && !probe.healthy ? (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
+                      title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                      <span>{probe.error || t('dashboard.probeDown', '离线/异常')}</span>
+                      {probe.latencyMs !== undefined && (
+                        <span className="text-[10px] font-mono opacity-80">
+                          ({probe.latencyMs}ms)
+                        </span>
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                      title={t('dashboard.clickToReprobe', '点击重新检测')}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                      <span>{t('dashboard.nodeHealthyOnline', '健康在线')}</span>
+                    </button>
+                  )}
+
+                  {/* Quick Toggle Switch */}
+                  {onToggleNode && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={node.enabled}
+                      aria-label={
+                        node.enabled
+                          ? t('dashboard.nodeEnabled', '已启用')
+                          : t('dashboard.nodeDisabled', '已禁用')
+                      }
+                      disabled={togglingIndexes?.[node.serverIndex]}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleNode(node.serverIndex, !node.enabled);
+                      }}
+                      className="flex items-center cursor-pointer group focus:outline-none p-1 -m-1 sm:p-0 sm:m-0 disabled:opacity-50"
+                      title={
+                        node.enabled
+                          ? t('dashboard.nodeEnabled', '已启用')
+                          : t('dashboard.nodeDisabled', '已禁用')
+                      }
+                    >
+                      <div
+                        className={`w-7 h-4 rounded-full transition-colors relative ${
+                          node.enabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`w-3 h-3 rounded-full bg-white absolute top-0.5 transition-transform ${
+                            node.enabled ? 'translate-x-3.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </div>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Row 2: Full URL */}

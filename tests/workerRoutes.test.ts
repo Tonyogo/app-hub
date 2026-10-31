@@ -474,4 +474,108 @@ describe('Worker Routes Integration', () => {
     expect(logsData.logs[0].status).toBe(403);
     expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
   });
+
+  it('rewrites model and records countTokensModel in logs on POST /v1/messages/count_tokens', async () => {
+    let forwardedBody: any = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      forwardedBody = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ input_tokens: 18 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const countEnv = {
+      ...env,
+      COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest',
+    };
+
+    const res = await app.request(
+      'http://localhost/v1/messages/count_tokens',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-tokens' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          messages: [{ role: 'user', content: 'Count token test' }],
+        }),
+      },
+      countEnv,
+      executionCtx
+    );
+
+    expect(res.status).toBe(200);
+    expect(forwardedBody.model).toBe('gemini-flash-lite-latest');
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      countEnv
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ originalModel: string; targetModel: string; reqPath: string }>;
+    };
+    expect(logsData.logs).toHaveLength(1);
+    expect(logsData.logs[0].originalModel).toBe('claude-3-5-sonnet');
+    expect(logsData.logs[0].targetModel).toBe('gemini-flash-lite-latest');
+    expect(logsData.logs[0].reqPath).toBe('/v1/messages/count_tokens');
+  });
+
+  it('rejects and logs 403 permission_error on POST /v1/messages/count_tokens when model is unsupported', async () => {
+    const restrictedEnv = {
+      ...env,
+      COUNT_TOKENS_MODEL: '',
+      GEMINI_BASE_URL:
+        'https://upstream.example.com#name=OnlyGemini&models=gemini-flash-lite-latest',
+    };
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const res = await app.request(
+      'http://localhost/v1/messages/count_tokens',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-unsupported' },
+        body: JSON.stringify({
+          model: 'claude-opus-4-6',
+          messages: [{ role: 'user', content: 'Unsupported count tokens' }],
+        }),
+      },
+      restrictedEnv,
+      executionCtx
+    );
+
+    expect(res.status).toBe(403);
+    const errBody = (await res.json()) as {
+      type: string;
+      error: { type: string; message: string };
+    };
+    expect(errBody.type).toBe('error');
+    expect(errBody.error.type).toBe('permission_error');
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      restrictedEnv
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ status: number; originalModel: string; targetModel: string; reqPath: string }>;
+    };
+    expect(logsData.logs).toHaveLength(1);
+    expect(logsData.logs[0].status).toBe(403);
+    expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
+    expect(logsData.logs[0].reqPath).toBe('/v1/messages/count_tokens');
+  });
 });

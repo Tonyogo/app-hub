@@ -54,18 +54,15 @@ claudeDirectRoutes.post('/messages', async (c) => {
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
 
-  const mappingInfo = directPreprocessor.getModelMappingInfo(claudeBody.model, config, true);
-  const { directRequest, cleanModelName, strategy, isStream } =
-    directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config, mappingInfo);
+  const { directRequest, cleanModelName, originalModel, strategy, isStream } =
+    directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config);
 
-  if (
-    !upstreamManager.hasUpstreamForModel(config.upstreamServers, claudeBody.model, cleanModelName)
-  ) {
+  if (!upstreamManager.hasUpstreamForModel(config.upstreamServers, originalModel, cleanModelName)) {
     const errPayload = {
       type: 'error',
       error: {
         type: 'permission_error',
-        message: `Model '${claudeBody.model || cleanModelName}' is not supported by any configured upstream server.`,
+        message: `Model '${originalModel || cleanModelName}' is not supported by any configured upstream server.`,
       },
     };
     if (config.enableTransactionLogs !== false) {
@@ -75,7 +72,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
         payloadLogger.saveTransaction(c.env, {
           transactionId,
           protocol: 'claude',
-          originalModel: claudeBody.model,
+          originalModel,
           targetModel: cleanModelName,
           serverName: null,
           clientRequest: clientReqSnapshot,
@@ -98,7 +95,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
     model: cleanModelName,
-    originalModel: claudeBody.model,
+    originalModel,
     resolvedModel: cleanModelName,
   });
 
@@ -179,7 +176,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             await payloadLogger.saveTransaction(c.env, {
               transactionId,
               protocol: 'claude',
-              originalModel: claudeBody.model,
+              originalModel,
               targetModel: cleanModelName,
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
@@ -225,7 +222,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
             protocol: 'claude',
-            originalModel: claudeBody.model,
+            originalModel,
             targetModel: cleanModelName,
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
@@ -274,7 +271,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
         payloadLogger.saveTransaction(c.env, {
           transactionId,
           protocol: 'claude',
-          originalModel: claudeBody.model,
+          originalModel,
           targetModel: cleanModelName,
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,
@@ -323,15 +320,50 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
 
-  const mappingInfo = directPreprocessor.getModelMappingInfo(claudeBody.model, config, true);
-  const { directRequest, cleanModelName, strategy } =
-    directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config, mappingInfo, {
+  const { directRequest, cleanModelName, originalModel, strategy } =
+    directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config, undefined, {
       isCountTokens: true,
     });
 
+  if (!upstreamManager.hasUpstreamForModel(config.upstreamServers, originalModel, cleanModelName)) {
+    const errPayload = {
+      type: 'error',
+      error: {
+        type: 'permission_error',
+        message: `Model '${originalModel || cleanModelName}' is not supported by any configured upstream server.`,
+      },
+    };
+    if (config.enableTransactionLogs !== false) {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel,
+          targetModel: cleanModelName,
+          serverName: null,
+          clientRequest: clientReqSnapshot,
+          upstreamRequest: null,
+          response: errPayload,
+          durationMs: duration,
+          reqPath: '/v1/messages/count_tokens',
+          method: 'POST',
+          status: 403,
+          isStream: false,
+          account,
+          serverIndex: null,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errPayload, 403);
+  }
+
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
     model: cleanModelName,
-    originalModel: claudeBody.model,
+    originalModel,
     resolvedModel: cleanModelName,
   });
 
@@ -376,7 +408,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
             protocol: 'claude',
-            originalModel: claudeBody.model,
+            originalModel,
             targetModel: cleanModelName,
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
@@ -412,7 +444,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
         payloadLogger.saveTransaction(c.env, {
           transactionId,
           protocol: 'claude',
-          originalModel: claudeBody.model,
+          originalModel,
           targetModel: cleanModelName,
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,

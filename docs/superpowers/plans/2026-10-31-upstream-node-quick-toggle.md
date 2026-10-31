@@ -40,7 +40,7 @@
   - Request body (optional): `{ enabled?: boolean }`
   - Response: `{ success: true, serverIndex: number, enabled: boolean, nodes: UpstreamServerStatus[], config: RuntimeConfig }`
 
-- [ ] **Step 1: Write failing integration tests in `tests/workerRoutes.test.ts`**
+- [x] **Step 1: Write failing integration tests in `tests/workerRoutes.test.ts`**
 
 Add tests covering:
 1. `401 Unauthorized` without `x-admin-key`.
@@ -113,12 +113,12 @@ Add tests covering:
   });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/workerRoutes.test.ts`
 Expected: FAIL (404 route not found for `/api/admin/upstream/0/toggle`).
 
-- [ ] **Step 3: Implement `POST /api/admin/upstream/:index/toggle` in `src/routes/adminRoutes.ts`**
+- [x] **Step 3: Implement `POST /api/admin/upstream/:index/toggle` in `src/routes/adminRoutes.ts`**
 
 In `src/routes/adminRoutes.ts`:
 1. Parse `const serverIndex = parseInt(c.req.param('index'), 10);`
@@ -142,12 +142,12 @@ In `src/routes/adminRoutes.ts`:
 11. Compute `const nodes = upstreamManager.getUpstreamServerStatusList(updatedConfig.upstreamServers);`
 12. Return `c.json({ success: true, serverIndex, enabled: nextEnabled, nodes, config: updatedConfig })`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/workerRoutes.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add src/routes/adminRoutes.ts tests/workerRoutes.test.ts
@@ -169,7 +169,7 @@ git commit -m "feat(admin): add upstream node quick toggle endpoint with safety 
   - Add `onToggleNode?: (serverIndex: number, enabled: boolean) => void`
   - Add `togglingIndexes?: Record<number, boolean>`
 
-- [ ] **Step 1: Add i18n translation keys in `zh.ts` and `en.ts`**
+- [x] **Step 1: Add i18n translation keys in `zh.ts` and `en.ts`**
 
 In `ui/src/i18n/locales/zh.ts`:
 Under `dashboard`:
@@ -187,7 +187,7 @@ cannotDisableLastNode: 'At least one upstream node must remain enabled',
 nodeToggleFailed: 'Failed to toggle node state, please try again',
 ```
 
-- [ ] **Step 2: Add switch toggle and disabled styling to `UpstreamNodesOverview.tsx`**
+- [x] **Step 2: Add switch toggle and disabled styling to `UpstreamNodesOverview.tsx`**
 
 1. Update `UpstreamNodesOverviewProps` to accept `onToggleNode` and `togglingIndexes`.
 2. In the node card container (`ui/src/components/dashboard/UpstreamNodesOverview.tsx`), apply opacity/styling when `!node.enabled`:
@@ -237,7 +237,7 @@ nodeToggleFailed: 'Failed to toggle node state, please try again',
    </div>
    ```
 
-- [ ] **Step 3: Implement `handleToggleNode` in `ui/src/components/DashboardView.tsx`**
+- [x] **Step 3: Implement `handleToggleNode` in `ui/src/components/DashboardView.tsx`**
 
 1. Define state `const [togglingIndexes, setTogglingIndexes] = useState<Record<number, boolean>>({});`
 2. Implement `handleToggleNode(serverIndex: number, nextEnabled: boolean)`:
@@ -256,12 +256,12 @@ nodeToggleFailed: 'Failed to toggle node state, please try again',
    - On error: rollback to previous `status` and `stats`, and alert error message.
 3. Pass `onToggleNode={handleToggleNode}` and `togglingIndexes={togglingIndexes}` to `<UpstreamNodesOverview />`.
 
-- [ ] **Step 4: Run full project verification & build pipeline**
+- [x] **Step 4: Run full project verification & build pipeline**
 
 Run: `npm run check && npm run build`
 Expected: PASS (all TypeScript checks in worker and UI, prettier checks, Vitest 92+ tests, and Vite build succeed with zero errors).
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add ui/src/components/dashboard/UpstreamNodesOverview.tsx ui/src/components/DashboardView.tsx ui/src/i18n/locales/zh.ts ui/src/i18n/locales/en.ts

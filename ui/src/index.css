@@ -4,19 +4,26 @@
 
 @layer base {
   :root {
-    --bg-canvas: #f8fafc;
+    --bg-canvas: #f3f5f9;
     --bg-surface: #ffffff;
-    --bg-surface-sub: #f1f5f9;
-    --bg-surface-hover: rgba(0, 0, 0, 0.04);
-    --border-subtle: rgba(0, 0, 0, 0.08);
-    --border-hover: rgba(0, 0, 0, 0.16);
+    --bg-surface-sub: #f8fafc;
+    --bg-input: #ffffff;
+    --bg-surface-hover: rgba(15, 23, 42, 0.04);
+    --border-subtle: #e2e8f0;
+    --border-hover: #cbd5e1;
+    --border-input: #cbd5e1;
     --text-primary: #0f172a;
     --text-secondary: #475569;
-    --text-muted: #94a3b8;
+    --text-muted: #64748b;
     --code-bg: #f1f5f9;
     --code-text: #0f172a;
-    --scrollbar-thumb: rgba(0, 0, 0, 0.15);
-    --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
+    --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-sub: 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-input: inset 0 1px 2px rgba(15, 23, 42, 0.02), 0 1px 1px rgba(15, 23, 42, 0.02);
+    --shadow-popover:
+      0 12px 32px -4px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+    --scrollbar-thumb: rgba(15, 23, 42, 0.16);
+    --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
     color-scheme: light;
   }
 
@@ -25,14 +32,20 @@
     --bg-canvas: #090a0f;
     --bg-surface: #0c0e14;
     --bg-surface-sub: #10121a;
+    --bg-input: #10121a;
     --bg-surface-hover: rgba(255, 255, 255, 0.04);
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-hover: rgba(255, 255, 255, 0.16);
+    --border-input: rgba(255, 255, 255, 0.1);
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --text-muted: #64748b;
     --code-bg: #020617;
     --code-text: #e2e8f0;
+    --shadow-card: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    --shadow-sub: none;
+    --shadow-input: none;
+    --shadow-popover: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
     --scrollbar-thumb: rgba(255, 255, 255, 0.12);
     --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
     color-scheme: dark;
@@ -92,7 +105,39 @@
     color: var(--text-secondary);
   }
   .text-slate-500 {
-    color: #94a3b8;
+    color: #64748b;
+  }
+  .text-indigo-300,
+  .text-indigo-400 {
+    color: #4f46e5;
+  }
+  .text-emerald-300,
+  .text-emerald-400 {
+    color: #059669;
+  }
+  .text-amber-300,
+  .text-amber-400 {
+    color: #d97706;
+  }
+  .text-rose-300,
+  .text-rose-400 {
+    color: #e11d48;
+  }
+  .text-blue-300,
+  .text-blue-400 {
+    color: #2563eb;
+  }
+  .text-purple-300,
+  .text-purple-400 {
+    color: #7c3aed;
+  }
+  .text-cyan-300,
+  .text-cyan-400 {
+    color: #0891b2;
+  }
+  .text-fuchsia-300,
+  .text-fuchsia-400 {
+    color: #c026d3;
   }
   .border-white\/\[0\.08\],
   .border-white\/\[0\.06\],
@@ -161,22 +206,25 @@
   /* 统一浮动弹出菜单 / Tooltip 面板 */
   .ui-popover {
     background-color: color-mix(in srgb, var(--bg-surface) 95%, transparent);
-    @apply backdrop-blur-xl border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10;
+    box-shadow: var(--shadow-popover);
+    @apply backdrop-blur-xl border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-xl ring-1 ring-black/5 dark:ring-white/10;
   }
 
   /* 主卡片面板 */
   .ui-card {
-    @apply bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-2xl shadow-sm dark:shadow-2xl backdrop-blur-md;
+    box-shadow: var(--shadow-card);
+    @apply bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-2xl;
   }
 
   /* 内嵌子卡片 / 表格行 */
   .ui-card-sub {
-    @apply bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-xl shadow-sm;
+    box-shadow: var(--shadow-sub);
+    @apply bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-xl;
   }
 
   /* 胶囊 Tab 切换容器与按键 */
   .ui-tab-container {
-    @apply flex items-center p-1 bg-[var(--bg-surface-sub)] rounded-xl border border-[var(--border-subtle)] shadow-sm;
+    @apply flex items-center p-1 bg-[#eaecf2] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-xl;
   }
   .ui-tab-pill {
     @apply px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)];
@@ -185,20 +233,21 @@
   .ui-tab-pill-active:hover,
   .ui-tab-pill-active:focus,
   .ui-tab-pill-active:active {
-    @apply !bg-indigo-600 !text-white shadow-[0_0_12px_rgba(99,102,241,0.35)];
+    @apply !bg-indigo-600 !text-white shadow-sm dark:shadow-[0_0_12px_rgba(99,102,241,0.35)];
   }
 
   /* 统一按钮系统 */
   .ui-btn-primary {
-    @apply bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-medium text-xs shadow-[0_0_15px_rgba(99,102,241,0.25)] transition-all active:scale-[0.98];
+    @apply bg-indigo-600 hover:bg-indigo-500 dark:bg-gradient-to-r dark:from-indigo-600 dark:to-purple-600 text-white rounded-xl font-medium text-xs shadow-sm dark:shadow-[0_0_15px_rgba(99,102,241,0.25)] transition-all active:scale-[0.98];
   }
   .ui-btn-secondary {
-    @apply bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl text-xs font-medium transition-all active:scale-[0.98];
+    @apply bg-[var(--bg-input)] dark:bg-white/[0.04] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl text-xs font-medium shadow-2xs dark:shadow-none transition-all active:scale-[0.98];
   }
 
   /* 统一输入框与下拉框 */
   .ui-input {
-    @apply bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] focus:border-indigo-500/80 rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500/40 font-mono transition-all;
+    box-shadow: var(--shadow-input);
+    @apply bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-slate-400/80 dark:hover:border-[var(--border-hover)] focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono transition-all;
   }
 }
 

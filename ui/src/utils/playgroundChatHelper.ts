@@ -344,6 +344,17 @@ export function isPlaygroundProtocolLocked(
   return isStreaming || turns.length > 0;
 }
 
+/**
+ * Formats a single-line preview of the system instruction for the collapsed
+ * AI Studio System Instructions bar.
+ */
+export function formatSystemInstructionPreview(systemInstruction: string, maxLength = 64): string {
+  const normalized = systemInstruction.replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, Math.max(1, maxLength - 1))}…`;
+}
+
 export function buildPlaygroundModelSelectOptions(
   models: ReadonlyArray<string>,
   customLabel: string

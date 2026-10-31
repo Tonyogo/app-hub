@@ -154,3 +154,42 @@ export function getInitialPlaygroundSettingsOpen(
 ): boolean {
   return !isMobile;
 }
+
+/**
+ * Determines whether the playground chat history sidebar should be initially open.
+ * Following Google AI Studio layout conventions, history starts collapsed (false)
+ * so the center chat canvas and right Run Settings panel have maximum width.
+ */
+export function getInitialPlaygroundHistoryOpen(): boolean {
+  return false;
+}
+
+export interface PlaygroundDrawerState {
+  isHistoryOpen: boolean;
+  isSettingsOpen: boolean;
+}
+
+/**
+ * Resolves the next open/closed state when toggling either the History or Run Settings
+ * drawer. On mobile viewports, opening one drawer automatically closes the other
+ * to prevent overlapping full-screen drawers.
+ */
+export function resolvePlaygroundDrawerToggle(
+  target: 'history' | 'settings',
+  current: PlaygroundDrawerState,
+  isMobile: boolean = isMobileScreenOrDevice()
+): PlaygroundDrawerState {
+  if (target === 'history') {
+    const nextHistoryOpen = !current.isHistoryOpen;
+    return {
+      isHistoryOpen: nextHistoryOpen,
+      isSettingsOpen: isMobile && nextHistoryOpen ? false : current.isSettingsOpen,
+    };
+  }
+
+  const nextSettingsOpen = !current.isSettingsOpen;
+  return {
+    isHistoryOpen: isMobile && nextSettingsOpen ? false : current.isHistoryOpen,
+    isSettingsOpen: nextSettingsOpen,
+  };
+}

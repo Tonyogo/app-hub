@@ -406,6 +406,7 @@ export const zh: Translations = {
     aiStudioSubtitle: 'Google AI Studio 风格交互式多轮对话与原型开发环境',
     systemInstructions: '系统提示词',
     systemInstructionsDesc: '配置模型在对话中的角色设定与指令规范',
+    systemInstructionsCollapsedHint: '可选：设定模型角色、语气风格与输出约束...',
     systemInstructionsPlaceholder:
       '可选的系统提示词（如：你是一个资深的云原生与全栈架构师，请给出结构严谨且具有代码示例的解答）...',
     run: '发送',

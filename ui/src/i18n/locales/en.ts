@@ -410,6 +410,7 @@ export const en = {
       'Google AI Studio style interactive multi-turn chat and prototyping workbench',
     systemInstructions: 'System Instructions',
     systemInstructionsDesc: 'Direct model persona and task constraints across the conversation',
+    systemInstructionsCollapsedHint: 'Optional: set model persona, tone, and output constraints...',
     systemInstructionsPlaceholder:
       'Optional system instructions (e.g., You are a senior cloud-native architect, provide concise and accurate code snippets)...',
     run: 'Run',

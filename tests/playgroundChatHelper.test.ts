@@ -12,6 +12,7 @@ import {
   createPlaygroundSession,
   deriveSessionTitleFromTurns,
   isPlaygroundProtocolLocked,
+  formatSystemInstructionPreview,
   buildPlaygroundModelSelectOptions,
   upsertPlaygroundSession,
   loadPlaygroundSessionsFromStorage,
@@ -149,6 +150,18 @@ describe('playgroundChatHelper', () => {
     expect(isPlaygroundProtocolLocked([], false)).toBe(false);
     expect(isPlaygroundProtocolLocked([], true)).toBe(true);
     expect(isPlaygroundProtocolLocked(sampleTurns, false)).toBe(true);
+  });
+
+  it('formats single-line preview for System Instructions bar and truncates long instructions', () => {
+    expect(formatSystemInstructionPreview('   \n  ')).toBe('');
+    expect(formatSystemInstructionPreview('You are a helpful\n  coding assistant.')).toBe(
+      'You are a helpful coding assistant.'
+    );
+    const longText =
+      'You are a senior distributed systems architect specializing in Cloudflare Workers edge gateways.';
+    const preview = formatSystemInstructionPreview(longText, 32);
+    expect(preview).toBe('You are a senior distributed sy…');
+    expect(preview.length).toBe(32);
   });
 
   it('derives concise session title from first user turn and falls back when empty', () => {

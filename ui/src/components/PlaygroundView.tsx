@@ -14,7 +14,6 @@ import {
   Clock,
   AlertCircle,
   X,
-  Sliders,
   Eye,
   EyeOff,
   User,
@@ -41,12 +40,18 @@ import {
   createPlaygroundSession,
   deriveSessionTitleFromTurns,
   isPlaygroundProtocolLocked,
+  formatSystemInstructionPreview,
   buildPlaygroundModelSelectOptions,
   upsertPlaygroundSession,
   loadPlaygroundSessionsFromStorage,
   savePlaygroundSessionsToStorage,
 } from '../utils/playgroundChatHelper';
-import { getInitialPlaygroundSettingsOpen } from '../utils/mobileViewportHelper';
+import {
+  isMobileScreenOrDevice,
+  getInitialPlaygroundSettingsOpen,
+  getInitialPlaygroundHistoryOpen,
+  resolvePlaygroundDrawerToggle,
+} from '../utils/mobileViewportHelper';
 import MarkdownContent from './chat/MarkdownContent';
 import ThinkingBlock from './chat/ThinkingBlock';
 import CustomSelect from './CustomSelect';
@@ -87,15 +92,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const [sessionTitle, setSessionTitle] = useState<string>(firstSession.title);
   const [isCustomTitle, setIsCustomTitle] = useState<boolean>(Boolean(firstSession.isCustomTitle));
 
-  // History sidebar & Title edit states
+  // History sidebar & Title edit states (AI Studio style: History starts collapsed)
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(() =>
-    getInitialPlaygroundSettingsOpen()
+    getInitialPlaygroundHistoryOpen()
   );
   const [historySearch, setHistorySearch] = useState<string>('');
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
   const [editingTitleText, setEditingTitleText] = useState<string>('');
 
-  // UI state & panels
+  // UI state & panels (Desktop starts with Run Settings open; Mobile starts with both closed)
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [isSystemOpen, setIsSystemOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
@@ -148,6 +153,23 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     }
     return deriveSessionTitleFromTurns(turns, t('playground.untitledChat', 'New Chat'));
   }, [isCustomTitle, sessionTitle, turns, t]);
+
+  // System instruction single-line preview for collapsed AI Studio bar
+  const systemInstructionPreview = useMemo(
+    () => formatSystemInstructionPreview(systemInstruction, 72),
+    [systemInstruction]
+  );
+
+  // Mutual-exclusion drawer toggle handler for mobile & desktop
+  const handleToggleDrawer = (target: 'history' | 'settings') => {
+    const next = resolvePlaygroundDrawerToggle(
+      target,
+      { isHistoryOpen, isSettingsOpen },
+      isMobileScreenOrDevice()
+    );
+    setIsHistoryOpen(next.isHistoryOpen);
+    setIsSettingsOpen(next.isSettingsOpen);
+  };
 
   // Synchronize changes in active session into sessions array & localStorage
   useEffect(() => {
@@ -298,10 +320,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     setSystemInstruction('');
     setInputPrompt('');
     setIsEditingTitle(false);
+    if (isMobileScreenOrDevice()) {
+      setIsHistoryOpen(false);
+    }
   };
 
   const handleSelectSession = (session: PlaygroundChatSession) => {
-    if (session.id === activeSessionId) return;
+    if (session.id === activeSessionId) {
+      if (isMobileScreenOrDevice()) {
+        setIsHistoryOpen(false);
+      }
+      return;
+    }
     if (isStreaming) {
       handleStop();
     }
@@ -320,6 +350,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     setIsCustomTitle(Boolean(session.isCustomTitle));
     setIsEditingTitle(false);
     setInputPrompt('');
+    if (isMobileScreenOrDevice()) {
+      setIsHistoryOpen(false);
+    }
   };
 
   const handleDeleteSession = (sessionId: string, e: React.MouseEvent) => {
@@ -727,8 +760,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   ];
 
   return (
-    <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden rounded-xl border border-[var(--border-subtle)] shadow-sm">
-      {/* Column 1: Left Chat History Sidebar */}
+    <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm">
+      {/* Column 1: Left Chat History Sidebar (Collapsible, Drawer on Mobile) */}
       {isHistoryOpen && (
         <>
           {/* Mobile backdrop */}
@@ -737,17 +770,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             onClick={() => setIsHistoryOpen(false)}
           />
 
-          <div className="fixed left-0 top-12 bottom-0 z-30 w-64 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/80 flex flex-col shrink-0 h-full select-none">
+          <div className="fixed left-0 top-12 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none">
             {/* History Header */}
-            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface)]">
+            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]/60">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
                   <MessageSquare className="w-4 h-4 text-indigo-500" />
                   <span>{t('playground.historyTitle', 'Chat History')}</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                    {sessions.length}
+                  </span>
                 </span>
                 <button
                   onClick={() => setIsHistoryOpen(false)}
-                  className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors md:hidden cursor-pointer"
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
                   title="Close sidebar"
                 >
                   <X className="w-4 h-4" />
@@ -825,7 +861,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         </div>
                         <button
                           onClick={(e) => handleDeleteSession(sessionItem.id, e)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all shrink-0 ml-1 cursor-pointer"
+                          className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all shrink-0 ml-1 cursor-pointer"
                           title={t('playground.deleteSession', 'Delete conversation')}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -858,7 +894,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
             {/* Clear All History Footer */}
             {sessions.length > 0 && (
-              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface)]">
+              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface-sub)]/40">
                 <button
                   onClick={handleClearAllHistory}
                   className="w-full flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all cursor-pointer"
@@ -875,13 +911,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
       {/* Column 2: Center Main Chat Workbench */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)]">
-        {/* Top Header Bar */}
-        <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none shrink-0 gap-2">
-          <div className="flex items-center space-x-2 min-w-0">
+        {/* Top Header Bar (Google AI Studio Style — Clean & Non-Overlapping) */}
+        <div className="flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
+          {/* Left: History Toggle + Editable Title + Compact Model/Protocol Pill */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
             {/* Toggle History Sidebar */}
             <button
-              onClick={() => setIsHistoryOpen(!isHistoryOpen)}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+              onClick={() => handleToggleDrawer('history')}
+              className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isHistoryOpen
                   ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
@@ -903,176 +940,215 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   if (e.key === 'Escape') setIsEditingTitle(false);
                 }}
                 onBlur={handleSaveTitle}
-                className="ui-input px-2 py-0.5 text-xs font-semibold max-w-[130px] sm:max-w-[180px] shrink-0"
+                className="ui-input px-2 py-0.5 text-xs font-semibold w-28 sm:w-44 max-w-full min-w-0"
                 autoFocus
               />
             ) : (
               <button
                 onClick={handleStartRename}
-                className="group flex items-center space-x-1 px-1.5 py-0.5 rounded-md hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] max-w-[120px] sm:max-w-[180px] truncate transition-colors text-left shrink-0 cursor-pointer"
+                className="group flex items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[115px] sm:max-w-[200px] lg:max-w-[280px] transition-colors text-left cursor-pointer"
                 title={t('playground.renameSession', 'Rename chat')}
               >
                 <span className="truncate">{displayTitle}</span>
-                <Edit3 className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                <Edit3 className="w-3 h-3 text-slate-400 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
               </button>
             )}
 
-            {/* Compact Header Model Selector */}
-            <div className="hidden sm:block shrink-0">
-              <CustomSelect
-                size="xs"
-                value={selectModelValue}
-                onChange={handleModelDropdownChange}
-                options={modelSelectOptions}
-                icon={<Sparkles className="w-3 h-3 text-indigo-500" />}
-                className="w-auto min-w-[120px] max-w-[180px]"
-              />
-            </div>
-
-            {/* Protocol Status Pill with Lock icon */}
-            <div
-              className={`hidden md:inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-mono uppercase border shrink-0 ${
-                protocolLocked
-                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
-                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-[var(--border-subtle)]'
-              }`}
-              title={protocolLocked ? t('playground.protocolLockedHint') : undefined}
-            >
-              {protocolLocked && <Lock className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
-              <span>{protocol === 'gemini' ? 'Gemini /v1beta' : 'Claude /v1'}</span>
-            </div>
-
-            {/* System Instructions Toggle */}
+            {/* Unified Model & Protocol Status Pill (Opens Run Settings when clicked) */}
             <button
-              onClick={() => setIsSystemOpen(!isSystemOpen)}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border shrink-0 cursor-pointer ${
-                systemInstruction.trim() || isSystemOpen
-                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+              type="button"
+              onClick={() => handleToggleDrawer('settings')}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-mono border transition-all min-w-0 cursor-pointer ${
+                isSettingsOpen
+                  ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
+                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
               }`}
-              title={t('playground.systemInstructions', 'System Instructions')}
+              title={
+                protocolLocked
+                  ? t('playground.protocolLockedHint')
+                  : t('playground.runSettings', 'Run Settings')
+              }
             >
-              <span>{t('playground.systemInstructions', 'System Instructions')}</span>
-              {systemInstruction.trim() && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-              )}
-              {isSystemOpen ? (
-                <ChevronDown className="w-3.5 h-3.5 shrink-0 ml-0.5" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 ml-0.5" />
-              )}
+              <Sparkles className="w-3 h-3 text-indigo-500 shrink-0" />
+              <span className="truncate max-w-[88px] sm:max-w-[150px] md:max-w-[180px]">
+                {effectiveModel}
+              </span>
+              <span className="text-[var(--text-muted)] hidden sm:inline shrink-0">·</span>
+              <span
+                className={`hidden sm:inline text-[10px] uppercase px-1 py-0.2 rounded shrink-0 ${
+                  protocol === 'claude'
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                }`}
+              >
+                {protocol === 'gemini' ? 'Gemini' : 'Claude'}
+              </span>
+              {protocolLocked && <Lock className="w-2.5 h-2.5 text-amber-500 shrink-0" />}
             </button>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center space-x-1.5 shrink-0">
+          {/* Right: Compact Action Toolbar */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Get Code (cURL) */}
             <button
               onClick={handleCopyCurl}
-              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
-              title="Get Code (cURL)"
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
+              title={t('playground.getCode', 'Get Code (cURL)')}
             >
               {copiedCurl ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
+                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span className="hidden lg:inline text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
                     {t('playground.copied', 'Copied!')}
                   </span>
                 </>
               ) : (
                 <>
-                  <Code2 className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="hidden sm:inline">{t('playground.getCode', 'Get Code')}</span>
+                  <Code2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span className="hidden lg:inline">{t('playground.getCode', 'Get Code')}</span>
                 </>
               )}
             </button>
 
-            {/* Quick New Chat Button */}
-            <button
-              onClick={handleNewChat}
-              className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
-              title={t('playground.newChat', 'New Chat')}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('playground.newChat', 'New Chat')}</span>
-            </button>
-
-            {/* Clear Chat */}
+            {/* Clear Chat (Icon-only button when conversation has turns) */}
             {turns.length > 0 && (
               <button
                 onClick={handleClearChat}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 transition-colors active:scale-95 cursor-pointer"
+                className="p-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 transition-colors active:scale-95 cursor-pointer"
                 title={t('playground.clearChat', 'Clear Chat')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t('playground.clearChat', 'Clear Chat')}</span>
               </button>
             )}
 
+            {/* Quick New Chat Button */}
+            <button
+              onClick={handleNewChat}
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
+              title={t('playground.newChat', 'New Chat')}
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">{t('playground.newChat', 'New Chat')}</span>
+            </button>
+
             {/* Toggle Run Settings Sidebar */}
             <button
-              onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+              onClick={() => handleToggleDrawer('settings')}
+              className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isSettingsOpen
                   ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
               }`}
               title={t('playground.runSettings', 'Run Settings')}
             >
-              <Sliders className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4" />
+              {(thinkingEnabled || Boolean(apiKey.trim())) && !isSettingsOpen && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-[var(--bg-surface)]" />
+              )}
             </button>
           </div>
         </div>
 
-        {/* Collapsible System Instructions Bar */}
-        {isSystemOpen && (
-          <div className="p-3 border-b border-[var(--border-subtle)] bg-amber-500/[0.03] dark:bg-amber-500/[0.02] shrink-0 transition-all">
-            <div className="flex items-center justify-between mb-1.5 text-xs text-amber-800 dark:text-amber-300 font-medium">
-              <span className="flex items-center space-x-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>{t('playground.systemInstructions', 'System Instructions')}</span>
-              </span>
-              <button
-                onClick={() => setIsSystemOpen(false)}
-                className="text-amber-700/60 dark:text-amber-400/60 hover:text-amber-900 dark:hover:text-amber-200 text-[11px] cursor-pointer"
+        {/* Dedicated AI Studio Collapsible System Instructions Bar */}
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 transition-all">
+          <div
+            onClick={() => setIsSystemOpen(!isSystemOpen)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setIsSystemOpen(!isSystemOpen);
+              }
+            }}
+            className={`w-full flex items-center justify-between px-3 sm:px-4 py-2 text-xs select-none cursor-pointer transition-colors ${
+              isSystemOpen || systemInstruction.trim()
+                ? 'bg-amber-500/[0.04] dark:bg-amber-500/[0.03] hover:bg-amber-500/[0.07]'
+                : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.02]'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
+              <Sparkles
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  systemInstruction.trim() || isSystemOpen ? 'text-amber-500' : 'text-slate-400'
+                }`}
+              />
+              <span
+                className={`font-semibold shrink-0 ${
+                  systemInstruction.trim() || isSystemOpen
+                    ? 'text-amber-800 dark:text-amber-300'
+                    : 'text-[var(--text-secondary)]'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <textarea
-              value={systemInstruction}
-              onChange={(e) => setSystemInstruction(e.target.value)}
-              placeholder={t(
-                'playground.systemInstructionsPlaceholder',
-                'Optional system instructions to direct model behavior...'
+                {t('playground.systemInstructions', 'System Instructions')}
+              </span>
+              {systemInstruction.trim() && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
               )}
-              rows={2}
-              className="w-full text-xs font-mono rounded-lg border border-amber-500/25 bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-none transition-all leading-relaxed"
-            />
+
+              {!isSystemOpen && (
+                <span
+                  className={`truncate min-w-0 flex-1 text-[11px] ml-1 ${
+                    systemInstructionPreview
+                      ? 'font-mono text-amber-700/90 dark:text-amber-300/80'
+                      : 'text-[var(--text-muted)] hidden sm:inline'
+                  }`}
+                >
+                  {systemInstructionPreview ||
+                    t(
+                      'playground.systemInstructionsCollapsedHint',
+                      'Optional: set model persona, tone, and output constraints...'
+                    )}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 text-[var(--text-muted)]">
+              {isSystemOpen ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </div>
           </div>
-        )}
+
+          {isSystemOpen && (
+            <div className="px-3 sm:px-4 pb-3 pt-1 bg-amber-500/[0.03] dark:bg-amber-500/[0.02]">
+              <textarea
+                value={systemInstruction}
+                onChange={(e) => setSystemInstruction(e.target.value)}
+                placeholder={t(
+                  'playground.systemInstructionsPlaceholder',
+                  'Optional system instructions to direct model behavior...'
+                )}
+                rows={2}
+                className="w-full text-xs font-mono rounded-lg border border-amber-500/25 bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-y transition-all leading-relaxed"
+              />
+            </div>
+          )}
+        </div>
 
         {/* Chat Stream Canvas */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-5 min-h-0">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4 min-h-0">
           {turns.length === 0 ? (
             /* Empty State Canvas */
-            <div className="h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-4 py-8 select-none">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3 shadow-inner">
-                <Sparkles className="w-6 h-6" />
+            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3 shadow-inner">
+                <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-1">
+              <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
                 {t('playground.aiStudioTitle', 'AI Studio Chat Workbench')}
               </h2>
-              <p className="text-xs text-[var(--text-secondary)] max-w-md mb-6 leading-relaxed">
+              <p className="text-xs text-[var(--text-secondary)] max-w-md mb-5 leading-relaxed">
                 {t(
                   'playground.aiStudioSubtitle',
                   'Google AI Studio style interactive multi-turn chat and prototyping workbench'
                 )}
               </p>
 
-              {/* Model Dropdown + Protocol Selector */}
+              {/* Quick Model Dropdown + Protocol Selector */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2 mb-4 w-full max-w-md">
-                <div className="w-full sm:w-64">
+                <div className="w-full sm:w-60">
                   <CustomSelect
                     size="sm"
                     value={selectModelValue}
@@ -1082,10 +1158,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   />
                 </div>
 
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
+                <div className="flex items-center justify-center gap-1 p-1 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] w-full sm:w-auto">
                   <button
                     onClick={() => setProtocol('gemini')}
-                    className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
+                    className={`flex-1 sm:flex-initial px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
                       protocol === 'gemini'
                         ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
@@ -1095,7 +1171,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   </button>
                   <button
                     onClick={() => setProtocol('claude')}
-                    className={`px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
+                    className={`flex-1 sm:flex-initial px-3 py-1 rounded-lg text-xs font-mono font-medium transition-all cursor-pointer ${
                       protocol === 'claude'
                         ? 'bg-[var(--bg-surface)] dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-slate-200/80 dark:border-indigo-500/30 shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
@@ -1107,7 +1183,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </div>
 
               {isCustomModel && (
-                <div className="w-full max-w-md mb-6">
+                <div className="w-full max-w-md mb-5">
                   <input
                     type="text"
                     value={customModelName}
@@ -1135,7 +1211,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
                       {s.title}
                     </span>
-                    <span className="text-xs text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] line-clamp-3 leading-relaxed">
+                    <span className="text-xs text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] line-clamp-2 sm:line-clamp-3 leading-relaxed">
                       {s.prompt}
                     </span>
                   </button>
@@ -1151,11 +1227,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   !isUser &&
                   (index === turns.length - 1 ||
                     (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
+                const hasMetrics =
+                  turn.inputTokens !== undefined ||
+                  turn.outputTokens !== undefined ||
+                  turn.latencyMs !== undefined ||
+                  turn.statusCode !== undefined;
 
                 return (
                   <div
                     key={turn.id}
-                    className={`flex flex-col rounded-xl p-4 transition-all border ${
+                    className={`flex flex-col rounded-xl p-3 sm:p-4 transition-all border ${
                       isUser
                         ? 'bg-black/[0.02] dark:bg-white/[0.02] border-[var(--border-subtle)] ml-auto max-w-3xl w-full'
                         : turn.isError
@@ -1163,9 +1244,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                           : 'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] w-full'
                     }`}
                   >
-                    {/* Turn Header */}
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]/60 text-xs">
-                      <div className="flex items-center space-x-2">
+                    {/* Turn Header: Clean Role + Desktop Metrics + Action Icons */}
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]/60 text-xs gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <div
                           className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
                             isUser
@@ -1179,47 +1260,48 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                             <Bot className="w-3.5 h-3.5" />
                           )}
                         </div>
-                        <span className="font-semibold text-[var(--text-primary)]">
+                        <span className="font-semibold text-[var(--text-primary)] truncate">
                           {isUser
                             ? t('playground.userRole', 'User')
                             : t('playground.modelRole', 'Model')}
                         </span>
+
+                        {/* Desktop Inline Metrics (Hidden on narrow mobile header to prevent overlap) */}
+                        {hasMetrics && (
+                          <div className="hidden sm:flex items-center gap-1.5 ml-1">
+                            {(turn.inputTokens !== undefined ||
+                              turn.outputTokens !== undefined) && (
+                              <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
+                                {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
+                              </span>
+                            )}
+                            {turn.latencyMs !== undefined && (
+                              <span className="flex items-center space-x-1 text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                <span>{turn.latencyMs}ms</span>
+                              </span>
+                            )}
+                            {turn.statusCode !== undefined && (
+                              <span
+                                className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${
+                                  turn.statusCode >= 200 && turn.statusCode < 300
+                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                                }`}
+                              >
+                                {turn.statusCode}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
-                      {/* Badges & Actions */}
-                      <div className="flex items-center space-x-2">
-                        {/* Token usage badge */}
-                        {(turn.inputTokens !== undefined || turn.outputTokens !== undefined) && (
-                          <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
-                            {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
-                          </span>
-                        )}
-
-                        {/* Latency badge */}
-                        {turn.latencyMs !== undefined && (
-                          <span className="flex items-center space-x-1 text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
-                            <Clock className="w-3 h-3 text-slate-400" />
-                            <span>{turn.latencyMs}ms</span>
-                          </span>
-                        )}
-
-                        {/* Status code badge */}
-                        {turn.statusCode !== undefined && (
-                          <span
-                            className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${
-                              turn.statusCode >= 200 && turn.statusCode < 300
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                            }`}
-                          >
-                            {turn.statusCode}
-                          </span>
-                        )}
-
+                      {/* Turn Action Buttons */}
+                      <div className="flex items-center gap-1 shrink-0">
                         {/* Copy button */}
                         <button
                           onClick={() => handleCopyTurn(turn.id, turn.content)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                           title={t('playground.copyTurn', 'Copy')}
                         >
                           {copiedTurnId === turn.id ? (
@@ -1233,7 +1315,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         {!isUser && isLastAssistant && !isStreaming && (
                           <button
                             onClick={() => handleRegenerate(index)}
-                            className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+                            className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                             title={t('playground.regenerate', 'Regenerate')}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -1244,7 +1326,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         {!isStreaming && (
                           <button
                             onClick={() => handleDeleteTurn(turn.id)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
+                            className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                             title={t('playground.deleteTurn', 'Delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1281,6 +1363,34 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         </span>
                       )}
                     </div>
+
+                    {/* Mobile Turn Footer Metrics (Displayed below body on <640px screens) */}
+                    {hasMetrics && (
+                      <div className="flex sm:hidden flex-wrap items-center gap-1.5 mt-2.5 pt-2 border-t border-[var(--border-subtle)]/50 text-[10px] font-mono text-[var(--text-muted)]">
+                        {turn.statusCode !== undefined && (
+                          <span
+                            className={`font-medium px-1.5 py-0.2 rounded ${
+                              turn.statusCode >= 200 && turn.statusCode < 300
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                            }`}
+                          >
+                            HTTP {turn.statusCode}
+                          </span>
+                        )}
+                        {turn.latencyMs !== undefined && (
+                          <span className="flex items-center gap-1 bg-black/[0.04] dark:bg-white/[0.05] px-1.5 py-0.2 rounded">
+                            <Clock className="w-2.5 h-2.5 text-slate-400" />
+                            <span>{turn.latencyMs}ms</span>
+                          </span>
+                        )}
+                        {(turn.inputTokens !== undefined || turn.outputTokens !== undefined) && (
+                          <span className="bg-black/[0.04] dark:bg-white/[0.05] px-1.5 py-0.2 rounded">
+                            {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1290,7 +1400,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
 
         {/* Bottom Prompt Composer */}
-        <div className="p-3 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 shrink-0">
+        <div className="p-2.5 sm:p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] shrink-0">
           <div className="flex flex-col bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
             <textarea
               ref={textareaRef}
@@ -1302,15 +1412,36 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 'Type your message... (Shift + Enter for new line, Enter to send)'
               )}
               rows={2}
-              className="w-full text-xs p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[64px] max-h-48 leading-relaxed font-sans"
+              className="w-full text-xs p-2.5 sm:p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] sm:min-h-[64px] max-h-40 leading-relaxed font-sans"
             />
 
-            <div className="flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 rounded-b-xl select-none">
-              <span className="text-[11px] text-[var(--text-muted)] font-mono hidden sm:inline">
-                Shift + Enter for newline
-              </span>
+            <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 rounded-b-xl select-none gap-2">
+              {/* Quick Composer Toggles (Thinking Mode Chip + Keyboard Hint) */}
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setThinkingEnabled(!thinkingEnabled)}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border transition-all cursor-pointer shrink-0 ${
+                    thinkingEnabled
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 shadow-2xs'
+                      : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                  }`}
+                  title={t('playground.thinkingModeDesc', 'Include chain-of-thought reasoning')}
+                >
+                  <Sparkles
+                    className={`w-3 h-3 shrink-0 ${
+                      thinkingEnabled ? 'text-amber-500' : 'text-slate-400'
+                    }`}
+                  />
+                  <span>Thinking</span>
+                </button>
 
-              <div className="flex items-center space-x-2 ml-auto">
+                <span className="text-[11px] text-[var(--text-muted)] font-mono hidden md:inline truncate">
+                  Shift + Enter for newline
+                </span>
+              </div>
+
+              <div className="flex items-center space-x-2 ml-auto shrink-0">
                 {isStreaming ? (
                   <button
                     onClick={handleStop}
@@ -1344,9 +1475,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             onClick={() => setIsSettingsOpen(false)}
           />
 
-          <div className="fixed right-0 top-12 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
+          <div className="fixed right-0 top-12 bottom-0 z-30 w-76 max-w-[88vw] shadow-2xl md:static md:w-76 lg:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
             {/* Sidebar Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 shrink-0">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
                 <span className="font-semibold text-xs text-[var(--text-primary)]">
@@ -1355,7 +1486,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </div>
               <button
                 onClick={() => setIsSettingsOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
                 title="Close settings"
               >
                 <X className="w-4 h-4" />

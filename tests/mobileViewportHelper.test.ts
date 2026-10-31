@@ -4,6 +4,8 @@ import {
   resolveMobileShellState,
   resolveNextStateAfterMobileBack,
   getInitialPlaygroundSettingsOpen,
+  getInitialPlaygroundHistoryOpen,
+  resolvePlaygroundDrawerToggle,
 } from '../ui/src/utils/mobileViewportHelper';
 
 describe('mobileViewportHelper - resolveMobileShellState', () => {
@@ -124,14 +126,46 @@ describe('mobileViewportHelper - resolveNextStateAfterMobileBack', () => {
   });
 });
 
-describe('mobileViewportHelper - getInitialPlaygroundSettingsOpen', () => {
-  it('returns false on mobile and true on desktop', () => {
+describe('mobileViewportHelper - getInitialPlaygroundSettingsOpen & History / Drawer Toggle', () => {
+  it('returns false on mobile and true on desktop for Run Settings', () => {
     expect(getInitialPlaygroundSettingsOpen(true)).toBe(false);
     expect(getInitialPlaygroundSettingsOpen(false)).toBe(true);
   });
 
   it('defaults to true when executed in Node/SSR environment (window undefined)', () => {
     expect(getInitialPlaygroundSettingsOpen()).toBe(true);
+  });
+
+  it('starts Playground History sidebar collapsed by default on both desktop and mobile', () => {
+    expect(getInitialPlaygroundHistoryOpen()).toBe(false);
+  });
+
+  it('enforces mutual exclusion between History and Settings drawers on mobile', () => {
+    const mobileWithSettings = { isHistoryOpen: false, isSettingsOpen: true };
+    expect(resolvePlaygroundDrawerToggle('history', mobileWithSettings, true)).toEqual({
+      isHistoryOpen: true,
+      isSettingsOpen: false,
+    });
+
+    const mobileWithHistory = { isHistoryOpen: true, isSettingsOpen: false };
+    expect(resolvePlaygroundDrawerToggle('settings', mobileWithHistory, true)).toEqual({
+      isHistoryOpen: false,
+      isSettingsOpen: true,
+    });
+  });
+
+  it('allows independent toggling of History and Settings panels on desktop', () => {
+    const desktopWithSettings = { isHistoryOpen: false, isSettingsOpen: true };
+    expect(resolvePlaygroundDrawerToggle('history', desktopWithSettings, false)).toEqual({
+      isHistoryOpen: true,
+      isSettingsOpen: true,
+    });
+
+    const desktopBothOpen = { isHistoryOpen: true, isSettingsOpen: true };
+    expect(resolvePlaygroundDrawerToggle('settings', desktopBothOpen, false)).toEqual({
+      isHistoryOpen: true,
+      isSettingsOpen: false,
+    });
   });
 });
 

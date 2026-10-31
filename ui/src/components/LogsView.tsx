@@ -176,7 +176,7 @@ export default function LogsView({
     forceAutoJump = false,
     customDate?: string,
     customHour?: string,
-    pageNum = page,
+    pageNum?: number,
     limitNum = limit
   ) => {
     setLoading(true);
@@ -185,7 +185,9 @@ export default function LogsView({
     const targetDate = customDate !== undefined ? customDate : selectedDate;
     const targetHour = customHour !== undefined ? customHour : selectedHour;
 
-    let query = `/api/admin/logs?page=${pageNum}&limit=${limitNum}`;
+    const effectivePage = pageNum !== undefined ? pageNum : forceAutoJump ? 1 : page;
+
+    let query = `/api/admin/logs?page=${effectivePage}&limit=${limitNum}`;
     if (!forceAutoJump) {
       if (targetDate) query += `&date=${targetDate}`;
       if (targetHour) query += `&hour=${targetHour}`;
@@ -199,7 +201,7 @@ export default function LogsView({
         const totalCount = data.hourCount !== undefined ? data.hourCount : data.total || 0;
         setHourCount(totalCount);
         setTotalLogs(totalCount);
-        setPage(data.page || pageNum);
+        setPage(data.page || effectivePage);
         setLimit(data.limit || limitNum);
         const fetchedLogs = data.logs || [];
         setLogs(fetchedLogs);

@@ -187,6 +187,50 @@ adminRoutes.get('/probe', async (c) => {
   return c.json(result);
 });
 
+adminRoutes.post('/upstream/:index/toggle', async (c) => {
+  const indexParam = c.req.param('index');
+  const serverIndex = parseInt(indexParam, 10);
+  if (isNaN(serverIndex) || serverIndex < 0) {
+    return c.json({ error: 'Invalid upstream server index' }, 400);
+  }
+
+  const config = await configManager.getConfig(c.env);
+  const servers = config.upstreamServers ? [...config.upstreamServers] : [];
+  if (serverIndex >= servers.length) {
+    return c.json({ error: 'Upstream server index out of range' }, 404);
+  }
+
+  let body: { enabled?: boolean } | undefined;
+  try {
+    const rawText = await c.req.text();
+    if (rawText && rawText.trim().length > 0) {
+      body = JSON.parse(rawText);
+    }
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const currentEnabled = servers[serverIndex].enabled !== false;
+  const nextEnabled = body?.enabled !== undefined ? Boolean(body.enabled) : !currentEnabled;
+  const activeCount = servers.filter((s) => s.enabled !== false).length;
+  if (!nextEnabled && currentEnabled && activeCount <= 1) {
+    return c.json({ error: 'At least one upstream node must remain enabled' }, 400);
+  }
+
+  servers[serverIndex] = { ...servers[serverIndex], enabled: nextEnabled };
+  const updatedConfig = await configManager.updateConfig(c.env, { upstreamServers: servers });
+  probeCache = null;
+
+  const nodes = upstreamManager.getUpstreamServerStatusList(updatedConfig.upstreamServers);
+  return c.json({
+    success: true,
+    serverIndex,
+    enabled: nextEnabled,
+    nodes,
+    config: updatedConfig,
+  });
+});
+
 adminRoutes.get('/stats', async (c) => {
   const rangeParam = c.req.query('range');
   let range: number | 'today' = 'today';

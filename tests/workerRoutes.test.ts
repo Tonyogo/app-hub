@@ -103,6 +103,123 @@ describe('Worker Routes Integration', () => {
     expect(body.config.customSystemInstruction).toBe('Always reply in Markdown');
   });
 
+  it('toggles upstream node enabled status via POST /api/admin/upstream/:index/toggle', async () => {
+    const multiEnv = {
+      ...env,
+      GEMINI_BASE_URL:
+        'https://primary.example.com#name=Primary,https://secondary.example.com#name=Secondary',
+    };
+
+    // 1. Unauthenticated request rejected with 401
+    const unauth = await app.request(
+      'http://localhost/api/admin/upstream/0/toggle',
+      { method: 'POST' },
+      multiEnv
+    );
+    expect(unauth.status).toBe(401);
+
+    // 2. Out-of-bounds index returns 404
+    const outOfBounds = await app.request(
+      'http://localhost/api/admin/upstream/99/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key', 'Content-Type': 'application/json' },
+      },
+      multiEnv
+    );
+    expect(outOfBounds.status).toBe(404);
+
+    // 2b. Invalid non-numeric or negative index returns 400
+    const invalidIndex = await app.request(
+      'http://localhost/api/admin/upstream/invalid/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key' },
+      },
+      multiEnv
+    );
+    expect(invalidIndex.status).toBe(400);
+
+    const negativeIndex = await app.request(
+      'http://localhost/api/admin/upstream/-1/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key' },
+      },
+      multiEnv
+    );
+    expect(negativeIndex.status).toBe(400);
+
+    // 2c. Invalid JSON body returns 400
+    const invalidJson = await app.request(
+      'http://localhost/api/admin/upstream/0/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key', 'Content-Type': 'application/json' },
+        body: '{not valid json}',
+      },
+      multiEnv
+    );
+    expect(invalidJson.status).toBe(400);
+
+    // 3. Successfully toggle node 0 from enabled (default) to disabled
+    const toggleRes = await app.request(
+      'http://localhost/api/admin/upstream/0/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      },
+      multiEnv
+    );
+    expect(toggleRes.status).toBe(200);
+    const toggleBody = (await toggleRes.json()) as {
+      success: boolean;
+      serverIndex: number;
+      enabled: boolean;
+      nodes: Array<{ index: number; enabled: boolean }>;
+    };
+    expect(toggleBody.success).toBe(true);
+    expect(toggleBody.serverIndex).toBe(0);
+    expect(toggleBody.enabled).toBe(false);
+    expect(toggleBody.nodes[0].enabled).toBe(false);
+
+    // 4. Guardrail: Attempting to disable the remaining enabled node (node 1) returns 400
+    const blockLast = await app.request(
+      'http://localhost/api/admin/upstream/1/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: false }),
+      },
+      multiEnv
+    );
+    expect(blockLast.status).toBe(400);
+    const errBody = (await blockLast.json()) as { error: string };
+    expect(errBody.error).toBe('At least one upstream node must remain enabled');
+
+    // 5. Toggle without body flips boolean back to enabled
+    const toggleBack = await app.request(
+      'http://localhost/api/admin/upstream/0/toggle',
+      {
+        method: 'POST',
+        headers: { 'x-admin-key': 'secret-admin-key' },
+      },
+      multiEnv
+    );
+    expect(toggleBack.status).toBe(200);
+    const toggleBackBody = (await toggleBack.json()) as {
+      success: boolean;
+      serverIndex: number;
+      enabled: boolean;
+      nodes: Array<{ index: number; enabled: boolean }>;
+    };
+    expect(toggleBackBody.success).toBe(true);
+    expect(toggleBackBody.serverIndex).toBe(0);
+    expect(toggleBackBody.enabled).toBe(true);
+    expect(toggleBackBody.nodes[0].enabled).toBe(true);
+  });
+
   it('captures streaming and non-streaming transactions and serves them via /api/admin/logs', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response(

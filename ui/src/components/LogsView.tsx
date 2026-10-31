@@ -813,14 +813,6 @@ export default function LogsView({
                         >
                           {card.primaryModel}
                         </span>
-                        {card.isModelMapped && (
-                          <span
-                            className="text-[10px] text-purple-400 shrink-0 font-bold"
-                            title={`${card.originalModel} → ${card.targetModel}`}
-                          >
-                            →
-                          </span>
-                        )}
                         {card.isStream && (
                           <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20 shrink-0">
                             STREAM

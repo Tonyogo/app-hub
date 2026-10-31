@@ -3,7 +3,6 @@ import { Env, RuntimeConfig, UpstreamProbeNodeResult, UpstreamProbeSummary } fro
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { payloadLogger } from '../services/payloadLogger';
-import { BUILD_TIMESTAMP } from '../buildInfo';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -13,15 +12,7 @@ export function resetIsolateStartTime(): void {
   isolateStartTime = null;
 }
 
-export function calculateUptime(
-  now: number = Date.now(),
-  buildTime: number = BUILD_TIMESTAMP
-): number {
-  // If valid build timestamp exists and is not skewed far into future, use deploy/build uptime
-  if (buildTime && buildTime > 1700000000000 && buildTime <= now + 60000) {
-    return Math.max(1, Math.floor(Math.max(0, now - buildTime) / 1000));
-  }
-  // Otherwise fallback to isolate runtime lazily initialized on first request arrival
+export function calculateUptime(now: number = Date.now()): number {
   if (isolateStartTime === null || isolateStartTime <= 0) {
     isolateStartTime = now;
   }
@@ -58,7 +49,6 @@ adminRoutes.get('/status', async (c) => {
   return c.json({
     status: 'ok',
     uptime: calculateUptime(),
-    buildTime: BUILD_TIMESTAMP,
     effortLevel: config.effortLevel,
     nodes,
     upstreamStatus: nodes,

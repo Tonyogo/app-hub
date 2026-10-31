@@ -8,40 +8,30 @@ describe('Uptime Calculation & Formatting', () => {
   });
 
   describe('calculateUptime', () => {
-    it('calculates uptime accurately based on valid build timestamp', () => {
-      const now = 1730373600000; // Fixed timestamp
-      const buildTime = now - 3665000; // 3665 seconds ago (1h 1m 5s)
-
-      const uptime = calculateUptime(now, buildTime);
-      expect(uptime).toBe(3665);
-    });
-
-    it('safely handles slight clock skew where buildTime is slightly ahead of now', () => {
-      const now = 1730373600000;
-      const buildTime = now + 5000; // 5s in future
-
-      const uptime = calculateUptime(now, buildTime);
-      expect(uptime).toBe(1);
-    });
-
-    it('falls back to isolate uptime lazily initialized on request when buildTime is invalid/zero', () => {
+    it('initializes isolateStartTime on first request and increments accurately', () => {
       const firstReqTime = 1730373600000;
       // First request initializes isolateStartTime
-      const firstUptime = calculateUptime(firstReqTime, 0);
+      const firstUptime = calculateUptime(firstReqTime);
       expect(firstUptime).toBe(1);
 
       // Subsequent request 15 seconds later
       const secondReqTime = firstReqTime + 15000;
-      const secondUptime = calculateUptime(secondReqTime, 0);
+      const secondUptime = calculateUptime(secondReqTime);
       expect(secondUptime).toBe(15);
+
+      // Subsequent request 2 hours later
+      const thirdReqTime = firstReqTime + 7200000;
+      const thirdUptime = calculateUptime(thirdReqTime);
+      expect(thirdUptime).toBe(7200);
     });
 
-    it('never calculates 20000+ days when isolate was evaluated at epoch 0', () => {
+    it('never calculates 20000+ days because it never evaluates at module-level epoch 0', () => {
       const now = 1730373600000;
-      // In Cloudflare Workers, global scope Date.now() was 0.
-      // But our lazy calculateUptime will never treat isolateStartTime as 0!
-      const uptime = calculateUptime(now, 0);
-      expect(uptime).toBeLessThan(86400); // Definitely not 20000+ days!
+      const uptime = calculateUptime(now);
+      // Even after 100 seconds
+      const laterUptime = calculateUptime(now + 100000);
+      expect(laterUptime).toBe(100);
+      expect(laterUptime).toBeLessThan(86400); // Definitely not 20000+ days!
     });
   });
 

@@ -444,6 +444,21 @@ export const en = {
     emptyStateBadge: 'AI Studio Workbench',
     userRole: 'User',
     modelRole: 'Model',
+    newChat: 'New Chat',
+    historyTitle: 'Chat History',
+    searchHistoryPlaceholder: 'Search conversations...',
+    noHistory: 'No saved conversations yet',
+    deleteSession: 'Delete conversation',
+    clearAllHistory: 'Clear All History',
+    confirmClearAllHistory:
+      'Are you sure you want to delete all saved conversations from this browser?',
+    untitledChat: 'New Chat',
+    turnsCount: '{count} turns',
+    protocolLockedHint:
+      'Protocol is locked once chat begins (start a new chat or clear turns to switch)',
+    protocolLockedBadge: 'Protocol locked',
+    renameSession: 'Rename chat',
+    toggleHistory: 'Toggle history sidebar',
   },
   translate: {
     title: 'AI Translate Studio',

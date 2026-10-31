@@ -37,6 +37,7 @@ import {
   resolveNextStateAfterMobileBack,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
+import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -877,6 +878,9 @@ export default function App() {
             </div>
           ) : (
             <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+              {/* AI Quick Translate */}
+              <HeaderQuickTranslate adminKey={adminKey} />
+
               {/* GitHub Repository Link (Desktop) */}
               <a
                 href={GITHUB_REPO_URL}

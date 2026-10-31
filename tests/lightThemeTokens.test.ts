@@ -27,4 +27,23 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('.text-amber-400');
     expect(cssContent).toContain('.text-rose-400');
   });
+
+  it('uses refined slate glass backdrop on modals in Light Mode instead of heavy black/60', () => {
+    const configModal = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
+      'utf-8'
+    );
+    const discoverModal = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverConfigModal.tsx'),
+      'utf-8'
+    );
+    const customAppModal = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/CustomWebAppModal.tsx'),
+      'utf-8'
+    );
+
+    expect(configModal).toContain('md:bg-slate-900/30 md:dark:bg-black/60');
+    expect(discoverModal).toContain('bg-slate-900/30 dark:bg-black/60');
+    expect(customAppModal).toContain('bg-slate-900/30 dark:bg-black/60');
+  });
 });

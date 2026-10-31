@@ -58,7 +58,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
       type="button"
       onClick={toggleTheme}
       title={`${t('nav.themeToggle', '切换主题')}: ${getLabel()}`}
-      className="p-1.5 bg-black/[0.02] dark:bg-white/[0.03] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.15] dark:hover:border-white/[0.15] rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all active:scale-95"
+      className="p-1.5 bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-white/[0.08] hover:border-[var(--border-hover)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-2xs dark:shadow-none transition-all active:scale-95"
     >
       <Icon className="w-3.5 h-3.5 text-amber-500 dark:text-indigo-400 transition-transform duration-200 hover:rotate-12" />
     </button>

@@ -919,7 +919,7 @@ export default function ConfigModal({
   const CurrentTabIcon = currentTabObj.icon;
 
   return (
-    <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
+    <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-slate-900/30 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
       <div className="relative bg-[var(--bg-surface)] md:ui-card rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86vh] md:max-h-[880px]">
         {/* Mobile Drag Handle Pill */}
         <div className="w-10 h-1 bg-black/20 dark:bg-white/20 rounded-full mx-auto my-1.5 hidden shrink-0" />
@@ -1019,7 +1019,7 @@ export default function ConfigModal({
                       onClick={() => handleTabChange(tab.id as TabType)}
                       className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-start space-x-2.5 group relative ${
                         isActive
-                          ? 'bg-indigo-600/10 border border-indigo-500/30 text-indigo-400 dark:text-indigo-300 font-semibold shadow-xs'
+                          ? 'bg-indigo-50 dark:bg-indigo-600/10 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold shadow-2xs'
                           : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                       }`}
                     >

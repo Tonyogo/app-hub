@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_BUILTIN_APPS,
@@ -10,6 +12,23 @@ import {
 import { DiscoverAppItem } from '../ui/src/types/discoverApps';
 
 describe('discoverAppsStorage', () => {
+  it('defaultConfigJson and DEFAULT_BUILTIN_APPS use new AI 对话工作台 naming and omit REST & STREAM badge', () => {
+    const defaultPlayground = DEFAULT_BUILTIN_APPS[0];
+    expect(defaultPlayground.name).toBe('AI 对话工作台');
+    expect(defaultPlayground.badge).toBeUndefined();
+
+    const configRaw = fs.readFileSync(path.resolve(__dirname, '../config/defaultConfig.json'), 'utf-8');
+    expect(configRaw).not.toContain('REST & STREAM');
+
+    const zhRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'), 'utf-8');
+    const enRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/en.ts'), 'utf-8');
+
+    expect(zhRaw).toContain("aiStudioTitle: 'AI 对话工作台'");
+    expect(zhRaw).toContain("playgroundTitle: 'AI 对话工作台'");
+    expect(enRaw).toContain("aiStudioTitle: 'AI Chat Workbench'");
+    expect(enRaw).toContain("playgroundTitle: 'AI Chat Workbench'");
+  });
+
   it('only has playground in DEFAULT_BUILTIN_APPS', () => {
     expect(DEFAULT_BUILTIN_APPS).toHaveLength(1);
     expect(DEFAULT_BUILTIN_APPS[0].id).toBe('playground');

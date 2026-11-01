@@ -72,11 +72,10 @@
     {
       "id": "playground",
       "type": "builtin",
-      "name": "接口演练",
-      "description": "在线测试 Claude / Gemini API 对话与流式调用",
+      "name": "AI 对话工作台",
+      "description": "多轮对话工作台，支持双协议、思维链与流式生成",
       "icon": "Play",
       "color": "from-orange-500 to-amber-600",
-      "badge": "REST & STREAM",
       "enabled": true,
       "order": 0
     }

@@ -406,9 +406,8 @@ export const en = {
     stressTest: 'Stress Test',
     connectedStreaming: 'Connected. Streaming events...\n\n',
     initialResponse: '// API response will appear here...',
-    aiStudioTitle: 'AI Studio Chat Workbench',
-    aiStudioSubtitle:
-      'Google AI Studio style interactive multi-turn chat and prototyping workbench',
+    aiStudioTitle: 'AI Chat Workbench',
+    aiStudioSubtitle: 'Interactive multi-turn chat and prototyping workbench',
     systemInstructions: 'System Instructions',
     systemInstructionsDesc: 'Direct model persona and task constraints across the conversation',
     systemInstructionsCollapsedHint: 'Optional: set model persona, tone, and output constraints...',
@@ -446,7 +445,7 @@ export const en = {
     starterAnalysis:
       'Compare Gemini and Claude architecture tradeoffs in reasoning effort and code generation.',
     tokensBadge: '{input} in / {output} out tokens',
-    emptyStateBadge: 'AI Studio Workbench',
+    emptyStateBadge: 'AI Chat Workbench',
     userRole: 'User',
     modelRole: 'Model',
     newChat: 'New Chat',
@@ -572,7 +571,7 @@ export const en = {
       'Baseline timezone used for daily traffic aggregation and log archive partitioning.',
     playgroundModelsTitle: 'Playground & Quick Translate Models',
     playgroundModelsDesc:
-      'Preset model list displayed in the AI Studio Playground and header Quick Translate selector.',
+      'Preset model list displayed in the AI Chat Workbench and header Quick Translate selector.',
     playgroundModelsPlaceholder: 'Enter model ID (e.g. gemini-2.5-pro), press Enter or Add...',
     playgroundModelsEmpty: 'No preset models configured; falling back to system defaults.',
     playgroundModelsAdd: 'Add',
@@ -698,9 +697,8 @@ export const en = {
     subtitle: 'Explore system diagnostics, API debugging, and translation workbenches',
     systemLogsTitle: 'System Logs',
     systemLogsDesc: 'Real-time SSE console log stream with level filtering & search',
-    playgroundTitle: 'AI Studio Playground',
-    playgroundDesc:
-      'Google AI Studio style chat workbench with dual protocols, thinking mode & streaming',
+    playgroundTitle: 'AI Chat Workbench',
+    playgroundDesc: 'Multi-turn chat workbench with dual protocols, thinking mode & streaming',
     translateTitle: 'Translate Studio',
     translateDesc: 'AI-assisted translation & multi-model prompt workbench',
     upstreamNodesTitle: 'Upstream Nodes',

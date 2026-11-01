@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   Send,
   Square,
@@ -115,6 +115,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const promptFocusTimersRef = useRef<number[]>([]);
 
   const effectiveModel = isCustomModel
     ? customModelName.trim() || 'gemini-flash-lite-latest'
@@ -239,18 +240,72 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     t,
   ]);
 
+  // Scroll chat container to bottom
+  const scrollChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    if (chatContainerRef.current) {
+      const container = chatContainerRef.current;
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior,
+      });
+    }
+  }, []);
+
   // Scroll chat container to bottom during streaming or when new turns added
   // (Uses container.scrollTo instead of element.scrollIntoView to prevent mobile Safari/WebView
   // from scrolling the root document/body and pushing the app header off-screen)
   useEffect(() => {
-    if ((isStreaming || turns.length > 0) && chatContainerRef.current) {
-      const container = chatContainerRef.current;
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: isStreaming ? 'auto' : 'smooth',
-      });
+    if (isStreaming || turns.length > 0) {
+      scrollChatToBottom(isStreaming ? 'auto' : 'smooth');
     }
-  }, [turns, isStreaming]);
+  }, [turns, isStreaming, scrollChatToBottom]);
+
+  // Keep chat stream pinned to bottom when visual viewport shrinks (e.g. mobile keyboard opens)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleViewportResize = () => {
+      if (turns.length > 0 || isStreaming) {
+        scrollChatToBottom('auto');
+      }
+    };
+
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && chatContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        if (turns.length > 0 || isStreaming) {
+          scrollChatToBottom('auto');
+        }
+      });
+      resizeObserver.observe(chatContainerRef.current);
+    }
+
+    return () => {
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
+      resizeObserver?.disconnect();
+    };
+  }, [turns.length, isStreaming, scrollChatToBottom]);
+
+  // Clean up focus timers on unmount
+  useEffect(() => {
+    return () => {
+      promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
+      promptFocusTimersRef.current = [];
+    };
+  }, []);
+
+  // Handle prompt input focus to smoothly scroll chat along with software keyboard slide-up
+  const handlePromptFocus = () => {
+    scrollChatToBottom('auto');
+    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
+    promptFocusTimersRef.current = [
+      window.setTimeout(() => scrollChatToBottom('auto'), 60),
+      window.setTimeout(() => scrollChatToBottom('auto'), 180),
+      window.setTimeout(() => scrollChatToBottom('auto'), 320),
+    ];
+  };
 
   // Stop active generation
   const handleStop = () => {
@@ -1410,13 +1465,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
 
         {/* Bottom Prompt Composer */}
-        <div className="p-2.5 sm:p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] shrink-0">
+        <div className="p-2.5 sm:p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 composer-safe-bottom shrink-0">
           <div className="flex flex-col bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
             <textarea
               ref={textareaRef}
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
+              onFocus={handlePromptFocus}
               placeholder={t(
                 'playground.promptPlaceholder',
                 'Type your message... (Shift + Enter for new line, Enter to send)'

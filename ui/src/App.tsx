@@ -36,6 +36,7 @@ import {
   resolveMobileShellState,
   resolveNextStateAfterMobileBack,
   resetMobileViewportScrollAndScale,
+  syncMobileVisualViewport,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
@@ -211,35 +212,67 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const syncViewport = () => {
+      syncMobileVisualViewport(window, document);
+    };
+
     const resetViewport = () => {
       resetMobileViewportScrollAndScale(window, document);
     };
 
     resetViewport();
 
-    let timer50: ReturnType<typeof setTimeout> | null = null;
-    let timer250: ReturnType<typeof setTimeout> | null = null;
+    let focusInTimer50: ReturnType<typeof setTimeout> | null = null;
+    let focusInTimer150: ReturnType<typeof setTimeout> | null = null;
+    let focusInTimer300: ReturnType<typeof setTimeout> | null = null;
+
+    const handleFocusIn = () => {
+      syncViewport();
+      if (focusInTimer50) clearTimeout(focusInTimer50);
+      if (focusInTimer150) clearTimeout(focusInTimer150);
+      if (focusInTimer300) clearTimeout(focusInTimer300);
+      focusInTimer50 = setTimeout(syncViewport, 50);
+      focusInTimer150 = setTimeout(syncViewport, 150);
+      focusInTimer300 = setTimeout(syncViewport, 300);
+    };
+
+    let focusOutTimer50: ReturnType<typeof setTimeout> | null = null;
+    let focusOutTimer150: ReturnType<typeof setTimeout> | null = null;
+    let focusOutTimer300: ReturnType<typeof setTimeout> | null = null;
 
     const handleFocusOut = () => {
       resetViewport();
-      if (timer50) clearTimeout(timer50);
-      if (timer250) clearTimeout(timer250);
-      timer50 = setTimeout(resetViewport, 50);
-      timer250 = setTimeout(resetViewport, 250);
+      if (focusOutTimer50) clearTimeout(focusOutTimer50);
+      if (focusOutTimer150) clearTimeout(focusOutTimer150);
+      if (focusOutTimer300) clearTimeout(focusOutTimer300);
+      focusOutTimer50 = setTimeout(resetViewport, 50);
+      focusOutTimer150 = setTimeout(resetViewport, 150);
+      focusOutTimer300 = setTimeout(resetViewport, 300);
     };
 
-    const handleViewportResize = () => {
-      resetViewport();
+    const handleViewportChange = () => {
+      syncViewport();
     };
 
+    window.addEventListener('focusin', handleFocusIn);
     window.addEventListener('focusout', handleFocusOut);
-    window.visualViewport?.addEventListener('resize', handleViewportResize);
+    window.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleViewportChange);
 
     return () => {
-      if (timer50) clearTimeout(timer50);
-      if (timer250) clearTimeout(timer250);
+      if (focusInTimer50) clearTimeout(focusInTimer50);
+      if (focusInTimer150) clearTimeout(focusInTimer150);
+      if (focusInTimer300) clearTimeout(focusInTimer300);
+      if (focusOutTimer50) clearTimeout(focusOutTimer50);
+      if (focusOutTimer150) clearTimeout(focusOutTimer150);
+      if (focusOutTimer300) clearTimeout(focusOutTimer300);
+
+      window.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('focusout', handleFocusOut);
-      window.visualViewport?.removeEventListener('resize', handleViewportResize);
+      window.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleViewportChange);
     };
   }, [activeTab, discoverSubView, mobileLogDetailOpen, isConfigModalOpen]);
 
@@ -597,7 +630,7 @@ export default function App() {
 
   return (
     <div
-      className={`fixed inset-0 flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased h-[100dvh] max-h-[100dvh] overflow-hidden`}
+      className={`fixed inset-0 flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased app-shell-viewport overflow-hidden`}
     >
       {/* Collapsible Sidebar (Desktop only) */}
       <aside

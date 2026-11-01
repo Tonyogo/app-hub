@@ -4,6 +4,8 @@
 
 @layer base {
   :root {
+    --app-viewport-height: 100dvh;
+    --app-viewport-offset-top: 0px;
     --bg-canvas: #f3f5f9;
     --bg-surface: #ffffff;
     --bg-surface-sub: #f8fafc;
@@ -177,6 +179,19 @@
 }
 
 @layer utilities {
+  .app-shell-viewport {
+    height: var(--app-viewport-height, 100dvh);
+    max-height: var(--app-viewport-height, 100dvh);
+  }
+
+  .composer-safe-bottom {
+    padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  html[data-keyboard-open='true'] .composer-safe-bottom {
+    padding-bottom: 0.5rem;
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }

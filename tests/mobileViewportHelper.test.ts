@@ -393,4 +393,32 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     );
     expect(appTsx).toContain('resetMobileViewportScrollAndScale(window, document)');
   });
+
+  it('ui/src/index.css defines --app-viewport-height, .app-shell-viewport, and .composer-safe-bottom', () => {
+    expect(indexCss).toContain('--app-viewport-height: 100dvh;');
+    expect(indexCss).toContain('--app-viewport-offset-top: 0px;');
+    expect(indexCss).toMatch(
+      /\.app-shell-viewport\s*\{[^}]*var\(--app-viewport-height,\s*100dvh\)/
+    );
+    expect(indexCss).toContain('.composer-safe-bottom');
+    expect(indexCss).toMatch(/html\[data-keyboard-open=['"]true['"]\]\s+\.composer-safe-bottom/);
+  });
+
+  it('ui/src/App.tsx integrates syncMobileVisualViewport and applies app-shell-viewport class', () => {
+    expect(appTsx).toMatch(
+      /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
+    );
+    expect(appTsx).toContain('syncMobileVisualViewport(window, document)');
+    expect(appTsx).toContain('app-shell-viewport');
+    expect(appTsx).toContain("'focusin'");
+    expect(appTsx).toMatch(/visualViewport\??\.addEventListener\(['"]resize['"]/);
+    expect(appTsx).toMatch(/visualViewport\??\.addEventListener\(['"]scroll['"]/);
+  });
+
+  it('ui/src/components/PlaygroundView.tsx applies composer-safe-bottom and scrolls on prompt focus', () => {
+    expect(playgroundView).toContain('composer-safe-bottom');
+    expect(playgroundView).toMatch(
+      /<textarea[\s\S]*?onFocus=\{handlePromptFocus\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+    );
+  });
 });

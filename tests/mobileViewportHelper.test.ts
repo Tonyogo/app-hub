@@ -11,6 +11,7 @@ import {
   MOBILE_VIEWPORT_META_CONTENT,
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
+  syncChatContainerScrollToBottom,
 } from '../ui/src/utils/mobileViewportHelper';
 
 describe('mobileViewportHelper - resolveMobileShellState', () => {
@@ -338,6 +339,67 @@ describe('mobileViewportHelper - syncMobileVisualViewport', () => {
       offsetTop: 0,
       isKeyboardOpen: false,
     });
+  });
+});
+
+describe('mobileViewportHelper - syncChatContainerScrollToBottom', () => {
+  it('clamps over-scrolled scrollTop down to exact maxScrollTop when container expands on keyboard dismiss', () => {
+    const scrollHistory: number[] = [];
+    const scrollTo = vi.fn();
+    let internalScrollTop = 540;
+
+    const container = {
+      scrollHeight: 800,
+      clientHeight: 600,
+      get scrollTop() {
+        return internalScrollTop;
+      },
+      set scrollTop(val: number) {
+        internalScrollTop = val;
+        scrollHistory.push(val);
+      },
+      scrollTo,
+    };
+
+    const targetTop = syncChatContainerScrollToBottom(container, 'auto');
+
+    expect(targetTop).toBe(200);
+    expect(internalScrollTop).toBe(200);
+    expect(scrollHistory.length).toBeGreaterThanOrEqual(2);
+    expect(scrollHistory[scrollHistory.length - 1]).toBe(200);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 200, behavior: 'auto' });
+  });
+
+  it('resets scrollTop to 0 when expanded container height exceeds content scrollHeight', () => {
+    const scrollHistory: number[] = [];
+    const scrollTo = vi.fn();
+    let internalScrollTop = 220;
+
+    const container = {
+      scrollHeight: 360,
+      clientHeight: 600,
+      get scrollTop() {
+        return internalScrollTop;
+      },
+      set scrollTop(val: number) {
+        internalScrollTop = val;
+        scrollHistory.push(val);
+      },
+      scrollTo,
+    };
+
+    const targetTop = syncChatContainerScrollToBottom(container, 'auto');
+
+    expect(targetTop).toBe(0);
+    expect(internalScrollTop).toBe(0);
+    expect(scrollHistory).toContain(1);
+    expect(scrollHistory[scrollHistory.length - 1]).toBe(0);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+  });
+
+  it('safely returns 0 when container is null or undefined', () => {
+    expect(syncChatContainerScrollToBottom(null)).toBe(0);
+    expect(syncChatContainerScrollToBottom(undefined)).toBe(0);
   });
 });
 

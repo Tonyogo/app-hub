@@ -353,3 +353,43 @@ export function resetMobileViewportScrollAndScale(
     }
   }
 }
+
+export interface MinimalScrollContainerLike {
+  scrollHeight?: number;
+  clientHeight?: number;
+  scrollTop?: number;
+  scrollTo?: (options: { top: number; behavior?: 'auto' | 'smooth' }) => void;
+}
+
+/**
+ * Synchronizes and clamps chat container scrollTop to bottom when mobile viewport
+ * geometry changes (e.g., keyboard dismissal). Awakens iOS WebKit UIScrollView
+ * compositing layer by performing a 1px nudge before fixing maxScrollTop.
+ */
+export function syncChatContainerScrollToBottom(
+  container?: MinimalScrollContainerLike | null,
+  behavior: 'auto' | 'smooth' = 'auto'
+): number {
+  if (!container) {
+    return 0;
+  }
+
+  const scrollHeight =
+    typeof container.scrollHeight === 'number' ? container.scrollHeight : 0;
+  const clientHeight =
+    typeof container.clientHeight === 'number' ? container.clientHeight : 0;
+  const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
+
+  if (behavior === 'auto') {
+    container.scrollTop = maxScrollTop > 0 ? maxScrollTop - 1 : 1;
+    container.scrollTop = maxScrollTop;
+  }
+
+  container.scrollTo?.({ top: maxScrollTop, behavior });
+
+  if (behavior === 'auto') {
+    container.scrollTop = maxScrollTop;
+  }
+
+  return maxScrollTop;
+}

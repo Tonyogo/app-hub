@@ -560,7 +560,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
               }}
               onKeyDown={handleKeyDownTextarea}
               placeholder={t('quickTranslate.sourcePlaceholder')}
-              className="w-full text-xs p-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 text-[var(--text-primary)] resize-none transition-colors"
+              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 text-[var(--text-primary)] resize-none transition-colors"
             />
 
             {clipboardErrorHint && !sourceText && (

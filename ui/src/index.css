@@ -96,6 +96,15 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb) transparent;
   }
+
+  /* Mobile Form Font Size Guard: prevent iOS WebKit automatic viewport zoom on input focus (< 16px) */
+  @media screen and (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
 }
 
 :where(:root:not(.dark)) {
@@ -252,7 +261,7 @@
   /* 统一输入框与下拉框 */
   .ui-input {
     box-shadow: var(--shadow-input);
-    @apply bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-slate-400/80 dark:hover:border-[var(--border-hover)] focus:border-indigo-500 rounded-xl px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono transition-all;
+    @apply bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-slate-400/80 dark:hover:border-[var(--border-hover)] focus:border-indigo-500 rounded-xl px-3 py-2 text-base md:text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono transition-all;
   }
 }
 

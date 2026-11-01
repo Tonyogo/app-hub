@@ -35,6 +35,7 @@ import {
   isMobileScreenOrDevice,
   resolveMobileShellState,
   resolveNextStateAfterMobileBack,
+  resetMobileViewportScrollAndScale,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
@@ -206,27 +207,39 @@ export default function App() {
     };
   }, []);
 
-  // Guard against mobile root viewport displacement (e.g. soft keyboard or child focus scrolling window)
+  // Guard against mobile root viewport displacement and auto-zoom (e.g. soft keyboard or child focus scrolling window)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const resetRootScroll = () => {
-      if (
-        window.scrollY !== 0 ||
-        document.documentElement.scrollTop !== 0 ||
-        document.body.scrollTop !== 0
-      ) {
-        window.scrollTo(0, 0);
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-      }
+
+    const resetViewport = () => {
+      resetMobileViewportScrollAndScale(window, document);
     };
-    resetRootScroll();
+
+    resetViewport();
+
+    let timer50: ReturnType<typeof setTimeout> | null = null;
+    let timer250: ReturnType<typeof setTimeout> | null = null;
+
     const handleFocusOut = () => {
-      setTimeout(resetRootScroll, 50);
+      resetViewport();
+      if (timer50) clearTimeout(timer50);
+      if (timer250) clearTimeout(timer250);
+      timer50 = setTimeout(resetViewport, 50);
+      timer250 = setTimeout(resetViewport, 250);
     };
+
+    const handleViewportResize = () => {
+      resetViewport();
+    };
+
     window.addEventListener('focusout', handleFocusOut);
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
+
     return () => {
+      if (timer50) clearTimeout(timer50);
+      if (timer250) clearTimeout(timer250);
       window.removeEventListener('focusout', handleFocusOut);
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
     };
   }, [activeTab, discoverSubView, mobileLogDetailOpen, isConfigModalOpen]);
 

@@ -225,19 +225,16 @@ export function resetMobileViewportScrollAndScale(
   win?: MinimalViewportWindowLike | null,
   doc?: MinimalViewportDocumentLike | null
 ): void {
+  const globalScope = globalThis as unknown as {
+    window?: MinimalViewportWindowLike;
+    document?: MinimalViewportDocumentLike;
+  };
+
   const targetWin: MinimalViewportWindowLike | null | undefined =
-    win === undefined
-      ? typeof window !== 'undefined'
-        ? (window as unknown as MinimalViewportWindowLike)
-        : null
-      : win;
+    win === undefined ? (globalScope.window ?? null) : win;
 
   const targetDoc: MinimalViewportDocumentLike | null | undefined =
-    doc === undefined
-      ? typeof document !== 'undefined'
-        ? (document as unknown as MinimalViewportDocumentLike)
-        : null
-      : doc;
+    doc === undefined ? (globalScope.document ?? null) : doc;
 
   if (!targetWin && !targetDoc) {
     return;

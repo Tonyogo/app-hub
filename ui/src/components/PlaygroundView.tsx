@@ -1129,7 +1129,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   'Optional system instructions to direct model behavior...'
                 )}
                 rows={2}
-                className="w-full text-xs font-mono rounded-lg border border-amber-500/25 bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-y transition-all leading-relaxed"
+                className="w-full text-base md:text-xs font-mono rounded-lg border border-amber-500/25 bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-y transition-all leading-relaxed"
               />
             </div>
           )}
@@ -1422,7 +1422,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 'Type your message... (Shift + Enter for new line, Enter to send)'
               )}
               rows={2}
-              className="w-full text-xs p-2.5 sm:p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] sm:min-h-[64px] max-h-40 leading-relaxed font-sans"
+              className="w-full text-base md:text-xs p-2.5 sm:p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] sm:min-h-[64px] max-h-40 leading-relaxed font-sans"
             />
 
             <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 rounded-b-xl select-none gap-2">

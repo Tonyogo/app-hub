@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   isMobileScreenOrDevice,
   resolveMobileShellState,
@@ -257,5 +259,59 @@ describe('mobileViewportHelper - resetMobileViewportScrollAndScale', () => {
 
   it('safely no-ops when window or document is null/undefined', () => {
     expect(() => resetMobileViewportScrollAndScale(null, null)).not.toThrow();
+  });
+});
+
+describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
+  const indexHtmlPath = path.resolve(__dirname, '../ui/index.html');
+  const indexCssPath = path.resolve(__dirname, '../ui/src/index.css');
+  const playgroundViewPath = path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx');
+  const headerQuickTranslatePath = path.resolve(
+    __dirname,
+    '../ui/src/components/HeaderQuickTranslate.tsx'
+  );
+  const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
+
+  const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+  const indexCss = fs.readFileSync(indexCssPath, 'utf-8');
+  const playgroundView = fs.readFileSync(playgroundViewPath, 'utf-8');
+  const headerQuickTranslate = fs.readFileSync(headerQuickTranslatePath, 'utf-8');
+  const appTsx = fs.readFileSync(appPath, 'utf-8');
+
+  it('ui/index.html locks viewport with maximum-scale=1.0 and user-scalable=no', () => {
+    expect(indexHtml).toContain('maximum-scale=1.0');
+    expect(indexHtml).toContain('user-scalable=no');
+    expect(indexHtml).toContain(
+      'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"'
+    );
+  });
+
+  it('ui/src/index.css enforces 16px font-size on mobile inputs/textareas/selects and text-base md:text-xs on .ui-input', () => {
+    expect(indexCss).toContain('@media screen and (max-width: 767px)');
+    expect(indexCss).toContain('font-size: 16px !important;');
+    expect(indexCss).toMatch(/\.ui-input\s*\{[^}]*text-base\s+md:text-xs/);
+  });
+
+  it('ui/src/components/PlaygroundView.tsx uses text-base md:text-xs on composer and system instruction textareas', () => {
+    expect(playgroundView).toContain('text-base md:text-xs');
+    expect(playgroundView).toMatch(
+      /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.systemInstructionsPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
+    );
+    expect(playgroundView).toMatch(
+      /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
+    );
+  });
+
+  it('ui/src/components/HeaderQuickTranslate.tsx uses text-base md:text-xs on source textarea', () => {
+    expect(headerQuickTranslate).toMatch(
+      /<textarea[\s\S]*?placeholder=\{t\(['"]quickTranslate\.sourcePlaceholder['"]\)[\s\S]*?className="[^"]*text-base md:text-xs/
+    );
+  });
+
+  it('ui/src/App.tsx imports and calls resetMobileViewportScrollAndScale', () => {
+    expect(appTsx).toMatch(
+      /import\s*\{[^}]*resetMobileViewportScrollAndScale[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
+    );
+    expect(appTsx).toContain('resetMobileViewportScrollAndScale(window, document)');
   });
 });

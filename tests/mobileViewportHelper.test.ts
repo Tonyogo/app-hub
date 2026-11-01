@@ -10,6 +10,7 @@ import {
   resolvePlaygroundDrawerToggle,
   MOBILE_VIEWPORT_META_CONTENT,
   resetMobileViewportScrollAndScale,
+  syncMobileVisualViewport,
 } from '../ui/src/utils/mobileViewportHelper';
 
 describe('mobileViewportHelper - resolveMobileShellState', () => {
@@ -259,6 +260,84 @@ describe('mobileViewportHelper - resetMobileViewportScrollAndScale', () => {
 
   it('safely no-ops when window or document is null/undefined', () => {
     expect(() => resetMobileViewportScrollAndScale(null, null)).not.toThrow();
+  });
+});
+
+describe('mobileViewportHelper - syncMobileVisualViewport', () => {
+  it('writes shrunk visualViewport height CSS variable and marks data-keyboard-open="true" when keyboard opens', () => {
+    const setProperty = vi.fn();
+    const setAttribute = vi.fn();
+    const scrollTo = vi.fn();
+    const docEl = {
+      scrollTop: 32,
+      scrollLeft: 0,
+      style: { setProperty },
+      setAttribute,
+    };
+
+    const result = syncMobileVisualViewport(
+      {
+        innerHeight: 844,
+        scrollX: 0,
+        scrollY: 32,
+        scrollTo,
+        visualViewport: { height: 508.4, offsetTop: 0, scale: 1 },
+      },
+      {
+        documentElement: docEl,
+        body: { scrollTop: 0, scrollLeft: 0 },
+      }
+    );
+
+    expect(result).toEqual({
+      viewportHeight: 508,
+      offsetTop: 0,
+      isKeyboardOpen: true,
+    });
+    expect(setProperty).toHaveBeenCalledWith('--app-viewport-height', '508px');
+    expect(setProperty).toHaveBeenCalledWith('--app-viewport-offset-top', '0px');
+    expect(setAttribute).toHaveBeenCalledWith('data-keyboard-open', 'true');
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('marks data-keyboard-open="false" when visualViewport height matches full window innerHeight', () => {
+    const setProperty = vi.fn();
+    const setAttribute = vi.fn();
+    const docEl = {
+      scrollTop: 0,
+      scrollLeft: 0,
+      style: { setProperty },
+      setAttribute,
+    };
+
+    const result = syncMobileVisualViewport(
+      {
+        innerHeight: 844,
+        scrollX: 0,
+        scrollY: 0,
+        visualViewport: { height: 844, offsetTop: 0, scale: 1 },
+      },
+      {
+        documentElement: docEl,
+        body: { scrollTop: 0, scrollLeft: 0 },
+      }
+    );
+
+    expect(result).toEqual({
+      viewportHeight: 844,
+      offsetTop: 0,
+      isKeyboardOpen: false,
+    });
+    expect(setProperty).toHaveBeenCalledWith('--app-viewport-height', '844px');
+    expect(setAttribute).toHaveBeenCalledWith('data-keyboard-open', 'false');
+  });
+
+  it('safely returns default result when window and document are null', () => {
+    expect(syncMobileVisualViewport(null, null)).toEqual({
+      viewportHeight: null,
+      offsetTop: 0,
+      isKeyboardOpen: false,
+    });
   });
 });
 

@@ -197,9 +197,16 @@ export function resolvePlaygroundDrawerToggle(
 export const MOBILE_VIEWPORT_META_CONTENT =
   'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 
+export interface MinimalStyleDeclarationLike {
+  setProperty?: (property: string, value: string) => void;
+  removeProperty?: (property: string) => void;
+}
+
 export interface MinimalViewportElementLike {
   scrollTop?: number;
   scrollLeft?: number;
+  clientHeight?: number;
+  style?: MinimalStyleDeclarationLike | null;
   setAttribute?: (name: string, value: string) => void;
   getAttribute?: (name: string) => string | null;
 }
@@ -213,8 +220,102 @@ export interface MinimalViewportDocumentLike {
 export interface MinimalViewportWindowLike {
   scrollX?: number;
   scrollY?: number;
+  innerHeight?: number;
   scrollTo?: (x: number, y: number) => void;
-  visualViewport?: { scale?: number } | null;
+  visualViewport?: {
+    height?: number;
+    offsetTop?: number;
+    scale?: number;
+  } | null;
+}
+
+export interface VisualViewportSyncResult {
+  viewportHeight: number | null;
+  offsetTop: number;
+  isKeyboardOpen: boolean;
+}
+
+/**
+ * Synchronizes mobile visual viewport metrics (--app-viewport-height, --app-viewport-offset-top)
+ * and keyboard state (data-keyboard-open) onto documentElement, resetting any displaced window scroll.
+ */
+export function syncMobileVisualViewport(
+  win?: MinimalViewportWindowLike | null,
+  doc?: MinimalViewportDocumentLike | null
+): VisualViewportSyncResult {
+  const globalScope = globalThis as unknown as {
+    window?: MinimalViewportWindowLike;
+    document?: MinimalViewportDocumentLike;
+  };
+
+  const targetWin: MinimalViewportWindowLike | null | undefined =
+    win === undefined ? (globalScope.window ?? null) : win;
+
+  const targetDoc: MinimalViewportDocumentLike | null | undefined =
+    doc === undefined ? (globalScope.document ?? null) : doc;
+
+  if (!targetWin && !targetDoc) {
+    return {
+      viewportHeight: null,
+      offsetTop: 0,
+      isKeyboardOpen: false,
+    };
+  }
+
+  const rawHeight =
+    targetWin?.visualViewport?.height ??
+    targetWin?.innerHeight ??
+    targetDoc?.documentElement?.clientHeight;
+  const viewportHeight =
+    typeof rawHeight === 'number' && rawHeight > 0 ? Math.round(rawHeight) : null;
+
+  const rawOffsetTop = targetWin?.visualViewport?.offsetTop ?? 0;
+  const offsetTop = Math.max(0, Math.round(rawOffsetTop));
+
+  const layoutHeight =
+    typeof targetWin?.innerHeight === 'number' && targetWin.innerHeight > 0
+      ? targetWin.innerHeight
+      : (viewportHeight ?? 0);
+
+  const isKeyboardOpen = viewportHeight !== null && layoutHeight - viewportHeight > 100;
+
+  const docEl = targetDoc?.documentElement;
+  if (docEl) {
+    if (viewportHeight !== null) {
+      docEl.style?.setProperty?.('--app-viewport-height', `${viewportHeight}px`);
+      docEl.style?.setProperty?.('--app-viewport-offset-top', `${offsetTop}px`);
+    }
+    docEl.setAttribute?.('data-keyboard-open', isKeyboardOpen ? 'true' : 'false');
+  }
+
+  const bodyEl = targetDoc?.body;
+  const isWindowScrolled =
+    (typeof targetWin?.scrollX === 'number' && targetWin.scrollX !== 0) ||
+    (typeof targetWin?.scrollY === 'number' && targetWin.scrollY !== 0);
+
+  const isDocScrolled =
+    (typeof docEl?.scrollTop === 'number' && docEl.scrollTop !== 0) ||
+    (typeof docEl?.scrollLeft === 'number' && docEl.scrollLeft !== 0) ||
+    (typeof bodyEl?.scrollTop === 'number' && bodyEl.scrollTop !== 0) ||
+    (typeof bodyEl?.scrollLeft === 'number' && bodyEl.scrollLeft !== 0);
+
+  if (isWindowScrolled || isDocScrolled) {
+    targetWin?.scrollTo?.(0, 0);
+    if (docEl) {
+      docEl.scrollTop = 0;
+      docEl.scrollLeft = 0;
+    }
+    if (bodyEl) {
+      bodyEl.scrollTop = 0;
+      bodyEl.scrollLeft = 0;
+    }
+  }
+
+  return {
+    viewportHeight,
+    offsetTop,
+    isKeyboardOpen,
+  };
 }
 
 /**
@@ -240,30 +341,7 @@ export function resetMobileViewportScrollAndScale(
     return;
   }
 
-  const docEl = targetDoc?.documentElement;
-  const bodyEl = targetDoc?.body;
-
-  const isWindowScrolled =
-    (typeof targetWin?.scrollX === 'number' && targetWin.scrollX !== 0) ||
-    (typeof targetWin?.scrollY === 'number' && targetWin.scrollY !== 0);
-
-  const isDocScrolled =
-    (typeof docEl?.scrollTop === 'number' && docEl.scrollTop !== 0) ||
-    (typeof docEl?.scrollLeft === 'number' && docEl.scrollLeft !== 0) ||
-    (typeof bodyEl?.scrollTop === 'number' && bodyEl.scrollTop !== 0) ||
-    (typeof bodyEl?.scrollLeft === 'number' && bodyEl.scrollLeft !== 0);
-
-  if (isWindowScrolled || isDocScrolled) {
-    targetWin?.scrollTo?.(0, 0);
-    if (docEl) {
-      docEl.scrollTop = 0;
-      docEl.scrollLeft = 0;
-    }
-    if (bodyEl) {
-      bodyEl.scrollTop = 0;
-      bodyEl.scrollLeft = 0;
-    }
-  }
+  syncMobileVisualViewport(targetWin, targetDoc);
 
   const metaEl = targetDoc?.querySelector?.('meta[name="viewport"]');
   if (metaEl) {

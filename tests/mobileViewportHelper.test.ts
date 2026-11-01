@@ -504,4 +504,16 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
       /isMobileDetailActive\s*\?[\s\S]*?mobileShellState\.showEffortSelectorOnMobile[\s\S]*?<EffortSelector[\s\S]*?effortLevel=\{effortLevel\}[\s\S]*?effortModelMappings=\{effortModelMappings\}[\s\S]*?onSelectEffort=\{handleSelectEffort\}/
     );
   });
+
+  it('ui/src/App.tsx hides inline embedded action buttons on mobile and collapses them into the mobile more dropdown', () => {
+    expect(appTsx).toMatch(/data-testid="embed-refresh-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(appTsx).toMatch(/data-testid="embed-open-external-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(appTsx).toMatch(/data-testid="embed-fullscreen-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(appTsx).toMatch(/data-testid="embed-edit-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(appTsx).toContain('data-testid="mobile-more-menu-trigger"');
+    expect(appTsx).toContain('data-testid="mobile-more-embed-refresh"');
+    expect(appTsx).toContain('data-testid="mobile-more-embed-external"');
+    expect(appTsx).toContain('data-testid="mobile-more-embed-fullscreen"');
+    expect(appTsx).toContain('data-testid="mobile-more-embed-edit"');
+  });
 });

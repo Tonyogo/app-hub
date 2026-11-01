@@ -915,13 +915,13 @@ export default function App() {
               {/* AI Quick Translate */}
               <HeaderQuickTranslate adminKey={adminKey} />
 
-              <div className="h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
+              <div className="hidden md:block h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
 
               <button
                 type="button"
                 data-testid="embed-refresh-btn"
                 onClick={() => setEmbeddedReloadKey((prev) => prev + 1)}
-                className="p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
+                className="hidden md:inline-flex p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
                 title={t('discover.refresh', '刷新')}
               >
                 <RefreshCw className="w-4 h-4" />
@@ -935,7 +935,7 @@ export default function App() {
                     window.open(activeEmbeddedApp.url, '_blank');
                   }
                 }}
-                className="p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
+                className="hidden md:inline-flex p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
                 title={t('discover.openExternal', '在新窗口打开')}
               >
                 <ExternalLink className="w-4 h-4" />
@@ -945,7 +945,7 @@ export default function App() {
                 type="button"
                 data-testid="embed-fullscreen-btn"
                 onClick={() => setIsEmbeddedFullscreen((prev) => !prev)}
-                className="p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
+                className="hidden md:inline-flex p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
                 title={
                   isEmbeddedFullscreen
                     ? t('discover.exitFullscreen', '退出全屏')
@@ -963,11 +963,159 @@ export default function App() {
                 type="button"
                 data-testid="embed-edit-btn"
                 onClick={() => setIsEditEmbeddedAppModalOpen(true)}
-                className="p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
+                className="hidden md:inline-flex p-1.5 sm:p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors"
                 title={t('discover.editCustomApp', '编辑应用')}
               >
                 <Edit3 className="w-4 h-4" />
               </button>
+
+              {/* Mobile More Menu Popover for Embedded Web */}
+              <div className="relative md:hidden" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  data-testid="mobile-more-menu-trigger"
+                  onClick={() => setIsMoreOpen((prev) => !prev)}
+                  aria-label={t('nav.more', '更多')}
+                  title={t('nav.more', '更多')}
+                  className="p-1.5 bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all items-center space-x-1.5 shadow-2xs dark:shadow-sm active:scale-95"
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {isMoreOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+                    {/* Refresh App */}
+                    <button
+                      type="button"
+                      data-testid="mobile-more-embed-refresh"
+                      onClick={() => {
+                        setEmbeddedReloadKey((prev) => prev + 1);
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <RefreshCw className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>{t('discover.refresh', '刷新')}</span>
+                    </button>
+
+                    {/* Open External */}
+                    <button
+                      type="button"
+                      data-testid="mobile-more-embed-external"
+                      onClick={() => {
+                        setIsMoreOpen(false);
+                        if (typeof window !== 'undefined') {
+                          window.open(activeEmbeddedApp.url, '_blank');
+                        }
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>{t('discover.openExternal', '在新窗口打开')}</span>
+                    </button>
+
+                    {/* Fullscreen Toggle */}
+                    <button
+                      type="button"
+                      data-testid="mobile-more-embed-fullscreen"
+                      onClick={() => {
+                        setIsEmbeddedFullscreen((prev) => !prev);
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      {isEmbeddedFullscreen ? (
+                        <Minimize2 className="w-4 h-4 text-slate-400 shrink-0" />
+                      ) : (
+                        <Maximize2 className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <span>
+                        {isEmbeddedFullscreen
+                          ? t('discover.exitFullscreen', '退出全屏')
+                          : t('discover.fullscreen', '全屏沉浸')}
+                      </span>
+                    </button>
+
+                    {/* Edit Custom App */}
+                    <button
+                      type="button"
+                      data-testid="mobile-more-embed-edit"
+                      onClick={() => {
+                        setIsEditEmbeddedAppModalOpen(true);
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <Edit3 className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>{t('discover.editCustomApp', '编辑应用')}</span>
+                    </button>
+
+                    {/* Divider */}
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                    {/* Theme Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleTheme();
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      {theme === 'light' ? (
+                        <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                      ) : (
+                        <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
+                      )}
+                      <span>{theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}</span>
+                    </button>
+
+                    {/* Language Switch */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLang(lang === 'zh' ? 'en' : 'zh');
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <Globe className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>{lang === 'zh' ? 'English (EN)' : '中文 (ZH)'}</span>
+                    </button>
+
+                    {/* GitHub Repo */}
+                    <a
+                      href={GITHUB_REPO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setIsMoreOpen(false)}
+                      className="w-full flex items-center justify-between px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <div className="flex items-center space-x-2.5">
+                        <Github className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>{t('nav.github')}</span>
+                      </div>
+                      <ExternalLink className="w-3 h-3 text-slate-400 opacity-60" />
+                    </a>
+
+                    {/* Divider */}
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                    {/* Logout */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreOpen(false);
+                        handleLogout();
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.logout')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
@@ -1029,88 +1177,120 @@ export default function App() {
                   >
                     <Settings className="w-3.5 h-3.5 text-slate-400" />
                   </button>
-
-                  {/* More Menu Popover */}
-                  <div className="relative md:hidden" ref={moreMenuRef}>
-                    <button
-                      type="button"
-                      onClick={() => setIsMoreOpen((prev) => !prev)}
-                      aria-label={t('nav.more', '更多')}
-                      title={t('nav.more', '更多')}
-                      className="p-1.5 bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all items-center space-x-1.5 shadow-2xs dark:shadow-sm active:scale-95"
-                    >
-                      <MoreHorizontal className="w-3.5 h-3.5 text-slate-400" />
-                    </button>
-
-                    {isMoreOpen && (
-                      <div className="absolute right-0 top-full mt-2 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
-                        {/* Theme Toggle */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            toggleTheme();
-                            setIsMoreOpen(false);
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
-                        >
-                          {theme === 'light' ? (
-                            <Sun className="w-4 h-4 text-amber-500 shrink-0" />
-                          ) : (
-                            <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
-                          )}
-                          <span>
-                            {theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}
-                          </span>
-                        </button>
-
-                        {/* Language Switch */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLang(lang === 'zh' ? 'en' : 'zh');
-                            setIsMoreOpen(false);
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
-                        >
-                          <Globe className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span>{lang === 'zh' ? 'English (EN)' : '中文 (ZH)'}</span>
-                        </button>
-
-                        {/* GitHub Repo */}
-                        <a
-                          href={GITHUB_REPO_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setIsMoreOpen(false)}
-                          className="w-full flex items-center justify-between px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
-                        >
-                          <div className="flex items-center space-x-2.5">
-                            <Github className="w-4 h-4 text-slate-400 shrink-0" />
-                            <span>{t('nav.github')}</span>
-                          </div>
-                          <ExternalLink className="w-3 h-3 text-slate-400 opacity-60" />
-                        </a>
-
-                        {/* Divider */}
-                        <div className="my-1 border-t border-[var(--border-subtle)]" />
-
-                        {/* Logout */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsMoreOpen(false);
-                            handleLogout();
-                          }}
-                          className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
-                        >
-                          <LogOut className="w-4 h-4 shrink-0" />
-                          <span>{t('nav.logout')}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
                 </>
               )}
+
+              {/* More Menu Popover */}
+              <div className="relative md:hidden" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  data-testid="mobile-more-menu-trigger"
+                  onClick={() => setIsMoreOpen((prev) => !prev)}
+                  aria-label={t('nav.more', '更多')}
+                  title={t('nav.more', '更多')}
+                  className="p-1.5 bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all items-center space-x-1.5 shadow-2xs dark:shadow-sm active:scale-95"
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                </button>
+
+                {isMoreOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+                    {/* On secondary views (playground), include Refresh and System Config */}
+                    {isMobileDetailActive && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMoreOpen(false);
+                            handleRefresh();
+                          }}
+                          className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                        >
+                          <RefreshCw
+                            className={`w-4 h-4 text-slate-400 shrink-0 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+                          />
+                          <span>{lang === 'zh' ? '刷新' : 'Refresh'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMoreOpen(false);
+                            setIsConfigModalOpen(true);
+                          }}
+                          className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                        >
+                          <Settings className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>{t('nav.configTitle')}</span>
+                        </button>
+
+                        <div className="my-1 border-t border-[var(--border-subtle)]" />
+                      </>
+                    )}
+
+                    {/* Theme Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleTheme();
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      {theme === 'light' ? (
+                        <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                      ) : (
+                        <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
+                      )}
+                      <span>{theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}</span>
+                    </button>
+
+                    {/* Language Switch */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLang(lang === 'zh' ? 'en' : 'zh');
+                        setIsMoreOpen(false);
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <Globe className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>{lang === 'zh' ? 'English (EN)' : '中文 (ZH)'}</span>
+                    </button>
+
+                    {/* GitHub Repo */}
+                    <a
+                      href={GITHUB_REPO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setIsMoreOpen(false)}
+                      className="w-full flex items-center justify-between px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                    >
+                      <div className="flex items-center space-x-2.5">
+                        <Github className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>{t('nav.github')}</span>
+                      </div>
+                      <ExternalLink className="w-3 h-3 text-slate-400 opacity-60" />
+                    </a>
+
+                    {/* Divider */}
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                    {/* Logout */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreOpen(false);
+                        handleLogout();
+                      }}
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>{t('nav.logout')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </header>

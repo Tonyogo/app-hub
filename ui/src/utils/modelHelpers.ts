@@ -360,3 +360,47 @@ export function aggregateModelStats(
     list,
   };
 }
+
+export interface TopModelsUsageSummary {
+  totalRequests: number;
+  topModels: ModelStatItem[];
+}
+
+/**
+ * Strips common vendor prefixes and version suffixes to format a concise label for headers.
+ */
+export function formatCompactModelLabel(modelName: string): string {
+  const trimmed = (modelName || '').trim();
+  if (!trimmed) {
+    return 'unknown';
+  }
+  const { baseModel } = normalizeModelName(trimmed);
+  let cleaned = baseModel
+    .replace(/^(gemini|claude)-/i, '')
+    .replace(/-(latest|preview|exp)$/i, '')
+    .trim();
+
+  if (!cleaned) {
+    cleaned = baseModel;
+  }
+  return cleaned.length > 18 ? cleaned.slice(0, 18) : cleaned;
+}
+
+/**
+ * Extracts the top N models sorted by request count from stats timeSeries.
+ */
+export function extractTopModelsUsage(
+  timeSeries: unknown,
+  topN: number = 3
+): TopModelsUsageSummary {
+  if (!Array.isArray(timeSeries) || timeSeries.length === 0) {
+    return { totalRequests: 0, topModels: [] };
+  }
+  const aggregated = aggregateModelStats(timeSeries as Parameters<typeof aggregateModelStats>[0]);
+  const topModels = aggregated.list.filter((item) => item.requests > 0).slice(0, Math.max(1, topN));
+
+  return {
+    totalRequests: aggregated.totalRequests,
+    topModels,
+  };
+}

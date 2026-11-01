@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { resolveNodeDisplayInfo, aggregateModelStats } from '../ui/src/utils/modelHelpers';
+import {
+  resolveNodeDisplayInfo,
+  aggregateModelStats,
+  formatCompactModelLabel,
+  extractTopModelsUsage,
+} from '../ui/src/utils/modelHelpers';
 
 describe('modelHelpers - resolveNodeDisplayInfo', () => {
   const upstreamServers = [
@@ -105,5 +110,48 @@ describe('modelHelpers - aggregateModelStats', () => {
     expect(node.nodeName).toBe('香港主节点');
     expect(node.nodeKey).toBe('node_0');
     expect(node.requests).toBe(15);
+  });
+});
+
+describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () => {
+  it('shortens verbose Gemini and Claude model IDs into compact header labels', () => {
+    expect(formatCompactModelLabel('gemini-3.8-flash-high')).toBe('3.8-flash');
+    expect(formatCompactModelLabel('gemini-flash-lite-latest')).toBe('flash-lite');
+    expect(formatCompactModelLabel('claude-sonnet-4-5')).toBe('sonnet-4-5');
+    expect(formatCompactModelLabel('claude-3-7-sonnet-latest')).toBe('3-7-sonnet');
+    expect(formatCompactModelLabel('')).toBe('unknown');
+  });
+
+  it('extracts top 3 models sorted by requests descending and calculates totalRequests', () => {
+    const timeSeries = [
+      {
+        models: {
+          'gemini-3.7-flash': 30,
+          'gemini-3.8-flash-high': 80,
+          'gemini-3.5-flash-lite': 15,
+          'gemini-4-argon-high': 50,
+        },
+      },
+      {
+        models: {
+          'gemini-3.8-flash': 20,
+          'gemini-4-argon': 10,
+        },
+      },
+    ];
+
+    const summary = extractTopModelsUsage(timeSeries, 3);
+    expect(summary.totalRequests).toBe(205);
+    expect(summary.topModels).toHaveLength(3);
+    expect(summary.topModels.map((m) => ({ model: m.model, requests: m.requests }))).toEqual([
+      { model: 'gemini-3.8-flash', requests: 100 },
+      { model: 'gemini-4-argon', requests: 60 },
+      { model: 'gemini-3.7-flash', requests: 30 },
+    ]);
+  });
+
+  it('safely handles empty or non-array timeSeries input', () => {
+    expect(extractTopModelsUsage(null)).toEqual({ totalRequests: 0, topModels: [] });
+    expect(extractTopModelsUsage([])).toEqual({ totalRequests: 0, topModels: [] });
   });
 });

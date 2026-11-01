@@ -193,3 +193,88 @@ export function resolvePlaygroundDrawerToggle(
     isSettingsOpen: nextSettingsOpen,
   };
 }
+
+export const MOBILE_VIEWPORT_META_CONTENT =
+  'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+
+export interface MinimalViewportElementLike {
+  scrollTop?: number;
+  scrollLeft?: number;
+  setAttribute?: (name: string, value: string) => void;
+  getAttribute?: (name: string) => string | null;
+}
+
+export interface MinimalViewportDocumentLike {
+  documentElement?: MinimalViewportElementLike | null;
+  body?: MinimalViewportElementLike | null;
+  querySelector?: (selector: string) => MinimalViewportElementLike | null;
+}
+
+export interface MinimalViewportWindowLike {
+  scrollX?: number;
+  scrollY?: number;
+  scrollTo?: (x: number, y: number) => void;
+  visualViewport?: { scale?: number } | null;
+}
+
+/**
+ * Ensures mobile viewports cleanly reset scroll coordinates to (0, 0)
+ * and restores meta viewport scale when visualViewport is zoomed.
+ */
+export function resetMobileViewportScrollAndScale(
+  win?: MinimalViewportWindowLike | null,
+  doc?: MinimalViewportDocumentLike | null
+): void {
+  const targetWin: MinimalViewportWindowLike | null | undefined =
+    win === undefined
+      ? typeof window !== 'undefined'
+        ? (window as unknown as MinimalViewportWindowLike)
+        : null
+      : win;
+
+  const targetDoc: MinimalViewportDocumentLike | null | undefined =
+    doc === undefined
+      ? typeof document !== 'undefined'
+        ? (document as unknown as MinimalViewportDocumentLike)
+        : null
+      : doc;
+
+  if (!targetWin && !targetDoc) {
+    return;
+  }
+
+  const docEl = targetDoc?.documentElement;
+  const bodyEl = targetDoc?.body;
+
+  const isWindowScrolled =
+    (typeof targetWin?.scrollX === 'number' && targetWin.scrollX !== 0) ||
+    (typeof targetWin?.scrollY === 'number' && targetWin.scrollY !== 0);
+
+  const isDocScrolled =
+    (typeof docEl?.scrollTop === 'number' && docEl.scrollTop !== 0) ||
+    (typeof docEl?.scrollLeft === 'number' && docEl.scrollLeft !== 0) ||
+    (typeof bodyEl?.scrollTop === 'number' && bodyEl.scrollTop !== 0) ||
+    (typeof bodyEl?.scrollLeft === 'number' && bodyEl.scrollLeft !== 0);
+
+  if (isWindowScrolled || isDocScrolled) {
+    targetWin?.scrollTo?.(0, 0);
+    if (docEl) {
+      docEl.scrollTop = 0;
+      docEl.scrollLeft = 0;
+    }
+    if (bodyEl) {
+      bodyEl.scrollTop = 0;
+      bodyEl.scrollLeft = 0;
+    }
+  }
+
+  const metaEl = targetDoc?.querySelector?.('meta[name="viewport"]');
+  if (metaEl) {
+    const scale = targetWin?.visualViewport?.scale;
+    const isScaleDisplaced = typeof scale === 'number' && scale > 1.01;
+    const currentContent = metaEl.getAttribute?.('content');
+    if (isScaleDisplaced || currentContent !== MOBILE_VIEWPORT_META_CONTENT) {
+      metaEl.setAttribute?.('content', MOBILE_VIEWPORT_META_CONTENT);
+    }
+  }
+}

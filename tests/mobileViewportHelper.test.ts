@@ -6,6 +6,8 @@ import {
   getInitialPlaygroundSettingsOpen,
   getInitialPlaygroundHistoryOpen,
   resolvePlaygroundDrawerToggle,
+  MOBILE_VIEWPORT_META_CONTENT,
+  resetMobileViewportScrollAndScale,
 } from '../ui/src/utils/mobileViewportHelper';
 
 describe('mobileViewportHelper - resolveMobileShellState', () => {
@@ -205,5 +207,55 @@ describe('mobileViewportHelper - isMobileScreenOrDevice', () => {
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X)',
     };
     expect(isMobileScreenOrDevice()).toBe(true);
+  });
+});
+
+describe('mobileViewportHelper - resetMobileViewportScrollAndScale', () => {
+  it('resets window and document scroll offsets when displaced', () => {
+    const scrollTo = vi.fn();
+    const docEl = { scrollTop: 48, scrollLeft: 12 };
+    const bodyEl = { scrollTop: 24, scrollLeft: 6 };
+    const metaEl = {
+      getAttribute: () => MOBILE_VIEWPORT_META_CONTENT,
+      setAttribute: vi.fn(),
+    };
+
+    resetMobileViewportScrollAndScale(
+      { scrollX: 12, scrollY: 48, scrollTo, visualViewport: { scale: 1 } },
+      {
+        documentElement: docEl,
+        body: bodyEl,
+        querySelector: () => metaEl,
+      }
+    );
+
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(docEl.scrollTop).toBe(0);
+    expect(docEl.scrollLeft).toBe(0);
+    expect(bodyEl.scrollTop).toBe(0);
+    expect(bodyEl.scrollLeft).toBe(0);
+  });
+
+  it('forces viewport meta scale reset when visualViewport.scale > 1.01', () => {
+    const setAttribute = vi.fn();
+    const metaEl = {
+      getAttribute: () => 'width=device-width, initial-scale=1.0, viewport-fit=cover',
+      setAttribute,
+    };
+
+    resetMobileViewportScrollAndScale(
+      { scrollX: 0, scrollY: 0, scrollTo: vi.fn(), visualViewport: { scale: 1.33 } },
+      {
+        documentElement: { scrollTop: 0, scrollLeft: 0 },
+        body: { scrollTop: 0, scrollLeft: 0 },
+        querySelector: (sel: string) => (sel === 'meta[name="viewport"]' ? metaEl : null),
+      }
+    );
+
+    expect(setAttribute).toHaveBeenCalledWith('content', MOBILE_VIEWPORT_META_CONTENT);
+  });
+
+  it('safely no-ops when window or document is null/undefined', () => {
+    expect(() => resetMobileViewportScrollAndScale(null, null)).not.toThrow();
   });
 });

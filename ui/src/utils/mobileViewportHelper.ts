@@ -83,7 +83,7 @@ export function resolveMobileShellState(input: MobileNavigationInput): MobileShe
       isSecondaryView: true,
       secondaryViewType: 'playground',
       showBottomNav: false,
-      showEffortSelectorOnMobile: false,
+      showEffortSelectorOnMobile: true,
     };
   }
 
@@ -92,7 +92,7 @@ export function resolveMobileShellState(input: MobileNavigationInput): MobileShe
       isSecondaryView: true,
       secondaryViewType: 'embeddedWeb',
       showBottomNav: false,
-      showEffortSelectorOnMobile: false,
+      showEffortSelectorOnMobile: true,
     };
   }
 

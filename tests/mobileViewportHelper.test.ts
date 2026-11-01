@@ -57,6 +57,7 @@ describe('mobileViewportHelper - resolveMobileShellState', () => {
     expect(playgroundState.isSecondaryView).toBe(true);
     expect(playgroundState.secondaryViewType).toBe('playground');
     expect(playgroundState.showBottomNav).toBe(false);
+    expect(playgroundState.showEffortSelectorOnMobile).toBe(true);
 
     const embedState = resolveMobileShellState({
       activeTab: 'discover',
@@ -67,6 +68,7 @@ describe('mobileViewportHelper - resolveMobileShellState', () => {
     expect(embedState.isSecondaryView).toBe(true);
     expect(embedState.secondaryViewType).toBe('embeddedWeb');
     expect(embedState.showBottomNav).toBe(false);
+    expect(embedState.showEffortSelectorOnMobile).toBe(true);
   });
 
   it('prioritizes config secondary view when isConfigOpen is true on any tab', () => {

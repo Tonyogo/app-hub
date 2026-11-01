@@ -498,4 +498,10 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     );
     expect(playgroundView).toContain('min-h-full flex flex-col justify-end');
   });
+
+  it('ui/src/App.tsx renders EffortSelector conditionally beside secondary title on mobile', () => {
+    expect(appTsx).toMatch(
+      /isMobileDetailActive\s*\?[\s\S]*?mobileShellState\.showEffortSelectorOnMobile[\s\S]*?<EffortSelector[\s\S]*?effortLevel=\{effortLevel\}[\s\S]*?effortModelMappings=\{effortModelMappings\}[\s\S]*?onSelectEffort=\{handleSelectEffort\}/
+    );
+  });
 });

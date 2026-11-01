@@ -821,6 +821,19 @@ export default function App() {
                 <span className="text-[var(--text-primary)] font-semibold text-xs truncate min-w-0">
                   {getSecondaryViewTitle()}
                 </span>
+                {mobileShellState.showEffortSelectorOnMobile && (
+                  <div className="inline-flex shrink-0">
+                    <EffortSelector
+                      effortLevel={effortLevel}
+                      effortModelMappings={effortModelMappings}
+                      onSelectEffort={handleSelectEffort}
+                      onOpenMappingsConfig={() => {
+                        setConfigModalInitialTab('mappings');
+                        setIsConfigModalOpen(true);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <img

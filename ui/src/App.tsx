@@ -612,7 +612,7 @@ export default function App() {
       case 'logDetail':
         return t('logs.detailTitle', '请求详情');
       case 'playground':
-        return t('discover.playgroundTitle', '接口演练');
+        return t('discover.playgroundTitle', 'AI 对话工作台');
       case 'embeddedWeb':
         return activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用');
       default:
@@ -867,7 +867,8 @@ export default function App() {
                   </button>
                   <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-400 dark:text-slate-600 shrink-0" />
                   <span className="text-[var(--text-primary)] font-semibold truncate min-w-0">
-                    {discoverSubView === 'playground' && t('discover.playgroundTitle', '接口演练')}
+                    {discoverSubView === 'playground' &&
+                      t('discover.playgroundTitle', 'AI 对话工作台')}
                     {discoverSubView === 'embeddedWeb' &&
                       (activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用'))}
                   </span>

@@ -247,7 +247,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
                         {app.id === 'playground'
-                          ? t('discover.playgroundTitle', '接口演练')
+                          ? t('discover.playgroundTitle', 'AI 对话工作台')
                           : app.name}
                       </span>
                       <span
@@ -266,7 +266,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       {app.id === 'playground'
                         ? t(
                             'discover.playgroundDesc',
-                            '在线测试 Claude / Gemini API 对话与流式调用'
+                            '多轮对话工作台，支持双协议、思维链与流式生成'
                           )
                         : app.description ||
                           (app.type === 'custom' && app.url ? getHostname(app.url) : '')}

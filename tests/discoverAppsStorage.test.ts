@@ -17,7 +17,10 @@ describe('discoverAppsStorage', () => {
     expect(defaultPlayground.name).toBe('AI 对话工作台');
     expect(defaultPlayground.badge).toBeUndefined();
 
-    const configRaw = fs.readFileSync(path.resolve(__dirname, '../config/defaultConfig.json'), 'utf-8');
+    const configRaw = fs.readFileSync(
+      path.resolve(__dirname, '../config/defaultConfig.json'),
+      'utf-8'
+    );
     expect(configRaw).not.toContain('REST & STREAM');
 
     const zhRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'), 'utf-8');
@@ -27,6 +30,35 @@ describe('discoverAppsStorage', () => {
     expect(zhRaw).toContain("playgroundTitle: 'AI 对话工作台'");
     expect(enRaw).toContain("aiStudioTitle: 'AI Chat Workbench'");
     expect(enRaw).toContain("playgroundTitle: 'AI Chat Workbench'");
+  });
+
+  it('UI components use updated AI 对话工作台 naming and omit REST & STREAM badge', () => {
+    const hubRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverHubView.tsx'),
+      'utf-8'
+    );
+    expect(hubRaw).not.toContain('REST & STREAM');
+    expect(hubRaw).toContain("if (app.id === 'playground') return undefined;");
+    expect(hubRaw).toContain("t('discover.playgroundTitle', 'AI 对话工作台')");
+
+    const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appRaw).not.toContain("t('discover.playgroundTitle', '接口演练')");
+    expect(appRaw).toContain("t('discover.playgroundTitle', 'AI 对话工作台')");
+
+    const playgroundRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),
+      'utf-8'
+    );
+    expect(playgroundRaw).toContain("t('playground.aiStudioTitle', 'AI Chat Workbench')");
+    expect(playgroundRaw).toContain(
+      "t(\n                  'playground.aiStudioSubtitle',\n                  'Interactive multi-turn chat and prototyping workbench'\n                )"
+    );
+
+    const configModalRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverConfigModal.tsx'),
+      'utf-8'
+    );
+    expect(configModalRaw).toContain("t('discover.playgroundTitle', 'AI 对话工作台')");
   });
 
   it('only has playground in DEFAULT_BUILTIN_APPS', () => {

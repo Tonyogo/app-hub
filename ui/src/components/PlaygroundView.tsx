@@ -1243,12 +1243,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
-                {t('playground.aiStudioTitle', 'AI Studio Chat Workbench')}
+                {t('playground.aiStudioTitle', 'AI Chat Workbench')}
               </h2>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mb-5 leading-relaxed">
                 {t(
                   'playground.aiStudioSubtitle',
-                  'Google AI Studio style interactive multi-turn chat and prototyping workbench'
+                  'Interactive multi-turn chat and prototyping workbench'
                 )}
               </p>
 

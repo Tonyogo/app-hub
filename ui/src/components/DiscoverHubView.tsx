@@ -162,21 +162,21 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   };
 
   const getAppTitle = (app: DiscoverAppItem) => {
-    if (app.id === 'playground') return t('discover.playgroundTitle', '接口演练');
+    if (app.id === 'playground') return t('discover.playgroundTitle', 'AI 对话工作台');
     return app.name;
   };
 
   const getAppDesc = (app: DiscoverAppItem) => {
     if (app.id === 'playground')
-      return t('discover.playgroundDesc', '在线测试 Claude / Gemini API 对话与流式调用');
+      return t('discover.playgroundDesc', '多轮对话工作台，支持双协议、思维链与流式生成');
     if (app.description) return app.description;
     if (app.type === 'custom' && app.url) return getHostname(app.url);
     return '';
   };
 
   const getAppBadge = (app: DiscoverAppItem) => {
+    if (app.id === 'playground') return undefined;
     if (app.badge) return app.badge;
-    if (app.id === 'playground') return 'REST & STREAM';
     return undefined;
   };
 

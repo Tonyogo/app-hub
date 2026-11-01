@@ -166,12 +166,14 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
 
   it('ui/src/components/HeaderModelUsage.tsx exists and contains essential API and rendering invariants', () => {
     expect(fs.existsSync(componentPath)).toBe(true);
-    const content = fs.readFileSync(componentPath, 'utf-8');
-    expect(content).toContain('/api/admin/stats?range=today');
-    expect(content).toContain('extractTopModelsUsage');
-    expect(content).toContain('formatCompactModelLabel');
-    expect(content).toContain('data-testid="header-model-usage-trigger"');
-    expect(content).toContain('data-testid="header-model-usage-popover"');
+    const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
+    expect(headerModelUsageCode).toContain('/api/admin/stats?range=today');
+    expect(headerModelUsageCode).toContain('extractTopModelsUsage');
+    expect(headerModelUsageCode).toContain('formatCompactModelLabel');
+    expect(headerModelUsageCode).toContain('data-testid="header-model-usage-trigger"');
+    expect(headerModelUsageCode).toContain('data-testid="header-model-usage-popover"');
+    expect(headerModelUsageCode).toContain('fixed inset-x-3 top-14');
+    expect(headerModelUsageCode).toContain('sm:absolute sm:right-0 sm:left-auto sm:top-full');
   });
 
   it('ui/src/App.tsx imports and mounts HeaderModelUsage in the header bar', () => {

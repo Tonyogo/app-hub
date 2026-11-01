@@ -483,4 +483,17 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
       /<textarea[\s\S]*?onFocus=\{handlePromptFocus\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
     );
   });
+
+  it('ui/src/components/PlaygroundView.tsx recovers scroll and anchors conversation on keyboard dismiss', () => {
+    expect(playgroundView).toMatch(
+      /import\s*\{[^}]*syncChatContainerScrollToBottom[^}]*\}\s*from\s*['"]\.\.\/utils\/mobileViewportHelper['"]/
+    );
+    expect(playgroundView).toMatch(
+      /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\.\/utils\/mobileViewportHelper['"]/
+    );
+    expect(playgroundView).toMatch(
+      /<textarea[\s\S]*?onBlur=\{handlePromptBlur\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+    );
+    expect(playgroundView).toContain('min-h-full flex flex-col justify-end');
+  });
 });

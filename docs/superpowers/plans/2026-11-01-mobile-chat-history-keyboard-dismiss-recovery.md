@@ -151,19 +151,19 @@ EOF
 - Consumes from `ui/src/utils/mobileViewportHelper.ts`:
   - `syncMobileVisualViewport`, `resetMobileViewportScrollAndScale`, `syncChatContainerScrollToBottom`
 
-- [ ] **Step 1: Add structural assertions in `tests/mobileViewportHelper.test.ts` for `PlaygroundView.tsx` keyboard dismiss recovery**
+- [x] **Step 1: Add structural assertions in `tests/mobileViewportHelper.test.ts` for `PlaygroundView.tsx` keyboard dismiss recovery**
 
 Add assertions inside `describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', ...)` in `tests/mobileViewportHelper.test.ts` verifying:
 1. `PlaygroundView.tsx` imports `syncChatContainerScrollToBottom` and `syncMobileVisualViewport` from `../utils/mobileViewportHelper`.
 2. `PlaygroundView.tsx` attaches `onBlur={handlePromptBlur}` on the prompt composer `<textarea>`.
 3. `PlaygroundView.tsx` wraps the multi-turn conversation list in a bottom-anchored flex container (`min-h-full flex flex-col justify-end`).
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npm test -- tests/mobileViewportHelper.test.ts`
 Expected: FAIL on `syncChatContainerScrollToBottom`, `onBlur={handlePromptBlur}`, and `min-h-full flex flex-col justify-end` assertions.
 
-- [ ] **Step 3: Update `ui/src/components/PlaygroundView.tsx`**
+- [x] **Step 3: Update `ui/src/components/PlaygroundView.tsx`**
 
 1. Import `syncMobileVisualViewport`, `resetMobileViewportScrollAndScale`, and `syncChatContainerScrollToBottom` from `../utils/mobileViewportHelper`.
 2. Update `scrollChatToBottom`:
@@ -221,12 +221,12 @@ Expected: FAIL on `syncChatContainerScrollToBottom`, `onBlur={handlePromptBlur}`
 5. In the Chat Stream Canvas (`chatContainerRef`), wrap the `turns.length > 0` branch (`/* Multi-turn Chat Conversation */`) in `<div className="min-h-full flex flex-col justify-end space-y-4">...</div>` so conversations with few or many turns stay anchored right above the prompt composer when the container expands on keyboard dismissal.
 6. Add `onBlur={handlePromptBlur}` to the Bottom Prompt Composer `<textarea>` alongside `onFocus={handlePromptFocus}`.
 
-- [ ] **Step 4: Format, typecheck, build, and run all tests**
+- [x] **Step 4: Format, typecheck, build, and run all tests**
 
 Run: `npm run format && npm run check && npm run build`
 Expected: PASS (0 TypeScript errors, Prettier clean, all test suites passing, Vite build succeeds)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add ui/src/components/PlaygroundView.tsx tests/mobileViewportHelper.test.ts docs/superpowers/plans/2026-11-01-mobile-chat-history-keyboard-dismiss-recovery.md

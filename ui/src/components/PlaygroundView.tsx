@@ -51,6 +51,9 @@ import {
   getInitialPlaygroundSettingsOpen,
   getInitialPlaygroundHistoryOpen,
   resolvePlaygroundDrawerToggle,
+  syncMobileVisualViewport,
+  resetMobileViewportScrollAndScale,
+  syncChatContainerScrollToBottom,
 } from '../utils/mobileViewportHelper';
 import MarkdownContent from './chat/MarkdownContent';
 import ThinkingBlock from './chat/ThinkingBlock';
@@ -242,11 +245,22 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
   // Scroll chat container to bottom
   const scrollChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      syncMobileVisualViewport(window, document);
+    }
+    const normalizedBehavior: 'auto' | 'smooth' = behavior === 'smooth' ? 'smooth' : 'auto';
     if (chatContainerRef.current) {
-      const container = chatContainerRef.current;
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior,
+      syncChatContainerScrollToBottom(chatContainerRef.current, normalizedBehavior);
+    }
+    if (
+      normalizedBehavior === 'auto' &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
+      window.requestAnimationFrame(() => {
+        if (chatContainerRef.current) {
+          syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
+        }
       });
     }
   }, []);
@@ -304,6 +318,33 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       window.setTimeout(() => scrollChatToBottom('auto'), 60),
       window.setTimeout(() => scrollChatToBottom('auto'), 180),
       window.setTimeout(() => scrollChatToBottom('auto'), 320),
+    ];
+  };
+
+  // Handle prompt input blur to reset scale/viewport and clamp chat scroll as software keyboard slides down
+  const handlePromptBlur = () => {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      resetMobileViewportScrollAndScale(window, document);
+    }
+    scrollChatToBottom('auto');
+    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
+    promptFocusTimersRef.current = [
+      window.setTimeout(() => {
+        resetMobileViewportScrollAndScale(window, document);
+        scrollChatToBottom('auto');
+      }, 60),
+      window.setTimeout(() => {
+        resetMobileViewportScrollAndScale(window, document);
+        scrollChatToBottom('auto');
+      }, 180),
+      window.setTimeout(() => {
+        resetMobileViewportScrollAndScale(window, document);
+        scrollChatToBottom('auto');
+      }, 320),
+      window.setTimeout(() => {
+        resetMobileViewportScrollAndScale(window, document);
+        scrollChatToBottom('auto');
+      }, 480),
     ];
   };
 
@@ -1285,7 +1326,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             </div>
           ) : (
             /* Multi-turn Chat Conversation */
-            <>
+            <div className="min-h-full flex flex-col justify-end space-y-4">
               {turns.map((turn, index) => {
                 const isUser = turn.role === 'user';
                 const isLastAssistant =
@@ -1460,7 +1501,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 );
               })}
               <div ref={chatBottomRef} />
-            </>
+            </div>
           )}
         </div>
 
@@ -1473,6 +1514,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               onChange={(e) => setInputPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
               onFocus={handlePromptFocus}
+              onBlur={handlePromptBlur}
               placeholder={t(
                 'playground.promptPlaceholder',
                 'Type your message... (Shift + Enter for new line, Enter to send)'

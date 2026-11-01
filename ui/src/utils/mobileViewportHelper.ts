@@ -374,10 +374,8 @@ export function syncChatContainerScrollToBottom(
     return 0;
   }
 
-  const scrollHeight =
-    typeof container.scrollHeight === 'number' ? container.scrollHeight : 0;
-  const clientHeight =
-    typeof container.clientHeight === 'number' ? container.clientHeight : 0;
+  const scrollHeight = typeof container.scrollHeight === 'number' ? container.scrollHeight : 0;
+  const clientHeight = typeof container.clientHeight === 'number' ? container.clientHeight : 0;
   const maxScrollTop = Math.max(0, scrollHeight - clientHeight);
 
   if (behavior === 'auto') {

@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  getBrowserChromeColor,
+  getBrowserCanvasColor,
+  resolveSystemTheme,
+  getInitialTheme,
+  buildEmbeddedThemeUrl,
+  createEmbeddedThemeMessage,
+} from '../ui/src/theme/themeHelpers';
 
 describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   const cssPath = path.resolve(__dirname, '../ui/src/index.css');
@@ -65,5 +73,49 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     const appContent = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
     expect(appContent).toContain('bg-indigo-50/90 dark:bg-transparent dark:bg-gradient-to-r');
     expect(cssContent).toContain(':where(:root:not(.dark))');
+  });
+
+  it('returns exact solid surface and canvas hex colors for mobile browser chrome synchronization', () => {
+    expect(getBrowserChromeColor('dark')).toBe('#0c0e14');
+    expect(getBrowserChromeColor('light')).toBe('#ffffff');
+    expect(getBrowserCanvasColor('dark')).toBe('#090a0f');
+    expect(getBrowserCanvasColor('light')).toBe('#f3f5f9');
+  });
+
+  it('resolves system theme via matchMedia and ignores legacy 2-state localStorage lock', () => {
+    expect(
+      resolveSystemTheme({
+        matchMedia: (q: string) => ({ matches: q.includes('dark') ? false : true }),
+      })
+    ).toBe('light');
+    expect(
+      resolveSystemTheme({
+        matchMedia: (q: string) => ({ matches: q.includes('dark') ? true : false }),
+      })
+    ).toBe('dark');
+
+    const legacyStorage = {
+      getItem: (k: string) => (k === 'gemini_proxy_theme' ? 'dark' : null),
+    };
+    const lightMobileWin = {
+      matchMedia: (q: string) => ({ matches: q.includes('dark') ? false : true }),
+    };
+    expect(getInitialTheme(lightMobileWin, legacyStorage)).toBe('light');
+  });
+
+  it('builds theme-aware embedded URLs and postMessage payloads', () => {
+    expect(buildEmbeddedThemeUrl('https://gt.example.com', 'dark')).toBe(
+      'https://gt.example.com/?theme=dark&colorScheme=dark'
+    );
+    expect(buildEmbeddedThemeUrl('https://gt.example.com/#/setup?host=1', 'light')).toBe(
+      'https://gt.example.com/?theme=light&colorScheme=light#/setup?host=1'
+    );
+    expect(createEmbeddedThemeMessage('dark')).toEqual({
+      type: 'theme-change',
+      theme: 'dark',
+      colorScheme: 'dark',
+      colorMode: 'dark',
+      isDark: true,
+    });
   });
 });

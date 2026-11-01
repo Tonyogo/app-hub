@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   resolveNodeDisplayInfo,
   aggregateModelStats,
@@ -153,5 +155,39 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
   it('safely handles empty or non-array timeSeries input', () => {
     expect(extractTopModelsUsage(null)).toEqual({ totalRequests: 0, topModels: [] });
     expect(extractTopModelsUsage([])).toEqual({ totalRequests: 0, topModels: [] });
+  });
+});
+
+describe('HeaderModelUsage component & App header integration invariants', () => {
+  const componentPath = path.resolve(__dirname, '../ui/src/components/HeaderModelUsage.tsx');
+  const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
+  const zhPath = path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts');
+  const enPath = path.resolve(__dirname, '../ui/src/i18n/locales/en.ts');
+
+  it('ui/src/components/HeaderModelUsage.tsx exists and contains essential API and rendering invariants', () => {
+    expect(fs.existsSync(componentPath)).toBe(true);
+    const content = fs.readFileSync(componentPath, 'utf-8');
+    expect(content).toContain('/api/admin/stats?range=today');
+    expect(content).toContain('extractTopModelsUsage');
+    expect(content).toContain('formatCompactModelLabel');
+    expect(content).toContain('data-testid="header-model-usage-trigger"');
+    expect(content).toContain('data-testid="header-model-usage-popover"');
+  });
+
+  it('ui/src/App.tsx imports and mounts HeaderModelUsage in the header bar', () => {
+    const appContent = fs.readFileSync(appPath, 'utf-8');
+    expect(appContent).toContain(
+      "import { HeaderModelUsage } from './components/HeaderModelUsage'"
+    );
+    expect(appContent).toContain('<HeaderModelUsage');
+  });
+
+  it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys', () => {
+    const zhContent = fs.readFileSync(zhPath, 'utf-8');
+    const enContent = fs.readFileSync(enPath, 'utf-8');
+    for (const key of ['todayTop3Title', 'todayShort', 'totalCalls', 'noUsageToday']) {
+      expect(zhContent).toContain(key);
+      expect(enContent).toContain(key);
+    }
   });
 });

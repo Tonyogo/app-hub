@@ -39,6 +39,7 @@ import {
   syncMobileVisualViewport,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
+import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
@@ -908,6 +909,9 @@ export default function App() {
           {/* Right Action Controls: Embedded Web Actions vs Standard Actions */}
           {activeTab === 'discover' && discoverSubView === 'embeddedWeb' && activeEmbeddedApp ? (
             <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+              {/* Header Top 3 Model Usage */}
+              <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
+
               {/* AI Quick Translate */}
               <HeaderQuickTranslate adminKey={adminKey} />
 
@@ -967,6 +971,9 @@ export default function App() {
             </div>
           ) : (
             <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
+              {/* Header Top 3 Model Usage */}
+              <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
+
               {/* AI Quick Translate */}
               <HeaderQuickTranslate adminKey={adminKey} />
 

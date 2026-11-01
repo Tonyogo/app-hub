@@ -830,6 +830,14 @@ export const en = {
     customModelDesc: 'Enter any gateway-supported model ID',
     customModelPlaceholder: 'Enter model ID, e.g. gemini-2.5-pro',
   },
+  modelUsage: {
+    todayTop3Title: "Today's Top 3 Models",
+    todayShort: 'Today',
+    totalCalls: '{count} total today',
+    callsUnit: 'reqs',
+    noUsageToday: 'No model requests recorded today',
+    refresh: 'Refresh stats',
+  },
 };
 
 export type Translations = typeof en;

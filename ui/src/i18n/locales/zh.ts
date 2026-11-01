@@ -811,4 +811,12 @@ export const zh: Translations = {
     customModelDesc: '输入任意网关支持的模型名称',
     customModelPlaceholder: '输入模型名称，如 gemini-2.5-pro',
   },
+  modelUsage: {
+    todayTop3Title: '今日 Top 3 模型调用',
+    todayShort: '今日',
+    totalCalls: '今日总计 {count} 次',
+    callsUnit: '次',
+    noUsageToday: '今日暂无模型调用记录',
+    refresh: '刷新统计',
+  },
 };

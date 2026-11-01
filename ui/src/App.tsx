@@ -756,7 +756,7 @@ export default function App() {
         } pl-0 h-full min-h-0 overflow-hidden`}
       >
         {/* Minimal Glass Top Bar */}
-        <header className="h-12 sm:h-14 backdrop-blur-md bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-6 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none shadow-xs">
+        <header className="h-12 sm:h-14 backdrop-blur-md bg-[var(--bg-surface)] md:bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-6 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none shadow-xs">
           {/* Left Breadcrumbs & Brand / Sidebar Toggle */}
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             {/* Mobile Header Left: Back Button + Title (Secondary) vs Logo (Primary) */}
@@ -1115,7 +1115,7 @@ export default function App() {
 
         {/* Mobile Bottom Navigation Bar (Primary entry pages only) */}
         {mobileShellState.showBottomNav && (
-          <nav className="shrink-0 md:hidden bg-[var(--bg-surface)]/95 backdrop-blur-xl border-t border-[var(--border-subtle)] px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.1)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.6)]">
+          <nav className="shrink-0 md:hidden bg-[var(--bg-surface)] backdrop-blur-xl border-t border-[var(--border-subtle)] px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.1)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.6)]">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;

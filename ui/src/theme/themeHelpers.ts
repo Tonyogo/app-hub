@@ -16,6 +16,11 @@ export interface MinimalStorageLike {
   getItem(key: string): string | null;
 }
 
+interface GlobalScopeWithDOM {
+  window?: MinimalWindowLike;
+  localStorage?: MinimalStorageLike;
+}
+
 export interface EmbeddedThemeMessage {
   type: 'theme-change';
   theme: ResolvedTheme;
@@ -33,7 +38,8 @@ export function getBrowserCanvasColor(resolvedTheme: ResolvedTheme): string {
 }
 
 export function resolveSystemTheme(win?: MinimalWindowLike | null): ResolvedTheme {
-  const currentWin = win !== undefined ? win : typeof window !== 'undefined' ? window : null;
+  const globalScope = globalThis as unknown as GlobalScopeWithDOM;
+  const currentWin = win !== undefined ? win : globalScope.window;
   if (currentWin && typeof currentWin.matchMedia === 'function') {
     try {
       const mql = currentWin.matchMedia('(prefers-color-scheme: dark)');
@@ -51,8 +57,8 @@ export function getInitialTheme(
   win?: MinimalWindowLike | null,
   storage?: MinimalStorageLike | null
 ): ResolvedTheme {
-  const currentStorage =
-    storage !== undefined ? storage : typeof localStorage !== 'undefined' ? localStorage : null;
+  const globalScope = globalThis as unknown as GlobalScopeWithDOM;
+  const currentStorage = storage !== undefined ? storage : globalScope.localStorage;
   if (currentStorage) {
     try {
       const saved = currentStorage.getItem(THEME_STORAGE_KEY);
@@ -73,10 +79,11 @@ export function buildEmbeddedThemeUrl(
 ): string {
   if (!rawUrl) return '';
   try {
+    const globalScope = globalThis as unknown as GlobalScopeWithDOM;
     const origin =
       baseOrigin ||
-      (typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
+      (globalScope.window?.location?.origin
+        ? globalScope.window.location.origin
         : 'http://localhost');
     const isAbsolute = /^[a-zA-Z][a-zA-Z\d+\-.]*?:/.test(rawUrl);
     const parsed = new URL(rawUrl, origin);

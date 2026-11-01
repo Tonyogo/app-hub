@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { CustomWebAppItem } from '../types/customWebApps';
+import { useTheme } from '../theme/ThemeContext';
+import { buildEmbeddedThemeUrl, createEmbeddedThemeMessage } from '../theme/themeHelpers';
 
 export interface EmbeddedWebViewProps {
   app: CustomWebAppItem;
@@ -17,11 +19,39 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   isFullscreen = false,
 }) => {
   const { t } = useTranslation();
+  const { resolvedTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(true);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     setIsLoading(true);
   }, [reloadKey, app.url]);
+
+  // Compute initial URL with theme query parameters on first load or reloadKey/url changes
+  const initialThemedUrl = useMemo(() => {
+    return buildEmbeddedThemeUrl(app.url, resolvedTheme);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey, app.url]);
+
+  // Broadcast theme change via postMessage whenever resolvedTheme changes
+  useEffect(() => {
+    try {
+      const message = createEmbeddedThemeMessage(resolvedTheme);
+      iframeRef.current?.contentWindow?.postMessage(message, '*');
+    } catch {
+      // Ignore cross-origin postMessage errors
+    }
+  }, [resolvedTheme]);
+
+  const handleIframeLoad = () => {
+    setIsLoading(false);
+    try {
+      const message = createEmbeddedThemeMessage(resolvedTheme);
+      iframeRef.current?.contentWindow?.postMessage(message, '*');
+    } catch {
+      // Ignore cross-origin postMessage errors
+    }
+  };
 
   return (
     <div className="w-full flex-1 flex flex-col min-h-0 animate-fadeIn h-full">
@@ -47,12 +77,14 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
 
         {/* Embedded Iframe */}
         <iframe
+          ref={iframeRef}
           key={reloadKey}
           data-testid="embedded-iframe"
-          src={app.url}
+          src={initialThemedUrl}
           title={app.name}
-          onLoad={() => setIsLoading(false)}
-          className="w-full h-full border-0 bg-white"
+          onLoad={handleIframeLoad}
+          className="w-full h-full border-0 bg-[var(--bg-canvas)]"
+          style={{ colorScheme: resolvedTheme }}
           allow="fullscreen; clipboard-read; clipboard-write; camera; microphone; display-capture"
         />
       </div>

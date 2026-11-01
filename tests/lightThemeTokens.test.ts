@@ -118,4 +118,30 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       isDark: true,
     });
   });
+
+  it('declares color-scheme and theme-color meta tags in index.html and removes body transition-colors', () => {
+    const htmlContent = fs.readFileSync(path.resolve(__dirname, '../ui/index.html'), 'utf-8');
+    expect(htmlContent).toMatch(/<meta\s+name="color-scheme"\s+content="light dark"\s*\/?>/i);
+    expect(htmlContent).toMatch(/<meta\s+name="theme-color"\s+content="#0c0e14"\s*\/?>/i);
+    expect(htmlContent).not.toContain('transition-colors');
+    expect(cssContent).toContain('color-scheme: light dark;');
+  });
+
+  it('synchronizes meta[name="theme-color"] and html/body backgroundColor in ThemeContext and wires EmbeddedWebView', () => {
+    const themeContextCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/theme/ThemeContext.tsx'),
+      'utf-8'
+    );
+    const embeddedViewCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/EmbeddedWebView.tsx'),
+      'utf-8'
+    );
+    expect(themeContextCode).toContain('meta[name="theme-color"]');
+    expect(themeContextCode).toContain('getBrowserChromeColor');
+    expect(themeContextCode).toContain('root.style.backgroundColor');
+    expect(embeddedViewCode).toContain('useTheme');
+    expect(embeddedViewCode).toContain('buildEmbeddedThemeUrl');
+    expect(embeddedViewCode).toContain('postMessage');
+    expect(embeddedViewCode).not.toContain('bg-white');
+  });
 });

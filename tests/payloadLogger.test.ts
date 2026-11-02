@@ -838,4 +838,77 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     addListenerSpy.mockRestore();
     parseSpy.mockRestore();
   });
+
+  it('scopes R2 cleanup to expired date prefixes via delimiter and reuses tree counts in listLogs', async () => {
+    const listedPrefixes: Array<{ prefix?: string; delimiter?: string }> = [];
+    const deletedKeys: string[] = [];
+
+    const mockR2 = {
+      list: async (opts?: { prefix?: string; delimiter?: string }) => {
+        listedPrefixes.push({ prefix: opts?.prefix, delimiter: opts?.delimiter });
+        if (opts?.delimiter === '/') {
+          return {
+            objects: [],
+            delimitedPrefixes: ['logs/2020-01-01/', 'logs/2099-12-31/'],
+            truncated: false,
+          };
+        }
+        if (opts?.prefix === 'logs/2020-01-01/') {
+          return {
+            objects: [{ key: 'logs/2020-01-01/08/0001_old.json' }],
+            truncated: false,
+          };
+        }
+        return { objects: [], truncated: false };
+      },
+      delete: async (keys: string | string[]) => {
+        const arr = Array.isArray(keys) ? keys : [keys];
+        deletedKeys.push(...arr);
+      },
+    } as unknown as R2Bucket;
+
+    const executedSql: string[] = [];
+    const mockDb = {
+      prepare: (sql: string) => {
+        executedSql.push(sql);
+        const stmt = {
+          bind: () => stmt,
+          run: async () => ({ meta: { changes: 1 } }),
+          all: async () => {
+            if (sql.includes('PRAGMA table_info')) {
+              return { results: [{ name: 'r2_key' }] };
+            }
+            if (sql.includes('GROUP BY date, hour')) {
+              return {
+                results: [
+                  { date: '2026-11-03', hour: '09', count: 3 },
+                  { date: '2026-11-03', hour: '10', count: 4 },
+                ],
+              };
+            }
+            return { results: [] };
+          },
+          first: async () => ({ total: 4 }),
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const env = { DB: mockDb, STORAGE_BUCKET: mockR2 };
+
+    // 1. cleanupExpiredLogs only lists expired date prefix and skips non-expired 'logs/2099-12-31/'
+    await payloadLogger.cleanupExpiredLogs(env, 7, 'Asia/Shanghai');
+    expect(listedPrefixes).toEqual([
+      { prefix: 'logs/', delimiter: '/' },
+      { prefix: 'logs/2020-01-01/', delimiter: undefined },
+    ]);
+    expect(deletedKeys).toEqual(['logs/2020-01-01/08/0001_old.json']);
+
+    // 2. listLogs derives total/hourCount from tree without executing SELECT COUNT(*) as total
+    executedSql.length = 0;
+    const listRes = await payloadLogger.listLogs(env, 1, 50, '2026-11-03', 'all');
+    expect(listRes.total).toBe(7);
+    expect(listRes.hourCount).toBe(7);
+    expect(executedSql.some((s) => s.includes('SELECT COUNT(*) as total'))).toBe(false);
+  });
 });

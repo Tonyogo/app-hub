@@ -469,7 +469,7 @@ export class PayloadLogger {
           tree[row.date] = {};
           datesList.push(row.date);
         }
-        tree[row.date][row.hour] = row.count;
+        tree[row.date][row.hour] = (tree[row.date][row.hour] || 0) + row.count;
       }
 
       // Determine targetDate and targetHour
@@ -502,24 +502,12 @@ export class PayloadLogger {
 
       const isAllHours = targetHour === 'all' || !targetHour;
 
-      // 2. Count matching rows
-      let total = 0;
-      let hourCount = 0;
-      if (isAllHours) {
-        const countRes = await db
-          .prepare(`SELECT COUNT(*) as total FROM request_logs WHERE date = ?`)
-          .bind(targetDate)
-          .first<{ total: number }>();
-        total = countRes?.total || 0;
-        hourCount = total;
-      } else {
-        const countRes = await db
-          .prepare(`SELECT COUNT(*) as total FROM request_logs WHERE date = ? AND hour = ?`)
-          .bind(targetDate, targetHour)
-          .first<{ total: number }>();
-        total = countRes?.total || 0;
-        hourCount = total;
-      }
+      // 2. Count matching rows directly from tree
+      const dateHours = tree[targetDate] || {};
+      const total = isAllHours
+        ? Object.values(dateHours).reduce((sum, c) => sum + c, 0)
+        : dateHours[targetHour!] || 0;
+      const hourCount = total;
 
       // 3. Paginated query with selective column projection
       let effectivePage = safePage;
@@ -815,13 +803,16 @@ export class PayloadLogger {
   private async deleteR2Objects(
     bucket: R2Bucket,
     prefix: string,
-    filterFn?: (key: string) => boolean
+    filterFn?: (key: string) => boolean,
+    maxPages: number = 10
   ): Promise<number> {
     let deletedCount = 0;
     let truncated = true;
     let cursor: string | undefined = undefined;
+    let pages = 0;
 
-    while (truncated) {
+    while (truncated && pages < maxPages) {
+      pages++;
       const listRes: R2Objects = await bucket.list({ prefix, cursor, limit: 500 });
       const keysToDelete: string[] = [];
 
@@ -914,13 +905,30 @@ export class PayloadLogger {
     }
 
     if (bucket) {
-      await this.deleteR2Objects(bucket, 'logs/', (key) => {
-        const segments = key.split('/');
-        if (segments.length >= 3) {
-          return segments[1] < cutoffStr;
+      try {
+        const rootList = await bucket.list({ prefix: 'logs/', delimiter: '/', limit: 500 });
+        if (Array.isArray(rootList.delimitedPrefixes) && rootList.delimitedPrefixes.length > 0) {
+          for (const p of rootList.delimitedPrefixes) {
+            const dateSeg = p.split('/')[1];
+            if (dateSeg && dateSeg < cutoffStr) {
+              await this.deleteR2Objects(bucket, p, undefined, 5);
+            }
+          }
         }
-        return false;
-      });
+        if (rootList.objects && rootList.objects.length > 0) {
+          const directKeysToDelete = rootList.objects
+            .filter((obj) => {
+              const segments = obj.key.split('/');
+              return segments.length >= 3 && segments[1] < cutoffStr;
+            })
+            .map((obj) => obj.key);
+          if (directKeysToDelete.length > 0) {
+            await bucket.delete(directKeysToDelete);
+          }
+        }
+      } catch (err) {
+        console.error('[PayloadLogger] error cleaning up expired R2 logs:', err);
+      }
     }
 
     return deletedCount;

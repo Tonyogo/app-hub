@@ -125,4 +125,31 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(cfg.customWebApps).toEqual(defaultConfigJson.customWebApps);
     expect(cfg.playgroundModels).toEqual(defaultConfigJson.playgroundModels);
   });
+
+  it('coalesces concurrent getConfig calls onto a single in-flight KV read on cold start', async () => {
+    let kvGetCount = 0;
+    const mockKv = {
+      get: async () => {
+        kvGetCount += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return JSON.stringify({ effortLevel: 'high' });
+      },
+      put: async () => {},
+      delete: async () => {},
+    } as unknown as KVNamespace;
+
+    const env = { CONFIG_KV: mockKv };
+    configManager.resetMemoryCache();
+
+    const [c1, c2, c3] = await Promise.all([
+      configManager.getConfig(env),
+      configManager.getConfig(env),
+      configManager.getConfig(env),
+    ]);
+
+    expect(kvGetCount).toBe(1);
+    expect(c1.effortLevel).toBe('high');
+    expect(c2.effortLevel).toBe('high');
+    expect(c3.effortLevel).toBe('high');
+  });
 });

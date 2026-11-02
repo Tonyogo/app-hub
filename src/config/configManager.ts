@@ -301,11 +301,13 @@ export class ConfigManager {
   private memoryCache: RuntimeConfig | null = null;
   private cacheTimestamp: number = 0;
   private inMemoryOverrides: Partial<RuntimeConfig> = {};
+  private inFlightConfig: Promise<RuntimeConfig> | null = null;
 
   public resetMemoryCache(): void {
     this.memoryCache = null;
     this.cacheTimestamp = 0;
     this.inMemoryOverrides = {};
+    this.inFlightConfig = null;
   }
 
   public async getConfig(env?: Env): Promise<RuntimeConfig> {
@@ -314,6 +316,20 @@ export class ConfigManager {
       return this.memoryCache;
     }
 
+    if (this.inFlightConfig) {
+      return this.inFlightConfig;
+    }
+
+    this.inFlightConfig = this.loadConfig(env);
+    try {
+      return await this.inFlightConfig;
+    } finally {
+      this.inFlightConfig = null;
+    }
+  }
+
+  private async loadConfig(env?: Env): Promise<RuntimeConfig> {
+    const now = Date.now();
     let overrides: Partial<RuntimeConfig> = {};
 
     if (env?.CONFIG_KV) {
@@ -551,6 +567,7 @@ export class ConfigManager {
     // Invalidate cache and reload
     this.memoryCache = null;
     this.cacheTimestamp = 0;
+    this.inFlightConfig = null;
     return this.getConfig(env);
   }
 }

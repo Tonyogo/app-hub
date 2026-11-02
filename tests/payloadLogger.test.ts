@@ -667,4 +667,60 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(intlSpy.mock.calls.length).toBeLessThanOrEqual(2);
     intlSpy.mockRestore();
   });
+
+  it('aggregates stats using D1 SQL GROUP BY query when D1 is available', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-02T12:00:00+08:00'));
+    try {
+      let executedSql = '';
+      const mockDb = {
+        prepare: (sql: string) => {
+          executedSql = sql;
+          const stmt = {
+            bind: () => stmt,
+            run: async () => ({ meta: { changes: 0 } }),
+            all: async () => ({
+              results: sql.includes('request_logs') && !sql.includes('PRAGMA')
+                ? [
+                    {
+                      date: '2026-11-02',
+                      hour: '10',
+                      is_error: 0,
+                      model: 'claude-sonnet-4-5',
+                      server_index: 0,
+                      req_count: 5,
+                      duration_count: 5,
+                      total_duration: 1500,
+                    },
+                    {
+                      date: '2026-11-02',
+                      hour: '10',
+                      is_error: 1,
+                      model: 'gemini-2.5-pro',
+                      server_index: 1,
+                      req_count: 2,
+                      duration_count: 0,
+                      total_duration: 0,
+                    },
+                  ]
+                : [],
+            }),
+          };
+          return stmt;
+        },
+      } as unknown as D1Database;
+
+      const env = { DB: mockDb };
+      const stats = await payloadLogger.getStats(env, 24, 'Asia/Shanghai');
+
+      expect(executedSql).toContain('GROUP BY');
+      expect(stats.totalLogs).toBe(7);
+      expect(stats.successCount).toBe(5);
+      expect(stats.errorCount).toBe(2);
+      expect(stats.sampleSize).toBe(5);
+      expect(stats.avgDurationMs).toBe(300);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

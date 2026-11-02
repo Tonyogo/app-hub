@@ -995,15 +995,31 @@ export class PayloadLogger {
 
     const earliestDate = trailingHours.length > 0 ? trailingHours[0].slice(0, 10) : '1970-01-01';
 
-    let records: Array<{
-      timestamp: string;
+    interface AggregatedStatsRow {
       date: string;
-      hour: string;
-      status: number;
-      duration: number | null;
+      hour: string | number;
+      is_error: number;
       model: string | null;
       server_index: number | null;
-    }> = [];
+      req_count: number;
+      duration_count: number;
+      total_duration: number;
+    }
+
+    interface StatsRecordRow {
+      timestamp?: string;
+      date: string;
+      hour: string | number;
+      is_error: boolean;
+      model: string | null;
+      server_index: number | null;
+      req_count?: number;
+      duration_count?: number;
+      total_duration?: number;
+      duration?: number | null;
+    }
+
+    let records: StatsRecordRow[] = [];
 
     const db = env?.DB ?? env?.LOGS_DB;
 
@@ -1011,29 +1027,28 @@ export class PayloadLogger {
       await this.ensureD1Schema(db);
       const stmt = db
         .prepare(
-          'SELECT timestamp, date, hour, status, duration_ms, original_model, target_model, server_index FROM request_logs WHERE date >= ?'
+          `SELECT date, hour,
+            CASE WHEN status >= 400 THEN 1 ELSE 0 END as is_error,
+            COALESCE(NULLIF(target_model, ''), NULLIF(original_model, ''), 'unknown') as model,
+            server_index,
+            COUNT(*) as req_count,
+            COUNT(duration_ms) as duration_count,
+            COALESCE(SUM(duration_ms), 0) as total_duration
+          FROM request_logs
+          WHERE date >= ?
+          GROUP BY date, hour, is_error, model, server_index`
         )
         .bind(earliestDate);
-      const res = await stmt.all<{
-        timestamp: string;
-        date: string;
-        hour: string;
-        status: number;
-        duration_ms?: number | null;
-        duration?: number | null;
-        original_model?: string | null;
-        target_model?: string | null;
-        model?: string | null;
-        server_index: number | null;
-      }>();
+      const res = await stmt.all<AggregatedStatsRow>();
       records = (res.results || []).map((r) => ({
-        timestamp: r.timestamp,
         date: r.date,
         hour: r.hour,
-        status: r.status,
-        duration: r.duration_ms ?? r.duration ?? null,
-        model: r.target_model || r.original_model || r.model || null,
+        is_error: r.is_error === 1 || Boolean(r.is_error),
+        model: r.model && r.model !== 'unknown' ? r.model : null,
         server_index: r.server_index,
+        req_count: r.req_count,
+        duration_count: r.duration_count,
+        total_duration: r.total_duration,
       }));
     } else {
       records = this.memoryStore
@@ -1042,7 +1057,7 @@ export class PayloadLogger {
           timestamp: r.timestamp,
           date: r.date,
           hour: r.hour,
-          status: r.status,
+          is_error: r.status >= 400,
           duration: r.durationMs,
           model: r.targetModel || r.originalModel || null,
           server_index: r.serverIndex ?? null,
@@ -1057,36 +1072,46 @@ export class PayloadLogger {
       const bucket = bucketMap.get(hourKey);
       if (!bucket) continue;
 
-      const isError = rec.status >= 400;
-      bucket.total++;
+      const isError = rec.is_error;
+      const reqCount = rec.req_count !== undefined ? rec.req_count : 1;
+      const durationCount =
+        rec.duration_count !== undefined
+          ? rec.duration_count
+          : isError ||
+              rec.duration === undefined ||
+              rec.duration === null ||
+              typeof rec.duration !== 'number'
+            ? 0
+            : 1;
+      const totalDuration =
+        rec.total_duration !== undefined
+          ? rec.total_duration
+          : isError ||
+              rec.duration === undefined ||
+              rec.duration === null ||
+              typeof rec.duration !== 'number'
+            ? 0
+            : rec.duration;
+
+      bucket.total += reqCount;
       if (isError) {
-        bucket.error++;
+        bucket.error += reqCount;
       } else {
-        bucket.success++;
-        if (
-          rec.duration !== undefined &&
-          rec.duration !== null &&
-          typeof rec.duration === 'number'
-        ) {
-          bucket.totalDuration += rec.duration;
-          bucket.durationCount++;
-        }
+        bucket.success += reqCount;
+        bucket.totalDuration += totalDuration;
+        bucket.durationCount += durationCount;
       }
 
       const modelName = rec.model || null;
       if (modelName) {
         if (!isError) {
-          bucket.models[modelName] = (bucket.models[modelName] || 0) + 1;
-          if (
-            rec.duration !== undefined &&
-            rec.duration !== null &&
-            typeof rec.duration === 'number'
-          ) {
+          bucket.models[modelName] = (bucket.models[modelName] || 0) + reqCount;
+          if (durationCount > 0) {
             if (!bucket.modelDurations[modelName]) {
               bucket.modelDurations[modelName] = { totalDuration: 0, durationCount: 0 };
             }
-            bucket.modelDurations[modelName].totalDuration += rec.duration;
-            bucket.modelDurations[modelName].durationCount++;
+            bucket.modelDurations[modelName].totalDuration += totalDuration;
+            bucket.modelDurations[modelName].durationCount += durationCount;
           }
         }
 
@@ -1114,19 +1139,13 @@ export class PayloadLogger {
         }
 
         const nodeMetric = bucket.modelNodes[baseModel][nodeKey];
-        nodeMetric.requests++;
+        nodeMetric.requests += reqCount;
         if (isError) {
-          nodeMetric.error++;
+          nodeMetric.error += reqCount;
         } else {
-          nodeMetric.success++;
-          if (
-            rec.duration !== undefined &&
-            rec.duration !== null &&
-            typeof rec.duration === 'number'
-          ) {
-            nodeMetric.totalDuration += rec.duration;
-            nodeMetric.durationCount++;
-          }
+          nodeMetric.success += reqCount;
+          nodeMetric.totalDuration += totalDuration;
+          nodeMetric.durationCount += durationCount;
         }
       }
     }

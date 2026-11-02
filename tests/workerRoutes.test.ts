@@ -721,4 +721,50 @@ describe('Worker Routes Integration', () => {
     expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
     expect(logsData.logs[0].reqPath).toBe('/v1/messages/count_tokens');
   });
+
+  it('streams log detail directly from R2 ReadableStream without JSON.parse in the worker', async () => {
+    const rawJson = JSON.stringify({
+      id: 'stream-log-1',
+      date: '2026-11-03',
+      hour: '10',
+      filename: '0001_stream-log-1.json',
+      status: 200,
+      clientRequest: { messages: [{ role: 'user', content: 'large payload' }] },
+      response: { id: 'res_1' },
+    });
+
+    let textCalled = false;
+    const mockR2 = {
+      get: async (key: string) => {
+        if (key === 'logs/2026-11-03/10/0001_stream-log-1.json') {
+          return {
+            body: new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(rawJson));
+                controller.close();
+              },
+            }),
+            text: async () => {
+              textCalled = true;
+              return rawJson;
+            },
+          };
+        }
+        return null;
+      },
+    } as unknown as R2Bucket;
+
+    const res = await app.request(
+      'http://localhost/api/admin/logs/2026-11-03/10/0001_stream-log-1.json',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      { ...env, STORAGE_BUCKET: mockR2 }
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/json');
+    expect(textCalled).toBe(false);
+    const parsed = (await res.json()) as { id: string; status: number };
+    expect(parsed.id).toBe('stream-log-1');
+    expect(parsed.status).toBe(200);
+  });
 });

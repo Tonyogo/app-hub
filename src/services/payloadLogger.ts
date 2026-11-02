@@ -663,6 +663,26 @@ export class PayloadLogger {
     };
   }
 
+  public async getLogDetailStream(
+    env: Env | undefined,
+    date: string,
+    hour: string,
+    filename: string
+  ): Promise<ReadableStream<Uint8Array> | null> {
+    const bucket = env?.STORAGE_BUCKET;
+    if (!bucket) return null;
+    const r2Key = `logs/${date}/${hour}/${filename}`;
+    try {
+      const obj = await bucket.get(r2Key);
+      if (obj && obj.body) {
+        return obj.body;
+      }
+    } catch (err) {
+      console.error('[PayloadLogger] error streaming detail from R2:', err);
+    }
+    return null;
+  }
+
   public async getLogDetail(
     env: Env | undefined,
     date: string,

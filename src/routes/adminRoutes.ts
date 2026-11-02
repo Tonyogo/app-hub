@@ -343,6 +343,14 @@ adminRoutes.get('/logs/:date/:hour/:filename', async (c) => {
   const hour = c.req.param('hour');
   const filename = c.req.param('filename');
 
+  const stream = await payloadLogger.getLogDetailStream(c.env, date, hour, filename);
+  if (stream) {
+    return new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
+  }
+
   const detail = await payloadLogger.getLogDetail(c.env, date, hour, filename);
   if (!detail) {
     return c.json({ error: 'Log not found' }, 404);

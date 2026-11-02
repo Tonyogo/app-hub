@@ -431,6 +431,32 @@ describe('Worker Routes Integration', () => {
     expect(forcedBody.nodes[0].status).toBe(500);
   });
 
+  it('rotates upstream node apiKeys across GET /api/admin/probe requests instead of pinning apiKeys[0]', async () => {
+    const multiKeyEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'https://upstream.example.com#name=Primary&keys=key-alpha|key-beta',
+    };
+    const usedAuthHeaders: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const headers = (init?.headers || {}) as Record<string, string>;
+      usedAuthHeaders.push(headers['x-api-key'] || '');
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+    });
+
+    await app.request(
+      'http://localhost/api/admin/probe?force=1',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      multiKeyEnv
+    );
+    await app.request(
+      'http://localhost/api/admin/probe?force=1',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      multiKeyEnv
+    );
+
+    expect(usedAuthHeaders).toEqual(['key-alpha', 'key-beta']);
+  });
+
   it('logs full JSON error body when upstream returns non-SSE 429/400 on a streaming request', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response(

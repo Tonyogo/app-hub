@@ -112,7 +112,7 @@ adminRoutes.get('/probe', async (c) => {
       };
 
       if (server.apiKeys && server.apiKeys.length > 0) {
-        const apiKey = server.apiKeys[0];
+        const apiKey = upstreamManager.pickApiKey(server, serverIndex, '');
         if (apiKey) {
           headers['authorization'] = `Bearer ${apiKey}`;
           headers['x-api-key'] = apiKey;

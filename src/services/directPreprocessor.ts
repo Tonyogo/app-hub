@@ -11,9 +11,15 @@ import { normalizeError } from '../utils/requestHelper';
 
 export class DirectPreprocessor {
   private roundRobinCounters: Map<string, number> = new Map();
+  private randomizeColdStart: boolean;
 
-  public resetCounters(): void {
+  constructor(options?: { randomizeColdStart?: boolean }) {
+    this.randomizeColdStart = options?.randomizeColdStart ?? true;
+  }
+
+  public resetCounters(options?: { randomizeColdStart?: boolean }): void {
     this.roundRobinCounters.clear();
+    this.randomizeColdStart = options?.randomizeColdStart ?? false;
   }
 
   public getModelMappingInfo(
@@ -32,10 +38,15 @@ export class DirectPreprocessor {
         if (Array.isArray(mapping)) {
           if (mapping.length === 0) return { targetModel: rawModel };
           if (mapping.length === 1) return { targetModel: mapping[0] };
-          const counter = this.roundRobinCounters.get(rawModel) || 0;
-          const chosen = mapping[counter % mapping.length];
+          const len = mapping.length;
+          const counter = !this.roundRobinCounters.has(rawModel)
+            ? this.randomizeColdStart
+              ? Math.floor(Math.random() * len)
+              : 0
+            : this.roundRobinCounters.get(rawModel)!;
+          const chosen = mapping[counter % len];
           if (advanceCounter) {
-            this.roundRobinCounters.set(rawModel, counter + 1);
+            this.roundRobinCounters.set(rawModel, (counter + 1) % len);
           }
           return { targetModel: chosen };
         }
@@ -44,10 +55,15 @@ export class DirectPreprocessor {
             if (mapping.targets.length === 1) {
               return { targetModel: mapping.targets[0], strategy: mapping.strategy };
             }
-            const counter = this.roundRobinCounters.get(rawModel) || 0;
-            const chosen = mapping.targets[counter % mapping.targets.length];
+            const len = mapping.targets.length;
+            const counter = !this.roundRobinCounters.has(rawModel)
+              ? this.randomizeColdStart
+                ? Math.floor(Math.random() * len)
+                : 0
+              : this.roundRobinCounters.get(rawModel)!;
+            const chosen = mapping.targets[counter % len];
             if (advanceCounter) {
-              this.roundRobinCounters.set(rawModel, counter + 1);
+              this.roundRobinCounters.set(rawModel, (counter + 1) % len);
             }
             return { targetModel: chosen, strategy: mapping.strategy };
           }

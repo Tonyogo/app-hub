@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { directPreprocessor } from '../src/services/directPreprocessor';
 import { configManager } from '../src/config/configManager';
 import {
@@ -211,5 +211,25 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.originalModel).toBe('gemini-2.5-pro');
     expect(res.targetModelName).toBe('gemini-flash-lite-latest');
     expect(res.targetPath).toBe('v1beta/models/gemini-flash-lite-latest:countTokens');
+  });
+
+  it('randomizes initial target model offset on cold start and rotates sequentially', async () => {
+    const cfg = await configManager.getConfig({
+      MODEL_MAPPINGS: JSON.stringify({
+        'claude-sonnet': {
+          targets: ['target-a', 'target-b', 'target-c'],
+        },
+      }),
+    });
+
+    const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.7);
+    directPreprocessor.resetCounters({ randomizeColdStart: true });
+
+    const first = directPreprocessor.getModelMappingInfo('claude-sonnet', cfg, true).targetModel;
+    const second = directPreprocessor.getModelMappingInfo('claude-sonnet', cfg, true).targetModel;
+    const third = directPreprocessor.getModelMappingInfo('claude-sonnet', cfg, true).targetModel;
+
+    expect([first, second, third]).toEqual(['target-c', 'target-a', 'target-b']);
+    randomSpy.mockRestore();
   });
 });

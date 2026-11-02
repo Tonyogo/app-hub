@@ -810,4 +810,32 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     // Original object must remain untouched
     expect((sharedMessage.content[1] as any).source.data).toBe('A'.repeat(300));
   });
+
+  it('registers AbortSignal listener once per stream and stops JSON.parse after reaching maxEvents', async () => {
+    const encoder = new TextEncoder();
+    const abortController = new AbortController();
+    const addListenerSpy = vi.spyOn(abortController.signal, 'addEventListener');
+    const parseSpy = vi.spyOn(JSON, 'parse');
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 10; i++) {
+          controller.enqueue(encoder.encode(`data: {"idx":${i}}\n\n`));
+        }
+        controller.close();
+      },
+    });
+
+    parseSpy.mockClear();
+    const events = await parseSseStreamToEvents(stream, 3, {
+      signal: abortController.signal,
+    });
+
+    expect(events).toHaveLength(3);
+    expect(addListenerSpy).toHaveBeenCalledTimes(1);
+    expect(parseSpy).toHaveBeenCalledTimes(3);
+
+    addListenerSpy.mockRestore();
+    parseSpy.mockRestore();
+  });
 });

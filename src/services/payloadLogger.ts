@@ -29,15 +29,14 @@ export async function parseSseStreamToEvents(
 
   const processLines = (lines: string[]) => {
     for (const rawLine of lines) {
+      if (events.length >= maxEvents) return;
       const line = rawLine.trim();
       if (line.startsWith('data:')) {
         const dataStr = line.slice(5).trim();
         if (!dataStr || dataStr === '[DONE]') continue;
         try {
           const parsed = JSON.parse(dataStr);
-          if (events.length < maxEvents) {
-            events.push(parsed);
-          }
+          events.push(parsed);
         } catch {
           // Non-JSON SSE data chunk ignored
         }
@@ -48,6 +47,18 @@ export async function parseSseStreamToEvents(
   const signal = options?.signal;
   const chunkTimeoutMs = options?.chunkTimeoutMs ?? 25_000;
 
+  let abortHandler: (() => void) | undefined;
+  const abortPromise = signal
+    ? new Promise<{ done: true; aborted: true }>((resolve) => {
+        if (signal.aborted) {
+          resolve({ done: true, aborted: true });
+        } else {
+          abortHandler = () => resolve({ done: true, aborted: true });
+          signal.addEventListener('abort', abortHandler, { once: true });
+        }
+      })
+    : null;
+
   try {
     while (true) {
       if (signal?.aborted) {
@@ -56,7 +67,6 @@ export async function parseSseStreamToEvents(
       }
 
       let timerId: ReturnType<typeof setTimeout> | undefined;
-      let abortHandler: (() => void) | undefined;
 
       const readPromise = reader.read();
 
@@ -65,17 +75,6 @@ export async function parseSseStreamToEvents(
           resolve({ done: true, timeout: true });
         }, chunkTimeoutMs);
       });
-
-      const abortPromise = signal
-        ? new Promise<{ done: true; aborted: true }>((resolve) => {
-            if (signal.aborted) {
-              resolve({ done: true, aborted: true });
-            } else {
-              abortHandler = () => resolve({ done: true, aborted: true });
-              signal.addEventListener('abort', abortHandler, { once: true });
-            }
-          })
-        : null;
 
       type ReadRaceResult =
         | ReadableStreamReadResult<Uint8Array>
@@ -88,7 +87,6 @@ export async function parseSseStreamToEvents(
       const result = await Promise.race(racers);
 
       if (timerId !== undefined) clearTimeout(timerId);
-      if (signal && abortHandler) signal.removeEventListener('abort', abortHandler);
 
       if ('timeout' in result || 'aborted' in result) {
         await reader.cancel().catch(() => {});
@@ -102,17 +100,27 @@ export async function parseSseStreamToEvents(
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
       processLines(lines);
+
+      if (events.length >= maxEvents) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
     }
 
     // Flush remaining buffer
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      const remainingLines = buffer.split('\n');
-      processLines(remainingLines);
+    if (events.length < maxEvents) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        const remainingLines = buffer.split('\n');
+        processLines(remainingLines);
+      }
     }
   } catch {
     // Stream read error or client abort
   } finally {
+    if (signal && abortHandler) {
+      signal.removeEventListener('abort', abortHandler);
+    }
     try {
       reader.releaseLock();
     } catch {

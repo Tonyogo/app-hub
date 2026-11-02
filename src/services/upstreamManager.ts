@@ -4,6 +4,7 @@ import { parseModelThinkingSuffix } from './modelThinkingHelper';
 interface WeightedSchedulerState {
   currentWeights: Map<number, number>;
   lastSelectedIndex?: number;
+  rotationOffset: number;
 }
 
 interface CircuitEntry {
@@ -15,16 +16,20 @@ interface CircuitEntry {
 }
 
 export class UpstreamManager {
-  private modelStates: Map<string, WeightedSchedulerState> = new Map();
-  private globalState: WeightedSchedulerState = { currentWeights: new Map() };
+  private poolStates: Map<string, WeightedSchedulerState> = new Map();
   private circuitMap: Map<number, CircuitEntry> = new Map();
   private keyCounters: Map<number, number> = new Map();
+  private randomizeColdStart: boolean;
 
-  public reset(): void {
-    this.modelStates.clear();
-    this.globalState = { currentWeights: new Map() };
+  constructor(options?: { randomizeColdStart?: boolean }) {
+    this.randomizeColdStart = options?.randomizeColdStart ?? true;
+  }
+
+  public reset(options?: { randomizeColdStart?: boolean }): void {
+    this.poolStates.clear();
     this.circuitMap.clear();
     this.keyCounters.clear();
+    this.randomizeColdStart = options?.randomizeColdStart ?? false;
   }
 
   public serverSupportsModel(
@@ -132,9 +137,15 @@ export class UpstreamManager {
     fallbackClientKey: string
   ): string {
     if (server?.apiKeys && server.apiKeys.length > 0) {
-      const counter = this.keyCounters.get(serverIndex) || 0;
-      const key = server.apiKeys[counter % server.apiKeys.length];
-      this.keyCounters.set(serverIndex, counter + 1);
+      const len = server.apiKeys.length;
+      let counter: number;
+      if (!this.keyCounters.has(serverIndex)) {
+        counter = this.randomizeColdStart ? Math.floor(Math.random() * len) : 0;
+      } else {
+        counter = this.keyCounters.get(serverIndex)!;
+      }
+      const key = server.apiKeys[counter % len];
+      this.keyCounters.set(serverIndex, (counter + 1) % len);
       return key;
     }
     return fallbackClientKey;
@@ -177,11 +188,17 @@ export class UpstreamManager {
     });
   }
 
-  private getOrCreateModelState(modelKey: string): WeightedSchedulerState {
-    let state = this.modelStates.get(modelKey);
+  private getOrCreatePoolState(poolKey: string, candidateCount: number): WeightedSchedulerState {
+    let state = this.poolStates.get(poolKey);
     if (!state) {
-      state = { currentWeights: new Map() };
-      this.modelStates.set(modelKey, state);
+      state = {
+        currentWeights: new Map(),
+        rotationOffset:
+          this.randomizeColdStart && candidateCount > 1
+            ? Math.floor(Math.random() * candidateCount)
+            : 0,
+      };
+      this.poolStates.set(poolKey, state);
     }
     return state;
   }
@@ -279,9 +296,8 @@ export class UpstreamManager {
     }
 
     // 3. Smooth Weighted Round-Robin (SWRR)
-    const modelKey = options?.model || options?.resolvedModel || options?.originalModel;
-    const stateKey = modelKey ? `model:${modelKey.trim().toLowerCase()}` : undefined;
-    const state = stateKey ? this.getOrCreateModelState(stateKey) : this.globalState;
+    const poolKey = 'pool:' + candidates.map((c) => `${c.serverIndex}:${c.weight || 1}`).join(',');
+    const state = this.getOrCreatePoolState(poolKey, candidates.length);
 
     const totalWeight = candidates.reduce((sum, c) => sum + (c.weight || 1), 0);
 
@@ -298,11 +314,12 @@ export class UpstreamManager {
     }
 
     // Step B: find candidate with max currentWeight
-    let bestCand = candidates[0];
+    const startIndex = state.rotationOffset % candidates.length;
+    let bestCand = candidates[startIndex];
     let maxWeight = state.currentWeights.get(bestCand.serverIndex)!;
 
     for (let i = 1; i < candidates.length; i++) {
-      const cand = candidates[i];
+      const cand = candidates[(startIndex + i) % candidates.length];
       const cur = state.currentWeights.get(cand.serverIndex)!;
       if (cur > maxWeight) {
         bestCand = cand;

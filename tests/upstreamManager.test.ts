@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { upstreamManager } from '../src/services/upstreamManager';
 import { UpstreamServerConfig } from '../src/types';
 
@@ -107,5 +107,65 @@ describe('UpstreamManager', () => {
     } finally {
       Date.now = realDateNow;
     }
+  });
+
+  it('shares SWRR state across different models and model-less requests when candidate pool is identical (1:1 ratio)', () => {
+    const equalServers: UpstreamServerConfig[] = [
+      { url: 'https://node1.example.com', weight: 1, enabled: true, type: 'direct' },
+      { url: 'https://node2.example.com', weight: 1, enabled: true, type: 'direct' },
+    ];
+
+    const picks = [
+      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-3.8-flash-high' })
+        .serverIndex,
+      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-flash-lite-latest' })
+        .serverIndex,
+      upstreamManager.getUpstreamServer(equalServers).serverIndex,
+      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-4-argon-high' }).serverIndex,
+    ];
+
+    expect(picks).toEqual([0, 1, 0, 1]);
+  });
+
+  it('randomizes initial node and API key offset on cold start while preserving strict round-robin within an isolate', () => {
+    const equalServers: UpstreamServerConfig[] = [
+      {
+        url: 'https://node1.example.com',
+        weight: 1,
+        enabled: true,
+        type: 'direct',
+        apiKeys: ['k0', 'k1', 'k2'],
+      },
+      {
+        url: 'https://node2.example.com',
+        weight: 1,
+        enabled: true,
+        type: 'direct',
+      },
+    ];
+
+    const randomSpy = vi.spyOn(Math, 'random');
+
+    // Simulate Isolate A cold start with random=0.8 (selects index 1 for 2 nodes, key index 2 for 3 keys)
+    randomSpy.mockReturnValue(0.8);
+    upstreamManager.reset({ randomizeColdStart: true });
+
+    const firstNode = upstreamManager.getUpstreamServer(equalServers, {
+      model: 'gemini-3.8-flash-high',
+    }).serverIndex;
+    const secondNode = upstreamManager.getUpstreamServer(equalServers, {
+      model: 'gemini-flash-lite-latest',
+    }).serverIndex;
+    expect([firstNode, secondNode]).toEqual([1, 0]);
+
+    const keyPicks = [
+      upstreamManager.pickApiKey(equalServers[0], 0, 'fallback'),
+      upstreamManager.pickApiKey(equalServers[0], 0, 'fallback'),
+      upstreamManager.pickApiKey(equalServers[0], 0, 'fallback'),
+      upstreamManager.pickApiKey(equalServers[0], 0, 'fallback'),
+    ];
+    expect(keyPicks).toEqual(['k2', 'k0', 'k1', 'k2']);
+
+    randomSpy.mockRestore();
   });
 });

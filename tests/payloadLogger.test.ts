@@ -641,9 +641,11 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
 
   it('reuses cached Intl.DateTimeFormat instances and builds hourKey without repeated constructor calls', async () => {
     const RealDateTimeFormat = Intl.DateTimeFormat;
-    const intlSpy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (...args) {
-      return Reflect.construct(RealDateTimeFormat, args);
-    } as any);
+    const intlSpy = vi
+      .spyOn(Intl, 'DateTimeFormat')
+      .mockImplementation((...args: Parameters<typeof Intl.DateTimeFormat>) => {
+        return Reflect.construct(RealDateTimeFormat, args);
+      });
     intlSpy.mockClear();
 
     // Call getStats twice with 10 records in memoryStore
@@ -680,30 +682,31 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
             bind: () => stmt,
             run: async () => ({ meta: { changes: 0 } }),
             all: async () => ({
-              results: sql.includes('request_logs') && !sql.includes('PRAGMA')
-                ? [
-                    {
-                      date: '2026-11-02',
-                      hour: '10',
-                      is_error: 0,
-                      model: 'claude-sonnet-4-5',
-                      server_index: 0,
-                      req_count: 5,
-                      duration_count: 5,
-                      total_duration: 1500,
-                    },
-                    {
-                      date: '2026-11-02',
-                      hour: '10',
-                      is_error: 1,
-                      model: 'gemini-2.5-pro',
-                      server_index: 1,
-                      req_count: 2,
-                      duration_count: 0,
-                      total_duration: 0,
-                    },
-                  ]
-                : [],
+              results:
+                sql.includes('request_logs') && !sql.includes('PRAGMA')
+                  ? [
+                      {
+                        date: '2026-11-02',
+                        hour: '10',
+                        is_error: 0,
+                        model: 'claude-sonnet-4-5',
+                        server_index: 0,
+                        req_count: 5,
+                        duration_count: 5,
+                        total_duration: 1500,
+                      },
+                      {
+                        date: '2026-11-02',
+                        hour: '10',
+                        is_error: 1,
+                        model: 'gemini-2.5-pro',
+                        server_index: 1,
+                        req_count: 2,
+                        duration_count: 0,
+                        total_duration: 0,
+                      },
+                    ]
+                  : [],
             }),
           };
           return stmt;
@@ -722,5 +725,54 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('deduplicates concurrent in-flight getStats requests and caches results for 3 seconds', async () => {
+    let queryCount = 0;
+    const mockDb = {
+      prepare: (sql: string) => {
+        const stmt = {
+          bind: () => stmt,
+          run: async () => ({ meta: { changes: 0 } }),
+          all: async () => {
+            if (
+              sql.includes('request_logs') &&
+              !sql.includes('PRAGMA') &&
+              !sql.includes('CREATE') &&
+              !sql.includes('DELETE')
+            ) {
+              queryCount++;
+              await new Promise((r) => setTimeout(r, 20));
+              return { results: [] };
+            }
+            return { results: [] };
+          },
+        };
+        return stmt;
+      },
+    } as unknown as D1Database;
+
+    const env = { DB: mockDb };
+    payloadLogger.clearStatsCache();
+
+    // 1. Concurrent requests share the same promise
+    const [res1, res2, res3] = await Promise.all([
+      payloadLogger.getStats(env, 'today', 'Asia/Shanghai'),
+      payloadLogger.getStats(env, 'today', 'Asia/Shanghai'),
+      payloadLogger.getStats(env, 'today', 'Asia/Shanghai'),
+    ]);
+
+    expect(queryCount).toBe(1);
+    expect(res1).toEqual(res2);
+    expect(res2).toEqual(res3);
+
+    // 2. Sequential call within 3 seconds uses memory cache
+    await payloadLogger.getStats(env, 'today', 'Asia/Shanghai');
+    expect(queryCount).toBe(1);
+
+    // 3. Cache invalidated on clearLogs
+    await payloadLogger.clearLogs(env);
+    await payloadLogger.getStats(env, 'today', 'Asia/Shanghai');
+    expect(queryCount).toBe(2);
   });
 });

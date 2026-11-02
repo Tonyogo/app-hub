@@ -142,10 +142,19 @@ export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
   private memoryStore: LogDetailRecord[] = [];
   private lastCleanupDate: string | null = null;
+  private statsCache = new Map<string, { timestamp: number; data: StatsResult }>();
+  private inFlightStats = new Map<string, Promise<StatsResult>>();
+  private static readonly STATS_CACHE_TTL_MS = 3000;
+
+  public clearStatsCache(): void {
+    this.statsCache.clear();
+    this.inFlightStats.clear();
+  }
 
   public resetMemoryStore(): void {
     this.memoryStore = [];
     this.lastCleanupDate = null;
+    this.clearStatsCache();
   }
 
   private async ensureD1Schema(db: D1Database): Promise<void> {
@@ -806,6 +815,7 @@ export class PayloadLogger {
   }
 
   public async clearLogs(env: Env | undefined, date?: string): Promise<{ deleted: number }> {
+    this.clearStatsCache();
     const db = env?.DB ?? env?.LOGS_DB;
     const bucket = env?.STORAGE_BUCKET;
 
@@ -919,6 +929,35 @@ export class PayloadLogger {
   }
 
   public async getStats(
+    env: Env | undefined,
+    rangeParam: number | 'today' = 'today',
+    timeZone: string = 'Asia/Shanghai'
+  ): Promise<StatsResult> {
+    const cacheKey = `${rangeParam}:${timeZone}`;
+    const now = Date.now();
+    const cached = this.statsCache.get(cacheKey);
+    if (cached && now - cached.timestamp < PayloadLogger.STATS_CACHE_TTL_MS) {
+      return cached.data;
+    }
+
+    const inFlight = this.inFlightStats.get(cacheKey);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const computePromise = this.computeStats(env, rangeParam, timeZone);
+    this.inFlightStats.set(cacheKey, computePromise);
+
+    try {
+      const data = await computePromise;
+      this.statsCache.set(cacheKey, { timestamp: Date.now(), data });
+      return data;
+    } finally {
+      this.inFlightStats.delete(cacheKey);
+    }
+  }
+
+  private async computeStats(
     env: Env | undefined,
     rangeParam: number | 'today' = 'today',
     timeZone: string = 'Asia/Shanghai'

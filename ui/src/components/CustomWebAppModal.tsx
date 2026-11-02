@@ -110,7 +110,8 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
           color,
           createdAt: appToEdit?.createdAt,
         },
-        effectiveKey
+        effectiveKey,
+        { skipRemoteSync: true }
       );
 
       onSave(saved);
@@ -131,7 +132,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
       const effectiveKey =
         adminKey ||
         (typeof localStorage !== 'undefined' ? localStorage.getItem('adminKey') || '' : '');
-      deleteCustomWebApp(appToEdit.id, effectiveKey);
+      deleteCustomWebApp(appToEdit.id, effectiveKey, { skipRemoteSync: true });
       if (onDelete) {
         onDelete(appToEdit.id);
       }

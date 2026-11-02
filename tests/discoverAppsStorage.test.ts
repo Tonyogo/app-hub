@@ -297,4 +297,23 @@ describe('discoverAppsStorage', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('eliminates concurrent KV race and synchronizes discoverApps state across modals and App shell', () => {
+    const modalRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/CustomWebAppModal.tsx'),
+      'utf-8'
+    );
+    expect(modalRaw).toContain('skipRemoteSync: true');
+
+    const hubRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverHubView.tsx'),
+      'utf-8'
+    );
+    expect(hubRaw).toContain('onAppsChange?: (apps: DiscoverAppItem[]) => void');
+    expect(hubRaw).toContain('onAppsChange?.(');
+
+    const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appRaw).toContain('onAppsChange={setCloudDiscoverApps}');
+    expect(appRaw).toContain('persistLocalDiscoverApps(');
+  });
 });

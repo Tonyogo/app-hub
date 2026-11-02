@@ -27,7 +27,14 @@ import type { DiscoverToolId } from './components/DiscoverHubView';
 import type { DiscoverAppItem } from './types/discoverApps';
 import type { CustomWebAppItem } from './types/customWebApps';
 import { syncCustomWebAppsFromRemote } from './utils/customWebAppsStorage';
-import { mergeBuiltinDiscoverApps } from './utils/discoverAppsStorage';
+import {
+  mergeBuiltinDiscoverApps,
+  upsertCustomAppInList,
+  deleteCustomAppInList,
+  saveRemoteDiscoverApps,
+  persistLocalDiscoverApps,
+  loadDiscoverApps,
+} from './utils/discoverAppsStorage';
 import { useTranslation } from './i18n/LanguageContext';
 import { useTheme } from './theme/ThemeContext';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
@@ -383,9 +390,12 @@ export default function App() {
         .then((data) => {
           if (data?.config) {
             syncEffortStateFromConfig(data.config);
-            if (data.config.discoverApps && Array.isArray(data.config.discoverApps)) {
-              setCloudDiscoverApps(mergeBuiltinDiscoverApps(data.config.discoverApps));
-            }
+            const mergedDiscover = mergeBuiltinDiscoverApps(
+              Array.isArray(data.config.discoverApps) ? data.config.discoverApps : [],
+              Array.isArray(data.config.customWebApps) ? data.config.customWebApps : undefined
+            );
+            persistLocalDiscoverApps(mergedDiscover);
+            setCloudDiscoverApps(mergedDiscover);
           }
         })
         .catch(() => {});
@@ -407,9 +417,12 @@ export default function App() {
           if (data.config.customWebApps) {
             syncCustomWebAppsFromRemote(data.config.customWebApps);
           }
-          if (data.config.discoverApps && Array.isArray(data.config.discoverApps)) {
-            setCloudDiscoverApps(mergeBuiltinDiscoverApps(data.config.discoverApps));
-          }
+          const mergedDiscover = mergeBuiltinDiscoverApps(
+            Array.isArray(data.config.discoverApps) ? data.config.discoverApps : [],
+            Array.isArray(data.config.customWebApps) ? data.config.customWebApps : undefined
+          );
+          persistLocalDiscoverApps(mergedDiscover);
+          setCloudDiscoverApps(mergedDiscover);
         }
         setIsAuthenticated(true);
         setAdminKey(keyToTest);
@@ -1332,6 +1345,7 @@ export default function App() {
                   <DiscoverHubView
                     adminKey={adminKey}
                     initialApps={cloudDiscoverApps}
+                    onAppsChange={setCloudDiscoverApps}
                     onSelectTool={handleSelectDiscoverTool}
                     onSelectCustomApp={handleSelectCustomApp}
                   />
@@ -1445,9 +1459,21 @@ export default function App() {
             onSave={(saved) => {
               setActiveEmbeddedApp(saved);
               setIsEditEmbeddedAppModalOpen(false);
+              const base = cloudDiscoverApps || loadDiscoverApps();
+              const updated = upsertCustomAppInList(base, {
+                ...saved,
+                type: 'custom',
+                enabled: true,
+              });
+              setCloudDiscoverApps(updated);
+              void saveRemoteDiscoverApps(updated, adminKey);
               setRefreshTrigger((prev) => prev + 1);
             }}
             onDelete={() => {
+              const base = cloudDiscoverApps || loadDiscoverApps();
+              const updated = deleteCustomAppInList(base, activeEmbeddedApp.id);
+              setCloudDiscoverApps(updated);
+              void saveRemoteDiscoverApps(updated, adminKey);
               setIsEditEmbeddedAppModalOpen(false);
               setActiveEmbeddedApp(null);
               setDiscoverSubView('hub');

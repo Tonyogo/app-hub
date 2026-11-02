@@ -90,8 +90,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
       await onSaveApps(updated);
     } else {
       await saveRemoteDiscoverApps(updated, adminKey);
+      onAppsUpdated();
     }
-    onAppsUpdated();
   };
 
   const handleToggle = async (id: string) => {
@@ -101,8 +101,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
       await onSaveApps(updated);
     } else {
       await saveRemoteDiscoverApps(updated, adminKey);
+      onAppsUpdated();
     }
-    onAppsUpdated();
   };
 
   const handleDelete = async (app: DiscoverAppItem) => {
@@ -117,8 +117,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         await onSaveApps(updated);
       } else {
         await saveRemoteDiscoverApps(updated, adminKey);
+        onAppsUpdated();
       }
-      onAppsUpdated();
     }
   };
 
@@ -134,8 +134,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         await onSaveApps(updated);
       } else {
         await saveRemoteDiscoverApps(updated, adminKey);
+        onAppsUpdated();
       }
-      onAppsUpdated();
     }
   };
 

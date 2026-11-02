@@ -41,6 +41,7 @@ export interface DiscoverHubViewProps {
   initialApps?: DiscoverAppItem[];
   onSelectTool: (tool: DiscoverToolId) => void;
   onSelectCustomApp?: (app: CustomWebAppItem) => void;
+  onAppsChange?: (apps: DiscoverAppItem[]) => void;
 }
 
 export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
@@ -48,6 +49,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   initialApps,
   onSelectTool,
   onSelectCustomApp,
+  onAppsChange,
 }) => {
   const { t } = useTranslation();
   const [apps, setApps] = useState<DiscoverAppItem[]>(() =>
@@ -65,21 +67,28 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
     fetchRemoteDiscoverApps(adminKey).then((remoteApps) => {
       if (remoteApps && remoteApps.length > 0) {
         setApps(remoteApps);
+        onAppsChange?.(remoteApps);
       }
     });
-  }, [adminKey, initialApps]);
+  }, [adminKey, initialApps, onAppsChange]);
 
   const refreshApps = () => {
     fetchRemoteDiscoverApps(adminKey).then((remoteApps) => {
       if (remoteApps && remoteApps.length > 0) {
         setApps(remoteApps);
+        onAppsChange?.(remoteApps);
       }
     });
   };
 
+  const applyAndSaveApps = async (nextApps: DiscoverAppItem[]) => {
+    setApps(nextApps);
+    onAppsChange?.(nextApps);
+    await saveRemoteDiscoverApps(nextApps, adminKey);
+  };
+
   const handleSaveApps = async (newApps: DiscoverAppItem[]) => {
-    setApps(newApps);
-    await saveRemoteDiscoverApps(newApps, adminKey);
+    await applyAndSaveApps(newApps);
   };
 
   const visibleApps = apps.filter((app) => app.enabled).sort((a, b) => a.order - b.order);
@@ -135,14 +144,12 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
       enabled: true,
       createdAt: savedApp.createdAt,
     });
-    setApps(updated);
-    await saveRemoteDiscoverApps(updated, adminKey);
+    await applyAndSaveApps(updated);
   };
 
   const handleDeleteCustomApp = async (appId: string) => {
     const updated = deleteCustomAppInList(apps, appId);
-    setApps(updated);
-    await saveRemoteDiscoverApps(updated, adminKey);
+    await applyAndSaveApps(updated);
   };
 
   const getHostname = (rawUrl?: string) => {

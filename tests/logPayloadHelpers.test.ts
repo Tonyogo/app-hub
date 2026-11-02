@@ -12,6 +12,7 @@ import {
   buildCompactLogDateOptions,
   buildLogHourOptions,
   buildLogStatusOptions,
+  resolveConversationMessageRole,
 } from '../ui/src/utils/logPayloadHelpers';
 
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
@@ -200,5 +201,22 @@ describe('logPayloadHelpers - buildLogDateOptions & buildLogHourOptions', () => 
       { value: '4xx', label: '4xx', badge: 1 },
       { value: '5xx', label: '5xx', badge: 1 },
     ]);
+  });
+});
+
+describe('logPayloadHelpers - resolveConversationMessageRole', () => {
+  it('maps system, assistant/model, and user roles accurately', () => {
+    expect(resolveConversationMessageRole('system')).toBe('system');
+    expect(resolveConversationMessageRole('System')).toBe('system');
+    expect(resolveConversationMessageRole('  SYSTEM  ')).toBe('system');
+    expect(resolveConversationMessageRole('assistant')).toBe('assistant');
+    expect(resolveConversationMessageRole('model')).toBe('assistant');
+    expect(resolveConversationMessageRole('  MODEL  ')).toBe('assistant');
+    expect(resolveConversationMessageRole('user')).toBe('user');
+    expect(resolveConversationMessageRole('User')).toBe('user');
+    expect(resolveConversationMessageRole('unknown_role')).toBe('user');
+    expect(resolveConversationMessageRole(undefined)).toBe('user');
+    expect(resolveConversationMessageRole(null)).toBe('user');
+    expect(resolveConversationMessageRole(123)).toBe('user');
   });
 });

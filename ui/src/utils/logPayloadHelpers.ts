@@ -375,3 +375,17 @@ export function buildLogHourOptions(
 
   return options;
 }
+
+export function resolveConversationMessageRole(rawRole: unknown): 'user' | 'assistant' | 'system' {
+  if (typeof rawRole !== 'string') {
+    return 'user';
+  }
+  const normalized = rawRole.trim().toLowerCase();
+  if (normalized === 'system') {
+    return 'system';
+  }
+  if (normalized === 'assistant' || normalized === 'model') {
+    return 'assistant';
+  }
+  return 'user';
+}

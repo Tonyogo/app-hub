@@ -94,7 +94,8 @@ export async function syncCustomWebAppsToRemote(
 
 export function saveCustomWebApp(
   app: Omit<CustomWebAppItem, 'id' | 'createdAt'> & { id?: string; createdAt?: number },
-  adminKey?: string
+  adminKey?: string,
+  options?: { skipRemoteSync?: boolean }
 ): CustomWebAppItem {
   const normalizedUrl = normalizeWebAppUrl(app.url);
   const existingList = loadCustomWebApps();
@@ -150,14 +151,18 @@ export function saveCustomWebApp(
     }
   }
 
-  if (adminKey) {
+  if (adminKey && !options?.skipRemoteSync) {
     syncCustomWebAppsToRemote(existingList, adminKey).catch(() => {});
   }
 
   return targetItem;
 }
 
-export function deleteCustomWebApp(id: string, adminKey?: string): void {
+export function deleteCustomWebApp(
+  id: string,
+  adminKey?: string,
+  options?: { skipRemoteSync?: boolean }
+): void {
   const existingList = loadCustomWebApps();
   const filtered = existingList.filter((item) => item.id !== id);
   const storage = getLocalStorage();
@@ -169,7 +174,7 @@ export function deleteCustomWebApp(id: string, adminKey?: string): void {
     }
   }
 
-  if (adminKey) {
+  if (adminKey && !options?.skipRemoteSync) {
     syncCustomWebAppsToRemote(filtered, adminKey).catch(() => {});
   }
 }

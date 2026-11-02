@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   DEFAULT_BUILTIN_APPS,
   sanitizeDiscoverAppsList,
@@ -8,7 +8,18 @@ import {
   reindexApps,
   upsertCustomAppInList,
   deleteCustomAppInList,
+  deriveCustomWebAppsFromDiscoverApps,
+  persistLocalDiscoverApps,
+  saveRemoteDiscoverApps,
+  loadDiscoverApps,
+  fetchRemoteDiscoverApps,
+  DISCOVER_APPS_STORAGE_KEY,
 } from '../ui/src/utils/discoverAppsStorage';
+import {
+  saveCustomWebApp,
+  deleteCustomWebApp,
+  CUSTOM_WEB_APPS_STORAGE_KEY,
+} from '../ui/src/utils/customWebAppsStorage';
 import { DiscoverAppItem } from '../ui/src/types/discoverApps';
 
 describe('discoverAppsStorage', () => {
@@ -172,5 +183,118 @@ describe('discoverAppsStorage', () => {
     list = deleteCustomAppInList(list, 'playground');
     expect(list.length).toBe(1);
     expect(list[0].id).toBe('playground');
+  });
+
+  it('derives customWebApps from discoverApps and reconciles orphaned customWebApps into mergeBuiltinDiscoverApps', () => {
+    const baseDiscover: DiscoverAppItem[] = [...DEFAULT_BUILTIN_APPS];
+    const orphanedCustom = [
+      {
+        id: 'app_orphan_1',
+        name: 'Zashboard',
+        url: 'https://zash.example.com',
+        description: 'Dashboard',
+        icon: 'Globe',
+        color: 'from-blue-500 to-cyan-600',
+        createdAt: 1700000000000,
+      },
+    ];
+
+    const merged = mergeBuiltinDiscoverApps(baseDiscover, orphanedCustom);
+    expect(merged).toHaveLength(2);
+    expect(merged[1]).toMatchObject({
+      id: 'app_orphan_1',
+      type: 'custom',
+      name: 'Zashboard',
+      url: 'https://zash.example.com',
+      enabled: true,
+      order: 1,
+    });
+
+    const derived = deriveCustomWebAppsFromDiscoverApps(merged);
+    expect(derived).toHaveLength(1);
+    expect(derived[0]).toMatchObject({
+      id: 'app_orphan_1',
+      name: 'Zashboard',
+      url: 'https://zash.example.com',
+    });
+  });
+
+  it('atomically sends both discoverApps and derived customWebApps in a single POST /api/admin/config call', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const apps = upsertCustomAppInList(DEFAULT_BUILTIN_APPS, {
+      id: 'app_atomic_1',
+      name: 'GT Hub',
+      url: 'https://gt.example.com',
+    });
+
+    const ok = await saveRemoteDiscoverApps(apps, 'secret-key');
+    expect(ok).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    const [url, reqInit] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/admin/config');
+    const body = JSON.parse(reqInit.body);
+    expect(body.discoverApps).toHaveLength(2);
+    expect(body.customWebApps).toHaveLength(1);
+    expect(body.customWebApps[0].id).toBe('app_atomic_1');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('persists and loads discover apps in local storage with custom app cache syncing', () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => store.set(key, String(val)),
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    };
+    vi.stubGlobal('localStorage', fakeStorage);
+
+    const apps = upsertCustomAppInList(DEFAULT_BUILTIN_APPS, {
+      id: 'app_local_1',
+      name: 'Local App',
+      url: 'https://local.example.com',
+    });
+
+    persistLocalDiscoverApps(apps);
+
+    expect(store.has(DISCOVER_APPS_STORAGE_KEY)).toBe(true);
+    expect(store.has(CUSTOM_WEB_APPS_STORAGE_KEY)).toBe(true);
+
+    const loaded = loadDiscoverApps();
+    expect(loaded).toHaveLength(2);
+    expect(loaded[1].id).toBe('app_local_1');
+
+    vi.unstubAllGlobals();
+  });
+
+  it('supports skipRemoteSync in saveCustomWebApp and deleteCustomWebApp', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    saveCustomWebApp(
+      {
+        id: 'app_skip_1',
+        name: 'Skip Sync App',
+        url: 'https://skip.example.com',
+      },
+      'admin-key',
+      { skipRemoteSync: true }
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    deleteCustomWebApp('app_skip_1', 'admin-key', { skipRemoteSync: true });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
   });
 });

@@ -1,8 +1,15 @@
 import defaultConfigJson from '../../../config/defaultConfig.json';
 import { DiscoverAppItem } from '../types/discoverApps';
-import { normalizeWebAppUrl } from './customWebAppsStorage';
+import { CustomWebAppItem } from '../types/customWebApps';
+import {
+  normalizeWebAppUrl,
+  CUSTOM_WEB_APPS_STORAGE_KEY,
+  loadCustomWebApps,
+} from './customWebAppsStorage';
 
 export { normalizeWebAppUrl };
+
+export const DISCOVER_APPS_STORAGE_KEY = 'discover_apps_cache';
 
 const rawDefaultDiscoverApps: DiscoverAppItem[] = Array.isArray(defaultConfigJson.discoverApps)
   ? (defaultConfigJson.discoverApps as DiscoverAppItem[])
@@ -35,6 +42,8 @@ export const DEFAULT_DISCOVER_APPS: DiscoverAppItem[] = [
   ...rawDefaultCustomApps.map((a, i) => ({ ...a, order: DEFAULT_BUILTIN_APPS.length + i })),
 ];
 
+const getLocalStorage = (): any => (globalThis as any).localStorage;
+
 export function sanitizeDiscoverAppsList(apps: DiscoverAppItem[]): DiscoverAppItem[] {
   if (!Array.isArray(apps)) return [];
   return apps.filter((app) => !(app.type === 'builtin' && app.id !== 'playground'));
@@ -47,11 +56,52 @@ export function reindexApps(apps: DiscoverAppItem[]): DiscoverAppItem[] {
   }));
 }
 
-export function mergeBuiltinDiscoverApps(existingApps: DiscoverAppItem[]): DiscoverAppItem[] {
-  if (!Array.isArray(existingApps) || existingApps.length === 0) {
-    return [...DEFAULT_DISCOVER_APPS];
+export function deriveCustomWebAppsFromDiscoverApps(apps: DiscoverAppItem[]): CustomWebAppItem[] {
+  if (!Array.isArray(apps)) return [];
+  return apps
+    .filter((a) => a.type === 'custom')
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      url: a.url || '',
+      description: a.description?.trim() ? a.description.trim() : undefined,
+      icon: a.icon || 'Globe',
+      color: a.color || 'from-orange-500 to-amber-600',
+      ...(a.useGateway !== undefined ? { useGateway: a.useGateway } : {}),
+      createdAt: a.createdAt || Date.now(),
+    }));
+}
+
+export function persistLocalDiscoverApps(apps: DiscoverAppItem[]): DiscoverAppItem[] {
+  const normalized = reindexApps(apps);
+  const storage = getLocalStorage();
+  if (storage) {
+    try {
+      storage.setItem(DISCOVER_APPS_STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      // ignore potential quota error
+    }
+    try {
+      const customApps = deriveCustomWebAppsFromDiscoverApps(normalized);
+      storage.setItem(CUSTOM_WEB_APPS_STORAGE_KEY, JSON.stringify(customApps));
+    } catch {
+      // ignore potential quota error
+    }
   }
-  const result = sanitizeDiscoverAppsList(existingApps);
+  return normalized;
+}
+
+export function mergeBuiltinDiscoverApps(
+  existingApps: DiscoverAppItem[],
+  customWebApps?: CustomWebAppItem[]
+): DiscoverAppItem[] {
+  let result: DiscoverAppItem[];
+  if (!Array.isArray(existingApps) || existingApps.length === 0) {
+    result = [...DEFAULT_DISCOVER_APPS];
+  } else {
+    result = sanitizeDiscoverAppsList(existingApps);
+  }
+
   for (const builtin of DEFAULT_BUILTIN_APPS) {
     const found = result.some((a) => a.id === builtin.id);
     if (!found) {
@@ -66,6 +116,46 @@ export function mergeBuiltinDiscoverApps(existingApps: DiscoverAppItem[]): Disco
       }
     }
   }
+
+  if (Array.isArray(customWebApps)) {
+    for (const custom of customWebApps) {
+      if (!custom || !custom.id) continue;
+      let customNormUrl = '';
+      try {
+        customNormUrl = custom.url ? normalizeWebAppUrl(custom.url) : '';
+      } catch {
+        customNormUrl = custom.url || '';
+      }
+      const exists = result.some((a) => {
+        if (a.id === custom.id) return true;
+        if (customNormUrl && a.url) {
+          try {
+            return normalizeWebAppUrl(a.url) === customNormUrl;
+          } catch {
+            return a.url === customNormUrl;
+          }
+        }
+        return false;
+      });
+      if (!exists) {
+        result.push({
+          id: custom.id,
+          type: 'custom',
+          name: custom.name ? custom.name.trim() : 'Custom App',
+          description: custom.description?.trim() ? custom.description.trim() : undefined,
+          icon: custom.icon || 'Globe',
+          color: custom.color || 'from-orange-500 to-amber-600',
+          badge: undefined,
+          enabled: true,
+          order: result.length,
+          url: customNormUrl || custom.url || '',
+          useGateway: custom.useGateway,
+          createdAt: custom.createdAt || Date.now(),
+        });
+      }
+    }
+  }
+
   return reindexApps(result);
 }
 
@@ -148,33 +238,37 @@ export function deleteCustomAppInList(apps: DiscoverAppItem[], id: string): Disc
 }
 
 export async function fetchRemoteDiscoverApps(adminKey?: string): Promise<DiscoverAppItem[]> {
-  if (typeof fetch === 'undefined') return [...DEFAULT_DISCOVER_APPS];
+  if (typeof fetch === 'undefined') return loadDiscoverApps();
   try {
     const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
     const res = await fetch('/api/admin/status', { headers });
     if (res.ok) {
       const data = (await res.json().catch(() => ({}))) as any;
-      if (
-        data?.config?.discoverApps &&
-        Array.isArray(data.config.discoverApps) &&
-        data.config.discoverApps.length > 0
-      ) {
-        return mergeBuiltinDiscoverApps(data.config.discoverApps);
+      if (data?.config) {
+        const rawDiscover = Array.isArray(data.config.discoverApps)
+          ? (data.config.discoverApps as DiscoverAppItem[])
+          : [];
+        const rawCustom = Array.isArray(data.config.customWebApps)
+          ? (data.config.customWebApps as CustomWebAppItem[])
+          : undefined;
+        const merged = mergeBuiltinDiscoverApps(rawDiscover, rawCustom);
+        persistLocalDiscoverApps(merged);
+        return merged;
       }
     }
   } catch {
     // network failure fallback
   }
-  return [...DEFAULT_DISCOVER_APPS];
+  return loadDiscoverApps();
 }
 
 export async function saveRemoteDiscoverApps(
   apps: DiscoverAppItem[],
   adminKey?: string
 ): Promise<boolean> {
+  const normalized = persistLocalDiscoverApps(apps);
   if (typeof fetch === 'undefined') return false;
   try {
-    const normalized = reindexApps(apps);
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -184,7 +278,10 @@ export async function saveRemoteDiscoverApps(
     const res = await fetch('/api/admin/config', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ discoverApps: normalized }),
+      body: JSON.stringify({
+        discoverApps: normalized,
+        customWebApps: deriveCustomWebAppsFromDiscoverApps(normalized),
+      }),
     });
     return res.ok;
   } catch {
@@ -192,9 +289,25 @@ export async function saveRemoteDiscoverApps(
   }
 }
 
-// In-memory / remote backward compatibility helpers
+// Local cache / remote backward compatibility helpers
 export function loadDiscoverApps(): DiscoverAppItem[] {
-  return [...DEFAULT_DISCOVER_APPS];
+  const storage = getLocalStorage();
+  const customWebApps = loadCustomWebApps();
+  if (!storage) {
+    return mergeBuiltinDiscoverApps([...DEFAULT_DISCOVER_APPS], customWebApps);
+  }
+  try {
+    const raw = storage.getItem(DISCOVER_APPS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return mergeBuiltinDiscoverApps(parsed, customWebApps);
+      }
+    }
+  } catch {
+    // fallback
+  }
+  return mergeBuiltinDiscoverApps([...DEFAULT_DISCOVER_APPS], customWebApps);
 }
 
 export function saveDiscoverApps(apps: DiscoverAppItem[], adminKey?: string): void {
@@ -202,6 +315,7 @@ export function saveDiscoverApps(apps: DiscoverAppItem[], adminKey?: string): vo
 }
 
 export function resetDiscoverAppsToDefault(adminKey?: string): DiscoverAppItem[] {
+  persistLocalDiscoverApps(DEFAULT_DISCOVER_APPS);
   saveRemoteDiscoverApps(DEFAULT_DISCOVER_APPS, adminKey).catch(() => {});
   return [...DEFAULT_DISCOVER_APPS];
 }
@@ -211,13 +325,15 @@ export function moveDiscoverApp(
   direction: 'up' | 'down',
   adminKey?: string
 ): DiscoverAppItem[] {
-  const updated = moveAppInList(DEFAULT_DISCOVER_APPS, id, direction);
+  const current = loadDiscoverApps();
+  const updated = moveAppInList(current, id, direction);
   saveRemoteDiscoverApps(updated, adminKey).catch(() => {});
   return updated;
 }
 
 export function toggleDiscoverAppVisibility(id: string, adminKey?: string): DiscoverAppItem[] {
-  const updated = toggleAppVisibilityInList(DEFAULT_DISCOVER_APPS, id);
+  const current = loadDiscoverApps();
+  const updated = toggleAppVisibilityInList(current, id);
   saveRemoteDiscoverApps(updated, adminKey).catch(() => {});
   return updated;
 }
@@ -226,13 +342,15 @@ export function saveOrUpdateCustomApp(
   app: Partial<DiscoverAppItem>,
   adminKey?: string
 ): DiscoverAppItem[] {
-  const updated = upsertCustomAppInList(DEFAULT_DISCOVER_APPS, app);
+  const current = loadDiscoverApps();
+  const updated = upsertCustomAppInList(current, app);
   saveRemoteDiscoverApps(updated, adminKey).catch(() => {});
   return updated;
 }
 
 export function deleteCustomApp(id: string, adminKey?: string): DiscoverAppItem[] {
-  const updated = deleteCustomAppInList(DEFAULT_DISCOVER_APPS, id);
+  const current = loadDiscoverApps();
+  const updated = deleteCustomAppInList(current, id);
   saveRemoteDiscoverApps(updated, adminKey).catch(() => {});
   return updated;
 }

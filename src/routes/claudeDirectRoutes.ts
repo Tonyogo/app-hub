@@ -12,7 +12,6 @@ import {
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   maskApiKey,
-  sanitizeData,
   scheduleBackgroundTask,
 } from '../utils/requestHelper';
 
@@ -48,8 +47,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
     );
   }
 
-  const clientReqSnapshot =
-    config.enableTransactionLogs !== false ? sanitizeData(claudeBody) : null;
+  const clientReqSnapshot = config.enableTransactionLogs !== false ? claudeBody : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);
@@ -314,8 +312,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     );
   }
 
-  const clientReqSnapshot =
-    config.enableTransactionLogs !== false ? sanitizeData(claudeBody) : null;
+  const clientReqSnapshot = config.enableTransactionLogs !== false ? claudeBody : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);

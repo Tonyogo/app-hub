@@ -775,4 +775,39 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     await payloadLogger.getStats(env, 'today', 'Asia/Shanghai');
     expect(queryCount).toBe(2);
   });
+
+  it('memoizes shared object subtrees in sanitizeData and skips regex replacement on benign strings', async () => {
+    const sharedMessage = {
+      role: 'user',
+      content: [
+        {
+          type: 'text',
+          text: ' Benign code block '.repeat(500),
+        },
+        {
+          type: 'image',
+          source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(300) },
+        },
+      ],
+    };
+
+    const clientReq = {
+      model: 'claude-3-5-sonnet',
+      messages: [sharedMessage],
+    };
+    const upstreamReq = {
+      model: 'claude-sonnet-4-5',
+      messages: [sharedMessage],
+    };
+
+    const memo = new WeakMap<object, unknown>();
+    const sClient = sanitizeData(clientReq, 0, memo);
+    const sUpstream = sanitizeData(upstreamReq, 0, memo);
+
+    // Shared message reference must return the exact same sanitized object instance from memo
+    expect(sClient.messages[0]).toBe(sUpstream.messages[0]);
+    expect(sClient.messages[0].content[1].source.data).toBe('[base64_data_omitted]');
+    // Original object must remain untouched
+    expect((sharedMessage.content[1] as any).source.data).toBe('A'.repeat(300));
+  });
 });

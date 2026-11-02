@@ -12,7 +12,6 @@ import {
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   maskApiKey,
-  sanitizeData,
   scheduleBackgroundTask,
   stripKeyQueryParam,
 } from '../utils/requestHelper';
@@ -36,7 +35,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   }
 
   const clientReqSnapshot =
-    config.enableTransactionLogs !== false && body !== undefined ? sanitizeData(body) : null;
+    config.enableTransactionLogs !== false && body !== undefined ? body : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
   const account = maskApiKey(clientKey);

@@ -170,10 +170,19 @@ export function maskApiKey(key?: string | null): string | null {
   return `${trimmed.slice(0, 6)}...${trimmed.slice(-4)}`;
 }
 
-export function sanitizeData(data: any, depth: number = 0): any {
+const SENSITIVE_STRING_HINT_RE = /[?&]key=|bearer\s/i;
+
+export function sanitizeData(
+  data: any,
+  depth: number = 0,
+  memo: WeakMap<object, any> = new WeakMap()
+): any {
   if (!data || depth > 12) return data;
 
   if (typeof data === 'string') {
+    if (!SENSITIVE_STRING_HINT_RE.test(data)) {
+      return data;
+    }
     return data
       .replace(/([?&]key=)[^&\s]+/gi, '$1***')
       .replace(/(bearer\s+)[A-Za-z0-9_\-\.]+/gi, '$1***');
@@ -183,11 +192,21 @@ export function sanitizeData(data: any, depth: number = 0): any {
     return data;
   }
 
+  if (memo.has(data)) {
+    return memo.get(data);
+  }
+
   if (Array.isArray(data)) {
-    return data.map((item) => sanitizeData(item, depth + 1));
+    const arrResult: any[] = [];
+    memo.set(data, arrResult);
+    for (let i = 0; i < data.length; i++) {
+      arrResult.push(sanitizeData(data[i], depth + 1, memo));
+    }
+    return arrResult;
   }
 
   const sanitized: Record<string, any> = {};
+  memo.set(data, sanitized);
   for (const [k, v] of Object.entries(data)) {
     const kLower = k.toLowerCase();
     if (
@@ -199,14 +218,14 @@ export function sanitizeData(data: any, depth: number = 0): any {
       if (/^bearer\s+/i.test(v)) {
         sanitized[k] = 'Bearer ***';
       } else {
-        sanitized[k] = sanitizeData(v, depth + 1);
+        sanitized[k] = sanitizeData(v, depth + 1, memo);
       }
     } else if (
       (k === 'source' || k === 'inlineData' || k === 'inline_data') &&
       v &&
       typeof v === 'object'
     ) {
-      const cloned = sanitizeData(v, depth + 1);
+      const cloned = sanitizeData(v, depth + 1, memo);
       if (typeof cloned.data === 'string' && cloned.data.length > 256) {
         cloned.data = '[base64_data_omitted]';
       }
@@ -219,7 +238,7 @@ export function sanitizeData(data: any, depth: number = 0): any {
     ) {
       sanitized[k] = '[base64_data_omitted]';
     } else {
-      sanitized[k] = sanitizeData(v, depth + 1);
+      sanitized[k] = sanitizeData(v, depth + 1, memo);
     }
   }
 

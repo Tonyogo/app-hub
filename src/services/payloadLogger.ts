@@ -288,16 +288,17 @@ export class PayloadLogger {
 
       const account = params.account || null;
 
-      const clientRequest = sanitizeData(params.clientRequest) ?? null;
-      const upstreamRequest = sanitizeData(params.upstreamRequest) ?? null;
-      const response = sanitizeData(params.response) ?? null;
+      const sanitizeMemo = new WeakMap<object, unknown>();
+      const clientRequest = sanitizeData(params.clientRequest, 0, sanitizeMemo) ?? null;
+      const upstreamRequest = sanitizeData(params.upstreamRequest, 0, sanitizeMemo) ?? null;
+      const response = sanitizeData(params.response, 0, sanitizeMemo) ?? null;
 
       const rawReqObj = clientRequest ?? upstreamRequest;
       let reqSize = 0;
       if (rawReqObj !== undefined && rawReqObj !== null) {
         try {
           const raw = typeof rawReqObj === 'string' ? rawReqObj : JSON.stringify(rawReqObj);
-          reqSize = new TextEncoder().encode(raw).length;
+          reqSize = raw.length;
         } catch {
           reqSize = 0;
         }
@@ -308,7 +309,7 @@ export class PayloadLogger {
       if (rawResObj !== undefined && rawResObj !== null) {
         try {
           const raw = typeof rawResObj === 'string' ? rawResObj : JSON.stringify(rawResObj);
-          resSize = new TextEncoder().encode(raw).length;
+          resSize = raw.length;
         } catch {
           resSize = 0;
         }

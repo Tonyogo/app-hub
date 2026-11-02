@@ -13,6 +13,7 @@ import {
 import MessageBubble, { ChatMessage, ParsedBlock } from './chat/MessageBubble';
 import MarkdownContent from './chat/MarkdownContent';
 import { useTranslation } from '../i18n/LanguageContext';
+import { resolveConversationMessageRole } from '../utils/logPayloadHelpers';
 
 interface ConversationViewProps {
   log: any;
@@ -79,14 +80,13 @@ export default function ConversationView({ log }: ConversationViewProps) {
     const messages: ChatMessage[] = [];
     if (Array.isArray(clientReq.messages)) {
       clientReq.messages.forEach((msg: any) => {
-        const role = msg.role === 'assistant' ? 'assistant' : 'user';
+        const role = resolveConversationMessageRole(msg.role);
         const blocks = parseContentToBlocks(msg.content);
         messages.push({ role, blocks, raw: msg });
       });
     } else if (Array.isArray(clientReq.contents)) {
       clientReq.contents.forEach((contentItem: any) => {
-        const role =
-          contentItem.role === 'model' || contentItem.role === 'assistant' ? 'assistant' : 'user';
+        const role = resolveConversationMessageRole(contentItem.role);
         const blocks = parseGeminiPartsToBlocks(contentItem.parts);
         messages.push({ role, blocks, raw: contentItem });
       });

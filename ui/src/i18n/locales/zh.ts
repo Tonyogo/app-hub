@@ -326,6 +326,7 @@ export const zh: Translations = {
     expand: '展开',
     assistant: 'AI Assistant',
     user: 'User',
+    system: 'System',
     scrollToTop: '回到最前',
     scrollToBottom: '跳到最后',
     payloadSize: '体积大小',

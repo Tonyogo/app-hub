@@ -329,6 +329,7 @@ export const en = {
     expand: 'Expand',
     assistant: 'AI Assistant',
     user: 'User',
+    system: 'System',
     scrollToTop: 'Scroll to Top',
     scrollToBottom: 'Scroll to Bottom',
     payloadSize: 'Payload Size',

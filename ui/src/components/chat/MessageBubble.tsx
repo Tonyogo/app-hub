@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Sparkles, Copy, Check, FileText, Image as ImageIcon } from 'lucide-react';
+import { User, Sparkles, Copy, Check, FileText, Image as ImageIcon, Shield } from 'lucide-react';
 import MarkdownContent from './MarkdownContent';
 import ThinkingBlock from './ThinkingBlock';
 import ToolCallCard from './ToolCallCard';
@@ -29,7 +29,8 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
-  const isAssistant = message.role === 'assistant';
+  const isSystem = message.role === 'system';
+  const isRightAligned = isUser || isSystem;
 
   const extractPlainText = () => {
     return message.blocks
@@ -56,27 +57,37 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
 
   return (
     <div
-      className={`flex flex-col mb-5 w-full min-w-0 group ${isUser ? 'items-end' : 'items-start'}`}
+      className={`flex flex-col mb-5 w-full min-w-0 group ${isRightAligned ? 'items-end' : 'items-start'}`}
     >
       {/* Role Header */}
       <div
         className={`flex items-center space-x-2 text-xs font-mono select-none mb-1.5 ${
-          isUser ? 'flex-row-reverse space-x-reverse' : ''
+          isRightAligned ? 'flex-row-reverse space-x-reverse' : ''
         }`}
       >
         <div
           className={`w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs ${
-            isUser
+            isRightAligned
               ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
               : 'bg-purple-500/15 border-purple-500/30 text-purple-600 dark:text-purple-400'
           }`}
         >
-          {isUser ? <User className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+          {isSystem ? (
+            <Shield className="w-3.5 h-3.5" />
+          ) : isUser ? (
+            <User className="w-3.5 h-3.5" />
+          ) : (
+            <Sparkles className="w-3.5 h-3.5" />
+          )}
         </div>
         <span
-          className={`font-semibold tracking-wide ${isUser ? 'text-indigo-700 dark:text-indigo-300' : 'text-purple-700 dark:text-purple-300'}`}
+          className={`font-semibold tracking-wide ${isRightAligned ? 'text-indigo-700 dark:text-indigo-300' : 'text-purple-700 dark:text-purple-300'}`}
         >
-          {isUser ? t('logs.user', 'User') : t('logs.assistant', 'Claude Assistant')}
+          {isSystem
+            ? t('logs.system', 'System')
+            : isUser
+              ? t('logs.user', 'User')
+              : t('logs.assistant', 'Claude Assistant')}
         </span>
 
         <button
@@ -91,7 +102,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
       {/* Bubble Container */}
       <div
         className={`rounded-2xl p-4 sm:p-5 border transition-all min-w-0 ${
-          isUser
+          isRightAligned
             ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-500/25 rounded-tr-xs text-[var(--text-primary)] dark:text-slate-100 shadow-xs backdrop-blur-xs selection:bg-indigo-500 selection:text-white'
             : 'w-full bg-[var(--bg-surface)] dark:bg-[var(--bg-surface)]/95 border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-xs text-[var(--text-primary)] dark:text-slate-200 shadow-xs'
         }`}

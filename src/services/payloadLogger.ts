@@ -123,6 +123,21 @@ export async function parseSseStreamToEvents(
   return events;
 }
 
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+export function getSharedDateTimeFormatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const cacheKey = `${locale}:${JSON.stringify(options)}`;
+  let formatter = formatterCache.get(cacheKey);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    formatterCache.set(cacheKey, formatter);
+  }
+  return formatter;
+}
+
 export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
   private memoryStore: LogDetailRecord[] = [];
@@ -183,7 +198,7 @@ export class PayloadLogger {
   public async saveTransaction(env: Env | undefined, params: SaveTransactionParams): Promise<void> {
     try {
       const timeZone = params.timeZone || 'Asia/Shanghai';
-      const formatter = new Intl.DateTimeFormat('en-US', {
+      const formatter = getSharedDateTimeFormatter('en-US', {
         timeZone,
         year: 'numeric',
         month: '2-digit',
@@ -833,7 +848,7 @@ export class PayloadLogger {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    const formatter = new Intl.DateTimeFormat('en-US', {
+    const formatter = getSharedDateTimeFormatter('en-US', {
       timeZone,
       year: 'numeric',
       month: '2-digit',
@@ -874,7 +889,7 @@ export class PayloadLogger {
 
   private getHourKey(dateObj: Date = new Date(), timeZone: string = 'Asia/Shanghai'): string {
     try {
-      const formatter = new Intl.DateTimeFormat('sv-SE', {
+      const formatter = getSharedDateTimeFormatter('sv-SE', {
         timeZone,
         year: 'numeric',
         month: '2-digit',
@@ -913,7 +928,7 @@ export class PayloadLogger {
 
     if (rangeParam === 'today') {
       try {
-        const formatter = new Intl.DateTimeFormat('en-US', {
+        const formatter = getSharedDateTimeFormatter('en-US', {
           timeZone,
           year: 'numeric',
           month: '2-digit',
@@ -1035,8 +1050,10 @@ export class PayloadLogger {
     }
 
     for (const rec of records) {
-      const dateObj = rec.timestamp ? new Date(rec.timestamp) : new Date();
-      const hourKey = this.getHourKey(dateObj, timeZone);
+      const hourKey =
+        rec.date && rec.hour !== undefined && rec.hour !== null
+          ? `${rec.date} ${String(rec.hour).padStart(2, '0')}:00`
+          : this.getHourKey(rec.timestamp ? new Date(rec.timestamp) : new Date(), timeZone);
       const bucket = bucketMap.get(hourKey);
       if (!bucket) continue;
 

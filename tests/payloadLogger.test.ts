@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { maskApiKey, sanitizeData } from '../src/utils/requestHelper';
 import { payloadLogger, parseSseStreamToEvents } from '../src/services/payloadLogger';
 import { configManager } from '../src/config/configManager';
@@ -637,5 +637,34 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(d1Result.total).toBe(2);
     expect(d1Result.page).toBe(1);
     expect(d1Result.logs).toHaveLength(1);
+  });
+
+  it('reuses cached Intl.DateTimeFormat instances and builds hourKey without repeated constructor calls', async () => {
+    const RealDateTimeFormat = Intl.DateTimeFormat;
+    const intlSpy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (...args) {
+      return Reflect.construct(RealDateTimeFormat, args);
+    } as any);
+    intlSpy.mockClear();
+
+    // Call getStats twice with 10 records in memoryStore
+    for (let i = 0; i < 10; i++) {
+      await payloadLogger.saveTransaction(undefined, {
+        transactionId: `tx-perf-${i}`,
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        status: 200,
+        durationMs: 100,
+        reqPath: '/v1/messages',
+        timeZone: 'Asia/Shanghai',
+      });
+    }
+
+    intlSpy.mockClear();
+    await (payloadLogger as any).getStats(undefined, 6, 'Asia/Shanghai');
+
+    // Should NOT instantiate Intl.DateTimeFormat for each of the 10 records
+    // Only a minimal number of formatters for trailingHours generation should be instantiated once
+    expect(intlSpy.mock.calls.length).toBeLessThanOrEqual(2);
+    intlSpy.mockRestore();
   });
 });

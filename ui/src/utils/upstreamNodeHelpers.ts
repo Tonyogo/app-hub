@@ -152,7 +152,7 @@ export function calculateUpstreamNodeSummary(
     const url = server.url || '';
     const host = extractHost(url);
     const name = resolveServerDisplayName(server, serverIndex);
-    const type = server.type === 'direct' ? 'direct' : 'proxy';
+    const type = server.type === 'proxy' ? 'proxy' : 'direct';
     const weight = typeof server.weight === 'number' ? server.weight : 1;
     const effectivePercent =
       typeof server.effectivePercent === 'number' ? server.effectivePercent : 0;

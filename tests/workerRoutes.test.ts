@@ -1098,9 +1098,7 @@ describe('Worker Routes Integration', () => {
         if (urlStr.includes('/v1beta/models')) {
           return new Response(
             JSON.stringify({
-              models: [
-                { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
-              ],
+              models: [{ name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' }],
             }),
             {
               status: 200,

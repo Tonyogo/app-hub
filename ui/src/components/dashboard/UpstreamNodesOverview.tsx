@@ -132,6 +132,17 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] shrink-0">
                     {t('dashboard.nodeWeightLabel', '权重')}: {node.weight}
                   </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 border ${
+                      node.type === 'proxy'
+                        ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
+                        : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border-transparent'
+                    }`}
+                  >
+                    {node.type === 'proxy'
+                      ? t('config.serverTypeProxy', '代理模式 (Proxy)')
+                      : t('config.serverTypeDirect', '直连模式 (Direct)')}
+                  </span>
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">

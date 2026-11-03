@@ -568,7 +568,8 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       c.env.ADMIN_SECRET_KEY,
       clientStrategy
     );
-    const geminiCountReq = geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(directRequest);
+    const geminiCountReq =
+      geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(directRequest);
 
     try {
       const upstreamRes = await fetch(targetUrl, {
@@ -626,7 +627,8 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       } catch {
         geminiRes = {};
       }
-      const claudeCountRes = geminiProxyConverter.convertGeminiToClaudeCountTokensResponse(geminiRes);
+      const claudeCountRes =
+        geminiProxyConverter.convertGeminiToClaudeCountTokensResponse(geminiRes);
 
       if (config.enableTransactionLogs !== false) {
         const duration = Date.now() - startTime;
@@ -798,10 +800,7 @@ claudeDirectRoutes.get('/models', async (c) => {
   if (selection.server.type === 'proxy') {
     const baseUrl = selection.server.url.replace(/\/+$/, '');
     const targetUrl = `${baseUrl}/v1beta/models`;
-    const upstreamHeaders = buildDirectGeminiHeaders(
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY
-    );
+    const upstreamHeaders = buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
     try {
       const upstreamRes = await fetch(targetUrl, {
@@ -1030,10 +1029,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   if (selection.server.type === 'proxy') {
     const baseUrl = selection.server.url.replace(/\/+$/, '');
     const targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(modelId)}`;
-    const upstreamHeaders = buildDirectGeminiHeaders(
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY
-    );
+    const upstreamHeaders = buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
     try {
       const upstreamRes = await fetch(targetUrl, {

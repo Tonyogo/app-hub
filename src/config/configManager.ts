@@ -74,7 +74,11 @@ export function sanitizeApiKeys(raw?: unknown): string[] | undefined {
 }
 
 export function normalizeUpstreamServerType(raw?: unknown): UpstreamServerType {
-  return String(raw || '').trim().toLowerCase() === 'proxy' ? 'proxy' : 'direct';
+  return String(raw || '')
+    .trim()
+    .toLowerCase() === 'proxy'
+    ? 'proxy'
+    : 'direct';
 }
 
 export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {

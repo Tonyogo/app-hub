@@ -164,7 +164,8 @@ export function convertClaudeToGeminiRequest(
             parts.push({ text: block.thinking, thought: true });
           }
         } else if (block.type === 'image' || block.type === 'document') {
-          const source = block.source as { type?: string; media_type?: string; data?: string } | undefined;
+          const source = block.source as
+            { type?: string; media_type?: string; data?: string } | undefined;
           if (source && source.type === 'base64') {
             parts.push({
               inlineData: {
@@ -382,8 +383,7 @@ export function convertGeminiToClaudeResponse(
 
   const inputTokens = res?.usageMetadata?.promptTokenCount ?? 0;
   const outputTokens =
-    (res?.usageMetadata?.candidatesTokenCount ?? 0) +
-    (res?.usageMetadata?.thoughtsTokenCount ?? 0);
+    (res?.usageMetadata?.candidatesTokenCount ?? 0) + (res?.usageMetadata?.thoughtsTokenCount ?? 0);
 
   return {
     id: generateRandomId('msg_'),
@@ -514,7 +514,10 @@ export function createGeminiToClaudeSseTransformStream(
     }
   };
 
-  const processLine = (controller: TransformStreamDefaultController<Uint8Array>, rawLine: string) => {
+  const processLine = (
+    controller: TransformStreamDefaultController<Uint8Array>,
+    rawLine: string
+  ) => {
     const line = rawLine.trim();
     if (!line.startsWith('data:')) return;
     const dataStr = line.slice(5).trim();

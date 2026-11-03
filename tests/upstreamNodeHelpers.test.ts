@@ -43,6 +43,15 @@ describe('upstreamNodeHelpers', () => {
     expect(summary[1]?.name).toBe('Custom Node');
   });
 
+  it('calculateUpstreamNodeSummary normalizes node type to direct by default and preserves proxy', () => {
+    const summary = calculateUpstreamNodeSummary([
+      { url: 'https://generativelanguage.googleapis.com', weight: 1, enabled: true },
+      { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
+    ]);
+    expect(summary[0]?.type).toBe('direct');
+    expect(summary[1]?.type).toBe('proxy');
+  });
+
   it('parseServerModelsInput splits comma-separated models, trims, and deduplicates', () => {
     expect(parseServerModelsInput(' gemini-2.5-pro , gemini-2.5-flash, gemini-2.5-pro , ')).toEqual(
       ['gemini-2.5-pro', 'gemini-2.5-flash']

@@ -152,10 +152,7 @@ describe('geminiProxyConverter', () => {
 
       // Turn 0: user
       expect(geminiReq.contents[0].role).toBe('user');
-      expect(geminiReq.contents[0].parts).toEqual([
-        { text: 'Message 1' },
-        { text: 'Message 2' },
-      ]);
+      expect(geminiReq.contents[0].parts).toEqual([{ text: 'Message 1' }, { text: 'Message 2' }]);
 
       // Turn 1: model
       expect(geminiReq.contents[1].role).toBe('model');
@@ -440,9 +437,7 @@ describe('geminiProxyConverter', () => {
         messages: [{ role: 'user', content: 'Count my tokens' }],
       };
       const gemReq = convertClaudeToGeminiCountTokensRequest(claudeReq);
-      expect(gemReq.contents).toEqual([
-        { role: 'user', parts: [{ text: 'Count my tokens' }] },
-      ]);
+      expect(gemReq.contents).toEqual([{ role: 'user', parts: [{ text: 'Count my tokens' }] }]);
 
       const countRes = convertGeminiToClaudeCountTokensResponse({ totalTokens: 42 });
       expect(countRes).toEqual({ input_tokens: 42 });

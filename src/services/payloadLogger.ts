@@ -149,7 +149,6 @@ export function getSharedDateTimeFormatter(
 export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
   private memoryStore: LogDetailRecord[] = [];
-  private lastCleanupDate: string | null = null;
   private statsCache = new Map<string, { timestamp: number; data: StatsResult }>();
   private inFlightStats = new Map<string, Promise<StatsResult>>();
   private static readonly STATS_CACHE_TTL_MS = 3000;
@@ -161,7 +160,6 @@ export class PayloadLogger {
 
   public resetMemoryStore(): void {
     this.memoryStore = [];
-    this.lastCleanupDate = null;
     this.clearStatsCache();
   }
 
@@ -420,13 +418,6 @@ export class PayloadLogger {
         this.memoryStore.unshift(memoryRecord);
         if (this.memoryStore.length > 200) {
           this.memoryStore.length = 200;
-        }
-      }
-
-      if (params.retentionDays && params.retentionDays > 0) {
-        if (this.lastCleanupDate !== dateStr) {
-          this.lastCleanupDate = dateStr;
-          this.cleanupExpiredLogs(env, params.retentionDays, timeZone).catch(() => {});
         }
       }
     } catch (err) {

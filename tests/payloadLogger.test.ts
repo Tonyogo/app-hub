@@ -911,4 +911,21 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(listRes.hourCount).toBe(7);
     expect(executedSql.some((s) => s.includes('SELECT COUNT(*) as total'))).toBe(false);
   });
+
+  it('does not trigger cleanupExpiredLogs during saveTransaction', async () => {
+    const cleanupSpy = vi.spyOn(payloadLogger, 'cleanupExpiredLogs');
+
+    await payloadLogger.saveTransaction(undefined, {
+      transactionId: 'tx-no-inline-cleanup',
+      originalModel: 'claude-sonnet-4-5',
+      targetModel: 'claude-sonnet-4-5',
+      status: 200,
+      reqPath: '/v1/messages',
+      retentionDays: 7,
+      timeZone: 'Asia/Shanghai',
+    });
+
+    expect(cleanupSpy).not.toHaveBeenCalled();
+    cleanupSpy.mockRestore();
+  });
 });

@@ -454,7 +454,7 @@ export class ConfigManager {
         ? Number(overrides.logRetentionDays)
         : parseInt(env?.LOG_RETENTION_DAYS || String(defaultRetentionDays), 10);
     const logRetentionDays =
-      isNaN(parsedRetention) || parsedRetention < 1 ? defaultRetentionDays : parsedRetention;
+      isNaN(parsedRetention) || parsedRetention < 0 ? defaultRetentionDays : parsedRetention;
 
     const logLevel = (overrides.logLevel ??
       defaultFileConfig.logLevel ??

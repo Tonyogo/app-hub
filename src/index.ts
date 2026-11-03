@@ -4,6 +4,8 @@ import { Env } from './types';
 import claudeDirectRoutes from './routes/claudeDirectRoutes';
 import geminiDirectRoutes, { handleGeminiDirectProxy } from './routes/geminiDirectRoutes';
 import adminRoutes from './routes/adminRoutes';
+import { configManager } from './config/configManager';
+import { payloadLogger } from './services/payloadLogger';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -59,4 +61,27 @@ app.all('*', async (c) => {
   return c.text('app-hub edge gateway is running', 200);
 });
 
-export default app;
+export async function scheduled(
+  _controller: ScheduledController,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<void> {
+  const task = (async () => {
+    try {
+      const config = await configManager.getConfig(env);
+      if (config.logRetentionDays > 0) {
+        await payloadLogger.cleanupExpiredLogs(env, config.logRetentionDays, config.timeZone);
+      }
+    } catch (err) {
+      console.error('[Scheduled] error cleaning up expired logs:', err);
+    }
+  })();
+
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(task);
+  } else {
+    await task;
+  }
+}
+
+export default Object.assign(app, { scheduled });

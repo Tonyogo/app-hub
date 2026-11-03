@@ -767,4 +767,102 @@ describe('Worker Routes Integration', () => {
     expect(parsed.id).toBe('stream-log-1');
     expect(parsed.status).toBe(200);
   });
+
+  it('runs cleanupExpiredLogs via scheduled cron handler using configured retentionDays and timeZone', async () => {
+    const cleanupSpy = vi.spyOn(payloadLogger, 'cleanupExpiredLogs').mockResolvedValue(5);
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+    const controller = {
+      scheduledTime: Date.now(),
+      cron: '0 19 * * *',
+      noRetry: () => {},
+    } as unknown as ScheduledController;
+
+    await app.scheduled(
+      controller,
+      { ...env, LOG_RETENTION_DAYS: '14', TIME_ZONE: 'UTC' },
+      executionCtx
+    );
+
+    expect(waitUntilPromises).toHaveLength(1);
+    await Promise.all(waitUntilPromises);
+
+    expect(cleanupSpy).toHaveBeenCalledTimes(1);
+    expect(cleanupSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ LOG_RETENTION_DAYS: '14', TIME_ZONE: 'UTC' }),
+      14,
+      'UTC'
+    );
+    cleanupSpy.mockRestore();
+  });
+
+  it('skips cleanupExpiredLogs in scheduled cron handler when logRetentionDays <= 0', async () => {
+    const cleanupSpy = vi.spyOn(payloadLogger, 'cleanupExpiredLogs').mockResolvedValue(0);
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+    const controller = {
+      scheduledTime: Date.now(),
+      cron: '0 19 * * *',
+      noRetry: () => {},
+    } as unknown as ScheduledController;
+
+    await app.scheduled(controller, { ...env, LOG_RETENTION_DAYS: '0' }, executionCtx);
+
+    await Promise.all(waitUntilPromises);
+    expect(cleanupSpy).not.toHaveBeenCalled();
+    cleanupSpy.mockRestore();
+  });
+
+  it('catches and logs errors without rejecting waitUntil promise when cleanup fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cleanupSpy = vi
+      .spyOn(payloadLogger, 'cleanupExpiredLogs')
+      .mockRejectedValue(new Error('D1 failure'));
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+    const controller = {
+      scheduledTime: Date.now(),
+      cron: '0 19 * * *',
+      noRetry: () => {},
+    } as unknown as ScheduledController;
+
+    await app.scheduled(controller, { ...env, LOG_RETENTION_DAYS: '7' }, executionCtx);
+
+    expect(waitUntilPromises).toHaveLength(1);
+    await expect(Promise.all(waitUntilPromises)).resolves.toBeDefined();
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[Scheduled] error cleaning up expired logs:',
+      expect.any(Error)
+    );
+
+    cleanupSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('awaits task directly when ctx.waitUntil is not available', async () => {
+    const cleanupSpy = vi.spyOn(payloadLogger, 'cleanupExpiredLogs').mockResolvedValue(3);
+    const controller = {
+      scheduledTime: Date.now(),
+      cron: '0 19 * * *',
+      noRetry: () => {},
+    } as unknown as ScheduledController;
+
+    await app.scheduled(
+      controller,
+      { ...env, LOG_RETENTION_DAYS: '7' },
+      undefined as unknown as ExecutionContext
+    );
+
+    expect(cleanupSpy).toHaveBeenCalledTimes(1);
+    cleanupSpy.mockRestore();
+  });
 });

@@ -865,4 +865,280 @@ describe('Worker Routes Integration', () => {
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
     cleanupSpy.mockRestore();
   });
+
+  describe('Upstream Proxy Mode Integration', () => {
+    const proxyEnv = {
+      GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=GeminiProxy&type=proxy',
+      ADMIN_SECRET_KEY: 'secret-admin-key',
+      MODEL_MAPPINGS: JSON.stringify({ 'claude-3-5-sonnet': 'claude-sonnet-4-5-high' }),
+    };
+
+    it('translates non-streaming POST /v1/messages to Gemini generateContent and converts response back', async () => {
+      let calledUrl = '';
+      let calledHeaders: Record<string, string> = {};
+      let calledBody: any = null;
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        calledUrl = String(input);
+        calledHeaders = (init?.headers || {}) as Record<string, string>;
+        calledBody = JSON.parse(String(init?.body));
+
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [
+                    { text: 'Proxy thought', thought: true },
+                    { text: 'Hello from proxy node' },
+                    { functionCall: { name: 'calc', args: { val: 42 } } },
+                  ],
+                },
+                finishReason: 'STOP',
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 15,
+              candidatesTokenCount: 20,
+              thoughtsTokenCount: 10,
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      });
+
+      const waitUntilPromises: Promise<any>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<any>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-proxy-client-key' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Hi proxy' }],
+          }),
+        },
+        proxyEnv,
+        executionCtx
+      );
+
+      expect(res.status).toBe(200);
+      expect(calledUrl).toBe(
+        'https://gemini-proxy.example.com/v1beta/models/claude-sonnet-4-5:generateContent'
+      );
+      expect(calledHeaders['x-goog-api-key']).toBe('sk-test-proxy-client-key');
+      expect(calledBody.contents).toBeDefined();
+      expect(calledBody.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 24576,
+      });
+
+      const data = (await res.json()) as any;
+      expect(data.type).toBe('message');
+      expect(data.role).toBe('assistant');
+      expect(data.stop_reason).toBe('tool_use');
+      expect(data.content).toHaveLength(3);
+      expect(data.content[0]).toEqual({ type: 'thinking', thinking: 'Proxy thought' });
+      expect(data.content[1]).toEqual({ type: 'text', text: 'Hello from proxy node' });
+      expect(data.content[2]).toMatchObject({
+        type: 'tool_use',
+        name: 'calc',
+        input: { val: 42 },
+      });
+      expect(data.usage).toEqual({ input_tokens: 15, output_tokens: 30 });
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      expect(logsRes.status).toBe(200);
+      const logsData = (await logsRes.json()) as any;
+      const firstLog = logsData.logs[0];
+      const detailRes = await app.request(
+        `http://localhost/api/admin/logs/${firstLog.date}/${firstLog.hour}/${firstLog.filename}`,
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      const detail = (await detailRes.json()) as any;
+      expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
+      expect(detail.upstreamRequest.contents).toBeDefined();
+      expect(detail.response.content).toHaveLength(3);
+    });
+
+    it('translates streaming POST /v1/messages to streamGenerateContent?alt=sse and returns Claude SSE', async () => {
+      let calledUrl = '';
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        calledUrl = String(input);
+        const sseBody = [
+          'data: {"candidates":[{"content":{"parts":[{"text":"Thinking...","thought":true}]}}],"usageMetadata":{"promptTokenCount":10}}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"text":"Done thinking."}]}}],"usageMetadata":{"candidatesTokenCount":5,"thoughtsTokenCount":3}}\n\n',
+          'data: [DONE]\n\n',
+        ].join('');
+        return new Response(sseBody, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      });
+
+      const waitUntilPromises: Promise<any>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<any>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-stream-key' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            stream: true,
+            messages: [{ role: 'user', content: 'Stream test' }],
+          }),
+        },
+        proxyEnv,
+        executionCtx
+      );
+
+      expect(res.status).toBe(200);
+      expect(calledUrl).toBe(
+        'https://gemini-proxy.example.com/v1beta/models/claude-sonnet-4-5:streamGenerateContent?alt=sse'
+      );
+      expect(res.headers.get('content-type')).toContain('text/event-stream');
+
+      const text = await res.text();
+      expect(text).toContain('event: message_start');
+      expect(text).toContain('event: content_block_start');
+      expect(text).toContain('event: content_block_delta');
+      expect(text).toContain('event: message_delta');
+      expect(text).toContain('event: message_stop');
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      const logsData = (await logsRes.json()) as any;
+      const firstLog = logsData.logs[0];
+      const detailRes = await app.request(
+        `http://localhost/api/admin/logs/${firstLog.date}/${firstLog.hour}/${firstLog.filename}`,
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      const detail = (await detailRes.json()) as any;
+      expect(Array.isArray(detail.response)).toBe(true);
+      expect(detail.response[0].type).toBe('message_start');
+    });
+
+    it('normalizes upstream Gemini errors on /v1/messages to Claude error format', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 400,
+              message: 'Invalid argument provided to Gemini',
+              status: 'INVALID_ARGUMENT',
+            },
+          }),
+          {
+            status: 400,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
+      });
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-err-key' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Trigger error' }],
+          }),
+        },
+        proxyEnv
+      );
+
+      expect(res.status).toBe(400);
+      const errData = (await res.json()) as any;
+      expect(errData).toEqual({
+        type: 'error',
+        error: {
+          type: 'invalid_request_error',
+          message: 'Invalid argument provided to Gemini',
+        },
+      });
+    });
+
+    it('translates /v1/messages/count_tokens and /v1/models for proxy nodes', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const urlStr = String(input);
+        if (urlStr.includes(':countTokens')) {
+          return new Response(JSON.stringify({ totalTokens: 42 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        if (urlStr.includes('/v1beta/models')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const countRes = await app.request(
+        'http://localhost/v1/messages/count_tokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-key' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Count me' }],
+          }),
+        },
+        proxyEnv
+      );
+      expect(countRes.status).toBe(200);
+      const countData = (await countRes.json()) as any;
+      expect(countData).toEqual({ input_tokens: 42 });
+
+      const modelsRes = await app.request(
+        'http://localhost/v1/models',
+        {
+          method: 'GET',
+          headers: { 'x-api-key': 'sk-test-key' },
+        },
+        proxyEnv
+      );
+      expect(modelsRes.status).toBe(200);
+      const modelsData = (await modelsRes.json()) as any;
+      expect(modelsData.object).toBe('list');
+      expect(modelsData.data[0].id).toBe('gemini-2.5-flash');
+    });
+  });
 });

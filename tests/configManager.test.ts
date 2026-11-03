@@ -37,6 +37,24 @@ describe('modelThinkingHelper & ConfigManager', () => {
     });
   });
 
+  it('parses upstream server type proxy and direct from both URL hash and object input', () => {
+    const fromUrl = parseUpstreamServers(
+      'https://gemini-proxy.example.com#weight=2&name=GemProxy&type=proxy,https://direct.example.com#type=direct'
+    );
+    expect(fromUrl).toHaveLength(2);
+    expect(fromUrl[0].type).toBe('proxy');
+    expect(fromUrl[1].type).toBe('direct');
+
+    const fromArray = parseUpstreamServers([
+      { url: 'https://p1.example.com', weight: 1, enabled: true, type: 'proxy' },
+      { url: 'https://p2.example.com#type=proxy', weight: 1, enabled: true },
+      { url: 'https://d1.example.com', weight: 1, enabled: true, type: 'direct' },
+    ]);
+    expect(fromArray[0].type).toBe('proxy');
+    expect(fromArray[1].type).toBe('proxy');
+    expect(fromArray[2].type).toBe('direct');
+  });
+
   it('loads defaults from env, persists updates to KV, and falls back gracefully on corrupt KV JSON', async () => {
     const store = new Map<string, string>();
     const mockKv = {

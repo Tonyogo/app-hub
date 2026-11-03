@@ -9,6 +9,7 @@ import {
   ModelMappingsConfig,
   RuntimeConfig,
   UpstreamServerConfig,
+  UpstreamServerType,
 } from '../types';
 
 export const defaultFileConfig: DefaultConfigFile =
@@ -72,6 +73,10 @@ export function sanitizeApiKeys(raw?: unknown): string[] | undefined {
   return undefined;
 }
 
+export function normalizeUpstreamServerType(raw?: unknown): UpstreamServerType {
+  return String(raw || '').trim().toLowerCase() === 'proxy' ? 'proxy' : 'direct';
+}
+
 export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
   const fallbackList: UpstreamServerConfig[] = [
     {
@@ -91,7 +96,7 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
     weight: Number(s.weight) || 1,
     enabled: s.enabled !== false,
     ...(s.name ? { name: String(s.name) } : {}),
-    type: 'direct' as const,
+    type: normalizeUpstreamServerType(s.type),
     ...(Array.isArray(s.allowedModels) ? { allowedModels: [...s.allowedModels] } : {}),
     ...(Array.isArray(s.apiKeys) ? { apiKeys: [...s.apiKeys] } : {}),
   }));
@@ -122,6 +127,7 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
         let name = item.name ? String(item.name).trim() : undefined;
         let allowedModels = sanitizeModelList(item.allowedModels);
         let apiKeys = sanitizeApiKeys(item.apiKeys || item.keys);
+        let serverType: UpstreamServerType = normalizeUpstreamServerType(item.type);
 
         if (paramPart) {
           const params = new URLSearchParams(paramPart);
@@ -139,13 +145,16 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           if (modelsParam !== null) allowedModels = sanitizeModelList(modelsParam);
           const keysParam = params.get('keys') || params.get('apiKeys');
           if (keysParam !== null) apiKeys = sanitizeApiKeys(keysParam);
+          if (params.has('type')) {
+            serverType = normalizeUpstreamServerType(params.get('type'));
+          }
         }
 
         const res: UpstreamServerConfig = {
           url,
           weight,
           enabled,
-          type: 'direct',
+          type: serverType,
         };
         if (name) res.name = name;
         if (allowedModels) res.allowedModels = allowedModels;
@@ -192,6 +201,7 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
         let name: string | undefined = undefined;
         let allowedModels: string[] | undefined = undefined;
         let apiKeys: string[] | undefined = undefined;
+        let serverType: UpstreamServerType = 'direct';
 
         if (paramPart) {
           const params = new URLSearchParams(paramPart);
@@ -209,13 +219,16 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           if (modelsParam !== null) allowedModels = sanitizeModelList(modelsParam);
           const keysParam = params.get('keys') || params.get('apiKeys');
           if (keysParam !== null) apiKeys = sanitizeApiKeys(keysParam);
+          if (params.has('type')) {
+            serverType = normalizeUpstreamServerType(params.get('type'));
+          }
         }
 
         const res: UpstreamServerConfig = {
           url: basePart,
           weight,
           enabled,
-          type: 'direct',
+          type: serverType,
         };
         if (name) res.name = name;
         if (allowedModels) res.allowedModels = allowedModels;

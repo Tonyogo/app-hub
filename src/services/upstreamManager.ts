@@ -177,7 +177,7 @@ export class UpstreamManager {
         name: server.name,
         weight: server.weight || 1,
         enabled: server.enabled !== false,
-        type: 'direct',
+        type: server.type === 'proxy' ? 'proxy' : 'direct',
         allowedModels: server.allowedModels,
         apiKeysCount: server.apiKeys ? server.apiKeys.length : 0,
         isIsolated,

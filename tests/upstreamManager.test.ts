@@ -52,6 +52,16 @@ describe('UpstreamManager', () => {
     expect(upstreamManager.pickApiKey(servers[1], 1, 'client-key')).toBe('client-key');
   });
 
+  it('preserves server type (proxy vs direct) in getUpstreamServerStatusList', () => {
+    const mixedServers: UpstreamServerConfig[] = [
+      { url: 'https://direct.example.com', weight: 1, enabled: true, type: 'direct' },
+      { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
+    ];
+    const statusList = upstreamManager.getUpstreamServerStatusList(mixedServers);
+    expect(statusList[0].type).toBe('direct');
+    expect(statusList[1].type).toBe('proxy');
+  });
+
   it('isolates a node after 3 consecutive failures and falls back to model-supporting pool if all are isolated', () => {
     upstreamManager.recordRequestResult(servers, 0, false, 502);
     upstreamManager.recordRequestResult(servers, 0, false, 502);

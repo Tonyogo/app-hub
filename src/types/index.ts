@@ -1,5 +1,6 @@
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
+export type UpstreamServerType = 'direct' | 'proxy';
 
 export interface ModelMappingRule {
   target?: string;
@@ -16,7 +17,7 @@ export interface UpstreamServerConfig {
   name?: string;
   weight: number;
   enabled: boolean;
-  type: 'direct';
+  type: UpstreamServerType;
   allowedModels?: string[];
   apiKeys?: string[];
 }
@@ -27,7 +28,7 @@ export interface UpstreamServerStatus {
   name?: string;
   weight: number;
   enabled: boolean;
-  type: 'direct';
+  type: UpstreamServerType;
   allowedModels?: string[];
   apiKeysCount: number;
   isIsolated: boolean;
@@ -310,5 +311,138 @@ export interface NormalizedErrorResponse {
     type: string;
     message: string;
     [key: string]: any;
+  };
+}
+
+export interface GeminiPart {
+  text?: string;
+  thought?: boolean;
+  inlineData?: {
+    mimeType: string;
+    data: string;
+  };
+  functionCall?: {
+    name: string;
+    args: Record<string, unknown>;
+  };
+  functionResponse?: {
+    name: string;
+    response: Record<string, unknown>;
+  };
+}
+
+export interface GeminiContent {
+  role: 'user' | 'model';
+  parts: GeminiPart[];
+}
+
+export interface GeminiFunctionDeclaration {
+  name: string;
+  description?: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface GeminiTool {
+  functionDeclarations?: GeminiFunctionDeclaration[];
+}
+
+export interface GeminiToolConfig {
+  functionCallingConfig?: {
+    mode?: 'AUTO' | 'ANY' | 'NONE';
+    allowedFunctionNames?: string[];
+  };
+}
+
+export interface GeminiThinkingConfig {
+  includeThoughts?: boolean;
+  thinkingBudget?: number;
+}
+
+export interface GeminiGenerationConfig {
+  maxOutputTokens?: number;
+  temperature?: number;
+  topP?: number;
+  topK?: number;
+  stopSequences?: string[];
+  thinkingConfig?: GeminiThinkingConfig;
+}
+
+export interface GeminiGenerateContentRequest {
+  contents: GeminiContent[];
+  systemInstruction?: {
+    parts: Array<{ text: string }>;
+  };
+  tools?: GeminiTool[];
+  toolConfig?: GeminiToolConfig;
+  generationConfig?: GeminiGenerationConfig;
+}
+
+export interface GeminiCandidate {
+  content?: {
+    role?: string;
+    parts?: GeminiPart[];
+  };
+  finishReason?: string;
+  safetyRatings?: unknown[];
+  citationMetadata?: unknown;
+}
+
+export interface GeminiUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+  totalTokenCount?: number;
+}
+
+export interface GeminiGenerateContentResponse {
+  candidates?: GeminiCandidate[];
+  usageMetadata?: GeminiUsageMetadata;
+  modelVersion?: string;
+}
+
+export interface GeminiCountTokensRequest {
+  contents: GeminiContent[];
+  generateContentRequest?: GeminiGenerateContentRequest;
+}
+
+export interface GeminiCountTokensResponse {
+  totalTokens?: number;
+}
+
+export interface GeminiModelInfo {
+  name: string;
+  version?: string;
+  displayName?: string;
+  description?: string;
+  inputTokenLimit?: number;
+  outputTokenLimit?: number;
+  supportedGenerationMethods?: string[];
+}
+
+export interface GeminiModelsListResponse {
+  models?: GeminiModelInfo[];
+  nextPageToken?: string;
+}
+
+export interface ClaudeContentBlockResult {
+  type: 'text' | 'thinking' | 'tool_use';
+  text?: string;
+  thinking?: string;
+  id?: string;
+  name?: string;
+  input?: Record<string, unknown>;
+}
+
+export interface ClaudeMessageResponse {
+  id: string;
+  type: 'message';
+  role: 'assistant';
+  model: string;
+  content: ClaudeContentBlockResult[];
+  stop_reason: 'end_turn' | 'max_tokens' | 'tool_use' | string | null;
+  stop_sequence: string | null;
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
   };
 }

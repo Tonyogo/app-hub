@@ -548,6 +548,8 @@ export const en = {
     nodeName: 'Node Name',
     nodeUrl: 'Endpoint URL',
     nodeWeight: 'Weight',
+    weightDecrease: 'Decrease weight',
+    weightIncrease: 'Increase weight',
     nodeAdvancedOptions: 'Advanced Options (Model Filter / API Key Pool)',
     advancedNetworkOptions: 'Advanced Network & Timeout',
     nodeEnabled: 'Enabled',
@@ -661,6 +663,17 @@ export const en = {
     serverApiKeysPlaceholder:
       'One API Key per line. Requests will be load-balanced evenly across keys',
     serverApiKeysHelp: '{count} API keys configured',
+    serverApiKeysAddPlaceholder:
+      'Enter or paste API Keys (multi-line, comma, or space separated), press Enter...',
+    serverApiKeysAddBtn: 'Add',
+    serverApiKeysEmpty:
+      'No dedicated keys configured; client request API key will be passed through by default',
+    serverApiKeysClearAll: 'Clear All',
+    serverApiKeysShowPlain: 'Show Keys',
+    serverApiKeysHidePlain: 'Hide Keys',
+    serverApiKeysCopy: 'Copy Key',
+    serverApiKeysCopied: 'Copied',
+    serverApiKeysRemove: 'Remove Key',
     egressChannelTitle: 'Egress Channel',
     egressLocal: 'Local Direct (Server Host)',
     egressLocalDesc: 'Outbound requests are sent directly from this server host',

@@ -8,6 +8,7 @@ import {
   Zap,
   Trash2,
   Plus,
+  Minus,
   RefreshCw,
   RotateCcw,
   Check,
@@ -21,6 +22,10 @@ import {
   ChevronDown,
   Search,
   ShieldAlert,
+  Eye,
+  EyeOff,
+  Copy,
+  Key,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { EffortLevel } from './EffortSelector';
@@ -30,6 +35,10 @@ import {
   resolveServerDisplayName,
   parseServerModelsInput,
   parseServerApiKeysInput,
+  clampServerWeight,
+  maskServerApiKey,
+  appendServerApiKeys,
+  removeServerApiKeyAtIndex,
   shouldShowTrafficSplitPreview,
   reindexRecordAfterRemove,
 } from '../utils/upstreamNodeHelpers';
@@ -151,9 +160,8 @@ export default function ConfigModal({
 
   // Upstream Servers State
   const [expandedServers, setExpandedServers] = useState<Record<number, boolean>>({});
-  const [expandedAdvancedServers, setExpandedAdvancedServers] = useState<Record<number, boolean>>(
-    {}
-  );
+  const [revealedServerKeys, setRevealedServerKeys] = useState<Record<number, boolean>>({});
+  const [copiedKeyBadge, setCopiedKeyBadge] = useState<string | null>(null);
   const [upstreamServers, setUpstreamServers] = useState<UpstreamServerConfig[]>([]);
   const [serverModelInputs, setServerModelInputs] = useState<Record<number, string>>({});
   const [serverKeyInputs, setServerKeyInputs] = useState<Record<number, string>>({});
@@ -309,7 +317,6 @@ export default function ConfigModal({
           }
           setCustomSystemInstruction(data.config.customSystemInstruction || '');
           let normalizedServers: UpstreamServerConfig[] = [];
-          const keyInputs: Record<number, string> = {};
           const modelInputs: Record<number, string> = {};
 
           if (
@@ -320,18 +327,20 @@ export default function ConfigModal({
             const normalized = data.config.upstreamServers.map((srv: any) => ({
               ...srv,
               enabled: srv.enabled !== false,
+              weight: clampServerWeight(srv.weight, 1),
+              apiKeys:
+                Array.isArray(srv.apiKeys) && srv.apiKeys.length > 0
+                  ? parseServerApiKeysInput(undefined, srv.apiKeys)
+                  : undefined,
             }));
             normalizedServers = normalized;
             setUpstreamServers(normalized);
             data.config.upstreamServers.forEach((srv: any, idx: number) => {
-              if (Array.isArray(srv.apiKeys)) {
-                keyInputs[idx] = srv.apiKeys.join('\n');
-              }
               if (Array.isArray(srv.allowedModels)) {
                 modelInputs[idx] = srv.allowedModels.join(', ');
               }
             });
-            setServerKeyInputs(keyInputs);
+            setServerKeyInputs({});
             setServerModelInputs(modelInputs);
           } else {
             normalizedServers = [
@@ -344,6 +353,8 @@ export default function ConfigModal({
               },
             ];
             setUpstreamServers(normalizedServers);
+            setServerKeyInputs({});
+            setServerModelInputs({});
           }
           setUpstreamTimeoutMs(data.config.upstreamTimeoutMs || 180000);
           setLogLevel(data.config.logLevel || 'info');
@@ -408,7 +419,7 @@ export default function ConfigModal({
               : [...DEFAULT_IGNORED_TOOLS],
             customSystemInstruction: data.config.customSystemInstruction || '',
             upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
-            serverKeyInputs: { ...keyInputs },
+            serverKeyInputs: {},
             serverModelInputs: { ...modelInputs },
             upstreamTimeoutMs: data.config.upstreamTimeoutMs || 180000,
             logLevel: data.config.logLevel || 'info',
@@ -425,6 +436,7 @@ export default function ConfigModal({
           };
           setSnapshotRevision((prev) => prev + 1);
           setExpandedServers({});
+          setRevealedServerKeys({});
         }
       })
       .catch(() => {})
@@ -562,23 +574,21 @@ export default function ConfigModal({
     };
 
     const nextModelInputs: Record<number, string> = {};
-    const nextKeyInputs: Record<number, string> = {};
 
     const normalizedServers: UpstreamServerConfig[] = upstreamServers.map((s, idx) => {
       const parsedModels = parseServerModelsInput(serverModelInputs[idx], s.allowedModels);
-      const parsedKeys = parseServerApiKeysInput(serverKeyInputs[idx], s.apiKeys);
+      const mergedKeys = appendServerApiKeys(s.apiKeys, serverKeyInputs[idx] || '');
 
       nextModelInputs[idx] = parsedModels.join(', ');
-      nextKeyInputs[idx] = parsedKeys.join('\n');
 
       return {
         url: s.url.trim().replace(/\/+$/, ''),
-        weight: Math.max(1, Math.min(1000, Number(s.weight) || 1)),
+        weight: clampServerWeight(s.weight, 1),
         enabled: s.enabled !== false,
         type: s.type || 'direct',
         ...(s.name?.trim() ? { name: s.name.trim() } : {}),
         ...(parsedModels.length > 0 ? { allowedModels: parsedModels } : {}),
-        ...(parsedKeys.length > 0 ? { apiKeys: parsedKeys } : {}),
+        ...(mergedKeys.length > 0 ? { apiKeys: mergedKeys } : {}),
       };
     });
 
@@ -616,13 +626,13 @@ export default function ConfigModal({
         setToast(t('config.toastSaved'));
         setUpstreamServers(normalizedServers);
         setServerModelInputs(nextModelInputs);
-        setServerKeyInputs(nextKeyInputs);
+        setServerKeyInputs({});
         initialConfigRef.current = {
           stripSystemFingerprints,
           ignoredTools: [...ignoredTools],
           customSystemInstruction,
           upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
-          serverKeyInputs: { ...nextKeyInputs },
+          serverKeyInputs: {},
           serverModelInputs: { ...nextModelInputs },
           upstreamTimeoutMs,
           logLevel,
@@ -770,9 +780,10 @@ export default function ConfigModal({
     dirtyTabs.general = generalDirty;
 
     let upstreamDirty = false;
+    const hasPendingKeyDraft = Object.values(serverKeyInputs).some((v) => Boolean(v && v.trim()));
     const serversChanged =
+      hasPendingKeyDraft ||
       JSON.stringify(upstreamServers) !== JSON.stringify(snap.upstreamServers) ||
-      JSON.stringify(serverKeyInputs) !== JSON.stringify(snap.serverKeyInputs) ||
       JSON.stringify(serverModelInputs) !== JSON.stringify(snap.serverModelInputs);
     if (serversChanged) {
       count++;
@@ -854,8 +865,77 @@ export default function ConfigModal({
     setExpandedServers((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
-  const toggleAdvancedExpand = (idx: number) => {
-    setExpandedAdvancedServers((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  const toggleServerKeyVisibility = (idx: number) => {
+    setRevealedServerKeys((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const handleUpdateServerWeight = (idx: number, nextWeight: unknown) => {
+    setUpstreamServers((prev) => {
+      const updated = [...prev];
+      if (!updated[idx]) return prev;
+      const clamped = clampServerWeight(nextWeight, 1);
+      updated[idx] = { ...updated[idx], weight: clamped };
+      return updated;
+    });
+  };
+
+  const handleAddServerKeys = (idx: number, rawOverride?: string) => {
+    const raw = rawOverride !== undefined ? rawOverride : serverKeyInputs[idx] || '';
+    if (!raw.trim()) return;
+    setUpstreamServers((prev) => {
+      const updated = [...prev];
+      if (!updated[idx]) return prev;
+      const nextKeys = appendServerApiKeys(updated[idx].apiKeys, raw);
+      updated[idx] = {
+        ...updated[idx],
+        apiKeys: nextKeys.length > 0 ? nextKeys : undefined,
+      };
+      return updated;
+    });
+    setServerKeyInputs((prev) => ({
+      ...prev,
+      [idx]: '',
+    }));
+  };
+
+  const handleRemoveServerKey = (serverIdx: number, keyIdx: number) => {
+    setUpstreamServers((prev) => {
+      const updated = [...prev];
+      if (!updated[serverIdx]) return prev;
+      const nextKeys = removeServerApiKeyAtIndex(updated[serverIdx].apiKeys, keyIdx);
+      updated[serverIdx] = {
+        ...updated[serverIdx],
+        apiKeys: nextKeys.length > 0 ? nextKeys : undefined,
+      };
+      return updated;
+    });
+  };
+
+  const handleClearServerKeys = (idx: number) => {
+    setUpstreamServers((prev) => {
+      const updated = [...prev];
+      if (!updated[idx]) return prev;
+      updated[idx] = {
+        ...updated[idx],
+        apiKeys: undefined,
+      };
+      return updated;
+    });
+    setServerKeyInputs((prev) => ({
+      ...prev,
+      [idx]: '',
+    }));
+  };
+
+  const handleCopyServerKey = (serverIdx: number, keyIdx: number, keyText: string) => {
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(keyText).catch(() => {});
+    }
+    const badgeKey = `${serverIdx}-${keyIdx}`;
+    setCopiedKeyBadge(badgeKey);
+    setTimeout(() => {
+      setCopiedKeyBadge((prev) => (prev === badgeKey ? null : prev));
+    }, 1500);
   };
 
   const handleExpandAllServers = () => {
@@ -893,7 +973,7 @@ export default function ConfigModal({
     setServerModelInputs((prev) => reindexRecordAfterRemove(prev, idx));
     setServerKeyInputs((prev) => reindexRecordAfterRemove(prev, idx));
     setExpandedServers((prev) => reindexRecordAfterRemove(prev, idx));
-    setExpandedAdvancedServers((prev) => reindexRecordAfterRemove(prev, idx));
+    setRevealedServerKeys((prev) => reindexRecordAfterRemove(prev, idx));
   };
 
   const filteredMappingEntries = useMemo(() => {
@@ -1286,7 +1366,7 @@ export default function ConfigModal({
                           const color = SPLIT_COLORS[idx % SPLIT_COLORS.length];
                           const borderColor = SPLIT_BORDER_COLORS[idx % SPLIT_BORDER_COLORS.length];
                           const isExpanded = Boolean(expandedServers[idx]);
-                          const isAdvancedExpanded = Boolean(expandedAdvancedServers[idx]);
+                          const isRevealed = Boolean(revealedServerKeys[idx]);
                           const compactHost = getCompactHost(server.url);
                           const displayName = resolveServerDisplayName(
                             server,
@@ -1298,10 +1378,7 @@ export default function ConfigModal({
                             server.allowedModels
                           );
                           const currentModelCount = currentModels.length;
-                          const currentKeys = parseServerApiKeysInput(
-                            serverKeyInputs[idx],
-                            server.apiKeys
-                          );
+                          const currentKeys = Array.isArray(server.apiKeys) ? server.apiKeys : [];
                           const currentKeyCount = currentKeys.length;
                           const hasCustomName = Boolean(server.name?.trim());
 
@@ -1320,24 +1397,35 @@ export default function ConfigModal({
                               >
                                 {/* Collapsed Single-Line Row */}
                                 <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center space-x-2 min-w-0 flex-1">
+                                  <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
                                     <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
                                       #{idx + 1}
                                     </span>
                                     <span
                                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-500'}`}
                                     />
-                                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate max-w-[140px] sm:max-w-[200px]">
+                                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate max-w-[120px] sm:max-w-[180px]">
                                       {displayName}
                                     </span>
                                     {hasCustomName && compactHost && (
                                       <span
-                                        className="font-mono text-[11px] text-[var(--text-secondary)] truncate hidden sm:inline max-w-[200px]"
+                                        className="font-mono text-[11px] text-[var(--text-secondary)] truncate hidden md:inline max-w-[160px]"
                                         title={server.url}
                                       >
                                         {compactHost}
                                       </span>
                                     )}
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
+                                        server.type === 'proxy'
+                                          ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
+                                          : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
+                                      }`}
+                                    >
+                                      {server.type === 'proxy'
+                                        ? t('config.modeProxyShort', '代理')
+                                        : t('config.modeDirectShort', '直连')}
+                                    </span>
                                     {currentModelCount > 0 && (
                                       <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0 hidden sm:inline">
                                         模型 ×{currentModelCount}
@@ -1348,6 +1436,61 @@ export default function ConfigModal({
                                         Key ×{currentKeyCount}
                                       </span>
                                     )}
+                                  </div>
+
+                                  {/* Right Controls: Inline Weight Stepper + Share Pill + Enable Toggle + Delete + Chevron */}
+                                  <div
+                                    className="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {/* Inline Weight Stepper */}
+                                    <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 space-x-0.5 shadow-xs">
+                                      <span className="text-[10px] text-[var(--text-secondary)] px-1 hidden sm:inline select-none">
+                                        {t('config.nodeWeight', '权重')}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        data-testid={`server-weight-dec-${idx}`}
+                                        disabled={server.weight <= 1}
+                                        onClick={() =>
+                                          handleUpdateServerWeight(
+                                            idx,
+                                            (Number(server.weight) || 1) - 1
+                                          )
+                                        }
+                                        title={t('config.weightDecrease', '减小权重')}
+                                        className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                      >
+                                        <Minus className="w-2.5 h-2.5" />
+                                      </button>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={1000}
+                                        data-testid={`server-weight-input-${idx}`}
+                                        value={server.weight}
+                                        onChange={(e) =>
+                                          handleUpdateServerWeight(idx, e.target.value)
+                                        }
+                                        className="w-10 text-center text-[11px] font-mono font-semibold bg-transparent text-[var(--text-primary)] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        data-testid={`server-weight-inc-${idx}`}
+                                        disabled={server.weight >= 1000}
+                                        onClick={() =>
+                                          handleUpdateServerWeight(
+                                            idx,
+                                            (Number(server.weight) || 1) + 1
+                                          )
+                                        }
+                                        title={t('config.weightIncrease', '增加权重')}
+                                        className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                      >
+                                        <Plus className="w-2.5 h-2.5" />
+                                      </button>
+                                    </div>
+
                                     <span
                                       className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
                                         server.enabled
@@ -1359,13 +1502,7 @@ export default function ConfigModal({
                                         ? `${pct}%`
                                         : t('config.nodeDisabled', '已禁用')}
                                     </span>
-                                  </div>
 
-                                  {/* Right Controls: Enable Toggle & Delete Button & Chevron */}
-                                  <div
-                                    className="flex items-center space-x-2 sm:space-x-2.5 shrink-0"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
                                     <button
                                       type="button"
                                       role="switch"
@@ -1448,10 +1585,10 @@ export default function ConfigModal({
                                 </div>
                               </div>
 
-                              {/* Streamlined Expanded Node Body */}
+                              {/* Flattened Expanded Node Body */}
                               {isExpanded && (
                                 <div className="space-y-3 pt-1 animate-in fade-in duration-150">
-                                  {/* Primary 12-col row */}
+                                  {/* Row 1: Node Name, URL, Server Type */}
                                   <div className="grid grid-cols-12 gap-2 sm:gap-2.5">
                                     <div className="col-span-12 sm:col-span-4 space-y-1">
                                       <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
@@ -1472,7 +1609,7 @@ export default function ConfigModal({
                                         className="w-full ui-input py-1.5 px-2.5 text-xs text-[var(--text-primary)]"
                                       />
                                     </div>
-                                    <div className="col-span-8 sm:col-span-6 space-y-1">
+                                    <div className="col-span-12 sm:col-span-5 space-y-1">
                                       <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
                                         {t('config.nodeUrl', '接口地址 (URL)')}
                                       </label>
@@ -1491,190 +1628,258 @@ export default function ConfigModal({
                                         className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
                                       />
                                     </div>
-                                    <div className="col-span-4 sm:col-span-2 space-y-1">
+                                    <div className="col-span-12 sm:col-span-3 space-y-1">
                                       <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
-                                        {t('config.nodeWeight', '权重')}
+                                        {t('config.serverType', '服务器类型')}
                                       </label>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        max={1000}
-                                        value={server.weight}
-                                        onChange={(e) => {
+                                      <CustomSelect
+                                        size="xs"
+                                        value={server.type || 'direct'}
+                                        onChange={(val) => {
                                           const updated = [...upstreamServers];
                                           updated[idx] = {
                                             ...updated[idx],
-                                            weight: Math.max(
-                                              1,
-                                              Math.min(1000, parseInt(e.target.value, 10) || 1)
-                                            ),
+                                            type: (val as 'proxy' | 'direct') || 'direct',
                                           };
                                           setUpstreamServers(updated);
                                         }}
-                                        className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)] text-center"
+                                        options={[
+                                          {
+                                            value: 'direct',
+                                            label: t(
+                                              'config.serverTypeDirect',
+                                              '直连模式 (Direct)'
+                                            ),
+                                          },
+                                          {
+                                            value: 'proxy',
+                                            label: t('config.serverTypeProxy', '代理模式 (Proxy)'),
+                                          },
+                                        ]}
+                                        ariaLabel={t('config.serverType', '服务器类型')}
                                       />
                                     </div>
                                   </div>
 
-                                  {/* Collapsible Advanced Options Toggle */}
-                                  <div className="pt-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleAdvancedExpand(idx)}
-                                      className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-indigo-500 hover:text-indigo-400 transition-colors cursor-pointer select-none"
-                                    >
-                                      <Sliders className="w-3 h-3" />
-                                      <span>
-                                        {t(
-                                          'config.nodeAdvancedOptions',
-                                          '高级选项（模型过滤 / 专属密钥池）'
+                                  {/* Row 2: Allowed Models */}
+                                  <div className="space-y-1">
+                                    <div className="flex items-center justify-between">
+                                      <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                                        {t('config.serverAllowedModelsTitle', '允许模型')}
+                                      </label>
+                                      {currentModelCount > 0 && (
+                                        <span className="text-[10px] text-[var(--text-secondary)] font-mono">
+                                          {currentModelCount} models
+                                        </span>
+                                      )}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={
+                                        serverModelInputs[idx] !== undefined
+                                          ? serverModelInputs[idx]
+                                          : (server.allowedModels || []).join(', ')
+                                      }
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setServerModelInputs((prev) => ({
+                                          ...prev,
+                                          [idx]: val,
+                                        }));
+                                      }}
+                                      onBlur={() => {
+                                        const parts = parseServerModelsInput(
+                                          serverModelInputs[idx],
+                                          server.allowedModels
+                                        );
+                                        const updated = [...upstreamServers];
+                                        updated[idx] = {
+                                          ...updated[idx],
+                                          allowedModels: parts.length > 0 ? parts : undefined,
+                                        };
+                                        setUpstreamServers(updated);
+                                        setServerModelInputs((prev) => ({
+                                          ...prev,
+                                          [idx]: parts.join(', '),
+                                        }));
+                                      }}
+                                      placeholder={t(
+                                        'config.serverAllowedModelsPlaceholder',
+                                        '全部模型 (逗号分隔过滤)'
+                                      )}
+                                      className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
+                                    />
+                                  </div>
+
+                                  {/* Row 3: API Keys Capsule Manager */}
+                                  <div className="space-y-2 p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                                    <div className="flex items-center justify-between">
+                                      <div className="flex items-center space-x-2">
+                                        <Key className="w-3.5 h-3.5 text-indigo-500" />
+                                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                          {t(
+                                            'config.serverApiKeys',
+                                            'Gemini API Keys (直连密钥池)'
+                                          )}
+                                        </span>
+                                        {currentKeyCount > 0 && (
+                                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                                            {t(
+                                              'config.serverApiKeysHelp',
+                                              '{count} 个密钥'
+                                            ).replace('{count}', String(currentKeyCount))}
+                                          </span>
                                         )}
-                                      </span>
-                                      <ChevronDown
-                                        className={`w-3 h-3 transition-transform duration-200 ${isAdvancedExpanded ? 'rotate-180' : ''}`}
-                                      />
-                                    </button>
+                                      </div>
 
-                                    {/* Advanced Options Body */}
-                                    {isAdvancedExpanded && (
-                                      <div className="mt-2.5 p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-3 animate-in fade-in duration-150">
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                          {/* Server Type Dropdown */}
-                                          <div className="space-y-1">
-                                            <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
-                                              {t('config.serverType', '服务器类型')}
-                                            </label>
-                                            <CustomSelect
-                                              size="xs"
-                                              value={server.type || 'direct'}
-                                              onChange={(val) => {
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = {
-                                                  ...updated[idx],
-                                                  type: (val as 'proxy' | 'direct') || 'direct',
-                                                };
-                                                setUpstreamServers(updated);
-                                              }}
-                                              options={[
-                                                {
-                                                  value: 'direct',
-                                                  label: t(
-                                                    'config.serverTypeDirect',
-                                                    '直连模式 (Direct)'
-                                                  ),
-                                                },
-                                                {
-                                                  value: 'proxy',
-                                                  label: t(
-                                                    'config.serverTypeProxy',
-                                                    '代理模式 (Proxy)'
-                                                  ),
-                                                },
-                                              ]}
-                                              ariaLabel={t('config.serverType', '服务器类型')}
-                                            />
-                                          </div>
+                                      {currentKeyCount > 0 && (
+                                        <div className="flex items-center space-x-1.5">
+                                          <button
+                                            type="button"
+                                            data-testid={`server-keys-toggle-visibility-${idx}`}
+                                            onClick={() => toggleServerKeyVisibility(idx)}
+                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                            title={
+                                              isRevealed
+                                                ? t('config.serverApiKeysHidePlain', '隐藏明文')
+                                                : t('config.serverApiKeysShowPlain', '显示明文')
+                                            }
+                                          >
+                                            {isRevealed ? (
+                                              <EyeOff className="w-3 h-3" />
+                                            ) : (
+                                              <Eye className="w-3 h-3" />
+                                            )}
+                                            <span className="hidden sm:inline">
+                                              {isRevealed
+                                                ? t('config.serverApiKeysHidePlain', '隐藏明文')
+                                                : t('config.serverApiKeysShowPlain', '显示明文')}
+                                            </span>
+                                          </button>
 
-                                          {/* Allowed Models Filter */}
-                                          <div className="space-y-1">
-                                            <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
-                                              {t('config.serverAllowedModelsTitle', '允许模型')}
-                                            </label>
-                                            <input
-                                              type="text"
-                                              value={
-                                                serverModelInputs[idx] !== undefined
-                                                  ? serverModelInputs[idx]
-                                                  : (server.allowedModels || []).join(', ')
-                                              }
-                                              onChange={(e) => {
-                                                const val = e.target.value;
-                                                setServerModelInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: val,
-                                                }));
-                                              }}
-                                              onBlur={() => {
-                                                const parts = parseServerModelsInput(
-                                                  serverModelInputs[idx],
-                                                  server.allowedModels
-                                                );
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = {
-                                                  ...updated[idx],
-                                                  allowedModels:
-                                                    parts.length > 0 ? parts : undefined,
-                                                };
-                                                setUpstreamServers(updated);
-                                                setServerModelInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: parts.join(', '),
-                                                }));
-                                              }}
-                                              placeholder={t(
-                                                'config.serverAllowedModelsPlaceholder',
-                                                '全部模型 (逗号分隔过滤)'
-                                              )}
-                                              className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
-                                            />
-                                          </div>
-
-                                          {/* Gemini API Keys */}
-                                          <div className="space-y-1 sm:col-span-2">
-                                            <div className="flex items-center justify-between">
-                                              <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
-                                                {t(
-                                                  'config.serverApiKeys',
-                                                  'Gemini API Keys (直连密钥池)'
-                                                )}
-                                              </label>
-                                              {currentKeyCount > 0 && (
-                                                <span className="text-[10px] text-[var(--text-secondary)] font-mono">
-                                                  {t(
-                                                    'config.serverApiKeysHelp',
-                                                    '{count} 个密钥'
-                                                  ).replace('{count}', String(currentKeyCount))}
-                                                </span>
-                                              )}
-                                            </div>
-                                            <textarea
-                                              rows={2}
-                                              value={
-                                                serverKeyInputs[idx] !== undefined
-                                                  ? serverKeyInputs[idx]
-                                                  : (server.apiKeys || []).join('\n')
-                                              }
-                                              onChange={(e) => {
-                                                const val = e.target.value;
-                                                setServerKeyInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: val,
-                                                }));
-                                              }}
-                                              onBlur={() => {
-                                                const keys = parseServerApiKeysInput(
-                                                  serverKeyInputs[idx],
-                                                  server.apiKeys
-                                                );
-                                                const updated = [...upstreamServers];
-                                                updated[idx] = {
-                                                  ...updated[idx],
-                                                  apiKeys: keys.length > 0 ? keys : undefined,
-                                                };
-                                                setUpstreamServers(updated);
-                                                setServerKeyInputs((prev) => ({
-                                                  ...prev,
-                                                  [idx]: keys.join('\n'),
-                                                }));
-                                              }}
-                                              placeholder={t(
-                                                'config.serverApiKeysPlaceholder',
-                                                '每行一个 API Key，请求将在配置的 Key 之间均衡轮询负载'
-                                              )}
-                                              className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)] leading-relaxed"
-                                            />
-                                          </div>
+                                          <button
+                                            type="button"
+                                            data-testid={`server-keys-clear-${idx}`}
+                                            onClick={() => handleClearServerKeys(idx)}
+                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-red-500/80 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                            title={t('config.serverApiKeysClearAll', '清空')}
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                            <span className="hidden sm:inline">
+                                              {t('config.serverApiKeysClearAll', '清空')}
+                                            </span>
+                                          </button>
                                         </div>
+                                      )}
+                                    </div>
+
+                                    {/* Add Key Input Bar */}
+                                    <div className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        data-testid={`server-key-input-${idx}`}
+                                        value={serverKeyInputs[idx] || ''}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setServerKeyInputs((prev) => ({
+                                            ...prev,
+                                            [idx]: val,
+                                          }));
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleAddServerKeys(idx);
+                                          }
+                                        }}
+                                        onPaste={(e) => {
+                                          const pastedText = e.clipboardData?.getData('text');
+                                          if (pastedText && /[\n,\s]/.test(pastedText)) {
+                                            e.preventDefault();
+                                            handleAddServerKeys(idx, pastedText);
+                                          }
+                                        }}
+                                        placeholder={t(
+                                          'config.serverApiKeysAddPlaceholder',
+                                          '输入或粘贴 API Key（支持多行/逗号/空格批量粘贴），回车添加...'
+                                        )}
+                                        className="flex-1 ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
+                                      />
+                                      <button
+                                        type="button"
+                                        data-testid={`server-key-add-btn-${idx}`}
+                                        onClick={() => handleAddServerKeys(idx)}
+                                        disabled={!Boolean((serverKeyInputs[idx] || '').trim())}
+                                        className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors cursor-pointer shrink-0"
+                                      >
+                                        <Plus className="w-3.5 h-3.5" />
+                                        <span>{t('config.serverApiKeysAddBtn', '添加')}</span>
+                                      </button>
+                                    </div>
+
+                                    {/* Capsule List or Empty State */}
+                                    {currentKeys.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1.5 pt-1 max-h-48 overflow-y-auto">
+                                        {currentKeys.map((keyStr, kIdx) => {
+                                          const isCopied = copiedKeyBadge === `${idx}-${kIdx}`;
+                                          const displayedKey = isRevealed
+                                            ? keyStr
+                                            : maskServerApiKey(keyStr);
+
+                                          return (
+                                            <div
+                                              key={`${idx}-${kIdx}-${keyStr.slice(-6)}`}
+                                              className="inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-colors text-xs font-mono shadow-xs group"
+                                            >
+                                              <span className="text-[10px] text-[var(--text-muted)] select-none">
+                                                #{kIdx + 1}
+                                              </span>
+                                              <span
+                                                className="text-[var(--text-primary)] select-all"
+                                                title={keyStr}
+                                              >
+                                                {displayedKey}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  handleCopyServerKey(idx, kIdx, keyStr)
+                                                }
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-blue-500 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                                title={
+                                                  isCopied
+                                                    ? t('config.serverApiKeysCopied', '已复制')
+                                                    : t('config.serverApiKeysCopy', '复制密钥')
+                                                }
+                                              >
+                                                {isCopied ? (
+                                                  <Check className="w-3 h-3 text-emerald-500" />
+                                                ) : (
+                                                  <Copy className="w-3 h-3 opacity-60 group-hover:opacity-100" />
+                                                )}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                data-testid={`server-key-remove-${idx}-${kIdx}`}
+                                                onClick={() => handleRemoveServerKey(idx, kIdx)}
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                title={t(
+                                                  'config.serverApiKeysRemove',
+                                                  '删除此密钥'
+                                                )}
+                                              >
+                                                <X className="w-3 h-3" />
+                                              </button>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <div className="py-2 px-2.5 rounded-lg bg-[var(--bg-surface-sub)] border border-dashed border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                                        {t(
+                                          'config.serverApiKeysEmpty',
+                                          '未配置专属密钥，将默认透传客户端请求携带的 API Key'
+                                        )}
                                       </div>
                                     )}
                                   </div>

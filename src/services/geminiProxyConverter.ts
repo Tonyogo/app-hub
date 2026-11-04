@@ -17,19 +17,27 @@ import {
   NormalizedErrorResponse,
 } from '../types';
 
-const DISALLOWED_SCHEMA_KEYWORDS = new Set([
-  '$schema',
-  'additionalProperties',
-  'default',
-  'examples',
-  'title',
-  '$id',
-  '$ref',
-  'definitions',
-  '$defs',
-  'const',
-  'propertyNames',
-  'patternProperties',
+const ALLOWED_GEMINI_SCHEMA_KEYS = new Set([
+  'type',
+  'format',
+  'description',
+  'nullable',
+  'enum',
+  'items',
+  'maxItems',
+  'minItems',
+  'properties',
+  'required',
+  'minProperties',
+  'maxProperties',
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'example',
+  'anyOf',
+  'propertyOrdering',
 ]);
 
 const INTEGER_SCHEMA_FIELDS = new Set([
@@ -40,6 +48,8 @@ const INTEGER_SCHEMA_FIELDS = new Set([
   'minLength',
   'maxLength',
 ]);
+
+const NUMBER_SCHEMA_FIELDS = new Set(['minimum', 'maximum']);
 
 function resolvePointer(root: unknown, pointer: string): unknown {
   if (typeof pointer !== 'string' || !pointer.startsWith('#/')) {
@@ -142,46 +152,35 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
       continue;
     }
 
-    if (DISALLOWED_SCHEMA_KEYWORDS.has(key)) {
-      continue;
-    }
-
-    if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
-      const cleanProperties: Record<string, unknown> = {};
-      for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
-        cleanProperties[propName] = sanitizeGeminiSchema(propSchema);
-      }
-      result.properties = cleanProperties;
-      continue;
-    }
-
-    if (key === 'items') {
-      result.items = sanitizeGeminiSchema(value);
-      continue;
-    }
-
-    if (key === 'type') {
-      if (Array.isArray(value)) {
-        const hasNull = value.includes('null');
-        const mainType = value.find((t) => t !== 'null' && typeof t === 'string');
-        result.type = typeof mainType === 'string' ? mainType : 'string';
-        if (hasNull) {
-          result.nullable = true;
-        }
-      } else if (typeof value === 'string') {
-        if (value === 'null') {
-          result.nullable = true;
-          if (!result.type) {
-            result.type = 'string';
-          }
-        } else {
-          result.type = value;
-        }
+    if (key === 'exclusiveMinimum' && typeof value === 'number' && Number.isFinite(value)) {
+      if (raw.minimum === undefined && result.minimum === undefined) {
+        const isInt = raw.type === 'integer' || result.type === 'integer';
+        result.minimum = isInt ? Math.floor(value) + 1 : value;
       }
       continue;
     }
 
-    if (key === 'anyOf' || key === 'oneOf') {
+    if (key === 'exclusiveMaximum' && typeof value === 'number' && Number.isFinite(value)) {
+      if (raw.maximum === undefined && result.maximum === undefined) {
+        const isInt = raw.type === 'integer' || result.type === 'integer';
+        result.maximum = isInt ? Math.ceil(value) - 1 : value;
+      }
+      continue;
+    }
+
+    if (key === 'prefixItems' && Array.isArray(value) && !raw.items && !result.items) {
+      const sanitizedPrefix = value
+        .filter((v) => v && typeof v === 'object')
+        .map((v) => sanitizeGeminiSchema(v));
+      if (sanitizedPrefix.length === 1) {
+        result.items = sanitizedPrefix[0];
+      } else if (sanitizedPrefix.length > 1) {
+        result.items = { anyOf: sanitizedPrefix };
+      }
+      continue;
+    }
+
+    if (key === 'anyOf' || key === 'oneOf' || key === 'allOf') {
       if (Array.isArray(value)) {
         let hasNullVariant = false;
         const nonNullVariants: unknown[] = [];
@@ -211,15 +210,83 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
             }
           }
         } else if (nonNullVariants.length > 1) {
-          result[key] = nonNullVariants.map((v) => sanitizeGeminiSchema(v));
+          result.anyOf = nonNullVariants.map((v) => sanitizeGeminiSchema(v));
         }
       }
       continue;
     }
 
+    if (!ALLOWED_GEMINI_SCHEMA_KEYS.has(key)) {
+      continue;
+    }
+
+    if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
+      const cleanProperties: Record<string, unknown> = {};
+      for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
+        if (propSchema === false) continue;
+        cleanProperties[propName] = sanitizeGeminiSchema(propSchema);
+      }
+      result.properties = cleanProperties;
+      continue;
+    }
+
+    if (key === 'items') {
+      if (Array.isArray(value)) {
+        const sanitizedItems = value
+          .filter((v) => v && typeof v === 'object')
+          .map((v) => sanitizeGeminiSchema(v));
+        result.items =
+          sanitizedItems.length === 1
+            ? sanitizedItems[0]
+            : sanitizedItems.length > 1
+              ? { anyOf: sanitizedItems }
+              : { type: 'string' };
+      } else {
+        result.items = sanitizeGeminiSchema(value);
+      }
+      continue;
+    }
+
+    if (key === 'type') {
+      if (Array.isArray(value)) {
+        const hasNull = value.includes('null');
+        const mainType = value.find((t) => t !== 'null' && typeof t === 'string');
+        result.type = typeof mainType === 'string' ? mainType : 'string';
+        if (hasNull) {
+          result.nullable = true;
+        }
+      } else if (typeof value === 'string') {
+        if (value === 'null') {
+          result.nullable = true;
+          if (!result.type) {
+            result.type = 'string';
+          }
+        } else {
+          result.type = value;
+        }
+      }
+      continue;
+    }
+
+    if (key === 'enum') {
+      if (Array.isArray(value) && value.length > 0) {
+        result.enum = value.filter((v) => v !== null && v !== undefined).map((v) => String(v));
+      }
+      continue;
+    }
+
     if (INTEGER_SCHEMA_FIELDS.has(key)) {
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        result[key] = Math.floor(value);
+      const numVal = typeof value === 'number' ? value : Number(value);
+      if (Number.isFinite(numVal) && numVal >= 0) {
+        result[key] = Math.floor(numVal);
+      }
+      continue;
+    }
+
+    if (NUMBER_SCHEMA_FIELDS.has(key)) {
+      const numVal = typeof value === 'number' ? value : Number(value);
+      if (Number.isFinite(numVal)) {
+        result[key] = numVal;
       }
       continue;
     }
@@ -227,18 +294,24 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
     result[key] = value;
   }
 
-  if (!result.type) {
-    if (result.properties || result.required) {
-      result.type = 'object';
-    } else if (result.items || raw.prefixItems) {
-      result.type = 'array';
-    } else if (
-      result.enum ||
-      raw.pattern ||
-      raw.format ||
-      raw.minLength !== undefined ||
-      raw.maxLength !== undefined
+  if (!result.type && !result.anyOf) {
+    if (
+      result.properties ||
+      result.required ||
+      result.minProperties !== undefined ||
+      result.maxProperties !== undefined
     ) {
+      result.type = 'object';
+    } else if (
+      result.items ||
+      raw.prefixItems ||
+      result.minItems !== undefined ||
+      result.maxItems !== undefined
+    ) {
+      result.type = 'array';
+    } else if (result.minimum !== undefined || result.maximum !== undefined) {
+      result.type = 'number';
+    } else {
       result.type = 'string';
     }
   }

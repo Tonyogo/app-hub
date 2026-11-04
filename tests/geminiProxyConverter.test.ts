@@ -133,6 +133,82 @@ describe('geminiProxyConverter', () => {
       });
       expect(props.missingTopProp).toBeDefined();
     });
+
+    it('converts exclusiveMinimum/exclusiveMaximum to minimum/maximum and filters all non-Gemini schema fields via strict allowlist', () => {
+      const schemaWithDraft2020Keywords = {
+        type: 'object',
+        unevaluatedProperties: false,
+        dependentRequired: { a: ['b'] },
+        properties: {
+          limit: {
+            description: 'The number of lines to read',
+            exclusiveMinimum: 0,
+            maximum: 9007199254740991,
+            type: 'integer',
+            multipleOf: 1,
+            deprecated: false,
+          },
+          ratio: {
+            exclusiveMinimum: 0.5,
+            exclusiveMaximum: 1.0,
+            type: 'number',
+            readOnly: true,
+          },
+          nested: {
+            type: 'array',
+            uniqueItems: true,
+            items: {
+              type: 'object',
+              properties: {
+                range: {
+                  type: 'object',
+                  properties: {
+                    start: { type: 'integer', exclusiveMinimum: 0 },
+                    end: { type: 'integer', exclusiveMaximum: 100 },
+                  },
+                },
+              },
+            },
+          },
+          unionField: {
+            oneOf: [{ type: 'string' }, { type: 'integer', exclusiveMinimum: 0 }],
+          },
+          openField: {},
+        },
+      };
+
+      const sanitized = sanitizeGeminiSchema(schemaWithDraft2020Keywords);
+      expect(sanitized).not.toHaveProperty('unevaluatedProperties');
+      expect(sanitized).not.toHaveProperty('dependentRequired');
+
+      const props = sanitized.properties as Record<string, any>;
+      expect(props.limit).toEqual({
+        type: 'integer',
+        description: 'The number of lines to read',
+        minimum: 1,
+        maximum: 9007199254740991,
+      });
+      expect(props.limit).not.toHaveProperty('exclusiveMinimum');
+      expect(props.limit).not.toHaveProperty('multipleOf');
+      expect(props.limit).not.toHaveProperty('deprecated');
+
+      expect(props.ratio).toEqual({
+        type: 'number',
+        minimum: 0.5,
+        maximum: 1.0,
+      });
+      expect(props.ratio).not.toHaveProperty('exclusiveMinimum');
+      expect(props.ratio).not.toHaveProperty('exclusiveMaximum');
+      expect(props.ratio).not.toHaveProperty('readOnly');
+
+      const nestedRangeProps = props.nested.items.properties.range.properties;
+      expect(nestedRangeProps.start).toEqual({ type: 'integer', minimum: 1 });
+      expect(nestedRangeProps.end).toEqual({ type: 'integer', maximum: 99 });
+
+      expect(props.unionField).not.toHaveProperty('oneOf');
+      expect(props.unionField.anyOf).toEqual([{ type: 'string' }, { type: 'integer', minimum: 1 }]);
+      expect(props.openField).toEqual({ type: 'string' });
+    });
   });
 
   describe('convertClaudeToGeminiRequest', () => {

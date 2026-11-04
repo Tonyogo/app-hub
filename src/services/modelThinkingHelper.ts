@@ -25,13 +25,20 @@ export function parseModelThinkingSuffix(model?: string): ModelThinkingInfo {
  * Injects thinkingConfig for high effort level.
  */
 export function applyThinkingConfigHigh(
-  generationConfig: Record<string, any> = {}
-): Record<string, any> {
-  const existing = generationConfig.thinkingConfig || {};
+  generationConfig: Record<string, unknown> = {},
+  budgetTokens: number = 24576
+): Record<string, unknown> {
+  const existing = (
+    generationConfig.thinkingConfig &&
+    typeof generationConfig.thinkingConfig === 'object' &&
+    !Array.isArray(generationConfig.thinkingConfig)
+      ? generationConfig.thinkingConfig
+      : {}
+  ) as Record<string, unknown>;
   generationConfig.thinkingConfig = {
     ...existing,
     includeThoughts: true,
-    thinkingBudget: 24576,
+    thinkingBudget: budgetTokens,
   };
   return generationConfig;
 }

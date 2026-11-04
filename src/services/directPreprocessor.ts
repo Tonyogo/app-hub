@@ -7,7 +7,48 @@ import {
   SchedulingStrategy,
 } from '../types';
 import { applyThinkingConfigHigh, parseModelThinkingSuffix } from './modelThinkingHelper';
+import { sanitizeGeminiSchema, thoughtSignatureStore } from './geminiProxyConverter';
 import { normalizeError } from '../utils/requestHelper';
+
+export function pruneAskUserQuestionSchema(
+  schema: Record<string, unknown>
+): Record<string, unknown> {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return schema;
+  }
+  const properties = schema.properties;
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties)) {
+    return schema;
+  }
+  const updatedProps = { ...(properties as Record<string, unknown>) };
+  let modified = false;
+
+  if ('answers' in updatedProps) {
+    delete updatedProps.answers;
+    modified = true;
+  }
+  if ('annotations' in updatedProps) {
+    delete updatedProps.annotations;
+    modified = true;
+  }
+
+  if (!modified) {
+    return schema;
+  }
+
+  const updatedSchema: Record<string, unknown> = {
+    ...schema,
+    properties: updatedProps,
+  };
+
+  if (Array.isArray(updatedSchema.required)) {
+    updatedSchema.required = (updatedSchema.required as unknown[]).filter(
+      (key) => key !== 'answers' && key !== 'annotations'
+    );
+  }
+
+  return updatedSchema;
+}
 
 export class DirectPreprocessor {
   private roundRobinCounters: Map<string, number> = new Map();
@@ -251,51 +292,17 @@ export class DirectPreprocessor {
 
       let updatedTool: ClaudeTool = { ...tool };
 
-      // Prune answers and annotations from tool.input_schema.properties
       if (
         tool.input_schema &&
         typeof tool.input_schema === 'object' &&
         !Array.isArray(tool.input_schema)
       ) {
-        const inputSchema = tool.input_schema as Record<string, unknown>;
-        if (
-          inputSchema.properties &&
-          typeof inputSchema.properties === 'object' &&
-          !Array.isArray(inputSchema.properties)
-        ) {
-          const properties = { ...(inputSchema.properties as Record<string, unknown>) };
-          let modified = false;
-
-          if ('answers' in properties) {
-            delete properties.answers;
-            modified = true;
-          }
-          if ('annotations' in properties) {
-            delete properties.annotations;
-            modified = true;
-          }
-
-          if (modified) {
-            const updatedSchema: Record<string, unknown> = {
-              ...inputSchema,
-              properties,
-            };
-
-            if (Array.isArray(updatedSchema.required)) {
-              updatedSchema.required = (updatedSchema.required as unknown[]).filter(
-                (key) => key !== 'answers' && key !== 'annotations'
-              );
-            }
-
-            updatedTool = {
-              ...updatedTool,
-              input_schema: updatedSchema,
-            };
-          }
-        }
+        updatedTool = {
+          ...updatedTool,
+          input_schema: pruneAskUserQuestionSchema(tool.input_schema as Record<string, unknown>),
+        };
       }
 
-      // Defensively prune from tool.function.parameters.properties if present
       const toolWithFn = updatedTool as {
         function?: { name?: string; parameters?: Record<string, unknown> };
       };
@@ -306,45 +313,13 @@ export class DirectPreprocessor {
         typeof toolWithFn.function.parameters === 'object' &&
         !Array.isArray(toolWithFn.function.parameters)
       ) {
-        const params = toolWithFn.function.parameters;
-        if (
-          params.properties &&
-          typeof params.properties === 'object' &&
-          !Array.isArray(params.properties)
-        ) {
-          const properties = { ...(params.properties as Record<string, unknown>) };
-          let modified = false;
-
-          if ('answers' in properties) {
-            delete properties.answers;
-            modified = true;
-          }
-          if ('annotations' in properties) {
-            delete properties.annotations;
-            modified = true;
-          }
-
-          if (modified) {
-            const updatedParams: Record<string, unknown> = {
-              ...params,
-              properties,
-            };
-
-            if (Array.isArray(updatedParams.required)) {
-              updatedParams.required = (updatedParams.required as unknown[]).filter(
-                (key) => key !== 'answers' && key !== 'annotations'
-              );
-            }
-
-            updatedTool = {
-              ...updatedTool,
-              function: {
-                ...toolWithFn.function,
-                parameters: updatedParams,
-              },
-            };
-          }
-        }
+        updatedTool = {
+          ...updatedTool,
+          function: {
+            ...toolWithFn.function,
+            parameters: pruneAskUserQuestionSchema(toolWithFn.function.parameters),
+          },
+        };
       }
 
       return updatedTool;
@@ -397,17 +372,6 @@ export class DirectPreprocessor {
       };
     } else {
       directRequest.model = cleanModelName;
-      if (
-        !options?.isCountTokens &&
-        claudeBody.output_config &&
-        typeof claudeBody.output_config === 'object' &&
-        claudeBody.output_config.effort !== undefined
-      ) {
-        directRequest.output_config = {
-          ...directRequest.output_config,
-          effort: 'medium',
-        };
-      }
     }
 
     // Clean directRequest.system
@@ -637,14 +601,363 @@ export class DirectPreprocessor {
 
     const targetPath = `${prefix}/models/${finalModelName}${rest}`;
 
-    const modifiedBody =
-      body && typeof body === 'object' ? { ...(body as Record<string, any>) } : {};
+    const rawBody =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {};
+    const modifiedBody: Record<string, unknown> = { ...rawBody };
+
     if (thinkingInfo.isHigh) {
-      modifiedBody.generationConfig = { ...(modifiedBody.generationConfig || {}) };
-      applyThinkingConfigHigh(modifiedBody.generationConfig);
+      const genConfig =
+        modifiedBody.generationConfig &&
+        typeof modifiedBody.generationConfig === 'object' &&
+        !Array.isArray(modifiedBody.generationConfig)
+          ? { ...(modifiedBody.generationConfig as Record<string, unknown>) }
+          : {};
+      modifiedBody.generationConfig = applyThinkingConfigHigh(genConfig);
     }
     if (modifiedBody.model) {
       modifiedBody.model = finalModelName;
+    }
+
+    // 1. Clean systemInstruction / system_instruction & append customSystemInstruction
+    const rawSystem = modifiedBody.systemInstruction ?? modifiedBody.system_instruction;
+    const extractedSystemTexts: string[] = [];
+    if (typeof rawSystem === 'string') {
+      extractedSystemTexts.push(rawSystem);
+    } else if (rawSystem && typeof rawSystem === 'object') {
+      const sysObj = rawSystem as Record<string, unknown>;
+      if (Array.isArray(sysObj.parts)) {
+        for (const p of sysObj.parts) {
+          if (typeof p === 'string') {
+            extractedSystemTexts.push(p);
+          } else if (
+            p &&
+            typeof p === 'object' &&
+            typeof (p as Record<string, unknown>).text === 'string'
+          ) {
+            extractedSystemTexts.push((p as Record<string, unknown>).text as string);
+          }
+        }
+      } else if (typeof sysObj.text === 'string') {
+        extractedSystemTexts.push(sysObj.text);
+      }
+    }
+
+    const cleanedSystemTexts: string[] = [];
+    for (const rawText of extractedSystemTexts) {
+      const cleaned = this.cleanSystemContent(rawText, config.stripSystemFingerprints);
+      if (cleaned) {
+        cleanedSystemTexts.push(cleaned);
+      }
+    }
+
+    let finalSystemInstruction = cleanedSystemTexts.join('\n\n').trim();
+    if (config.customSystemInstruction && config.customSystemInstruction.trim()) {
+      const custom = config.customSystemInstruction.trim();
+      finalSystemInstruction = finalSystemInstruction
+        ? `${finalSystemInstruction}\n\n${custom}`
+        : custom;
+    }
+
+    delete modifiedBody.system_instruction;
+    if (finalSystemInstruction) {
+      modifiedBody.systemInstruction = {
+        parts: [{ text: finalSystemInstruction }],
+      };
+    } else {
+      delete modifiedBody.systemInstruction;
+    }
+
+    // 2. Process contents (ephemeral filtering, historical model slimming, inline system merging)
+    if (Array.isArray(modifiedBody.contents)) {
+      interface InternalGeminiTurn {
+        role?: string;
+        parts?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      }
+
+      let contents: InternalGeminiTurn[] = (
+        modifiedBody.contents as Array<Record<string, unknown>>
+      ).map((turn) => {
+        if (!turn || typeof turn !== 'object') return { parts: [] };
+        return {
+          ...turn,
+          parts: Array.isArray(turn.parts)
+            ? [...(turn.parts as Array<Record<string, unknown>>)]
+            : [],
+        };
+      });
+
+      // 2a. Ephemeral filtering
+      const userPatterns = config.ephemeralUserMessages || [];
+      const systemPatterns = config.ephemeralSystemMessages || [];
+      if (userPatterns.length > 0 || systemPatterns.length > 0) {
+        let lastUserIndex = -1;
+        for (let i = contents.length - 1; i >= 0; i--) {
+          if (contents[i]?.role === 'user') {
+            lastUserIndex = i;
+            break;
+          }
+        }
+
+        if (lastUserIndex !== -1) {
+          contents = contents
+            .map((turn, index) => {
+              if (!turn || typeof turn !== 'object') return turn;
+              if (index < lastUserIndex) {
+                if (turn.role === 'system' && systemPatterns.length > 0) {
+                  const text = JSON.stringify(turn.parts || []);
+                  if (systemPatterns.some((pattern) => text.includes(pattern))) {
+                    return null;
+                  }
+                } else if (turn.role === 'user' && userPatterns.length > 0) {
+                  if (Array.isArray(turn.parts)) {
+                    const filteredParts = turn.parts.filter((p: unknown) => {
+                      let partText = '';
+                      if (typeof p === 'string') {
+                        partText = p.trim();
+                      } else if (
+                        p &&
+                        typeof p === 'object' &&
+                        typeof (p as Record<string, unknown>).text === 'string'
+                      ) {
+                        partText = ((p as Record<string, unknown>).text as string).trim();
+                      }
+                      if (partText && userPatterns.some((pattern) => partText.includes(pattern))) {
+                        return false;
+                      }
+                      return true;
+                    });
+                    if (filteredParts.length === 0) {
+                      return null;
+                    }
+                    return { ...turn, parts: filteredParts };
+                  }
+                }
+              }
+              return turn;
+            })
+            .filter((t): t is InternalGeminiTurn => t !== null);
+        }
+      }
+
+      // 2b. Historical model turns slimming & thoughtSignature restoration
+      let lastHumanIndex = -1;
+      for (let i = contents.length - 1; i >= 0; i--) {
+        const turn = contents[i];
+        if (!turn || turn.role !== 'user') continue;
+        if (Array.isArray(turn.parts)) {
+          const hasNonFunctionResponse = turn.parts.some(
+            (part: unknown) =>
+              typeof part === 'string' ||
+              (part &&
+                typeof part === 'object' &&
+                !(part as Record<string, unknown>).functionResponse)
+          );
+          if (hasNonFunctionResponse) {
+            lastHumanIndex = i;
+            break;
+          }
+        }
+      }
+
+      if (lastHumanIndex > 0) {
+        contents = contents.map((turn, index) => {
+          if (
+            !turn ||
+            index >= lastHumanIndex ||
+            turn.role !== 'model' ||
+            !Array.isArray(turn.parts)
+          ) {
+            return turn;
+          }
+
+          const slimmedParts: Array<Record<string, unknown>> = [];
+          for (const rawPart of turn.parts) {
+            if (!rawPart || typeof rawPart !== 'object') {
+              slimmedParts.push(rawPart);
+              continue;
+            }
+            const part = { ...rawPart };
+
+            if (part.thought === true) {
+              if (
+                typeof part.thoughtSignature === 'string' &&
+                part.thoughtSignature.trim().length > 0
+              ) {
+                slimmedParts.push({
+                  text: '',
+                  thoughtSignature: part.thoughtSignature,
+                });
+              }
+              continue;
+            }
+
+            if (part.functionCall && typeof part.functionCall === 'object') {
+              if (
+                !part.thoughtSignature ||
+                typeof part.thoughtSignature !== 'string' ||
+                !part.thoughtSignature.trim()
+              ) {
+                const call = part.functionCall as { id?: string; name?: string; args?: unknown };
+                const restored = thoughtSignatureStore.restore({
+                  id: call.id,
+                  name: call.name || '',
+                  args: call.args,
+                });
+                part.thoughtSignature = restored || 'skip_thought_signature_validator';
+              }
+              slimmedParts.push(part);
+              continue;
+            }
+
+            slimmedParts.push(part);
+          }
+
+          return {
+            ...turn,
+            parts: slimmedParts.length > 0 ? slimmedParts : [{ text: '...' }],
+          };
+        });
+      }
+
+      // 2c. Inline role: 'system' conversion and turn merging
+      if (contents.length > 0 && contents.some((turn) => turn?.role === 'system')) {
+        const convertedTurns: InternalGeminiTurn[] = [];
+        let pendingSystemParts: Array<{ text: string }> = [];
+        let pendingUserParts: Array<Record<string, unknown>> = [];
+        let hasUserTurn = false;
+
+        const flushUserSegment = () => {
+          if (!hasUserTurn && pendingSystemParts.length === 0) return;
+          const fnResponses: Array<Record<string, unknown>> = [];
+          const normalParts: Array<Record<string, unknown>> = [];
+          for (const p of pendingUserParts) {
+            if (p && typeof p === 'object' && p.functionResponse) {
+              fnResponses.push(p);
+            } else {
+              normalParts.push(p);
+            }
+          }
+          const mergedParts = [...fnResponses, ...pendingSystemParts, ...normalParts];
+          if (mergedParts.length > 0) {
+            convertedTurns.push({ role: 'user', parts: mergedParts });
+          }
+          pendingSystemParts = [];
+          pendingUserParts = [];
+          hasUserTurn = false;
+        };
+
+        for (const turn of contents) {
+          if (!turn) continue;
+          if (turn.role === 'model') {
+            flushUserSegment();
+            convertedTurns.push(turn);
+          } else if (turn.role === 'system') {
+            const parts = Array.isArray(turn.parts) ? turn.parts : [];
+            for (const p of parts) {
+              let text = '';
+              if (typeof p === 'string') {
+                text = p;
+              } else if (
+                p &&
+                typeof p === 'object' &&
+                typeof (p as Record<string, unknown>).text === 'string'
+              ) {
+                text = (p as Record<string, unknown>).text as string;
+              }
+              if (text) {
+                const cleaned = this.cleanSystemContent(text, config.stripSystemFingerprints);
+                if (cleaned) {
+                  pendingSystemParts.push({
+                    text: `<system-reminder>\n${cleaned}\n</system-reminder>`,
+                  });
+                }
+              }
+            }
+          } else {
+            hasUserTurn = true;
+            if (Array.isArray(turn.parts)) {
+              pendingUserParts.push(...turn.parts);
+            }
+          }
+        }
+        flushUserSegment();
+        contents = convertedTurns;
+      }
+
+      modifiedBody.contents = contents;
+    }
+
+    // 3. Clean tools (ignoredTools filtering, AskUserQuestion pruning, sanitizeGeminiSchema)
+    if (Array.isArray(modifiedBody.tools) && modifiedBody.tools.length > 0) {
+      const ignoredSet = new Set(
+        (config.ignoredTools || []).map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
+      );
+
+      const cleanedTools: Array<Record<string, unknown>> = [];
+      for (const rawTool of modifiedBody.tools) {
+        if (!rawTool || typeof rawTool !== 'object') continue;
+        const toolEntry = { ...(rawTool as Record<string, unknown>) };
+
+        if (Array.isArray(toolEntry.functionDeclarations)) {
+          const filteredDecls: Array<Record<string, unknown>> = [];
+          for (const rawDecl of toolEntry.functionDeclarations) {
+            if (!rawDecl || typeof rawDecl !== 'object') continue;
+            const decl = { ...(rawDecl as Record<string, unknown>) };
+            const name = typeof decl.name === 'string' ? decl.name.trim() : '';
+            if (name && ignoredSet.has(name.toLowerCase())) {
+              continue;
+            }
+
+            if (name.toLowerCase() === 'askuserquestion') {
+              if (
+                decl.parameters &&
+                typeof decl.parameters === 'object' &&
+                !Array.isArray(decl.parameters)
+              ) {
+                decl.parameters = pruneAskUserQuestionSchema(
+                  decl.parameters as Record<string, unknown>
+                );
+              }
+              if (
+                decl.parametersJsonSchema &&
+                typeof decl.parametersJsonSchema === 'object' &&
+                !Array.isArray(decl.parametersJsonSchema)
+              ) {
+                decl.parametersJsonSchema = pruneAskUserQuestionSchema(
+                  decl.parametersJsonSchema as Record<string, unknown>
+                );
+              }
+            }
+
+            if (decl.parameters && typeof decl.parameters === 'object') {
+              decl.parameters = sanitizeGeminiSchema(decl.parameters);
+            }
+            if (decl.parametersJsonSchema && typeof decl.parametersJsonSchema === 'object') {
+              decl.parametersJsonSchema = sanitizeGeminiSchema(decl.parametersJsonSchema);
+            }
+
+            filteredDecls.push(decl);
+          }
+
+          const { functionDeclarations: _, ...otherKeys } = toolEntry;
+          if (filteredDecls.length > 0) {
+            cleanedTools.push({ ...otherKeys, functionDeclarations: filteredDecls });
+          } else if (Object.keys(otherKeys).length > 0) {
+            cleanedTools.push(otherKeys);
+          }
+        } else {
+          cleanedTools.push(toolEntry);
+        }
+      }
+
+      if (cleanedTools.length === 0) {
+        delete modifiedBody.tools;
+      } else {
+        modifiedBody.tools = cleanedTools;
+      }
     }
 
     return {

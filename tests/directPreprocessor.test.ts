@@ -259,4 +259,134 @@ describe('DirectPreprocessor & RequestHelper', () => {
       { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
     ]);
   });
+
+  it('applies full 7-step preprocessing to Gemini direct requests (systemInstruction, ephemeral filter, inline system reminder, thought slimming, tool filtering & schema sanitization)', async () => {
+    const cfg = await configManager.getConfig({
+      MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro': 'gemini-2.5-pro-high' }),
+      STRIP_SYSTEM_FINGERPRINTS: 'true',
+      CUSTOM_SYSTEM_INSTRUCTION: 'Always reply in Chinese.',
+      IGNORED_TOOLS: 'Artifact',
+    });
+
+    const rawGemBody = {
+      systemInstruction: {
+        parts: [
+          {
+            text: 'x-anthropic-billing-header: cc_version=2.1.81\nLinux 6.18.55\nKeep code clean.',
+          },
+        ],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: '[Your previous response had no visible output. Please continue and produce a user-visible response.]',
+            },
+          ],
+        },
+        {
+          role: 'user',
+          parts: [{ text: 'First question' }],
+        },
+        {
+          role: 'model',
+          parts: [
+            { text: 'Long old thought', thought: true },
+            {
+              functionCall: { name: 'Read', args: { file_path: '/tmp/a.txt' } },
+              thoughtSignature: 'sig-keep-1',
+            },
+          ],
+        },
+        {
+          role: 'system',
+          parts: [{ text: 'System reminder note' }],
+        },
+        {
+          role: 'user',
+          parts: [
+            {
+              functionResponse: { name: 'Read', response: { result: 'file content' } },
+            },
+            { text: 'Follow up question' },
+          ],
+        },
+      ],
+      tools: [
+        {
+          functionDeclarations: [
+            { name: 'Artifact', parameters: { type: 'object' } },
+            {
+              name: 'AskUserQuestion',
+              parameters: {
+                $schema: 'https://json-schema.org/draft/2020-12/schema',
+                type: 'object',
+                properties: {
+                  questions: { type: 'array', items: { type: 'object' } },
+                  answers: { type: 'object' },
+                  annotations: { type: 'object' },
+                  limit: { type: 'integer', exclusiveMinimum: 0 },
+                },
+                required: ['questions', 'answers'],
+                additionalProperties: false,
+              },
+            },
+          ],
+        },
+        { googleSearch: {} },
+      ],
+    };
+
+    const res = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro:generateContent',
+      rawGemBody,
+      cfg
+    );
+
+    expect(res.modifiedBody.systemInstruction).toEqual({
+      parts: [{ text: 'Keep code clean.\n\nAlways reply in Chinese.' }],
+    });
+
+    // Ephemeral first user message removed; inline system merged into final user turn after functionResponse
+    expect(res.modifiedBody.contents).toHaveLength(3);
+    expect(res.modifiedBody.contents[0].parts).toEqual([{ text: 'First question' }]);
+    // Historical model turn: unsigned thought removed, functionCall with thoughtSignature preserved
+    expect(res.modifiedBody.contents[1].parts).toEqual([
+      {
+        functionCall: { name: 'Read', args: { file_path: '/tmp/a.txt' } },
+        thoughtSignature: 'sig-keep-1',
+      },
+    ]);
+    // Final user turn: functionResponse first, then <system-reminder>, then user text
+    expect(res.modifiedBody.contents[2].parts).toEqual([
+      { functionResponse: { name: 'Read', response: { result: 'file content' } } },
+      { text: '<system-reminder>\nSystem reminder note\n</system-reminder>' },
+      { text: 'Follow up question' },
+    ]);
+
+    // Tools: Artifact removed, AskUserQuestion answers/annotations pruned and exclusiveMinimum converted to minimum: 1, googleSearch preserved
+    expect(res.modifiedBody.tools).toHaveLength(2);
+    const decls = res.modifiedBody.tools[0].functionDeclarations;
+    expect(decls).toHaveLength(1);
+    expect(decls[0].name).toBe('AskUserQuestion');
+    expect(decls[0].parameters.properties.answers).toBeUndefined();
+    expect(decls[0].parameters.properties.annotations).toBeUndefined();
+    expect(decls[0].parameters.properties.limit).toEqual({ type: 'integer', minimum: 1 });
+    expect(decls[0].parameters.additionalProperties).toBeUndefined();
+    expect(res.modifiedBody.tools[1]).toEqual({ googleSearch: {} });
+  });
+
+  it('preserves explicit client output_config.effort when target model does not have -high suffix', async () => {
+    const cfg = await configManager.getConfig();
+    const res = directPreprocessor.preprocessClaudeDirectRequest(
+      {
+        model: 'claude-sonnet-4-5',
+        output_config: { effort: 'high' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      cfg
+    );
+    expect(res.directRequest.output_config).toEqual({ effort: 'high' });
+  });
 });

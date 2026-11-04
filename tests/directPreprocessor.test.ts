@@ -232,4 +232,31 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect([first, second, third]).toEqual(['target-c', 'target-a', 'target-b']);
     randomSpy.mockRestore();
   });
+
+  it('preserves redacted_thinking and signed thinking signatures on historical assistant messages while slimming unsigned thinking text', () => {
+    const messages = [
+      { role: 'user', content: 'First question' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'Unsigned long thought that should be removed' },
+          { type: 'thinking', thinking: 'Signed thought text', signature: 'sig-123' },
+          { type: 'redacted_thinking', data: 'sig-redacted-456' },
+          { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
+        ],
+      },
+      {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'file.txt' }],
+      },
+      { role: 'user', content: 'Second human question' },
+    ];
+
+    const slimmed = directPreprocessor.slimHistoricalMessages(messages);
+    expect(slimmed[1].content).toEqual([
+      { type: 'thinking', thinking: '', signature: 'sig-123' },
+      { type: 'redacted_thinking', data: 'sig-redacted-456' },
+      { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
+    ]);
+  });
 });

@@ -201,17 +201,30 @@ export class DirectPreprocessor {
       ) {
         return msg;
       }
-      const filteredContent = msg.content.filter(
-        (block: any) =>
-          !(
-            block &&
-            typeof block === 'object' &&
-            (block.type === 'thinking' || block.type === 'redacted_thinking')
-          )
-      );
+      const slimmedContent: unknown[] = [];
+      for (const item of msg.content) {
+        if (!item || typeof item !== 'object') {
+          slimmedContent.push(item);
+          continue;
+        }
+        const block = item as Record<string, unknown>;
+        if (block.type === 'thinking') {
+          if (typeof block.signature === 'string' && block.signature.trim().length > 0) {
+            slimmedContent.push({ ...block, thinking: '' });
+          }
+          continue;
+        }
+        if (block.type === 'redacted_thinking') {
+          if (typeof block.data === 'string' && block.data.trim().length > 0) {
+            slimmedContent.push(block);
+          }
+          continue;
+        }
+        slimmedContent.push(block);
+      }
       return {
         ...msg,
-        content: filteredContent.length > 0 ? filteredContent : [{ type: 'text', text: '...' }],
+        content: slimmedContent.length > 0 ? slimmedContent : [{ type: 'text', text: '...' }],
       };
     });
   }

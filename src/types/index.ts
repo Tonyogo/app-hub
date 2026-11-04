@@ -317,15 +317,18 @@ export interface NormalizedErrorResponse {
 export interface GeminiPart {
   text?: string;
   thought?: boolean;
+  thoughtSignature?: string;
   inlineData?: {
     mimeType: string;
     data: string;
   };
   functionCall?: {
+    id?: string;
     name: string;
     args: Record<string, unknown>;
   };
   functionResponse?: {
+    id?: string;
     name: string;
     response: Record<string, unknown>;
   };
@@ -344,13 +347,18 @@ export interface GeminiFunctionDeclaration {
 
 export interface GeminiTool {
   functionDeclarations?: GeminiFunctionDeclaration[];
+  googleSearch?: Record<string, unknown>;
+  codeExecution?: Record<string, unknown>;
+  urlContext?: Record<string, unknown>;
+  googleMaps?: Record<string, unknown>;
 }
 
 export interface GeminiToolConfig {
   functionCallingConfig?: {
-    mode?: 'AUTO' | 'ANY' | 'NONE';
+    mode?: 'AUTO' | 'ANY' | 'NONE' | 'VALIDATED';
     allowedFunctionNames?: string[];
   };
+  includeServerSideToolInvocations?: boolean;
 }
 
 export interface GeminiThinkingConfig {
@@ -425,9 +433,11 @@ export interface GeminiModelsListResponse {
 }
 
 export interface ClaudeContentBlockResult {
-  type: 'text' | 'thinking' | 'tool_use';
+  type: 'text' | 'thinking' | 'redacted_thinking' | 'tool_use';
   text?: string;
   thinking?: string;
+  signature?: string;
+  data?: string;
   id?: string;
   name?: string;
   input?: Record<string, unknown>;

@@ -79,6 +79,58 @@ describe('geminiProxyConverter', () => {
       expect(props.tags.items).not.toHaveProperty('additionalProperties');
       expect(props.tags.items.type).toBe('string');
     });
+
+    it('inlines local $defs/$ref, converts const to enum, normalizes nullable anyOf/oneOf, and defines missing required properties', () => {
+      const complexSchema = {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        $defs: {
+          OptionItem: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              mode: { const: 'fast', title: 'ModeTitle' },
+            },
+            required: ['label', 'undeclaredReq'],
+          },
+        },
+        type: 'object',
+        properties: {
+          option: { $ref: '#/$defs/OptionItem' },
+          nullableChoice: {
+            anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }],
+          },
+          untypedArray: {
+            items: { type: 'integer' },
+          },
+        },
+        required: ['option', 'missingTopProp'],
+      };
+
+      const sanitized = sanitizeGeminiSchema(complexSchema);
+      expect(sanitized).not.toHaveProperty('$defs');
+      expect(sanitized).not.toHaveProperty('definitions');
+
+      const props = sanitized.properties as Record<string, any>;
+      expect(props.option).toEqual({
+        type: 'object',
+        properties: {
+          label: { type: 'string' },
+          mode: { type: 'string', enum: ['fast'] },
+          undeclaredReq: { type: 'string' },
+        },
+        required: ['label', 'undeclaredReq'],
+      });
+      expect(props.nullableChoice).toEqual({
+        type: 'string',
+        minLength: 1,
+        nullable: true,
+      });
+      expect(props.untypedArray).toEqual({
+        type: 'array',
+        items: { type: 'integer' },
+      });
+      expect(props.missingTopProp).toBeDefined();
+    });
   });
 
   describe('convertClaudeToGeminiRequest', () => {
@@ -286,6 +338,34 @@ describe('geminiProxyConverter', () => {
         includeThoughts: true,
         thinkingBudget: 24576,
       });
+    });
+
+    it('maps Anthropic built-in client tools (bash/text_editor) and server tools (web_search/code_execution) and sets includeServerSideToolInvocations', () => {
+      const req: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'Run ls and search web' }],
+        tools: [
+          { type: 'bash_20250124', name: 'bash' },
+          { type: 'text_editor_20250124', name: 'str_replace_editor' },
+          { type: 'web_search_20250305', name: 'web_search' },
+          { type: 'code_execution_20250522', name: 'code_execution' },
+        ],
+        tool_choice: { type: 'auto' },
+      };
+
+      const gemReq = convertClaudeToGeminiRequest(req);
+      expect(gemReq.tools).toBeDefined();
+      const fnDecls = gemReq.tools?.[0]?.functionDeclarations;
+      expect(fnDecls).toHaveLength(2);
+      expect(fnDecls?.[0].name).toBe('bash');
+      expect(fnDecls?.[0].parameters).toMatchObject({
+        type: 'object',
+        properties: { command: { type: 'string' }, restart: { type: 'boolean' } },
+      });
+      expect(fnDecls?.[1].name).toBe('str_replace_editor');
+      expect(gemReq.tools).toContainEqual({ googleSearch: {} });
+      expect(gemReq.tools).toContainEqual({ codeExecution: {} });
+      expect(gemReq.toolConfig?.includeServerSideToolInvocations).toBe(true);
     });
   });
 

@@ -5,6 +5,10 @@ import {
   resolveServerDisplayName,
   parseServerModelsInput,
   parseServerApiKeysInput,
+  clampServerWeight,
+  maskServerApiKey,
+  appendServerApiKeys,
+  removeServerApiKeyAtIndex,
   shouldShowTrafficSplitPreview,
   reindexRecordAfterRemove,
   calculateUpstreamNodeSummary,
@@ -86,5 +90,41 @@ describe('upstreamNodeHelpers', () => {
       0: 'first',
       1: 'third',
     });
+  });
+
+  it('clampServerWeight clamps numeric and string values to integer [1, 1000]', () => {
+    expect(clampServerWeight(5)).toBe(5);
+    expect(clampServerWeight('42')).toBe(42);
+    expect(clampServerWeight(0)).toBe(1);
+    expect(clampServerWeight(-10)).toBe(1);
+    expect(clampServerWeight(1500)).toBe(1000);
+    expect(clampServerWeight('invalid', 3)).toBe(3);
+    expect(clampServerWeight('', 1)).toBe(1);
+    expect(clampServerWeight(3.8)).toBe(3);
+  });
+
+  it('maskServerApiKey masks keys preserving first 6 and last 4 chars, or *** for short keys', () => {
+    expect(maskServerApiKey('AIzaSyD-1234567890abcdef8f2a')).toBe('AIzaSy...8f2a');
+    expect(maskServerApiKey('  sk-ant03-abcdef1234  ')).toBe('sk-ant...1234');
+    expect(maskServerApiKey('shortkey')).toBe('***');
+    expect(maskServerApiKey('')).toBe('***');
+  });
+
+  it('appendServerApiKeys splits by newline, comma, or whitespace and deduplicates while preserving order', () => {
+    const existing = ['AIzaKey1', 'AIzaKey2'];
+    const result = appendServerApiKeys(
+      existing,
+      'AIzaKey2, AIzaKey3\nAIzaKey4   AIzaKey5\tAIzaKey1'
+    );
+    expect(result).toEqual(['AIzaKey1', 'AIzaKey2', 'AIzaKey3', 'AIzaKey4', 'AIzaKey5']);
+    expect(appendServerApiKeys(undefined, '  ')).toEqual([]);
+  });
+
+  it('removeServerApiKeyAtIndex removes only the key at the target index', () => {
+    const existing = ['AIzaKey1', 'AIzaKey2', 'AIzaKey3'];
+    expect(removeServerApiKeyAtIndex(existing, 1)).toEqual(['AIzaKey1', 'AIzaKey3']);
+    expect(removeServerApiKeyAtIndex(existing, -1)).toEqual(existing);
+    expect(removeServerApiKeyAtIndex(existing, 99)).toEqual(existing);
+    expect(removeServerApiKeyAtIndex(undefined, 0)).toEqual([]);
   });
 });

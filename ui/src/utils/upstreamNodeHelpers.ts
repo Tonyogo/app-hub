@@ -97,6 +97,35 @@ export function parseServerModelsInput(
   return Array.from(new Set(parts));
 }
 
+export function clampServerWeight(value: unknown, fallback = 1): number {
+  const normalizedFallback =
+    typeof fallback === 'number' && Number.isFinite(fallback)
+      ? Math.max(1, Math.min(1000, Math.floor(fallback)))
+      : 1;
+
+  let num: number;
+  if (typeof value === 'number') {
+    num = value;
+  } else if (typeof value === 'string' && value.trim() !== '') {
+    num = Number(value.trim());
+  } else {
+    num = NaN;
+  }
+
+  if (!Number.isFinite(num)) {
+    return normalizedFallback;
+  }
+  if (num < 1) return 1;
+  if (num > 1000) return 1000;
+  return Math.floor(num);
+}
+
+export function maskServerApiKey(key: string): string {
+  const trimmed = (key || '').trim();
+  if (trimmed.length < 10) return '***';
+  return `${trimmed.slice(0, 6)}...${trimmed.slice(-4)}`;
+}
+
 export function parseServerApiKeysInput(
   rawInput?: string,
   fallbackKeys?: ReadonlyArray<string>
@@ -104,10 +133,42 @@ export function parseServerApiKeysInput(
   const source =
     rawInput !== undefined ? rawInput : Array.isArray(fallbackKeys) ? fallbackKeys.join('\n') : '';
   const parts = source
-    .split(/[\n,]/)
+    .split(/[\n,\s]+/)
     .map((s) => s.trim())
     .filter(Boolean);
   return Array.from(new Set(parts));
+}
+
+export function appendServerApiKeys(
+  currentKeys: ReadonlyArray<string> | undefined,
+  rawInput: string
+): string[] {
+  const base = Array.isArray(currentKeys) ? [...currentKeys] : [];
+  const existingSet = new Set(base);
+  const parts = (rawInput || '')
+    .split(/[\n,\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const part of parts) {
+    if (!existingSet.has(part)) {
+      existingSet.add(part);
+      base.push(part);
+    }
+  }
+
+  return base;
+}
+
+export function removeServerApiKeyAtIndex(
+  currentKeys: ReadonlyArray<string> | undefined,
+  targetIndex: number
+): string[] {
+  if (!Array.isArray(currentKeys)) return [];
+  if (targetIndex < 0 || targetIndex >= currentKeys.length) {
+    return [...currentKeys];
+  }
+  return currentKeys.filter((_, idx) => idx !== targetIndex);
 }
 
 export function shouldShowTrafficSplitPreview(

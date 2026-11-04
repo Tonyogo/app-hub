@@ -20,6 +20,19 @@ import {
   createGeminiToClaudeSseTransformStream,
 } from '../services/geminiProxyConverter';
 
+async function readUpstreamPayload(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    try {
+      const text = await res.text();
+      return text ? { raw: text } : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 const claudeDirectRoutes = new Hono<{ Bindings: Env }>();
 
 claudeDirectRoutes.post('/messages', async (c) => {
@@ -168,16 +181,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
 
     if (isProxyMode) {
       if (upstreamRes.status >= 400) {
-        let rawErr: unknown;
-        try {
-          rawErr = await upstreamRes.json();
-        } catch {
-          try {
-            rawErr = await upstreamRes.text();
-          } catch {
-            rawErr = null;
-          }
-        }
+        const rawErr = await readUpstreamPayload(upstreamRes);
         const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
           rawErr,
           upstreamRes.status
@@ -209,123 +213,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
         }
         return c.json(claudeError, upstreamRes.status as any);
       }
-
-      if (isStream && upstreamRes.body) {
-        const claudeSseStream = upstreamRes.body.pipeThrough(
-          createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
-        );
-        const resHeaders = new Headers();
-        resHeaders.set('Access-Control-Allow-Origin', '*');
-        resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
-        resHeaders.set('Cache-Control', 'no-cache');
-        resHeaders.set('X-Accel-Buffering', 'no');
-
-        if (config.enableTransactionLogs !== false) {
-          const [rawClientStream, logStream] = claudeSseStream.tee();
-          const streamCancelController = new AbortController();
-          const streamAbortSignal = createCombinedAbortSignal(
-            c.req.raw.signal,
-            streamCancelController.signal
-          );
-          const clientStream = createMonitoredClientStream(rawClientStream, () => {
-            streamCancelController.abort();
-          });
-
-          const logTask = (async () => {
-            try {
-              const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
-                signal: streamAbortSignal,
-              });
-              const duration = Date.now() - startTime;
-              await payloadLogger.saveTransaction(c.env, {
-                transactionId,
-                protocol: 'claude',
-                originalModel,
-                targetModel: cleanModelName,
-                serverName: selection.server.name || null,
-                clientRequest: clientReqSnapshot,
-                upstreamRequest: geminiRequest,
-                response: sseEvents,
-                durationMs: duration,
-                reqPath: '/v1/messages',
-                method: 'POST',
-                status: upstreamRes.status,
-                isStream: true,
-                account,
-                serverIndex: selection.serverIndex,
-                timeZone: config.timeZone,
-                retentionDays: config.logRetentionDays,
-              });
-            } catch (err) {
-              console.error('[PayloadLogger] error logging claude proxy stream:', err);
-            }
-          })();
-          scheduleBackgroundTask(c, logTask);
-
-          return new Response(clientStream, {
-            status: upstreamRes.status,
-            headers: resHeaders,
-          });
-        }
-
-        return new Response(claudeSseStream, {
-          status: upstreamRes.status,
-          headers: resHeaders,
-        });
-      }
-
-      // Non-streaming proxy response
-      let rawGeminiRes: unknown;
-      try {
-        rawGeminiRes = await upstreamRes.json();
-      } catch {
-        try {
-          const text = await upstreamRes.text();
-          rawGeminiRes = { raw: text };
-        } catch {
-          rawGeminiRes = null;
-        }
-      }
-      const claudeRes = geminiProxyConverter.convertGeminiToClaudeResponse(
-        rawGeminiRes,
-        originalModel || cleanModelName
-      );
-
-      if (config.enableTransactionLogs !== false) {
-        const duration = Date.now() - startTime;
-        const logTask = (async () => {
-          try {
-            await payloadLogger.saveTransaction(c.env, {
-              transactionId,
-              protocol: 'claude',
-              originalModel,
-              targetModel: cleanModelName,
-              serverName: selection.server.name || null,
-              clientRequest: clientReqSnapshot,
-              upstreamRequest: geminiRequest,
-              response: claudeRes,
-              durationMs: duration,
-              reqPath: '/v1/messages',
-              method: 'POST',
-              status: upstreamRes.status,
-              isStream: false,
-              account,
-              serverIndex: selection.serverIndex,
-              timeZone: config.timeZone,
-              retentionDays: config.logRetentionDays,
-            });
-          } catch (err) {
-            console.error('[PayloadLogger] error logging claude proxy non-stream:', err);
-          }
-        })();
-        scheduleBackgroundTask(c, logTask);
-      }
-
-      return c.json(claudeRes, upstreamRes.status as any);
     }
-
-    const resHeaders = new Headers(upstreamRes.headers);
-    resHeaders.set('Access-Control-Allow-Origin', '*');
 
     const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
     const isSseContentType = upstreamContentType.includes('text/event-stream');
@@ -335,15 +223,25 @@ claudeDirectRoutes.post('/messages', async (c) => {
     const isStreamResponse =
       Boolean(upstreamRes.body) && (isSseContentType || (isStream && !isNonStreamErrorOrJson));
 
-    if (isStreamResponse) {
+    const resHeaders = new Headers(isProxyMode ? undefined : upstreamRes.headers);
+    resHeaders.set('Access-Control-Allow-Origin', '*');
+    if (isStreamResponse || isProxyMode) {
       resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
       resHeaders.set('Cache-Control', 'no-cache');
       resHeaders.set('X-Accel-Buffering', 'no');
     }
 
-    if (config.enableTransactionLogs !== false) {
-      if (isStreamResponse && upstreamRes.body) {
-        const [rawClientStream, logStream] = upstreamRes.body.tee();
+    const effectiveUpstreamReq = isProxyMode ? geminiRequest : directRequest;
+
+    if (isStreamResponse && upstreamRes.body) {
+      const effectiveBodyStream: ReadableStream<Uint8Array> = isProxyMode
+        ? upstreamRes.body.pipeThrough(
+            createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
+          )
+        : upstreamRes.body;
+
+      if (config.enableTransactionLogs !== false) {
+        const [rawClientStream, logStream] = effectiveBodyStream.tee();
         const streamCancelController = new AbortController();
         const streamAbortSignal = createCombinedAbortSignal(
           c.req.raw.signal,
@@ -366,7 +264,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               targetModel: cleanModelName,
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
-              upstreamRequest: directRequest,
+              upstreamRequest: effectiveUpstreamReq,
               response: sseEvents,
               durationMs: duration,
               reqPath: '/v1/messages',
@@ -390,20 +288,59 @@ claudeDirectRoutes.post('/messages', async (c) => {
         });
       }
 
+      return new Response(effectiveBodyStream, {
+        status: upstreamRes.status,
+        headers: resHeaders,
+      });
+    }
+
+    // Non-streaming response handling
+    if (isProxyMode) {
+      const rawGeminiRes = await readUpstreamPayload(upstreamRes);
+      const claudeRes = geminiProxyConverter.convertGeminiToClaudeResponse(
+        rawGeminiRes,
+        originalModel || cleanModelName
+      );
+
+      if (config.enableTransactionLogs !== false) {
+        const duration = Date.now() - startTime;
+        const logTask = (async () => {
+          try {
+            await payloadLogger.saveTransaction(c.env, {
+              transactionId,
+              protocol: 'claude',
+              originalModel,
+              targetModel: cleanModelName,
+              serverName: selection.server.name || null,
+              clientRequest: clientReqSnapshot,
+              upstreamRequest: effectiveUpstreamReq,
+              response: claudeRes,
+              durationMs: duration,
+              reqPath: '/v1/messages',
+              method: 'POST',
+              status: upstreamRes.status,
+              isStream: false,
+              account,
+              serverIndex: selection.serverIndex,
+              timeZone: config.timeZone,
+              retentionDays: config.logRetentionDays,
+            });
+          } catch (err) {
+            console.error('[PayloadLogger] error logging claude proxy non-stream:', err);
+          }
+        })();
+        scheduleBackgroundTask(c, logTask);
+      }
+
+      return c.json(claudeRes, upstreamRes.status as any);
+    }
+
+    // Direct mode non-streaming response
+    if (config.enableTransactionLogs !== false) {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          let parsedRes: any;
-          try {
-            parsedRes = await resClone.json();
-          } catch {
-            try {
-              const text = await resClone.text();
-              parsedRes = { raw: text };
-            } catch {
-              parsedRes = null;
-            }
-          }
+          const parsedRes = await readUpstreamPayload(resClone);
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -412,7 +349,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             targetModel: cleanModelName,
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
-            upstreamRequest: directRequest,
+            upstreamRequest: effectiveUpstreamReq,
             response: parsedRes,
             durationMs: duration,
             reqPath: '/v1/messages',
@@ -429,11 +366,6 @@ claudeDirectRoutes.post('/messages', async (c) => {
         }
       })();
       scheduleBackgroundTask(c, logTask);
-
-      return new Response(upstreamRes.body, {
-        status: upstreamRes.status,
-        headers: resHeaders,
-      });
     }
 
     return new Response(upstreamRes.body, {
@@ -500,6 +432,16 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     );
   }
 
+  if (!claudeBody || !claudeBody.model) {
+    return c.json(
+      {
+        type: 'error',
+        error: { type: 'invalid_request_error', message: "Missing required parameter: 'model'" },
+      },
+      400
+    );
+  }
+
   const clientReqSnapshot = config.enableTransactionLogs !== false ? claudeBody : null;
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
@@ -558,37 +500,65 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     clientKey || ''
   );
 
-  if (selection.server.type === 'proxy') {
-    const baseUrl = selection.server.url.replace(/\/+$/, '');
-    const upstreamModel = directRequest.model || cleanModelName;
-    const targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:countTokens`;
-    const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || strategy;
-    const upstreamHeaders = buildDirectGeminiHeaders(
+  const isProxyMode = selection.server.type === 'proxy';
+  const baseUrl = selection.server.url.replace(/\/+$/, '');
+  const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || strategy;
+  const upstreamModel = directRequest.model || cleanModelName;
+
+  let targetUrl: string;
+  let upstreamHeaders: Record<string, string>;
+  let effectiveUpstreamReq: unknown;
+  let requestBodyString: string;
+
+  if (isProxyMode) {
+    effectiveUpstreamReq =
+      geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(directRequest);
+    requestBodyString = JSON.stringify(effectiveUpstreamReq);
+    targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:countTokens`;
+    upstreamHeaders = buildDirectGeminiHeaders(
       effectiveApiKey,
       c.env.ADMIN_SECRET_KEY,
       clientStrategy
     );
-    const geminiCountReq =
-      geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(directRequest);
+  } else {
+    effectiveUpstreamReq = directRequest;
+    requestBodyString = JSON.stringify(directRequest);
+    targetUrl = `${baseUrl}/v1/messages/count_tokens`;
+    upstreamHeaders = buildDirectClaudeHeaders(
+      c.req.raw.headers,
+      effectiveApiKey,
+      c.env.ADMIN_SECRET_KEY,
+      clientStrategy
+    );
+  }
 
-    try {
-      const upstreamRes = await fetch(targetUrl, {
-        method: 'POST',
-        headers: upstreamHeaders,
-        body: JSON.stringify(geminiCountReq),
-      });
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(
+    () => abortController.abort(new Error('Upstream timeout')),
+    timeoutMs
+  );
+  const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
+  try {
+    const upstreamRes = await fetch(targetUrl, {
+      method: 'POST',
+      headers: upstreamHeaders,
+      body: requestBodyString,
+      signal,
+    });
+    clearTimeout(timeoutId);
+
+    const isSuccess = upstreamRes.status >= 200 && upstreamRes.status < 500;
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      isSuccess,
+      isSuccess ? undefined : upstreamRes.status
+    );
+
+    if (isProxyMode) {
       if (upstreamRes.status >= 400) {
-        let rawErr: unknown;
-        try {
-          rawErr = await upstreamRes.json();
-        } catch {
-          try {
-            rawErr = await upstreamRes.text();
-          } catch {
-            rawErr = null;
-          }
-        }
+        const rawErr = await readUpstreamPayload(upstreamRes);
         const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
           rawErr,
           upstreamRes.status
@@ -604,7 +574,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
               targetModel: cleanModelName,
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
-              upstreamRequest: geminiCountReq,
+              upstreamRequest: effectiveUpstreamReq,
               response: claudeError,
               durationMs: duration,
               reqPath: '/v1/messages/count_tokens',
@@ -621,12 +591,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
         return c.json(claudeError, upstreamRes.status as any);
       }
 
-      let geminiRes: unknown;
-      try {
-        geminiRes = await upstreamRes.json();
-      } catch {
-        geminiRes = {};
-      }
+      const geminiRes = (await readUpstreamPayload(upstreamRes)) || {};
       const claudeCountRes =
         geminiProxyConverter.convertGeminiToClaudeCountTokensResponse(geminiRes);
 
@@ -641,7 +606,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             targetModel: cleanModelName,
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
-            upstreamRequest: geminiCountReq,
+            upstreamRequest: effectiveUpstreamReq,
             response: claudeCountRes,
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
@@ -657,68 +622,14 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       }
 
       return c.json(claudeCountRes, upstreamRes.status as any);
-    } catch (err: any) {
-      if (config.enableTransactionLogs !== false) {
-        const duration = Date.now() - startTime;
-        const errorObj = directPreprocessor.normalizeError(err);
-        scheduleBackgroundTask(
-          c,
-          payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel,
-            targetModel: cleanModelName,
-            serverName: selection.server.name || null,
-            clientRequest: clientReqSnapshot,
-            upstreamRequest: geminiCountReq,
-            response: errorObj,
-            durationMs: duration,
-            reqPath: '/v1/messages/count_tokens',
-            method: 'POST',
-            status: 502,
-            isStream: false,
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          })
-        );
-      }
-      return c.json(directPreprocessor.normalizeError(err), 502);
     }
-  }
 
-  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/v1/messages/count_tokens`;
-  const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || strategy;
-  const upstreamHeaders = buildDirectClaudeHeaders(
-    c.req.raw.headers,
-    effectiveApiKey,
-    c.env.ADMIN_SECRET_KEY,
-    clientStrategy
-  );
-
-  try {
-    const upstreamRes = await fetch(targetUrl, {
-      method: 'POST',
-      headers: upstreamHeaders,
-      body: JSON.stringify(directRequest),
-    });
-
+    // Direct mode
     if (config.enableTransactionLogs !== false) {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          let parsedRes: any;
-          try {
-            parsedRes = await resClone.json();
-          } catch {
-            try {
-              const text = await resClone.text();
-              parsedRes = { raw: text };
-            } catch {
-              parsedRes = null;
-            }
-          }
+          const parsedRes = await readUpstreamPayload(resClone);
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -727,7 +638,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             targetModel: cleanModelName,
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
-            upstreamRequest: directRequest,
+            upstreamRequest: effectiveUpstreamReq,
             response: parsedRes,
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
@@ -751,9 +662,16 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       headers: upstreamRes.headers,
     });
   } catch (err: any) {
+    clearTimeout(timeoutId);
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      false,
+      err?.message || 'Network error'
+    );
+    const errorObj = directPreprocessor.normalizeError(err);
     if (config.enableTransactionLogs !== false) {
       const duration = Date.now() - startTime;
-      const errorObj = directPreprocessor.normalizeError(err);
       scheduleBackgroundTask(
         c,
         payloadLogger.saveTransaction(c.env, {
@@ -763,7 +681,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
           targetModel: cleanModelName,
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,
-          upstreamRequest: directRequest,
+          upstreamRequest: effectiveUpstreamReq,
           response: errorObj,
           durationMs: duration,
           reqPath: '/v1/messages/count_tokens',
@@ -777,7 +695,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
         })
       );
     }
-    return c.json(directPreprocessor.normalizeError(err), 502);
+    return c.json(errorObj, 502);
   }
 });
 
@@ -785,6 +703,7 @@ claudeDirectRoutes.get('/models', async (c) => {
   const url = new URL(c.req.url);
   const clientKey = extractClientKey(c.req.raw, url);
   const config = await configManager.getConfig(c.env);
+  const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
@@ -797,28 +716,39 @@ claudeDirectRoutes.get('/models', async (c) => {
     clientKey || ''
   );
 
-  if (selection.server.type === 'proxy') {
-    const baseUrl = selection.server.url.replace(/\/+$/, '');
-    const targetUrl = `${baseUrl}/v1beta/models`;
-    const upstreamHeaders = buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY);
+  const isProxyMode = selection.server.type === 'proxy';
+  const baseUrl = selection.server.url.replace(/\/+$/, '');
+  const targetUrl = isProxyMode ? `${baseUrl}/v1beta/models` : `${baseUrl}/v1/models`;
+  const upstreamHeaders = isProxyMode
+    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY)
+    : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
-    try {
-      const upstreamRes = await fetch(targetUrl, {
-        method: 'GET',
-        headers: upstreamHeaders,
-      });
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(
+    () => abortController.abort(new Error('Upstream timeout')),
+    timeoutMs
+  );
+  const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
+  try {
+    const upstreamRes = await fetch(targetUrl, {
+      method: 'GET',
+      headers: upstreamHeaders,
+      signal,
+    });
+    clearTimeout(timeoutId);
+
+    const isSuccess = upstreamRes.status >= 200 && upstreamRes.status < 500;
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      isSuccess,
+      isSuccess ? undefined : upstreamRes.status
+    );
+
+    if (isProxyMode) {
       if (upstreamRes.status >= 400) {
-        let rawErr: unknown;
-        try {
-          rawErr = await upstreamRes.json();
-        } catch {
-          try {
-            rawErr = await upstreamRes.text();
-          } catch {
-            rawErr = null;
-          }
-        }
+        const rawErr = await readUpstreamPayload(upstreamRes);
         const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
           rawErr,
           upstreamRes.status
@@ -851,12 +781,7 @@ claudeDirectRoutes.get('/models', async (c) => {
         return c.json(claudeError, upstreamRes.status as any);
       }
 
-      let parsedRes: unknown;
-      try {
-        parsedRes = await upstreamRes.json();
-      } catch {
-        parsedRes = {};
-      }
+      const parsedRes = (await readUpstreamPayload(upstreamRes)) || {};
       const claudeModelsRes = geminiProxyConverter.convertGeminiToClaudeModelsResponse(parsedRes);
 
       if (config.enableTransactionLogs !== false) {
@@ -886,65 +811,14 @@ claudeDirectRoutes.get('/models', async (c) => {
       }
 
       return c.json(claudeModelsRes, upstreamRes.status as any);
-    } catch (err: any) {
-      const errorObj = directPreprocessor.normalizeError(err);
-      if (config.enableTransactionLogs !== false) {
-        const duration = Date.now() - startTime;
-        scheduleBackgroundTask(
-          c,
-          payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel: null,
-            targetModel: null,
-            serverName: selection?.server?.name || null,
-            clientRequest: null,
-            upstreamRequest: null,
-            response: errorObj,
-            durationMs: duration,
-            reqPath: '/v1/models',
-            method: 'GET',
-            status: 502,
-            isStream: false,
-            account,
-            serverIndex: selection?.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          })
-        );
-      }
-      return c.json(errorObj, 502);
     }
-  }
 
-  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/v1/models`;
-  const upstreamHeaders = buildDirectClaudeHeaders(
-    c.req.raw.headers,
-    effectiveApiKey,
-    c.env.ADMIN_SECRET_KEY
-  );
-
-  try {
-    const upstreamRes = await fetch(targetUrl, {
-      method: 'GET',
-      headers: upstreamHeaders,
-    });
-
+    // Direct mode
     if (config.enableTransactionLogs !== false) {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          let parsedRes: any;
-          try {
-            parsedRes = await resClone.json();
-          } catch {
-            try {
-              const text = await resClone.text();
-              parsedRes = { raw: text };
-            } catch {
-              parsedRes = null;
-            }
-          }
+          const parsedRes = await readUpstreamPayload(resClone);
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -977,6 +851,13 @@ claudeDirectRoutes.get('/models', async (c) => {
       headers: upstreamRes.headers,
     });
   } catch (err: any) {
+    clearTimeout(timeoutId);
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      false,
+      err?.message || 'Network error'
+    );
     const errorObj = directPreprocessor.normalizeError(err);
     if (config.enableTransactionLogs !== false) {
       const duration = Date.now() - startTime;
@@ -1011,6 +892,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   const url = new URL(c.req.url);
   const clientKey = extractClientKey(c.req.raw, url);
   const config = await configManager.getConfig(c.env);
+  const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
   const startTime = Date.now();
   const transactionId = crypto.randomUUID();
@@ -1026,28 +908,41 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
     clientKey || ''
   );
 
-  if (selection.server.type === 'proxy') {
-    const baseUrl = selection.server.url.replace(/\/+$/, '');
-    const targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(modelId)}`;
-    const upstreamHeaders = buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY);
+  const isProxyMode = selection.server.type === 'proxy';
+  const baseUrl = selection.server.url.replace(/\/+$/, '');
+  const targetUrl = isProxyMode
+    ? `${baseUrl}/v1beta/models/${encodeURIComponent(modelId)}`
+    : `${baseUrl}/v1/models/${encodeURIComponent(modelId)}`;
+  const upstreamHeaders = isProxyMode
+    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY)
+    : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
-    try {
-      const upstreamRes = await fetch(targetUrl, {
-        method: 'GET',
-        headers: upstreamHeaders,
-      });
+  const abortController = new AbortController();
+  const timeoutId = setTimeout(
+    () => abortController.abort(new Error('Upstream timeout')),
+    timeoutMs
+  );
+  const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
+  try {
+    const upstreamRes = await fetch(targetUrl, {
+      method: 'GET',
+      headers: upstreamHeaders,
+      signal,
+    });
+    clearTimeout(timeoutId);
+
+    const isSuccess = upstreamRes.status >= 200 && upstreamRes.status < 500;
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      isSuccess,
+      isSuccess ? undefined : upstreamRes.status
+    );
+
+    if (isProxyMode) {
       if (upstreamRes.status >= 400) {
-        let rawErr: unknown;
-        try {
-          rawErr = await upstreamRes.json();
-        } catch {
-          try {
-            rawErr = await upstreamRes.text();
-          } catch {
-            rawErr = null;
-          }
-        }
+        const rawErr = await readUpstreamPayload(upstreamRes);
         const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
           rawErr,
           upstreamRes.status
@@ -1080,12 +975,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
         return c.json(claudeError, upstreamRes.status as any);
       }
 
-      let parsedRes: unknown;
-      try {
-        parsedRes = await upstreamRes.json();
-      } catch {
-        parsedRes = {};
-      }
+      const parsedRes = (await readUpstreamPayload(upstreamRes)) || {};
       const claudeModelDetail = geminiProxyConverter.convertGeminiToClaudeModelDetail(
         parsedRes,
         modelId
@@ -1118,65 +1008,14 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       }
 
       return c.json(claudeModelDetail, upstreamRes.status as any);
-    } catch (err: any) {
-      const errorObj = directPreprocessor.normalizeError(err);
-      if (config.enableTransactionLogs !== false) {
-        const duration = Date.now() - startTime;
-        scheduleBackgroundTask(
-          c,
-          payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel: modelId,
-            targetModel: modelId,
-            serverName: selection?.server?.name || null,
-            clientRequest: null,
-            upstreamRequest: null,
-            response: errorObj,
-            durationMs: duration,
-            reqPath: `/v1/models/${modelId}`,
-            method: 'GET',
-            status: 502,
-            isStream: false,
-            account,
-            serverIndex: selection?.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          })
-        );
-      }
-      return c.json(errorObj, 502);
     }
-  }
 
-  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/v1/models/${modelId}`;
-  const upstreamHeaders = buildDirectClaudeHeaders(
-    c.req.raw.headers,
-    effectiveApiKey,
-    c.env.ADMIN_SECRET_KEY
-  );
-
-  try {
-    const upstreamRes = await fetch(targetUrl, {
-      method: 'GET',
-      headers: upstreamHeaders,
-    });
-
+    // Direct mode
     if (config.enableTransactionLogs !== false) {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          let parsedRes: any;
-          try {
-            parsedRes = await resClone.json();
-          } catch {
-            try {
-              const text = await resClone.text();
-              parsedRes = { raw: text };
-            } catch {
-              parsedRes = null;
-            }
-          }
+          const parsedRes = await readUpstreamPayload(resClone);
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -1209,6 +1048,13 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       headers: upstreamRes.headers,
     });
   } catch (err: any) {
+    clearTimeout(timeoutId);
+    upstreamManager.recordRequestResult(
+      config.upstreamServers,
+      selection.serverIndex,
+      false,
+      err?.message || 'Network error'
+    );
     const errorObj = directPreprocessor.normalizeError(err);
     if (config.enableTransactionLogs !== false) {
       const duration = Date.now() - startTime;

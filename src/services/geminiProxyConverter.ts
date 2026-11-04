@@ -16,6 +16,7 @@ import {
   GeminiToolConfig,
   NormalizedErrorResponse,
 } from '../types';
+import { applyThinkingConfigHigh } from './modelThinkingHelper';
 
 const ALLOWED_GEMINI_SCHEMA_KEYS = new Set([
   'type',
@@ -906,10 +907,7 @@ export function convertClaudeToGeminiRequest(
       : 24576;
 
   if (isHighEffort) {
-    generationConfig.thinkingConfig = {
-      includeThoughts: true,
-      thinkingBudget: budgetTokens,
-    };
+    applyThinkingConfigHigh(generationConfig as Record<string, unknown>, budgetTokens);
   }
 
   const result: GeminiGenerateContentRequest = { contents };

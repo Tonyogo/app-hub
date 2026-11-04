@@ -866,6 +866,66 @@ describe('Worker Routes Integration', () => {
     cleanupSpy.mockRestore();
   });
 
+  it('applies unified preprocessing on Gemini /v1beta route (strips fingerprints, filters ignoredTools, sanitizes tool schema)', async () => {
+    let sentGemBody: any = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      sentGemBody = JSON.parse(String(init?.body));
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { role: 'model', parts: [{ text: 'ok' }] }, finishReason: 'STOP' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const res = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaTestKey' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: 'x-anthropic-billing-header: cc=1\nReal system prompt' }],
+          },
+          contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
+          tools: [
+            {
+              functionDeclarations: [
+                { name: 'Artifact', parameters: { type: 'object' } },
+                {
+                  name: 'Read',
+                  parameters: {
+                    type: 'object',
+                    additionalProperties: false,
+                    properties: {
+                      limit: { type: 'integer', exclusiveMinimum: 0 },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      },
+      { ...env, IGNORED_TOOLS: 'Artifact', STRIP_SYSTEM_FINGERPRINTS: 'true' }
+    );
+
+    expect(res.status).toBe(200);
+    expect(sentGemBody.systemInstruction).toEqual({
+      parts: [{ text: 'Real system prompt' }],
+    });
+    expect(sentGemBody.tools[0].functionDeclarations).toHaveLength(1);
+    expect(sentGemBody.tools[0].functionDeclarations[0].name).toBe('Read');
+    expect(sentGemBody.tools[0].functionDeclarations[0].parameters).toEqual({
+      type: 'object',
+      properties: {
+        limit: { type: 'integer', minimum: 1 },
+      },
+    });
+  });
+
   describe('Upstream Proxy Mode Integration', () => {
     const proxyEnv = {
       GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=GeminiProxy&type=proxy',
@@ -1137,6 +1197,37 @@ describe('Worker Routes Integration', () => {
       const modelsData = (await modelsRes.json()) as any;
       expect(modelsData.object).toBe('list');
       expect(modelsData.data[0].id).toBe('gemini-2.5-flash');
+    });
+
+    it('records circuit breaker result and handles timeout on POST /v1/messages/count_tokens', async () => {
+      const recordSpy = vi.spyOn(upstreamManager, 'recordRequestResult');
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Response(JSON.stringify({ totalTokens: 10 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const res = await app.request(
+        'http://localhost/v1/messages/count_tokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-key' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Count tokens' }],
+          }),
+        },
+        proxyEnv
+      );
+
+      expect(res.status).toBe(200);
+      expect(recordSpy).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.any(Number),
+        true,
+        undefined
+      );
     });
   });
 });

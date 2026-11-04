@@ -9,6 +9,8 @@ import {
   convertGeminiToClaudeModelDetail,
   convertGeminiErrorToClaudeError,
   createGeminiToClaudeSseTransformStream,
+  ThoughtSignatureStore,
+  thoughtSignatureStore,
 } from '../src/services/geminiProxyConverter';
 import { parseSseStreamToEvents } from '../src/services/payloadLogger';
 import { ClaudeRequest } from '../src/types';
@@ -210,7 +212,10 @@ describe('geminiProxyConverter', () => {
       expect(geminiReq.contents[1].role).toBe('model');
       expect(geminiReq.contents[1].parts).toEqual([
         { text: 'Let me think', thought: true },
-        { functionCall: { name: 'get_weather', args: { location: 'Tokyo' } } },
+        {
+          functionCall: { id: 'call_123', name: 'get_weather', args: { location: 'Tokyo' } },
+          thoughtSignature: 'skip_thought_signature_validator',
+        },
       ]);
 
       // Turn 2: user (functionResponse has name resolved from call_123: 'get_weather')
@@ -218,6 +223,7 @@ describe('geminiProxyConverter', () => {
       expect(geminiReq.contents[2].parts).toEqual([
         {
           functionResponse: {
+            id: 'call_123',
             name: 'get_weather',
             response: { result: 'Sunny, 22C' },
           },
@@ -367,6 +373,161 @@ describe('geminiProxyConverter', () => {
       expect(gemReq.tools).toContainEqual({ codeExecution: {} });
       expect(gemReq.toolConfig?.includeServerSideToolInvocations).toBe(true);
     });
+
+    it('propagates thoughtSignature, pairs tool_result via queue, formats JSON/error responses, and extracts media from tool_result', () => {
+      const claudeReq: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [
+          { role: 'user', content: 'Inspect image and run query' },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'Checking...', signature: 'sig-from-thinking' },
+              {
+                type: 'tool_use',
+                id: 'toolu_01',
+                name: 'read_image',
+                input: { path: 'a.png' },
+              },
+              {
+                type: 'redacted_thinking',
+                data: 'sig-from-redacted',
+              },
+              {
+                type: 'tool_use',
+                id: 'toolu_02',
+                name: 'run_sql',
+                input: { query: 'SELECT 1' },
+              },
+              {
+                type: 'tool_use',
+                id: 'toolu_03',
+                name: 'failing_tool',
+                input: {},
+              },
+            ],
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_01',
+                content: [
+                  { type: 'text', text: 'Image loaded' },
+                  {
+                    type: 'image',
+                    source: { type: 'base64', media_type: 'image/png', data: 'QUJD' },
+                  },
+                ],
+              },
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_02',
+                content: '{"rows":[{"count":1}]}',
+              },
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_03',
+                is_error: true,
+                content: 'Permission denied',
+              },
+            ],
+          },
+        ],
+      };
+
+      const gemReq = convertClaudeToGeminiRequest(claudeReq);
+      const modelParts = gemReq.contents[1].parts;
+      expect(modelParts).toEqual([
+        { text: 'Checking...', thought: true },
+        {
+          functionCall: { id: 'toolu_01', name: 'read_image', args: { path: 'a.png' } },
+          thoughtSignature: 'sig-from-thinking',
+        },
+        {
+          functionCall: { id: 'toolu_02', name: 'run_sql', args: { query: 'SELECT 1' } },
+          thoughtSignature: 'sig-from-redacted',
+        },
+        {
+          functionCall: { id: 'toolu_03', name: 'failing_tool', args: {} },
+          thoughtSignature: 'skip_thought_signature_validator',
+        },
+      ]);
+
+      const userToolParts = gemReq.contents[2].parts;
+      expect(userToolParts).toEqual([
+        {
+          functionResponse: {
+            id: 'toolu_01',
+            name: 'read_image',
+            response: { result: 'Image loaded' },
+          },
+        },
+        {
+          inlineData: {
+            mimeType: 'image/png',
+            data: 'QUJD',
+          },
+        },
+        {
+          functionResponse: {
+            id: 'toolu_02',
+            name: 'run_sql',
+            response: { rows: [{ count: 1 }] },
+          },
+        },
+        {
+          functionResponse: {
+            id: 'toolu_03',
+            name: 'failing_tool',
+            response: { error: 'Permission denied' },
+          },
+        },
+      ]);
+    });
+
+    it('restores remembered thoughtSignature from store if client omits thinking blocks on replay', () => {
+      thoughtSignatureStore.clear();
+      thoughtSignatureStore.remember({
+        id: 'toolu_replay_1',
+        name: 'grep',
+        args: { pattern: 'test' },
+        thoughtSignature: 'sig-remembered-grep',
+      });
+
+      const req: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [
+          { role: 'user', content: 'Run grep' },
+          {
+            role: 'assistant',
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_replay_1',
+                name: 'grep',
+                input: { pattern: 'test' },
+              },
+            ],
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_replay_1',
+                content: 'line 1: test',
+              },
+            ],
+          },
+        ],
+      };
+
+      const gemReq = convertClaudeToGeminiRequest(req);
+      const toolPart = gemReq.contents[1].parts[0];
+      expect(toolPart.thoughtSignature).toBe('sig-remembered-grep');
+    });
   });
 
   describe('convertGeminiToClaudeResponse', () => {
@@ -440,6 +601,82 @@ describe('geminiProxyConverter', () => {
       expect(claudeRes.content).toEqual([{ type: 'text', text: '' }]);
       expect(claudeRes.usage.output_tokens).toBe(100);
     });
+
+    it('attaches signature to thinking block or emits redacted_thinking before tool_use and populates thoughtSignatureStore', () => {
+      thoughtSignatureStore.clear();
+
+      // Case 1: thought part carries thoughtSignature followed by functionCall
+      const geminiRes1 = {
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                { text: 'Analyzing...', thought: true, thoughtSignature: 'sig-thought-1' },
+                {
+                  functionCall: {
+                    id: 'fc_1',
+                    name: 'calculator',
+                    args: { a: 1 },
+                  },
+                },
+              ],
+            },
+            finishReason: 'STOP',
+          },
+        ],
+      };
+      const claudeRes1 = convertGeminiToClaudeResponse(geminiRes1, 'claude-3-7-sonnet');
+      expect(claudeRes1.content[0]).toEqual({
+        type: 'thinking',
+        thinking: 'Analyzing...',
+        signature: 'sig-thought-1',
+      });
+      expect(claudeRes1.content[1]).toEqual({
+        type: 'tool_use',
+        id: 'fc_1',
+        name: 'calculator',
+        input: { a: 1 },
+      });
+
+      // Case 2: functionCall carries thoughtSignature with no preceding thinking block
+      const geminiRes2 = {
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: {
+                    id: 'fc_2',
+                    name: 'run_cmd',
+                    args: { cmd: 'date' },
+                  },
+                  thoughtSignature: 'sig-direct-call',
+                },
+              ],
+            },
+            finishReason: 'STOP',
+          },
+        ],
+      };
+      const claudeRes2 = convertGeminiToClaudeResponse(geminiRes2, 'claude-3-7-sonnet');
+      expect(claudeRes2.content).toEqual([
+        {
+          type: 'redacted_thinking',
+          data: 'sig-direct-call',
+        },
+        {
+          type: 'tool_use',
+          id: 'fc_2',
+          name: 'run_cmd',
+          input: { cmd: 'date' },
+        },
+      ]);
+      expect(
+        thoughtSignatureStore.restore({ id: 'fc_2', name: 'run_cmd', args: { cmd: 'date' } })
+      ).toBe('sig-direct-call');
+    });
   });
 
   describe('createGeminiToClaudeSseTransformStream', () => {
@@ -507,6 +744,64 @@ describe('geminiProxyConverter', () => {
       expect(messageDelta?.usage?.output_tokens).toBe(35); // 25 + 10
 
       expect(events[events.length - 1].type).toBe('message_stop');
+    });
+
+    it('emits signature_delta on stream thinking block or emits redacted_thinking before tool_use on SSE stream', async () => {
+      thoughtSignatureStore.clear();
+      const transformStream = createGeminiToClaudeSseTransformStream('claude-3-7-sonnet');
+      const chunks = [
+        'data: ' +
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [
+                    {
+                      functionCall: {
+                        id: 'stream_fc_1',
+                        name: 'fetch_url',
+                        args: { url: 'https://example.com' },
+                      },
+                      thoughtSignature: 'sig-stream-call',
+                    },
+                  ],
+                },
+              },
+            ],
+          }) +
+          '\n\n',
+      ];
+
+      const readable = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const enc = new TextEncoder();
+          chunks.forEach((chunk) => controller.enqueue(enc.encode(chunk)));
+          controller.close();
+        },
+      });
+
+      const responseStream = readable.pipeThrough(transformStream);
+      const events = (await parseSseStreamToEvents(responseStream)) as Array<{
+        type: string;
+        content_block?: { type: string; id?: string; name?: string; data?: string };
+      }>;
+
+      // Verify that redacted_thinking block was emitted before tool_use
+      const blockStarts = events.filter((e) => e.type === 'content_block_start');
+      expect(blockStarts).toHaveLength(2);
+      expect(blockStarts[0].content_block).toEqual({
+        type: 'redacted_thinking',
+        data: 'sig-stream-call',
+      });
+      expect(blockStarts[1].content_block).toMatchObject({
+        type: 'tool_use',
+        id: 'stream_fc_1',
+        name: 'fetch_url',
+      });
+      expect(thoughtSignatureStore.restore({ id: 'stream_fc_1', name: 'fetch_url' })).toBe(
+        'sig-stream-call'
+      );
     });
   });
 

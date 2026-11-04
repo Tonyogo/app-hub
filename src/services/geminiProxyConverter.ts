@@ -310,6 +310,179 @@ const CANONICAL_MEMORY_PARAMETERS: Record<string, unknown> = {
   required: ['command'],
 };
 
+function canonicalizeJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value) ?? '';
+  }
+  if (Array.isArray(value)) {
+    return '[' + value.map((v) => canonicalizeJson(v)).join(',') + ']';
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalizeJson(obj[k])).join(',') + '}';
+}
+
+export class ThoughtSignatureStore {
+  private map = new Map<string, string>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = 4096) {
+    this.maxEntries = maxEntries;
+  }
+
+  public remember(call: {
+    id?: string;
+    name: string;
+    args?: unknown;
+    thoughtSignature?: string;
+  }): void {
+    if (!call.thoughtSignature) return;
+    const key = `${call.id || ''}\0${call.name}\0${canonicalizeJson(call.args)}`;
+    this.set(key, call.thoughtSignature);
+    if (call.id) {
+      this.set(`id:${call.id}`, call.thoughtSignature);
+    }
+  }
+
+  public restore(call: { id?: string; name: string; args?: unknown }): string | undefined {
+    const key = `${call.id || ''}\0${call.name}\0${canonicalizeJson(call.args)}`;
+    if (this.map.has(key)) {
+      const val = this.map.get(key)!;
+      this.set(key, val);
+      return val;
+    }
+    if (call.id && this.map.has(`id:${call.id}`)) {
+      const val = this.map.get(`id:${call.id}`)!;
+      this.set(`id:${call.id}`, val);
+      return val;
+    }
+    const nameArgsSuffix = `\0${call.name}\0${canonicalizeJson(call.args)}`;
+    for (const [k, v] of this.map.entries()) {
+      if (k.endsWith(nameArgsSuffix)) {
+        this.set(k, v);
+        return v;
+      }
+    }
+    return undefined;
+  }
+
+  public clear(): void {
+    this.map.clear();
+  }
+
+  private set(key: string, value: string): void {
+    if (this.map.has(key)) {
+      this.map.delete(key);
+    } else if (this.map.size >= this.maxEntries) {
+      const firstKey = this.map.keys().next().value;
+      if (firstKey !== undefined) {
+        this.map.delete(firstKey);
+      }
+    }
+    this.map.set(key, value);
+  }
+}
+
+export const thoughtSignatureStore = new ThoughtSignatureStore();
+
+function extractFunctionResultAndMedia(
+  toolId: string,
+  toolName: string,
+  block: Record<string, unknown>
+): GeminiPart[] {
+  const isError = Boolean(block.is_error);
+  const mediaParts: GeminiPart[] = [];
+  let responseData: Record<string, unknown>;
+
+  if (Array.isArray(block.content)) {
+    const textSegments: string[] = [];
+    for (const sub of block.content) {
+      if (!sub || typeof sub !== 'object') {
+        textSegments.push(String(sub ?? ''));
+        continue;
+      }
+      const subBlock = sub as Record<string, unknown>;
+      if (subBlock.type === 'text') {
+        textSegments.push(typeof subBlock.text === 'string' ? subBlock.text : '');
+      } else if (subBlock.type === 'image' || subBlock.type === 'document') {
+        const source = subBlock.source as
+          { type?: string; media_type?: string; data?: string } | undefined;
+        if (source && source.type === 'base64' && typeof source.data === 'string') {
+          mediaParts.push({
+            inlineData: {
+              mimeType: source.media_type || 'application/octet-stream',
+              data: source.data,
+            },
+          });
+        }
+      } else {
+        textSegments.push(JSON.stringify(subBlock));
+      }
+    }
+
+    const joinedText = textSegments.join('\n');
+    if (isError) {
+      responseData = { error: joinedText };
+    } else {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(joinedText);
+      } catch {
+        parsedJson = undefined;
+      }
+      if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+        responseData = parsedJson as Record<string, unknown>;
+      } else {
+        responseData = { result: joinedText };
+      }
+    }
+  } else if (typeof block.content === 'string') {
+    if (isError) {
+      responseData = { error: block.content };
+    } else {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(block.content);
+      } catch {
+        parsedJson = undefined;
+      }
+      if (parsedJson && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+        responseData = parsedJson as Record<string, unknown>;
+      } else {
+        responseData = { result: block.content };
+      }
+    }
+  } else if (
+    typeof block.content === 'object' &&
+    block.content !== null &&
+    !Array.isArray(block.content)
+  ) {
+    if (isError) {
+      responseData = { error: JSON.stringify(block.content) };
+    } else {
+      responseData = block.content as Record<string, unknown>;
+    }
+  } else if (block.content !== undefined) {
+    if (isError) {
+      responseData = { error: String(block.content) };
+    } else {
+      responseData = { result: block.content };
+    }
+  } else {
+    responseData = isError ? { error: '' } : { result: '' };
+  }
+
+  const fnResponsePart: GeminiPart = {
+    functionResponse: {
+      ...(toolId ? { id: toolId } : {}),
+      name: toolName,
+      response: responseData,
+    },
+  };
+
+  return [fnResponsePart, ...mediaParts];
+}
+
 function generateRandomId(prefix: string): string {
   const hex = crypto.randomUUID().replace(/-/g, '');
   return `${prefix}${hex.slice(0, 24)}`;
@@ -365,16 +538,19 @@ export function convertClaudeToGeminiRequest(
 
   // Pass 2: map messages and merge adjacent messages with identical roles
   const contents: GeminiContent[] = [];
+  const pendingCalls: Array<{ id: string; name: string }> = [];
 
   for (const msg of claudeReq.messages || []) {
     const mappedRole: 'user' | 'model' = msg.role === 'assistant' ? 'model' : 'user';
     const parts: GeminiPart[] = [];
+    let pendingSignature: string | undefined;
 
     if (typeof msg.content === 'string') {
       parts.push({ text: msg.content });
     } else if (Array.isArray(msg.content)) {
-      for (const block of msg.content) {
-        if (!block || typeof block !== 'object' || !('type' in block)) continue;
+      for (const item of msg.content) {
+        if (!item || typeof item !== 'object' || !('type' in item)) continue;
+        const block = item as Record<string, unknown>;
 
         if (block.type === 'text') {
           const textVal = typeof block.text === 'string' ? block.text : '';
@@ -382,8 +558,15 @@ export function convertClaudeToGeminiRequest(
             parts.push({ text: textVal });
           }
         } else if (block.type === 'thinking') {
+          if (typeof block.signature === 'string' && block.signature.trim().length > 0) {
+            pendingSignature = block.signature.trim();
+          }
           if (typeof block.thinking === 'string' && block.thinking.length > 0) {
             parts.push({ text: block.thinking, thought: true });
+          }
+        } else if (block.type === 'redacted_thinking') {
+          if (typeof block.data === 'string' && block.data.trim().length > 0) {
+            pendingSignature = block.data.trim();
           }
         } else if (block.type === 'image' || block.type === 'document') {
           const source = block.source as
@@ -397,58 +580,53 @@ export function convertClaudeToGeminiRequest(
             });
           }
         } else if (block.type === 'tool_use') {
+          const toolId = typeof block.id === 'string' ? block.id : '';
+          const toolName = String(block.name || '');
           const toolArgs =
             block.input && typeof block.input === 'object' && !Array.isArray(block.input)
               ? (block.input as Record<string, unknown>)
               : {};
+
+          const sig =
+            pendingSignature ||
+            thoughtSignatureStore.restore({ id: toolId, name: toolName, args: toolArgs }) ||
+            'skip_thought_signature_validator';
+          pendingSignature = undefined;
+
+          pendingCalls.push({ id: toolId, name: toolName });
+
           parts.push({
             functionCall: {
-              name: String(block.name || ''),
+              ...(toolId ? { id: toolId } : {}),
+              name: toolName,
               args: toolArgs,
             },
+            thoughtSignature: sig,
           });
         } else if (block.type === 'tool_result') {
           const toolId = typeof block.tool_use_id === 'string' ? block.tool_use_id : '';
-          const toolName =
-            (typeof block.name === 'string' && block.name) ||
-            toolIdToName.get(toolId) ||
-            toolId ||
-            'tool';
-
-          let resultData: unknown = '';
-          if (typeof block.content === 'string') {
-            resultData = block.content;
-          } else if (Array.isArray(block.content)) {
-            resultData = (block.content as unknown[])
-              .map((b: unknown) => {
-                if (
-                  typeof b === 'object' &&
-                  b !== null &&
-                  'text' in b &&
-                  typeof (b as { text: unknown }).text === 'string'
-                ) {
-                  return (b as { text: string }).text;
-                }
-                return JSON.stringify(b);
-              })
-              .join('\n');
-          } else if (block.content !== undefined) {
-            resultData = block.content;
+          let matchedCallIndex = -1;
+          if (toolId) {
+            matchedCallIndex = pendingCalls.findIndex((call) => call.id === toolId);
+          }
+          if (matchedCallIndex === -1 && pendingCalls.length === 1) {
+            matchedCallIndex = 0;
           }
 
-          const responseObj: Record<string, unknown> = {
-            result: resultData,
-          };
-          if (block.is_error) {
-            responseObj.is_error = true;
+          let toolName = typeof block.name === 'string' ? block.name : '';
+          let resolvedId = toolId;
+          if (matchedCallIndex >= 0) {
+            const matched = pendingCalls.splice(matchedCallIndex, 1)[0];
+            if (!toolName) toolName = matched.name;
+            if (!resolvedId) resolvedId = matched.id;
           }
 
-          parts.push({
-            functionResponse: {
-              name: toolName,
-              response: responseObj,
-            },
-          });
+          if (!toolName) {
+            toolName = toolIdToName.get(toolId) || toolId || 'tool';
+          }
+
+          const resultParts = extractFunctionResultAndMedia(resolvedId, toolName, block);
+          parts.push(...resultParts);
         }
       }
     }
@@ -686,22 +864,53 @@ export function convertGeminiToClaudeResponse(
   const parts: GeminiPart[] = candidate?.content?.parts || [];
   const content: ClaudeContentBlockResult[] = [];
   let hasToolUse = false;
+  let activeThinkingBlock: ClaudeContentBlockResult | null = null;
 
   for (const part of parts) {
     if (part.thought === true && typeof part.text === 'string') {
-      content.push({ type: 'thinking', thinking: part.text });
+      const thinkingBlock: ClaudeContentBlockResult = {
+        type: 'thinking',
+        thinking: part.text,
+        ...(part.thoughtSignature ? { signature: part.thoughtSignature } : {}),
+      };
+      content.push(thinkingBlock);
+      activeThinkingBlock = thinkingBlock;
     } else if (!part.thought && typeof part.text === 'string') {
       content.push({ type: 'text', text: part.text });
+      activeThinkingBlock = null;
     } else if (part.functionCall) {
       hasToolUse = true;
+      const toolId = part.functionCall.id || generateRandomId('toolu_');
+      const toolArgs =
+        part.functionCall.args && typeof part.functionCall.args === 'object'
+          ? part.functionCall.args
+          : {};
+
+      if (part.thoughtSignature) {
+        thoughtSignatureStore.remember({
+          id: toolId,
+          name: part.functionCall.name,
+          args: toolArgs,
+          thoughtSignature: part.thoughtSignature,
+        });
+
+        if (activeThinkingBlock && !activeThinkingBlock.signature) {
+          activeThinkingBlock.signature = part.thoughtSignature;
+        } else if (!activeThinkingBlock) {
+          content.push({
+            type: 'redacted_thinking',
+            data: part.thoughtSignature,
+          });
+        }
+      }
+
+      activeThinkingBlock = null;
+
       content.push({
         type: 'tool_use',
-        id: generateRandomId('toolu_'),
+        id: toolId,
         name: part.functionCall.name,
-        input:
-          part.functionCall.args && typeof part.functionCall.args === 'object'
-            ? part.functionCall.args
-            : {},
+        input: toolArgs,
       });
     }
   }
@@ -829,6 +1038,7 @@ export function createGeminiToClaudeSseTransformStream(
   let inputTokens = 0;
   let outputTokens = 0;
   let finishStopReason: 'end_turn' | 'max_tokens' | null = null;
+  let currentThinkingHasSignature = false;
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -905,6 +1115,7 @@ export function createGeminiToClaudeSseTransformStream(
           closeCurrentBlock(controller);
           currentBlockIndex++;
           currentBlockType = 'thinking';
+          currentThinkingHasSignature = false;
           emitEvent(controller, 'content_block_start', {
             type: 'content_block_start',
             index: currentBlockIndex,
@@ -922,6 +1133,17 @@ export function createGeminiToClaudeSseTransformStream(
             thinking: part.text,
           },
         });
+        if (part.thoughtSignature && !currentThinkingHasSignature) {
+          currentThinkingHasSignature = true;
+          emitEvent(controller, 'content_block_delta', {
+            type: 'content_block_delta',
+            index: currentBlockIndex,
+            delta: {
+              type: 'signature_delta',
+              signature: part.thoughtSignature,
+            },
+          });
+        }
       } else if (!part.thought && typeof part.text === 'string') {
         if (currentBlockType !== 'text') {
           closeCurrentBlock(controller);
@@ -945,10 +1167,55 @@ export function createGeminiToClaudeSseTransformStream(
           },
         });
       } else if (part.functionCall) {
-        closeCurrentBlock(controller);
+        const toolId = part.functionCall.id || generateRandomId('toolu_');
+        const toolArgs =
+          part.functionCall.args && typeof part.functionCall.args === 'object'
+            ? part.functionCall.args
+            : {};
+
+        if (part.thoughtSignature) {
+          thoughtSignatureStore.remember({
+            id: toolId,
+            name: part.functionCall.name,
+            args: toolArgs,
+            thoughtSignature: part.thoughtSignature,
+          });
+
+          if (currentBlockType === 'thinking') {
+            if (!currentThinkingHasSignature) {
+              currentThinkingHasSignature = true;
+              emitEvent(controller, 'content_block_delta', {
+                type: 'content_block_delta',
+                index: currentBlockIndex,
+                delta: {
+                  type: 'signature_delta',
+                  signature: part.thoughtSignature,
+                },
+              });
+            }
+            closeCurrentBlock(controller);
+          } else {
+            closeCurrentBlock(controller);
+            currentBlockIndex++;
+            emitEvent(controller, 'content_block_start', {
+              type: 'content_block_start',
+              index: currentBlockIndex,
+              content_block: {
+                type: 'redacted_thinking',
+                data: part.thoughtSignature,
+              },
+            });
+            emitEvent(controller, 'content_block_stop', {
+              type: 'content_block_stop',
+              index: currentBlockIndex,
+            });
+          }
+        } else {
+          closeCurrentBlock(controller);
+        }
+
         currentBlockIndex++;
         hasToolUse = true;
-        const toolId = generateRandomId('toolu_');
         emitEvent(controller, 'content_block_start', {
           type: 'content_block_start',
           index: currentBlockIndex,
@@ -964,7 +1231,7 @@ export function createGeminiToClaudeSseTransformStream(
           index: currentBlockIndex,
           delta: {
             type: 'input_json_delta',
-            partial_json: JSON.stringify(part.functionCall.args ?? {}),
+            partial_json: JSON.stringify(toolArgs),
           },
         });
         emitEvent(controller, 'content_block_stop', {
@@ -1052,4 +1319,6 @@ export const geminiProxyConverter = {
   convertGeminiToClaudeModelDetail,
   convertGeminiErrorToClaudeError,
   createGeminiToClaudeSseTransformStream,
+  ThoughtSignatureStore,
+  thoughtSignatureStore,
 };

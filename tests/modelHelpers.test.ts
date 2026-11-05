@@ -117,6 +117,8 @@ describe('modelHelpers - aggregateModelStats', () => {
 
 describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () => {
   it('shortens verbose Gemini and Claude model IDs into compact header labels', () => {
+    expect(formatCompactModelLabel('gemini-3.8-flash-low')).toBe('3.8-flash');
+    expect(formatCompactModelLabel('gemini-3.8-flash-medium')).toBe('3.8-flash');
     expect(formatCompactModelLabel('gemini-3.8-flash-high')).toBe('3.8-flash');
     expect(formatCompactModelLabel('gemini-flash-lite-latest')).toBe('flash-lite');
     expect(formatCompactModelLabel('claude-sonnet-4-5')).toBe('sonnet-4-5');
@@ -129,7 +131,9 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
       {
         models: {
           'gemini-3.7-flash': 30,
+          'gemini-3.7-flash-low': 10,
           'gemini-3.8-flash-high': 80,
+          'gemini-3.8-flash-medium': 15,
           'gemini-3.5-flash-lite': 15,
           'gemini-4-argon-high': 50,
         },
@@ -143,12 +147,12 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
     ];
 
     const summary = extractTopModelsUsage(timeSeries, 3);
-    expect(summary.totalRequests).toBe(205);
+    expect(summary.totalRequests).toBe(230);
     expect(summary.topModels).toHaveLength(3);
     expect(summary.topModels.map((m) => ({ model: m.model, requests: m.requests }))).toEqual([
-      { model: 'gemini-3.8-flash', requests: 100 },
+      { model: 'gemini-3.8-flash', requests: 115 },
       { model: 'gemini-4-argon', requests: 60 },
-      { model: 'gemini-3.7-flash', requests: 30 },
+      { model: 'gemini-3.7-flash', requests: 40 },
     ]);
   });
 

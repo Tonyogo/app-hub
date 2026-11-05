@@ -44,10 +44,7 @@ export function detectTargetEffortSuffix(target: string): MappingEffortLevel | n
  * If the current detected uniform level equals the clicked level, strips the suffix (toggles off).
  * Otherwise, replaces or appends the suffix across all target models.
  */
-export function toggleTargetEffortSuffix(
-  target: string,
-  level: MappingEffortLevel
-): string {
+export function toggleTargetEffortSuffix(target: string, level: MappingEffortLevel): string {
   const trimmed = typeof target === 'string' ? target.trim() : '';
   if (!trimmed) return '';
 
@@ -72,9 +69,7 @@ export function toggleTargetEffortSuffix(
   return updatedParts.join(', ');
 }
 
-export function parseMappingsObjectToEntries(
-  mappings: Record<string, unknown>
-): MappingEntry[] {
+export function parseMappingsObjectToEntries(mappings: Record<string, unknown>): MappingEntry[] {
   if (!mappings || typeof mappings !== 'object') return [];
   return Object.entries(mappings).map(([source, val]) => {
     if (Array.isArray(val)) {

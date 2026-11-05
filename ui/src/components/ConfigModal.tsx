@@ -54,6 +54,9 @@ import {
 } from '../utils/configModalHelpers';
 import {
   MappingEntry,
+  detectTargetEffortSuffix,
+  toggleTargetEffortSuffix,
+  type MappingEffortLevel,
   parseMappingsObjectToEntries,
   serializeEntriesToMappingsObject,
 } from '../utils/mappingHelpers';
@@ -293,16 +296,6 @@ export default function ConfigModal({
     return [{ value: timeZone, label: timeZone }, ...COMMON_TIMEZONE_OPTIONS];
   }, [timeZone]);
 
-  const strategyOptions = useMemo(
-    () => [
-      { value: '', label: t('config.strategyDefault') },
-      { value: 'least-used', label: t('config.strategyLeastUsed') },
-      { value: 'round-robin', label: t('config.strategyRoundRobin') },
-      { value: 'weighted', label: t('config.strategyWeighted') },
-    ],
-    [t]
-  );
-
   const fetchConfig = () => {
     setLoading(true);
     const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
@@ -497,13 +490,8 @@ export default function ConfigModal({
     updateCurrentEntriesAndRaw(newEntries);
   };
 
-  const handleToggleHigh = (id: string, target: string) => {
-    const trimmed = target.trim();
-    const newTarget = trimmed.endsWith('-high')
-      ? trimmed.slice(0, -5)
-      : trimmed
-        ? `${trimmed}-high`
-        : '';
+  const handleToggleEffort = (id: string, target: string, level: MappingEffortLevel) => {
+    const newTarget = toggleTargetEffortSuffix(target, level);
     handleEntryChange(id, 'target', newTarget);
   };
 
@@ -2174,31 +2162,52 @@ export default function ConfigModal({
 
                                       {/* Compact Action Buttons */}
                                       <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-1 shrink-0 ml-auto sm:ml-0">
-                                        <CustomSelect
-                                          size="xs"
-                                          align="right"
-                                          value={entry.strategy || ''}
-                                          onChange={(val) =>
-                                            handleEntryChange(entry.id, 'strategy', val)
-                                          }
-                                          options={strategyOptions}
-                                          className="w-[96px] sm:w-[108px] shrink-0"
-                                          title={t('config.strategy')}
-                                          ariaLabel={t('config.strategy')}
-                                        />
-                                        <button
-                                          type="button"
-                                          onClick={() => handleToggleHigh(entry.id, entry.target)}
-                                          className={`h-7 sm:h-8 px-2 sm:px-1.5 py-0.5 sm:py-1.5 text-[9px] sm:text-[10px] font-bold rounded-lg transition-all border shrink-0 flex items-center space-x-0.5 active:scale-95 cursor-pointer ${
-                                            entry.target.trim().endsWith('-high')
-                                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.15)]'
-                                              : 'ui-btn-secondary'
-                                          }`}
-                                          title={t('config.highToggleTooltip')}
+                                        <div
+                                          className="inline-flex items-center rounded-lg p-0.5 bg-black/[0.04] dark:bg-white/[0.05] border border-[var(--border-subtle)] shrink-0"
+                                          role="group"
+                                          aria-label="Thinking effort level"
                                         >
-                                          <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                                          <span>HIGH</span>
-                                        </button>
+                                          {(['low', 'medium', 'high'] as const).map((lvl) => {
+                                            const activeEffort = detectTargetEffortSuffix(
+                                              entry.target
+                                            );
+                                            const isSelected = activeEffort === lvl;
+                                            const shortText =
+                                              lvl === 'low' ? 'L' : lvl === 'medium' ? 'M' : 'H';
+                                            const tooltipKey =
+                                              lvl === 'low'
+                                                ? 'config.effortLowTooltip'
+                                                : lvl === 'medium'
+                                                  ? 'config.effortMediumTooltip'
+                                                  : 'config.effortHighTooltip';
+                                            const activeClass =
+                                              lvl === 'low'
+                                                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
+                                                : lvl === 'medium'
+                                                  ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 shadow-2xs'
+                                                  : 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 shadow-2xs';
+
+                                            return (
+                                              <button
+                                                key={lvl}
+                                                type="button"
+                                                data-testid={`mapping-effort-${lvl}-${index}`}
+                                                onClick={() =>
+                                                  handleToggleEffort(entry.id, entry.target, lvl)
+                                                }
+                                                disabled={!entry.target.trim()}
+                                                title={t(tooltipKey)}
+                                                className={`h-6 sm:h-7 w-6 sm:w-7 text-[10px] sm:text-[11px] font-mono font-bold rounded-md transition-all border flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                  isSelected
+                                                    ? activeClass
+                                                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
+                                                }`}
+                                              >
+                                                {shortText}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
                                         <button
                                           type="button"
                                           onClick={() => handleRemoveMapping(entry.id)}

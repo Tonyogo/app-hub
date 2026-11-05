@@ -5,6 +5,7 @@ import {
   isMobileScreenOrDevice,
   resolveMobileShellState,
   resolveNextStateAfterMobileBack,
+  resolveNextDiscoverSubViewOnTabChange,
   getInitialPlaygroundSettingsOpen,
   getInitialPlaygroundHistoryOpen,
   resolvePlaygroundDrawerToggle,
@@ -142,6 +143,31 @@ describe('mobileViewportHelper - resolveNextStateAfterMobileBack', () => {
       nextDiscoverSubView: 'hub',
       shouldResetEmbeddedFullscreen: true,
     });
+  });
+});
+
+describe('mobileViewportHelper - resolveNextDiscoverSubViewOnTabChange', () => {
+  it('preserves discoverSubView when switching away to dashboard/logs and back to discover, only resetting to hub when clicking discover while already on discover', () => {
+    // Switching from discover (playground) -> dashboard keeps playground
+    expect(resolveNextDiscoverSubViewOnTabChange('discover', 'dashboard', 'playground')).toBe(
+      'playground'
+    );
+    // Switching from dashboard -> discover keeps playground
+    expect(resolveNextDiscoverSubViewOnTabChange('dashboard', 'discover', 'playground')).toBe(
+      'playground'
+    );
+    // Switching from discover (agentGroupChat) -> logs -> discover keeps agentGroupChat
+    expect(resolveNextDiscoverSubViewOnTabChange('discover', 'logs', 'agentGroupChat')).toBe(
+      'agentGroupChat'
+    );
+    expect(resolveNextDiscoverSubViewOnTabChange('logs', 'discover', 'agentGroupChat')).toBe(
+      'agentGroupChat'
+    );
+    // Clicking discover again while already on discover resets to hub
+    expect(resolveNextDiscoverSubViewOnTabChange('discover', 'discover', 'playground')).toBe('hub');
+    expect(resolveNextDiscoverSubViewOnTabChange('discover', 'discover', 'embeddedWeb')).toBe(
+      'hub'
+    );
   });
 });
 

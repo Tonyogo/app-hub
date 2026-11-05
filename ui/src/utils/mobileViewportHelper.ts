@@ -155,6 +155,22 @@ export function resolveNextStateAfterMobileBack(
 }
 
 /**
+ * Resolves the next discover sub-view when switching tabs.
+ * Preserves the current discover sub-view when navigating away and back to discover,
+ * only resetting to 'hub' when clicking the discover tab while already viewing discover.
+ */
+export function resolveNextDiscoverSubViewOnTabChange(
+  currentTab: MobileTabType,
+  nextTab: MobileTabType,
+  currentSubView: MobileDiscoverSubView
+): MobileDiscoverSubView {
+  if (nextTab === 'discover' && currentTab === 'discover') {
+    return 'hub';
+  }
+  return currentSubView;
+}
+
+/**
  * Determines whether the playground settings panel should be initially open.
  * On mobile devices / screens (< 768px), it defaults to collapsed (false).
  */

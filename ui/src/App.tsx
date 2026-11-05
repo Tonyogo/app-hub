@@ -42,6 +42,7 @@ import {
   isMobileScreenOrDevice,
   resolveMobileShellState,
   resolveNextStateAfterMobileBack,
+  resolveNextDiscoverSubViewOnTabChange,
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
 } from './utils/mobileViewportHelper';
@@ -339,13 +340,7 @@ export default function App() {
   const handleTabChange = (tabId: TabType) => {
     setIsConfigModalOpen(false);
     setConfigModalInitialTab(undefined);
-    if (tabId === 'discover') {
-      if (activeTab === 'discover') {
-        setDiscoverSubView('hub');
-      }
-    } else {
-      setDiscoverSubView('hub');
-    }
+    setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
     if (tabId !== 'logs') {
       setMobileLogDetailOpen(false);
     }

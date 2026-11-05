@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Play,
+  Users,
   Languages,
   CheckSquare,
   ChevronRight,
@@ -165,17 +166,23 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
     if (app.id === 'playground' || app.icon === 'Play') {
       return <Play className={`${sizeClass} ml-0.5 fill-white`} />;
     }
+    if (app.id === 'agentGroupChat' || app.icon === 'Users') {
+      return <Users className={sizeClass} />;
+    }
     return <Globe className={sizeClass} />;
   };
 
   const getAppTitle = (app: DiscoverAppItem) => {
     if (app.id === 'playground') return t('discover.playgroundTitle', 'AI 对话工作台');
+    if (app.id === 'agentGroupChat') return t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊');
     return app.name;
   };
 
   const getAppDesc = (app: DiscoverAppItem) => {
     if (app.id === 'playground')
       return t('discover.playgroundDesc', '多轮对话工作台，支持双协议、思维链与流式生成');
+    if (app.id === 'agentGroupChat')
+      return t('discover.agentGroupChatDesc', '多角色 Agent 实时接力讨论、自主点名交锋与圆桌总结');
     if (app.description) return app.description;
     if (app.type === 'custom' && app.url) return getHostname(app.url);
     return '';
@@ -183,6 +190,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   const getAppBadge = (app: DiscoverAppItem) => {
     if (app.id === 'playground') return undefined;
+    if (app.id === 'agentGroupChat') return undefined;
     if (app.badge) return app.badge;
     return undefined;
   };

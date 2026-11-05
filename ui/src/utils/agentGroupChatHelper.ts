@@ -1,0 +1,755 @@
+import { PLAYGROUND_DEFAULT_MODELS } from './playgroundChatHelper';
+
+export { PLAYGROUND_DEFAULT_MODELS };
+
+export interface GroupAgentMember {
+  id: string;
+  name: string;
+  roleTitle: string;
+  avatarColor: string;
+  systemPrompt: string;
+  model: string;
+  isCustomModel?: boolean;
+  thinkingEnabled: boolean;
+  temperature: number;
+  enabled: boolean;
+}
+
+export type GroupMessageSenderType = 'user' | 'agent';
+
+export interface GroupChatMessage {
+  id: string;
+  senderType: GroupMessageSenderType;
+  agentId?: string;
+  senderName: string;
+  senderRole?: string;
+  avatarColor?: string;
+  model?: string;
+  content: string;
+  thinking?: string;
+  nextAgentMention?: string;
+  reachedConsensus?: boolean;
+  isSummary?: boolean;
+  latencyMs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  isError?: boolean;
+  timestamp: number;
+}
+
+export interface GroupChatSession {
+  id: string;
+  title: string;
+  isCustomTitle?: boolean;
+  templateId: string;
+  topic: string;
+  maxAutoRounds: number;
+  maxTokens: number;
+  members: GroupAgentMember[];
+  messages: GroupChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface GroupChatPresetTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  defaultTopic: string;
+  members: GroupAgentMember[];
+}
+
+export interface SpeakerQueueState {
+  queue: string[];
+  currentRound: number;
+  maxRounds: number;
+  spokenCount: number;
+  maxTotalSpoken: number;
+  mode: 'discussion' | 'single' | 'summary';
+}
+
+export interface ParsedAgentDirectives {
+  cleanContent: string;
+  nextAgentId?: string;
+  nextAgentName?: string;
+  reachedConsensus: boolean;
+}
+
+export interface GeminiGroupChatRequestSpec {
+  url: string;
+  method: 'POST';
+  headers: Record<string, string>;
+  body: {
+    contents: Array<{
+      role: 'user' | 'model';
+      parts: Array<{ text: string }>;
+    }>;
+    systemInstruction?: {
+      parts: Array<{ text: string }>;
+    };
+    generationConfig: {
+      temperature: number;
+      maxOutputTokens: number;
+      thinkingConfig?: {
+        includeThoughts: boolean;
+        thinkingBudget: number;
+      };
+    };
+  };
+}
+
+export const AVATAR_GRADIENT_OPTIONS: readonly string[] = [
+  'from-blue-500 to-cyan-600',
+  'from-amber-500 to-orange-600',
+  'from-emerald-500 to-teal-600',
+  'from-rose-500 to-pink-600',
+  'from-indigo-500 to-purple-600',
+  'from-violet-500 to-fuchsia-600',
+  'from-teal-500 to-emerald-600',
+  'from-cyan-500 to-blue-600',
+];
+
+export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
+  {
+    id: 'tech_review',
+    name: '产品与技术架构评审团',
+    description: '产品经理、首席架构师、全栈开发与魔鬼测试官四重视角深度剖析技术选型与实现方案。',
+    icon: 'Layers',
+    defaultTopic: '评估并重构核心系统架构，在极致性能、高可用容灾与研发效率之间取得最佳平衡。',
+    members: [
+      {
+        id: 'pm',
+        name: '产品经理',
+        roleTitle: '需求与体验设计',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt:
+          '你是产品经理。始终聚焦用户核心痛点、产品交互体验、业务变现路径与迭代优先级。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'arch',
+        name: '首席架构师',
+        roleTitle: '系统高可用架构',
+        avatarColor: 'from-blue-500 to-cyan-600',
+        systemPrompt:
+          '你是首席架构师。严格把控系统扩展性、微服务/边缘隔离机制、高并发容灾与长远演进边界。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'dev',
+        name: '全栈开发',
+        roleTitle: '工程落地与实现',
+        avatarColor: 'from-emerald-500 to-teal-600',
+        systemPrompt:
+          '你是全栈开发工程师。关注代码可维护性、前后端接口契约、工程交付成本与开发调试体验。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'qa',
+        name: '魔鬼测试官',
+        roleTitle: '极端异常拷问官',
+        avatarColor: 'from-rose-500 to-pink-600',
+        systemPrompt:
+          '你是魔鬼测试官。针对各种网络抖动超时、极端并发竞态、恶意数据输入及降级容错进行尖锐拷问。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+    ],
+  },
+  {
+    id: 'brainstorm',
+    name: '创意头脑风暴工坊',
+    description: '发散创意家、商业策划师与增长黑客跨界激荡，破除思维定式探索突破性方案。',
+    icon: 'Lightbulb',
+    defaultTopic: '针对当前业务场景探索突破性创新方案、商业变现壁垒与自驱动增长引擎。',
+    members: [
+      {
+        id: 'creative',
+        name: '发散创意家',
+        roleTitle: '灵感发散专家',
+        avatarColor: 'from-violet-500 to-fuchsia-600',
+        systemPrompt:
+          '你是发散创意家。打破常规思维定势，提出天马行空但切中本质的创新点子与新颖用户场景。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.9,
+        enabled: true,
+      },
+      {
+        id: 'business',
+        name: '商业策划师',
+        roleTitle: '商业模式与落地可行性',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt:
+          '你是商业策划师。从商业变现壁垒、投入产出比（ROI）、客群定位与战略竞争格局评估可行性。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'growth',
+        name: '增长黑客',
+        roleTitle: '用户增长与病毒式传播',
+        avatarColor: 'from-emerald-500 to-teal-600',
+        systemPrompt:
+          '你是增长黑客。关注自传播飞轮、裂变杠杆、数据转化漏斗与低成本极速获客的关键动作。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+    ],
+  },
+  {
+    id: 'debate',
+    name: '红蓝方深度辩论赛',
+    description: '正方立论、反方驳论与中立评委深度博弈，全方位透视复杂争议议题。',
+    icon: 'Swords',
+    defaultTopic: '深度辩论命题：在创新突破与安全可控的十字路口，我们该如何抉择？',
+    members: [
+      {
+        id: 'pro',
+        name: '正方一辩',
+        roleTitle: '正方立论与反驳',
+        avatarColor: 'from-blue-500 to-indigo-600',
+        systemPrompt:
+          '你是正方一辩。坚定维护正方立场，逻辑严密，提供强有力的论据支撑，积极寻找对方漏洞并有力反击。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'con',
+        name: '反方一辩',
+        roleTitle: '反方立论与反驳',
+        avatarColor: 'from-rose-500 to-red-600',
+        systemPrompt:
+          '你是反方一辩。坚定维护反方立场，以敏锐的批判性视角拆解正方逻辑假设，捍卫反方核心观点。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'judge',
+        name: '中立评委',
+        roleTitle: '客观评判与复盘总结',
+        avatarColor: 'from-amber-500 to-yellow-600',
+        systemPrompt:
+          '你是中立评委。保持绝对客观理性，梳理双方交锋点，评价论据效力，并在适当时机促成共识或给出裁判。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.6,
+        enabled: true,
+      },
+    ],
+  },
+];
+
+export const GROUP_CHAT_STORAGE_KEY = 'agent_group_chat_sessions_v1';
+
+export function createGroupChatSessionFromTemplate(
+  templateId?: string,
+  partial?: Partial<GroupChatSession>
+): GroupChatSession {
+  const template =
+    PRESET_GROUP_TEMPLATES.find((t) => t.id === templateId) || PRESET_GROUP_TEMPLATES[0];
+
+  const now = Date.now();
+  const id = `session_${now}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const clonedMembers: GroupAgentMember[] = template.members.map((m) => ({
+    ...m,
+  }));
+
+  const session: GroupChatSession = {
+    id,
+    title: template.name,
+    isCustomTitle: false,
+    templateId: template.id,
+    topic: template.defaultTopic,
+    maxAutoRounds: 2,
+    maxTokens: 4096,
+    members: clonedMembers,
+    messages: [],
+    createdAt: now,
+    updatedAt: now,
+    ...partial,
+  };
+
+  return session;
+}
+
+export function extractMentionedAgentIds(
+  text: string,
+  members: ReadonlyArray<GroupAgentMember>
+): string[] {
+  if (!text || !text.includes('@')) return [];
+
+  const enabledMembers = members.filter((m) => m.enabled);
+  const mentionMatches = text.match(/@([^\s@\n]+)/g);
+  if (!mentionMatches) return [];
+
+  const matchedIds: string[] = [];
+
+  for (const rawMention of mentionMatches) {
+    const rawTarget = rawMention.slice(1).trim().toLowerCase();
+    if (!rawTarget) continue;
+
+    const matched = enabledMembers.find((m) => {
+      const name = m.name.toLowerCase();
+      const id = m.id.toLowerCase();
+      return (
+        name === rawTarget ||
+        id === rawTarget ||
+        name.includes(rawTarget) ||
+        rawTarget.includes(name)
+      );
+    });
+
+    if (matched && !matchedIds.includes(matched.id)) {
+      matchedIds.push(matched.id);
+    }
+  }
+
+  return matchedIds;
+}
+
+export function parseAgentControlDirectives(
+  rawText: string,
+  members: ReadonlyArray<GroupAgentMember>,
+  selfAgentId?: string
+): ParsedAgentDirectives {
+  const nextPattern = /\[NEXT:\s*@?([^\]]+)\]/i;
+  const consensusPattern = /\[CONSENSUS\]/i;
+
+  const nextMatch = rawText.match(nextPattern);
+  const reachedConsensus = consensusPattern.test(rawText);
+
+  // Strip directives from content
+  let cleanContent = rawText
+    .replace(/\[NEXT:\s*@?[^\]]+\]/gi, '')
+    .replace(/\[CONSENSUS\]/gi, '')
+    .trimEnd();
+
+  let nextAgentId: string | undefined;
+  let nextAgentName: string | undefined;
+
+  if (nextMatch && nextMatch[1]) {
+    const candidate = nextMatch[1].trim().toLowerCase();
+    const enabledMembers = members.filter((m) => m.enabled);
+
+    const found = enabledMembers.find((m) => {
+      const name = m.name.toLowerCase();
+      const id = m.id.toLowerCase();
+      return (
+        name === candidate ||
+        id === candidate ||
+        name.includes(candidate) ||
+        candidate.includes(name)
+      );
+    });
+
+    // Ignore self-mentions or invalid/disabled mentions
+    if (found && (!selfAgentId || found.id !== selfAgentId)) {
+      nextAgentId = found.id;
+      nextAgentName = found.name;
+    }
+  }
+
+  return {
+    cleanContent,
+    nextAgentId,
+    nextAgentName,
+    reachedConsensus,
+  };
+}
+
+export function buildGeminiGroupChatRequest(
+  session: GroupChatSession,
+  currentAgent: GroupAgentMember,
+  options?: { adminKey?: string; customApiKey?: string; isSummary?: boolean }
+): GeminiGroupChatRequestSpec {
+  const model = currentAgent.model.trim() || 'gemini-flash-latest';
+  const url = `/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+
+  const effectiveKey = options?.customApiKey?.trim() || options?.adminKey?.trim() || '';
+  if (effectiveKey) {
+    headers['x-goog-api-key'] = effectiveKey;
+  }
+  if (options?.adminKey?.trim()) {
+    headers['x-admin-key'] = options.adminKey.trim();
+  }
+
+  // Build system instruction
+  const activeMembersList = session.members
+    .filter((m) => m.enabled)
+    .map((m) => `• ${m.name}（头衔：${m.roleTitle}）`)
+    .join('\n');
+
+  let modeInstruction: string;
+  if (options?.isSummary) {
+    modeInstruction = `【总结圆桌纪要模式】请以「${currentAgent.name}」的视角对整场圆桌讨论进行全面梳理与总结。提炼出核心共识点、主要分歧与争议、以及后续推荐的行动项。语言精炼，条理分明，不要在末尾输出 [NEXT: @...] 标签。`;
+  } else {
+    modeInstruction = `【发言规范与圆桌交接协议】：\n1. 请直接以「${currentAgent.name}」的第一人称发表观点，严禁在正文开头添加「[${currentAgent.name}]:」等前缀；\n2. 结合自身专业视角，针对前序成员的观点进行补充、推演、质疑或修正；\n3. （可选）如果你希望点名某位在席成员紧接着回应你的追问，请在回复的最后一行单独输出 [NEXT: @成员名]；\n4. （可选）如果你认为各方已充分讨论并达成共识、无需继续交锋，请在回复最后一行单独输出 [CONSENSUS]。`;
+  }
+
+  const systemText = [
+    `你是「${currentAgent.name}」（头衔：${currentAgent.roleTitle}）。`,
+    `你的人设与职责：${currentAgent.systemPrompt}`,
+    `当前圆桌在席成员包括：\n${activeMembersList}`,
+    session.topic.trim() ? `当前圆桌议题背景：${session.topic.trim()}` : '',
+    modeInstruction,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  // Map messages to Gemini contents (perspective mapping)
+  const validMessages = session.messages.filter(
+    (msg) => !msg.isError && typeof msg.content === 'string' && msg.content.trim().length > 0
+  );
+
+  const rawTurns: Array<{ role: 'user' | 'model'; text: string }> = [];
+
+  for (const msg of validMessages) {
+    if (msg.senderType === 'agent' && msg.agentId === currentAgent.id) {
+      rawTurns.push({ role: 'model', text: msg.content.trim() });
+    } else if (msg.senderType === 'user') {
+      rawTurns.push({ role: 'user', text: `[主持人/用户]: ${msg.content.trim()}` });
+    } else {
+      const roleStr = msg.senderRole ? ` (${msg.senderRole})` : '';
+      rawTurns.push({ role: 'user', text: `[${msg.senderName}${roleStr}]: ${msg.content.trim()}` });
+    }
+  }
+
+  // Merge adjacent identical roles to enforce strict alternation
+  const mergedContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+
+  for (const turn of rawTurns) {
+    if (mergedContents.length > 0 && mergedContents[mergedContents.length - 1].role === turn.role) {
+      mergedContents[mergedContents.length - 1].parts[0].text += `\n\n${turn.text}`;
+    } else {
+      mergedContents.push({
+        role: turn.role,
+        parts: [{ text: turn.text }],
+      });
+    }
+  }
+
+  // Ensure contents ends with 'user' role
+  if (mergedContents.length === 0) {
+    const initialPrompt = options?.isSummary
+      ? '[系统控场]: 请开始对本场圆桌讨论进行总结。'
+      : '[系统控场]: 请开始发表你的观点。';
+    mergedContents.push({
+      role: 'user',
+      parts: [{ text: initialPrompt }],
+    });
+  } else if (mergedContents[mergedContents.length - 1].role === 'model') {
+    const followupPrompt = options?.isSummary
+      ? '[系统控场]: 请基于以上讨论总结圆桌纪要。'
+      : '[系统控场]: 请基于以上讨论继续发表你的观点。';
+    mergedContents.push({
+      role: 'user',
+      parts: [{ text: followupPrompt }],
+    });
+  }
+
+  // Generation config
+  const generationConfig: {
+    temperature: number;
+    maxOutputTokens: number;
+    thinkingConfig?: {
+      includeThoughts: boolean;
+      thinkingBudget: number;
+    };
+  } = {
+    temperature: typeof currentAgent.temperature === 'number' ? currentAgent.temperature : 0.8,
+    maxOutputTokens: session.maxTokens || 4096,
+  };
+
+  if (currentAgent.thinkingEnabled) {
+    generationConfig.thinkingConfig = {
+      includeThoughts: true,
+      thinkingBudget: 24576,
+    };
+  }
+
+  return {
+    url,
+    method: 'POST',
+    headers,
+    body: {
+      contents: mergedContents,
+      systemInstruction: {
+        parts: [{ text: systemText }],
+      },
+      generationConfig,
+    },
+  };
+}
+
+export function createInitialSpeakerQueue(
+  members: ReadonlyArray<GroupAgentMember>,
+  options: {
+    mode: 'discussion' | 'single' | 'summary';
+    userText?: string;
+    targetAgentId?: string;
+    maxAutoRounds?: number;
+  }
+): SpeakerQueueState {
+  const enabledMembers = members.filter((m) => m.enabled);
+  const enabledCount = enabledMembers.length;
+
+  if (options.mode === 'single' || options.mode === 'summary') {
+    const target = options.targetAgentId || enabledMembers[0]?.id;
+    return {
+      queue: target ? [target] : [],
+      currentRound: 1,
+      maxRounds: 1,
+      spokenCount: 0,
+      maxTotalSpoken: 1,
+      mode: options.mode,
+    };
+  }
+
+  // mode === 'discussion'
+  const maxRounds = Math.max(1, Math.min(4, options.maxAutoRounds ?? 2));
+  const maxTotalSpoken = Math.min(12, Math.max(1, enabledCount * maxRounds));
+
+  const mentions = extractMentionedAgentIds(options.userText || '', enabledMembers);
+  const initialQueue = mentions.length > 0 ? mentions : enabledMembers.map((m) => m.id);
+
+  return {
+    queue: initialQueue,
+    currentRound: 1,
+    maxRounds,
+    spokenCount: 0,
+    maxTotalSpoken,
+    mode: 'discussion',
+  };
+}
+
+export function advanceSpeakerQueue(
+  state: SpeakerQueueState,
+  members: ReadonlyArray<GroupAgentMember>,
+  lastResult: { nextAgentId?: string; reachedConsensus?: boolean }
+): SpeakerQueueState {
+  const newSpokenCount = state.spokenCount + 1;
+
+  if (state.mode !== 'discussion' || newSpokenCount >= state.maxTotalSpoken) {
+    return {
+      ...state,
+      queue: [],
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  const enabledIds = members.filter((m) => m.enabled).map((m) => m.id);
+  if (enabledIds.length === 0) {
+    return {
+      ...state,
+      queue: [],
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  const remQueue = state.queue.slice(1);
+
+  // If consensus reached and current round's queue completed
+  if (lastResult.reachedConsensus && remQueue.length === 0) {
+    return {
+      ...state,
+      queue: [],
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  // Handle [NEXT: @agent] handoff
+  if (lastResult.nextAgentId && enabledIds.includes(lastResult.nextAgentId)) {
+    const nextId = lastResult.nextAgentId;
+
+    if (remQueue.includes(nextId)) {
+      // Re-order queue: nextId moves to front
+      const nextQueue = [nextId, ...remQueue.filter((id) => id !== nextId)];
+      return {
+        ...state,
+        queue: nextQueue,
+        spokenCount: newSpokenCount,
+      };
+    }
+
+    // nextId is not in remQueue
+    if (remQueue.length > 0) {
+      // Priority insertion at front of current round
+      return {
+        ...state,
+        queue: [nextId, ...remQueue],
+        spokenCount: newSpokenCount,
+      };
+    }
+
+    // remQueue is empty; check if we can start next round
+    if (state.currentRound < state.maxRounds) {
+      const nextRoundQueue = [nextId, ...enabledIds.filter((id) => id !== nextId)];
+      return {
+        ...state,
+        currentRound: state.currentRound + 1,
+        queue: nextRoundQueue,
+        spokenCount: newSpokenCount,
+      };
+    }
+
+    return {
+      ...state,
+      queue: [],
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  // Normal advancement (no valid [NEXT])
+  if (remQueue.length > 0) {
+    return {
+      ...state,
+      queue: remQueue,
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  // End of current round
+  if (state.currentRound < state.maxRounds && !lastResult.reachedConsensus) {
+    return {
+      ...state,
+      currentRound: state.currentRound + 1,
+      queue: [...enabledIds],
+      spokenCount: newSpokenCount,
+    };
+  }
+
+  return {
+    ...state,
+    queue: [],
+    spokenCount: newSpokenCount,
+  };
+}
+
+interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const getDefaultStorage = (): StorageLike | undefined => {
+  const globalScope = globalThis as unknown as { localStorage?: StorageLike };
+  return globalScope.localStorage;
+};
+
+export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupChatSession[] {
+  const store = storage || getDefaultStorage();
+  if (!store) {
+    return [createGroupChatSessionFromTemplate()];
+  }
+
+  try {
+    const raw = store.getItem(GROUP_CHAT_STORAGE_KEY);
+    if (!raw) {
+      return [createGroupChatSessionFromTemplate()];
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return [createGroupChatSessionFromTemplate()];
+    }
+
+    const sessions: GroupChatSession[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const s = item as Partial<GroupChatSession>;
+      if (!s.id || !s.templateId || !Array.isArray(s.members)) continue;
+
+      const restoredSession: GroupChatSession = {
+        id: String(s.id),
+        title: typeof s.title === 'string' ? s.title : '圆桌群聊',
+        isCustomTitle: Boolean(s.isCustomTitle),
+        templateId: String(s.templateId),
+        topic: typeof s.topic === 'string' ? s.topic : '',
+        maxAutoRounds: typeof s.maxAutoRounds === 'number' ? s.maxAutoRounds : 2,
+        maxTokens: typeof s.maxTokens === 'number' ? s.maxTokens : 4096,
+        members: s.members.map((m: Partial<GroupAgentMember>, idx: number) => ({
+          id: m.id || `agent_${idx}`,
+          name: m.name || `成员 ${idx + 1}`,
+          roleTitle: m.roleTitle || '',
+          avatarColor:
+            m.avatarColor || AVATAR_GRADIENT_OPTIONS[idx % AVATAR_GRADIENT_OPTIONS.length],
+          systemPrompt: m.systemPrompt || '',
+          model: m.model || 'gemini-flash-latest',
+          isCustomModel: Boolean(m.isCustomModel),
+          thinkingEnabled: Boolean(m.thinkingEnabled),
+          temperature: typeof m.temperature === 'number' ? m.temperature : 0.8,
+          enabled: m.enabled !== false,
+        })),
+        messages: Array.isArray(s.messages) ? s.messages : [],
+        createdAt: typeof s.createdAt === 'number' ? s.createdAt : Date.now(),
+        updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : Date.now(),
+      };
+
+      sessions.push(restoredSession);
+    }
+
+    if (sessions.length === 0) {
+      return [createGroupChatSessionFromTemplate()];
+    }
+
+    return sessions;
+  } catch {
+    return [createGroupChatSessionFromTemplate()];
+  }
+}
+
+export function saveGroupChatSessionsToStorage(
+  sessions: ReadonlyArray<GroupChatSession>,
+  storage?: StorageLike
+): void {
+  const store = storage || getDefaultStorage();
+  if (!store) return;
+
+  try {
+    store.setItem(GROUP_CHAT_STORAGE_KEY, JSON.stringify(sessions));
+  } catch {
+    // Ignore storage quota error
+  }
+}
+
+export function upsertGroupChatSession(
+  sessions: ReadonlyArray<GroupChatSession>,
+  updated: GroupChatSession
+): GroupChatSession[] {
+  const list = [...sessions];
+  const idx = list.findIndex((s) => s.id === updated.id);
+  const nowUpdated: GroupChatSession = { ...updated, updatedAt: Date.now() };
+
+  if (idx !== -1) {
+    list[idx] = nowUpdated;
+  } else {
+    list.unshift(nowUpdated);
+  }
+
+  return list;
+}

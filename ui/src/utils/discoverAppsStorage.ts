@@ -11,12 +11,14 @@ export { normalizeWebAppUrl };
 
 export const DISCOVER_APPS_STORAGE_KEY = 'discover_apps_cache';
 
+export const BUILTIN_DISCOVER_IDS = ['playground', 'agentGroupChat'] as const;
+
 const rawDefaultDiscoverApps: DiscoverAppItem[] = Array.isArray(defaultConfigJson.discoverApps)
   ? (defaultConfigJson.discoverApps as DiscoverAppItem[])
   : [];
 
 export const DEFAULT_BUILTIN_APPS: DiscoverAppItem[] = rawDefaultDiscoverApps
-  .filter((a) => a.type === 'builtin' && a.id === 'playground')
+  .filter((a) => a.type === 'builtin' && (BUILTIN_DISCOVER_IDS as readonly string[]).includes(a.id))
   .map((a, i) => ({ ...a, order: i }));
 
 const rawDefaultCustomApps: DiscoverAppItem[] = rawDefaultDiscoverApps.filter(
@@ -46,7 +48,10 @@ const getLocalStorage = (): any => (globalThis as any).localStorage;
 
 export function sanitizeDiscoverAppsList(apps: DiscoverAppItem[]): DiscoverAppItem[] {
   if (!Array.isArray(apps)) return [];
-  return apps.filter((app) => !(app.type === 'builtin' && app.id !== 'playground'));
+  return apps.filter(
+    (app) =>
+      !(app.type === 'builtin' && !(BUILTIN_DISCOVER_IDS as readonly string[]).includes(app.id))
+  );
 }
 
 export function reindexApps(apps: DiscoverAppItem[]): DiscoverAppItem[] {

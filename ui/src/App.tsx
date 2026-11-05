@@ -52,6 +52,7 @@ import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
 const PlaygroundView = lazy(() => import('./components/PlaygroundView'));
+const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));
 const DiscoverHubView = lazy(() => import('./components/DiscoverHubView'));
 const EmbeddedWebView = lazy(() => import('./components/EmbeddedWebView'));
 const CustomWebAppModal = lazy(() => import('./components/CustomWebAppModal'));
@@ -64,7 +65,7 @@ const ViewLoadingFallback: React.FC = () => (
 );
 
 type TabType = 'dashboard' | 'logs' | 'discover';
-export type DiscoverSubView = 'hub' | 'playground' | 'embeddedWeb';
+export type DiscoverSubView = 'hub' | 'playground' | 'agentGroupChat' | 'embeddedWeb';
 
 interface NavItem {
   id: TabType;
@@ -627,6 +628,8 @@ export default function App() {
         return t('logs.detailTitle', '请求详情');
       case 'playground':
         return t('discover.playgroundTitle', 'AI 对话工作台');
+      case 'agentGroupChat':
+        return t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊');
       case 'embeddedWeb':
         return activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用');
       default:
@@ -896,6 +899,8 @@ export default function App() {
                   <span className="text-[var(--text-primary)] font-semibold truncate min-w-0">
                     {discoverSubView === 'playground' &&
                       t('discover.playgroundTitle', 'AI 对话工作台')}
+                    {discoverSubView === 'agentGroupChat' &&
+                      t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')}
                     {discoverSubView === 'embeddedWeb' &&
                       (activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用'))}
                   </span>
@@ -1352,6 +1357,9 @@ export default function App() {
                 )}
                 {discoverSubView === 'playground' && (
                   <PlaygroundView key={refreshTrigger} adminKey={adminKey} />
+                )}
+                {discoverSubView === 'agentGroupChat' && (
+                  <AgentGroupChatView key={refreshTrigger} adminKey={adminKey} />
                 )}
                 {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
                   <EmbeddedWebView

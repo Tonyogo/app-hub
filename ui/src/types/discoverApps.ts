@@ -1,4 +1,4 @@
-export type DiscoverToolId = 'playground';
+export type DiscoverToolId = 'playground' | 'agentGroupChat';
 
 export type DiscoverAppType = 'builtin' | 'custom';
 

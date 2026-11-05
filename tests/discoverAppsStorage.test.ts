@@ -72,13 +72,13 @@ describe('discoverAppsStorage', () => {
     expect(configModalRaw).toContain("t('discover.playgroundTitle', 'AI 对话工作台')");
   });
 
-  it('only has playground in DEFAULT_BUILTIN_APPS', () => {
-    expect(DEFAULT_BUILTIN_APPS).toHaveLength(1);
-    expect(DEFAULT_BUILTIN_APPS[0].id).toBe('playground');
-    expect(DEFAULT_BUILTIN_APPS[0].type).toBe('builtin');
+  it('has playground and agentGroupChat in DEFAULT_BUILTIN_APPS', () => {
+    expect(DEFAULT_BUILTIN_APPS).toHaveLength(2);
+    expect(DEFAULT_BUILTIN_APPS.map((a) => a.id)).toEqual(['playground', 'agentGroupChat']);
+    expect(DEFAULT_BUILTIN_APPS.every((a) => a.type === 'builtin')).toBe(true);
   });
 
-  it('filters out legacy built-in applications while preserving playground and custom apps', () => {
+  it('filters out legacy built-in applications while preserving playground, agentGroupChat and custom apps', () => {
     const legacyApps: DiscoverAppItem[] = [
       {
         id: 'systemLogs',
@@ -92,11 +92,20 @@ describe('discoverAppsStorage', () => {
       {
         id: 'playground',
         type: 'builtin',
-        name: '接口演练',
+        name: 'AI 对话工作台',
         icon: 'Play',
         color: '',
         enabled: true,
         order: 1,
+      },
+      {
+        id: 'agentGroupChat',
+        type: 'builtin',
+        name: '多 Agent 圆桌群聊',
+        icon: 'Users',
+        color: '',
+        enabled: true,
+        order: 2,
       },
       {
         id: 'translate',
@@ -105,7 +114,7 @@ describe('discoverAppsStorage', () => {
         icon: 'Languages',
         color: '',
         enabled: true,
-        order: 2,
+        order: 3,
       },
       {
         id: 'tasks',
@@ -114,7 +123,7 @@ describe('discoverAppsStorage', () => {
         icon: 'CheckSquare',
         color: '',
         enabled: true,
-        order: 3,
+        order: 4,
       },
       {
         id: 'upstreamNodes',
@@ -123,7 +132,7 @@ describe('discoverAppsStorage', () => {
         icon: 'Server',
         color: '',
         enabled: true,
-        order: 4,
+        order: 5,
       },
       {
         id: 'custom_1',
@@ -132,17 +141,17 @@ describe('discoverAppsStorage', () => {
         icon: 'Globe',
         color: '',
         enabled: true,
-        order: 5,
+        order: 6,
         url: 'https://example.com',
       },
     ];
 
     const sanitized = sanitizeDiscoverAppsList(legacyApps);
-    expect(sanitized).toHaveLength(2);
-    expect(sanitized.map((a) => a.id)).toEqual(['playground', 'custom_1']);
+    expect(sanitized).toHaveLength(3);
+    expect(sanitized.map((a) => a.id)).toEqual(['playground', 'agentGroupChat', 'custom_1']);
   });
 
-  it('merges playground into existing apps if missing and maintains continuous ordering', () => {
+  it('merges playground and agentGroupChat into existing apps if missing and maintains continuous ordering', () => {
     const customOnly: DiscoverAppItem[] = [
       {
         id: 'custom_app',
@@ -158,8 +167,9 @@ describe('discoverAppsStorage', () => {
 
     const merged = mergeBuiltinDiscoverApps(customOnly);
     expect(merged.some((a) => a.id === 'playground')).toBe(true);
+    expect(merged.some((a) => a.id === 'agentGroupChat')).toBe(true);
     expect(merged.some((a) => a.id === 'custom_app')).toBe(true);
-    expect(merged.map((a) => a.order)).toEqual([0, 1]);
+    expect(merged.map((a) => a.order)).toEqual([0, 1, 2]);
   });
 
   it('upserts and deletes custom web apps properly', () => {
@@ -170,19 +180,21 @@ describe('discoverAppsStorage', () => {
       url: 'https://test.example.com',
     });
 
-    expect(list.length).toBe(2);
-    expect(list[1].id).toBe('app_test_1');
-    expect(list[1].type).toBe('custom');
-    expect(list[1].name).toBe('Test App');
+    expect(list.length).toBe(3);
+    expect(list[2].id).toBe('app_test_1');
+    expect(list[2].type).toBe('custom');
+    expect(list[2].name).toBe('Test App');
 
     list = deleteCustomAppInList(list, 'app_test_1');
-    expect(list.length).toBe(1);
-    expect(list[0].id).toBe('playground');
+    expect(list.length).toBe(2);
+    expect(list.map((a) => a.id)).toEqual(['playground', 'agentGroupChat']);
 
-    // Trying to delete playground should be rejected by deleteCustomAppInList
+    // Trying to delete built-in apps should be rejected by deleteCustomAppInList
     list = deleteCustomAppInList(list, 'playground');
-    expect(list.length).toBe(1);
-    expect(list[0].id).toBe('playground');
+    expect(list.length).toBe(2);
+    list = deleteCustomAppInList(list, 'agentGroupChat');
+    expect(list.length).toBe(2);
+    expect(list.map((a) => a.id)).toEqual(['playground', 'agentGroupChat']);
   });
 
   it('derives customWebApps from discoverApps and reconciles orphaned customWebApps into mergeBuiltinDiscoverApps', () => {
@@ -200,14 +212,14 @@ describe('discoverAppsStorage', () => {
     ];
 
     const merged = mergeBuiltinDiscoverApps(baseDiscover, orphanedCustom);
-    expect(merged).toHaveLength(2);
-    expect(merged[1]).toMatchObject({
+    expect(merged).toHaveLength(3);
+    expect(merged[2]).toMatchObject({
       id: 'app_orphan_1',
       type: 'custom',
       name: 'Zashboard',
       url: 'https://zash.example.com',
       enabled: true,
-      order: 1,
+      order: 2,
     });
 
     const derived = deriveCustomWebAppsFromDiscoverApps(merged);
@@ -239,7 +251,7 @@ describe('discoverAppsStorage', () => {
     const [url, reqInit] = fetchSpy.mock.calls[0];
     expect(url).toBe('/api/admin/config');
     const body = JSON.parse(reqInit.body);
-    expect(body.discoverApps).toHaveLength(2);
+    expect(body.discoverApps).toHaveLength(3);
     expect(body.customWebApps).toHaveLength(1);
     expect(body.customWebApps[0].id).toBe('app_atomic_1');
 
@@ -268,8 +280,8 @@ describe('discoverAppsStorage', () => {
     expect(store.has(CUSTOM_WEB_APPS_STORAGE_KEY)).toBe(true);
 
     const loaded = loadDiscoverApps();
-    expect(loaded).toHaveLength(2);
-    expect(loaded[1].id).toBe('app_local_1');
+    expect(loaded).toHaveLength(3);
+    expect(loaded[2].id).toBe('app_local_1');
 
     vi.unstubAllGlobals();
   });

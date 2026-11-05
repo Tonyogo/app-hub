@@ -12,6 +12,7 @@ import {
   Check,
   FileText,
   Play,
+  Users,
   Languages,
   CheckSquare,
   Globe,
@@ -144,6 +145,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     if (app.id === 'playground' || app.icon === 'Play') {
       return <Play className={`${iconClass} ml-0.5 fill-white`} />;
     }
+    if (app.id === 'agentGroupChat' || app.icon === 'Users') {
+      return <Users className={iconClass} />;
+    }
     return <Globe className={iconClass} />;
   };
 
@@ -248,7 +252,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
                         {app.id === 'playground'
                           ? t('discover.playgroundTitle', 'AI 对话工作台')
-                          : app.name}
+                          : app.id === 'agentGroupChat'
+                            ? t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')
+                            : app.name}
                       </span>
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded font-medium shrink-0 ${
@@ -268,8 +274,13 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                             'discover.playgroundDesc',
                             '多轮对话工作台，支持双协议、思维链与流式生成'
                           )
-                        : app.description ||
-                          (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
+                        : app.id === 'agentGroupChat'
+                          ? t(
+                              'discover.agentGroupChatDesc',
+                              '多角色 Agent 实时接力讨论、自主点名交锋与圆桌总结'
+                            )
+                          : app.description ||
+                            (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
                     </p>
                   </div>
                 </div>

@@ -47,7 +47,7 @@ describe('mobileViewportHelper - resolveMobileShellState', () => {
     });
   });
 
-  it('identifies discover playground and embeddedWeb as secondary views', () => {
+  it('identifies discover playground, agentGroupChat and embeddedWeb as secondary views', () => {
     const playgroundState = resolveMobileShellState({
       activeTab: 'discover',
       mobileLogDetailOpen: false,
@@ -58,6 +58,17 @@ describe('mobileViewportHelper - resolveMobileShellState', () => {
     expect(playgroundState.secondaryViewType).toBe('playground');
     expect(playgroundState.showBottomNav).toBe(false);
     expect(playgroundState.showEffortSelectorOnMobile).toBe(true);
+
+    const groupChatState = resolveMobileShellState({
+      activeTab: 'discover',
+      mobileLogDetailOpen: false,
+      discoverSubView: 'agentGroupChat',
+      isConfigOpen: false,
+    });
+    expect(groupChatState.isSecondaryView).toBe(true);
+    expect(groupChatState.secondaryViewType).toBe('agentGroupChat');
+    expect(groupChatState.showBottomNav).toBe(false);
+    expect(groupChatState.showEffortSelectorOnMobile).toBe(true);
 
     const embedState = resolveMobileShellState({
       activeTab: 'discover',

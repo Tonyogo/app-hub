@@ -1,0 +1,611 @@
+import fs from 'fs';
+import path from 'path';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  PRESET_GROUP_TEMPLATES,
+  AVATAR_GRADIENT_OPTIONS,
+  createGroupChatSessionFromTemplate,
+  extractMentionedAgentIds,
+  parseAgentControlDirectives,
+  buildGeminiGroupChatRequest,
+  createInitialSpeakerQueue,
+  advanceSpeakerQueue,
+  loadGroupChatSessionsFromStorage,
+  saveGroupChatSessionsToStorage,
+  upsertGroupChatSession,
+  type GroupAgentMember,
+  type GroupChatMessage,
+  type GroupChatSession,
+  type SpeakerQueueState,
+} from '../ui/src/utils/agentGroupChatHelper';
+
+describe('agentGroupChatHelper', () => {
+  describe('Preset Templates & Session Factory', () => {
+    it('defines the 3 core preset templates and avatar gradients', () => {
+      expect(PRESET_GROUP_TEMPLATES).toHaveLength(3);
+      const templateIds = PRESET_GROUP_TEMPLATES.map((t) => t.id);
+      expect(templateIds).toEqual(['tech_review', 'brainstorm', 'debate']);
+      expect(AVATAR_GRADIENT_OPTIONS.length).toBeGreaterThanOrEqual(4);
+
+      const tech = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'tech_review')!;
+      expect(tech.members.length).toBeGreaterThanOrEqual(3);
+      expect(tech.members.some((m) => m.thinkingEnabled)).toBe(true);
+      expect(tech.members.every((m) => m.enabled)).toBe(true);
+    });
+
+    it('creates a fresh session with default preset and handles custom overrides', () => {
+      const session = createGroupChatSessionFromTemplate();
+      expect(session.id).toBeDefined();
+      expect(session.templateId).toBe('tech_review');
+      expect(session.messages).toEqual([]);
+      expect(session.maxAutoRounds).toBe(2);
+      expect(session.members.length).toBeGreaterThanOrEqual(3);
+
+      const customSession = createGroupChatSessionFromTemplate('debate', {
+        title: '辩论专属场',
+        topic: 'AI 能否产生真正的自我意识？',
+      });
+      expect(customSession.templateId).toBe('debate');
+      expect(customSession.title).toBe('辩论专属场');
+      expect(customSession.topic).toBe('AI 能否产生真正的自我意识？');
+    });
+
+    it('falls back safely to default template when unknown templateId is passed', () => {
+      const fallback = createGroupChatSessionFromTemplate('non_existent_id');
+      expect(fallback.templateId).toBe('tech_review');
+    });
+  });
+
+  describe('buildGeminiGroupChatRequest (Perspective Mapping & Validation)', () => {
+    const mockMembers: GroupAgentMember[] = [
+      {
+        id: 'agent_pm',
+        name: '产品经理',
+        roleTitle: '需求与体验设计',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt: '关注产品价值与交互体验。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'agent_arch',
+        name: '首席架构师',
+        roleTitle: '系统高可用架构',
+        avatarColor: 'from-blue-500 to-cyan-600',
+        systemPrompt: '把控高并发与扩展性。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'agent_dev',
+        name: '全栈开发',
+        roleTitle: '工程落地与实现',
+        avatarColor: 'from-emerald-500 to-teal-600',
+        systemPrompt: '关注代码可维护性与交付成本。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+    ];
+
+    it('maps perspective correctly: self as model, others as user with name prefixes', () => {
+      const session: GroupChatSession = {
+        id: 'session_1',
+        title: '测试评审',
+        templateId: 'tech_review',
+        topic: '重构网关架构设计',
+        maxAutoRounds: 2,
+        maxTokens: 4096,
+        members: mockMembers,
+        messages: [
+          {
+            id: 'm1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '大家讨论一下新版边缘网关的技术选型。',
+            timestamp: 1000,
+          },
+          {
+            id: 'm2',
+            senderType: 'agent',
+            agentId: 'agent_pm',
+            senderName: '产品经理',
+            senderRole: '需求与体验设计',
+            content: '我认为第一优先级是响应速度和用户无感加载。',
+            timestamp: 2000,
+          },
+          {
+            id: 'm3',
+            senderType: 'agent',
+            agentId: 'agent_arch',
+            senderName: '首席架构师',
+            senderRole: '系统高可用架构',
+            content: '我们应该考虑 Cloudflare Workers 的 V8 isolate 资源隔离。',
+            timestamp: 3000,
+          },
+        ],
+        createdAt: 1000,
+        updatedAt: 3000,
+      };
+
+      // Perspective for agent_dev (Fullstack)
+      const devReq = buildGeminiGroupChatRequest(session, mockMembers[2], {
+        adminKey: 'test-admin-key',
+      });
+      expect(devReq.url).toContain(
+        '/v1beta/models/gemini-flash-latest:streamGenerateContent?alt=sse'
+      );
+      expect(devReq.headers['x-admin-key']).toBe('test-admin-key');
+      expect(devReq.headers['x-goog-api-key']).toBe('test-admin-key');
+      expect(devReq.body.systemInstruction?.parts[0].text).toContain('你是「全栈开发」');
+      expect(devReq.body.systemInstruction?.parts[0].text).toContain('重构网关架构设计');
+
+      // For agent_dev: m1 (user), m2 (pm), m3 (arch) are all non-self, so they must be merged into 1 user turn!
+      expect(devReq.body.contents).toHaveLength(1);
+      expect(devReq.body.contents[0].role).toBe('user');
+      expect(devReq.body.contents[0].parts[0].text).toContain(
+        '[主持人/用户]: 大家讨论一下新版边缘网关的技术选型。'
+      );
+      expect(devReq.body.contents[0].parts[0].text).toContain(
+        '[产品经理 (需求与体验设计)]: 我认为第一优先级是响应速度和用户无感加载。'
+      );
+      expect(devReq.body.contents[0].parts[0].text).toContain(
+        '[首席架构师 (系统高可用架构)]: 我们应该考虑 Cloudflare Workers 的 V8 isolate 资源隔离。'
+      );
+    });
+
+    it('merges adjacent user turns and adjacent model turns to enforce strict alternation', () => {
+      const session: GroupChatSession = {
+        id: 'session_2',
+        title: '测试交替',
+        templateId: 'tech_review',
+        topic: '议题',
+        maxAutoRounds: 2,
+        maxTokens: 4096,
+        members: mockMembers,
+        messages: [
+          {
+            id: 'm1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '第一个问题。',
+            timestamp: 1000,
+          },
+          {
+            id: 'm2',
+            senderType: 'agent',
+            agentId: 'agent_arch',
+            senderName: '首席架构师',
+            content: '我的观点A。',
+            timestamp: 2000,
+          },
+          {
+            id: 'm3',
+            senderType: 'agent',
+            agentId: 'agent_arch',
+            senderName: '首席架构师',
+            content: '我的观点B（紧接着补充）。',
+            timestamp: 3000,
+          },
+          {
+            id: 'm4',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '第二个问题。',
+            timestamp: 4000,
+          },
+          {
+            id: 'm5',
+            senderType: 'agent',
+            agentId: 'agent_pm',
+            senderName: '产品经理',
+            content: '产品视角。',
+            timestamp: 5000,
+          },
+        ],
+        createdAt: 1000,
+        updatedAt: 5000,
+      };
+
+      // Perspective for agent_arch:
+      // m1 (user) -> role: user
+      // m2 (arch) + m3 (arch) -> adjacent self -> merged into 1 role: model
+      // m4 (user) + m5 (pm) -> adjacent non-self -> merged into 1 role: user
+      const archReq = buildGeminiGroupChatRequest(session, mockMembers[1]);
+      expect(archReq.body.contents).toHaveLength(3);
+      expect(archReq.body.contents[0].role).toBe('user');
+      expect(archReq.body.contents[1].role).toBe('model');
+      expect(archReq.body.contents[1].parts[0].text).toBe(
+        '我的观点A。\n\n我的观点B（紧接着补充）。'
+      );
+      expect(archReq.body.contents[2].role).toBe('user');
+      expect(archReq.body.contents[2].parts[0].text).toContain('[主持人/用户]: 第二个问题。');
+      expect(archReq.body.contents[2].parts[0].text).toContain('[产品经理]: 产品视角。');
+    });
+
+    it('appends a synthetic user prompt when history ends with model or is empty', () => {
+      // Case 1: Agent was the last speaker, and user clicks "Single Speak" on same agent
+      const sessionWithModelLast: GroupChatSession = {
+        id: 'session_last',
+        title: '测试末尾角色',
+        templateId: 'tech_review',
+        topic: '末尾检查',
+        maxAutoRounds: 2,
+        maxTokens: 4096,
+        members: mockMembers,
+        messages: [
+          {
+            id: 'm1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '开始讨论。',
+            timestamp: 1000,
+          },
+          {
+            id: 'm2',
+            senderType: 'agent',
+            agentId: 'agent_arch',
+            senderName: '首席架构师',
+            content: '架构师刚刚说完。',
+            timestamp: 2000,
+          },
+        ],
+        createdAt: 1000,
+        updatedAt: 2000,
+      };
+
+      const req = buildGeminiGroupChatRequest(sessionWithModelLast, mockMembers[1]);
+      expect(req.body.contents.length).toBe(3);
+      expect(req.body.contents[0].role).toBe('user');
+      expect(req.body.contents[1].role).toBe('model');
+      expect(req.body.contents[2].role).toBe('user'); // Synthetic prompt appended!
+      expect(req.body.contents[2].parts[0].text).toContain('请基于以上讨论继续发表你的观点');
+
+      // Case 2: History is completely empty
+      const emptySession: GroupChatSession = {
+        id: 'session_empty',
+        title: '空历史',
+        templateId: 'tech_review',
+        topic: '从零开始',
+        maxAutoRounds: 2,
+        maxTokens: 4096,
+        members: mockMembers,
+        messages: [],
+        createdAt: 1000,
+        updatedAt: 1000,
+      };
+      const reqEmpty = buildGeminiGroupChatRequest(emptySession, mockMembers[0]);
+      expect(reqEmpty.body.contents.length).toBe(1);
+      expect(reqEmpty.body.contents[0].role).toBe('user');
+    });
+
+    it('injects thinkingConfig when thinkingEnabled is true', () => {
+      const session = createGroupChatSessionFromTemplate('tech_review');
+      const arch = session.members.find((m) => m.thinkingEnabled)!;
+      const req = buildGeminiGroupChatRequest(session, arch);
+      expect(req.body.generationConfig.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 24576,
+      });
+    });
+
+    it('handles summary mode with dedicated summary prompt', () => {
+      const session = createGroupChatSessionFromTemplate('tech_review');
+      session.messages.push({
+        id: 'm1',
+        senderType: 'user',
+        senderName: '主持人',
+        content: '讨论开始',
+        timestamp: 1000,
+      });
+      const req = buildGeminiGroupChatRequest(session, session.members[0], {
+        isSummary: true,
+      });
+      expect(req.body.systemInstruction?.parts[0].text).toContain('总结圆桌纪要');
+    });
+  });
+
+  describe('parseAgentControlDirectives', () => {
+    const mockMembers: GroupAgentMember[] = [
+      {
+        id: 'agent_pm',
+        name: '产品经理',
+        roleTitle: '需求设计',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'agent_arch',
+        name: '首席架构师',
+        roleTitle: '架构把控',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'agent_disabled',
+        name: '请假的顾问',
+        roleTitle: '外部顾问',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: false,
+      },
+    ];
+
+    it('extracts [NEXT: @name] and strips it from cleanContent', () => {
+      const raw = '我认为方案可行。\n\n[NEXT: @首席架构师]';
+      const parsed = parseAgentControlDirectives(raw, mockMembers, 'agent_pm');
+      expect(parsed.cleanContent).toBe('我认为方案可行。');
+      expect(parsed.nextAgentId).toBe('agent_arch');
+      expect(parsed.nextAgentName).toBe('首席架构师');
+      expect(parsed.reachedConsensus).toBe(false);
+    });
+
+    it('ignores self-mentions to prevent infinite self-loops', () => {
+      const raw = '我需要继续自言自语。\n[NEXT: @首席架构师]';
+      const parsed = parseAgentControlDirectives(raw, mockMembers, 'agent_arch');
+      expect(parsed.cleanContent).toBe('我需要继续自言自语。');
+      expect(parsed.nextAgentId).toBeUndefined();
+    });
+
+    it('ignores disabled or non-existent members', () => {
+      const rawDisabled = '请问顾问怎么看？\n[NEXT: @请假的顾问]';
+      const parsedDisabled = parseAgentControlDirectives(rawDisabled, mockMembers, 'agent_pm');
+      expect(parsedDisabled.cleanContent).toBe('请问顾问怎么看？');
+      expect(parsedDisabled.nextAgentId).toBeUndefined();
+
+      const rawUnknown = '问问路人甲。\n[NEXT: @路人甲]';
+      const parsedUnknown = parseAgentControlDirectives(rawUnknown, mockMembers, 'agent_pm');
+      expect(parsedUnknown.nextAgentId).toBeUndefined();
+    });
+
+    it('extracts [CONSENSUS] and sets reachedConsensus: true', () => {
+      const raw = '大家都认可这个方案，已经达成一致。\n\n[CONSENSUS]';
+      const parsed = parseAgentControlDirectives(raw, mockMembers, 'agent_pm');
+      expect(parsed.cleanContent).toBe('大家都认可这个方案，已经达成一致。');
+      expect(parsed.reachedConsensus).toBe(true);
+      expect(parsed.nextAgentId).toBeUndefined();
+    });
+  });
+
+  describe('extractMentionedAgentIds & SpeakerQueueState Machine', () => {
+    const mockMembers: GroupAgentMember[] = [
+      {
+        id: 'agent_pm',
+        name: '产品经理',
+        roleTitle: '需求',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'agent_arch',
+        name: '首席架构师',
+        roleTitle: '架构',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'agent_dev',
+        name: '全栈开发',
+        roleTitle: '开发',
+        avatarColor: '',
+        systemPrompt: '',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+    ];
+
+    it('extracts mentioned agent IDs in appearance order', () => {
+      const text = '请 @全栈开发 和 @首席架构师 评估一下技术风险。';
+      const ids = extractMentionedAgentIds(text, mockMembers);
+      expect(ids).toEqual(['agent_dev', 'agent_arch']);
+    });
+
+    it('creates initial queue prioritizing mentioned agents in round 1', () => {
+      const queueState = createInitialSpeakerQueue(mockMembers, {
+        mode: 'discussion',
+        userText: '有请 @首席架构师 先说两句',
+        maxAutoRounds: 2,
+      });
+      expect(queueState.queue).toEqual(['agent_arch']);
+      expect(queueState.currentRound).toBe(1);
+      expect(queueState.maxRounds).toBe(2);
+      expect(queueState.spokenCount).toBe(0);
+    });
+
+    it('creates sequential queue of all enabled agents when no @ mention', () => {
+      const queueState = createInitialSpeakerQueue(mockMembers, {
+        mode: 'discussion',
+        userText: '大家自由发言',
+        maxAutoRounds: 2,
+      });
+      expect(queueState.queue).toEqual(['agent_pm', 'agent_arch', 'agent_dev']);
+    });
+
+    it('handles single and summary modes with single target queue', () => {
+      const singleState = createInitialSpeakerQueue(mockMembers, {
+        mode: 'single',
+        targetAgentId: 'agent_dev',
+      });
+      expect(singleState.queue).toEqual(['agent_dev']);
+      expect(singleState.maxTotalSpoken).toBe(1);
+
+      const summaryState = createInitialSpeakerQueue(mockMembers, {
+        mode: 'summary',
+        targetAgentId: 'agent_arch',
+      });
+      expect(summaryState.queue).toEqual(['agent_arch']);
+    });
+
+    it('advances queue with [NEXT: @target] priority', () => {
+      // Initial queue: pm, arch, dev
+      let state = createInitialSpeakerQueue(mockMembers, {
+        mode: 'discussion',
+        maxAutoRounds: 2,
+      });
+      expect(state.queue).toEqual(['agent_pm', 'agent_arch', 'agent_dev']);
+
+      // pm speaks and points to dev! dev jumps ahead of arch
+      state = advanceSpeakerQueue(state, mockMembers, {
+        nextAgentId: 'agent_dev',
+      });
+      expect(state.spokenCount).toBe(1);
+      expect(state.queue).toEqual(['agent_dev', 'agent_arch']);
+
+      // dev speaks without next mention; arch speaks next
+      state = advanceSpeakerQueue(state, mockMembers, {});
+      expect(state.spokenCount).toBe(2);
+      expect(state.queue).toEqual(['agent_arch']);
+
+      // arch speaks without next mention; end of round 1 -> starts round 2!
+      state = advanceSpeakerQueue(state, mockMembers, {});
+      expect(state.spokenCount).toBe(3);
+      expect(state.currentRound).toBe(2);
+      expect(state.queue).toEqual(['agent_pm', 'agent_arch', 'agent_dev']);
+    });
+
+    it('stops autonomous relay immediately when reachedConsensus is true after round 1', () => {
+      let state: SpeakerQueueState = {
+        queue: ['agent_arch'],
+        currentRound: 1,
+        maxRounds: 3,
+        spokenCount: 2,
+        maxTotalSpoken: 9,
+        mode: 'discussion',
+      };
+
+      // Last member in round 1 reaches consensus -> queue stops!
+      state = advanceSpeakerQueue(state, mockMembers, { reachedConsensus: true });
+      expect(state.queue).toEqual([]);
+    });
+
+    it('stops autonomous relay when spokenCount reaches maxTotalSpoken safety ceiling', () => {
+      let state: SpeakerQueueState = {
+        queue: ['agent_arch'],
+        currentRound: 2,
+        maxRounds: 2,
+        spokenCount: 5,
+        maxTotalSpoken: 6,
+        mode: 'discussion',
+      };
+
+      state = advanceSpeakerQueue(state, mockMembers, { nextAgentId: 'agent_pm' });
+      expect(state.spokenCount).toBe(6);
+      expect(state.queue).toEqual([]); // Hit safety ceiling!
+    });
+  });
+
+  describe('Storage Persistence & Resilience', () => {
+    it('loads default preset session when storage is empty or malformed', () => {
+      const mockStorage = {
+        getItem: vi.fn().mockReturnValue(null),
+        setItem: vi.fn(),
+      };
+      const sessions = loadGroupChatSessionsFromStorage(mockStorage);
+      expect(sessions.length).toBe(1);
+      expect(sessions[0].templateId).toBe('tech_review');
+
+      // Malformed JSON recovery
+      const badStorage = {
+        getItem: vi.fn().mockReturnValue('{{invalid-json'),
+        setItem: vi.fn(),
+      };
+      const recovered = loadGroupChatSessionsFromStorage(badStorage);
+      expect(recovered.length).toBe(1);
+      expect(recovered[0].templateId).toBe('tech_review');
+    });
+
+    it('saves and reloads sessions correctly', () => {
+      let storedValue: string | null = null;
+      const memoryStorage = {
+        getItem: () => storedValue,
+        setItem: (_key: string, val: string) => {
+          storedValue = val;
+        },
+      };
+
+      const session = createGroupChatSessionFromTemplate('brainstorm', {
+        title: '脑暴会',
+      });
+      saveGroupChatSessionsToStorage([session], memoryStorage);
+
+      const loaded = loadGroupChatSessionsFromStorage(memoryStorage);
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0].id).toBe(session.id);
+      expect(loaded[0].title).toBe('脑暴会');
+    });
+
+    it('upserts session cleanly', () => {
+      const s1 = createGroupChatSessionFromTemplate('tech_review', {
+        id: 's1',
+        title: 'Session 1',
+      });
+      const s2 = createGroupChatSessionFromTemplate('debate', { id: 's2', title: 'Session 2' });
+
+      let list = [s1];
+      list = upsertGroupChatSession(list, s2);
+      expect(list).toHaveLength(2);
+
+      const updatedS1 = { ...s1, title: 'Updated Session 1' };
+      list = upsertGroupChatSession(list, updatedS1);
+      expect(list).toHaveLength(2);
+      expect(list.find((s) => s.id === 's1')?.title).toBe('Updated Session 1');
+    });
+  });
+
+  describe('UI Component Integration & Source Contracts', () => {
+    it('DiscoverHubView renders Users icon and localized agentGroupChat title/description', () => {
+      const hubRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/DiscoverHubView.tsx'),
+        'utf-8'
+      );
+      expect(hubRaw).toContain("app.id === 'agentGroupChat' || app.icon === 'Users'");
+      expect(hubRaw).toContain("t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')");
+      expect(hubRaw).toContain('discover.agentGroupChatDesc');
+    });
+
+    it('DiscoverConfigModal renders Users icon and localized agentGroupChat labels', () => {
+      const modalRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/DiscoverConfigModal.tsx'),
+        'utf-8'
+      );
+      expect(modalRaw).toContain("app.id === 'agentGroupChat' || app.icon === 'Users'");
+      expect(modalRaw).toContain("t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')");
+    });
+
+    it('App.tsx wires AgentGroupChatView lazy loading and subview navigation', () => {
+      const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+      expect(appRaw).toContain(
+        "const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));"
+      );
+      expect(appRaw).toContain("discoverSubView === 'agentGroupChat'");
+      expect(appRaw).toContain('<AgentGroupChatView key={refreshTrigger} adminKey={adminKey} />');
+      expect(appRaw).toContain("case 'agentGroupChat':");
+    });
+  });
+});

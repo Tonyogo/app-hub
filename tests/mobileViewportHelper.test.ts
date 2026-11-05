@@ -570,4 +570,22 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     // Key capsule text truncates on mobile so revealed plaintext keys do not overflow horizontally
     expect(configModal).toContain('truncate max-w-[170px] sm:max-w-[320px]');
   });
+
+  it('ui/src/components/dashboard/UpstreamNodesOverview.tsx simplifies mobile node status and mode badges to compact size', () => {
+    const overviewPath = path.resolve(
+      __dirname,
+      '../ui/src/components/dashboard/UpstreamNodesOverview.tsx'
+    );
+    const overviewCode = fs.readFileSync(overviewPath, 'utf-8');
+
+    // Mode badge uses short label on mobile and full label on sm+
+    expect(overviewCode).toContain("t('config.modeProxyShort'");
+    expect(overviewCode).toContain("t('config.modeDirectShort'");
+
+    // Status pills use compact mobile labels on <sm and hide icons/latency on mobile
+    expect(overviewCode).toContain("t('dashboard.nodeHealthyOnlineShort'");
+    expect(overviewCode).toContain("t('dashboard.probeNoHealthEndpointShort'");
+    expect(overviewCode).toContain("t('dashboard.probeDownShort'");
+    expect(overviewCode).toContain("t('dashboard.nodesIsolatedShort'");
+  });
 });

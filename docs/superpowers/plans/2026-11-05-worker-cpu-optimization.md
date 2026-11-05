@@ -41,7 +41,7 @@
   - `convertClaudeToGeminiCountTokensRequest(claudeReq: ClaudeRequest): GeminiCountTokensRequest` (passes `{ skipTools: true }`)
   - Copy-on-Write `DirectPreprocessor.cleanClaudeTools`, `DirectPreprocessor.filterEphemeralMessages`, `DirectPreprocessor.slimHistoricalMessages`
 
-- [ ] **Step 1: Write the failing tests in `tests/geminiProxyConverter.test.ts` and `tests/directPreprocessor.test.ts`**
+- [x] **Step 1: Write the failing tests in `tests/geminiProxyConverter.test.ts` and `tests/directPreprocessor.test.ts`**
 
 Add to `tests/geminiProxyConverter.test.ts`:
 ```ts
@@ -113,12 +113,12 @@ it('preserves original array/object references when tools and messages need no m
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/geminiProxyConverter.test.ts tests/directPreprocessor.test.ts`
 Expected: FAIL (`firstRes` is not `secondRes`, `schemaGetterCalls` is `1`, `cleanClaudeTools(tools)` allocates a new array).
 
-- [ ] **Step 3: Implement single-pass `sanitizeGeminiSchema` + LRU cache and `skipTools` in `src/services/geminiProxyConverter.ts`, and Copy-on-Write in `src/services/directPreprocessor.ts`**
+- [x] **Step 3: Implement single-pass `sanitizeGeminiSchema` + LRU cache and `skipTools` in `src/services/geminiProxyConverter.ts`, and Copy-on-Write in `src/services/directPreprocessor.ts`**
 
 In `src/services/geminiProxyConverter.ts`:
 - Add `hasSchemaRefOrDefs(node: unknown): boolean` to skip `inlineSchemaRefs` cloning when no `$ref`, `$defs`, or `definitions` exist.
@@ -130,12 +130,12 @@ In `src/services/directPreprocessor.ts`:
 - In `filterEphemeralMessages`, extract text from `msg.content` blocks without `JSON.stringify`, and track a `modified` boolean so unmodified `messages` returns the original array reference.
 - In `slimHistoricalMessages` and `cleanClaudeTools`, track whether any item changed and return the original message/tool or array reference if unchanged.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/geminiProxyConverter.test.ts tests/directPreprocessor.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/services/geminiProxyConverter.ts src/services/directPreprocessor.ts tests/geminiProxyConverter.test.ts tests/directPreprocessor.test.ts
@@ -159,7 +159,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
   - `sanitizeData(data: unknown, depth?: number, memo?: WeakMap<object, unknown>): any` (returns original reference when subtree has no sensitive strings or base64 > 256B; clones lazily on modification)
   - Single-pass `JSON.stringify` in `PayloadLogger.saveTransaction`
 
-- [ ] **Step 1: Write the failing tests in `tests/payloadLogger.test.ts`**
+- [x] **Step 1: Write the failing tests in `tests/payloadLogger.test.ts`**
 
 Add to `tests/payloadLogger.test.ts`:
 ```ts
@@ -228,12 +228,12 @@ it('serializes clientRequest, upstreamRequest, and response at most once during 
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/payloadLogger.test.ts`
 Expected: FAIL (`sanitized` is not `root`, and `sharedReqStringifyCount` is `2`).
 
-- [ ] **Step 3: Implement Copy-on-Write `sanitizeData` in `src/utils/requestHelper.ts` and single-pass serialization in `src/services/payloadLogger.ts`**
+- [x] **Step 3: Implement Copy-on-Write `sanitizeData` in `src/utils/requestHelper.ts` and single-pass serialization in `src/services/payloadLogger.ts`**
 
 In `src/utils/requestHelper.ts`:
 - For `typeof data === 'string'`, return `data` immediately if `data.length < 6` or `!SENSITIVE_STRING_HINT_RE.test(data)`.
@@ -244,12 +244,12 @@ In `src/services/payloadLogger.ts`:
 - Derive `reqSize` and `resSize` from those results.
 - When `bucket` is present, serialize the metadata-only object with `JSON.stringify` and splice `"clientRequest":${clientReq.json},"upstreamRequest":${upstreamReq.json},"response":${res.json}}` before `bucket.put`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/payloadLogger.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/requestHelper.ts src/services/payloadLogger.ts tests/payloadLogger.test.ts
@@ -272,7 +272,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Modify: `createGeminiToClaudeSseTransformStream(requestedModel: string, options?: { onEvent?: (event: unknown) => void }): TransformStream<Uint8Array, Uint8Array>`
 - Modify: `parseSseStreamToEvents(stream: ReadableStream<Uint8Array>, maxEvents?: number, options?: ParseSseStreamOptions): Promise<unknown[]>`
 
-- [ ] **Step 1: Write the failing tests in `tests/geminiProxyConverter.test.ts` and `tests/workerRoutes.test.ts`**
+- [x] **Step 1: Write the failing tests in `tests/geminiProxyConverter.test.ts` and `tests/workerRoutes.test.ts`**
 
 Add to `tests/geminiProxyConverter.test.ts`:
 ```ts
@@ -370,12 +370,12 @@ it('persists partial captured SSE events in proxy mode when client cancels strea
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/geminiProxyConverter.test.ts tests/workerRoutes.test.ts`
 Expected: FAIL (`createGeminiToClaudeSseTransformStream` does not accept `options.onEvent`).
 
-- [ ] **Step 3: Implement `onEvent` in `createGeminiToClaudeSseTransformStream`, wire `claudeDirectRoutes.ts`, and optimize `parseSseStreamToEvents`**
+- [x] **Step 3: Implement `onEvent` in `createGeminiToClaudeSseTransformStream`, wire `claudeDirectRoutes.ts`, and optimize `parseSseStreamToEvents`**
 
 In `src/services/geminiProxyConverter.ts`:
 - Update signature to `createGeminiToClaudeSseTransformStream(requestedModel: string, options?: { onEvent?: (event: unknown) => void })`.
@@ -389,12 +389,12 @@ In `src/routes/claudeDirectRoutes.ts`:
 In `src/services/payloadLogger.ts`:
 - In `parseSseStreamToEvents`, scan `buffer` using `indexOf('\n')` instead of `buffer.split('\n')`, only slicing lines that start with `data:`, and reuse a single resetting watchdog timer across the `while (true)` loop instead of allocating a new `Promise` and `setTimeout` per chunk when chunks resolve synchronously.
 
-- [ ] **Step 4: Run full verification suite**
+- [x] **Step 4: Run full verification suite**
 
 Run: `npm run check`
 Expected: PASS (typecheck, prettier format check, and all 18 Vitest suites pass).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/services/payloadLogger.ts src/services/geminiProxyConverter.ts src/routes/claudeDirectRoutes.ts tests/geminiProxyConverter.test.ts tests/workerRoutes.test.ts

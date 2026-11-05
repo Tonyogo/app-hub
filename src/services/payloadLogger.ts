@@ -146,6 +146,26 @@ export function getSharedDateTimeFormatter(
   return formatter;
 }
 
+export function serializePayloadOnce(val: unknown): { json: string; size: number } {
+  if (val === undefined || val === null) {
+    return { json: 'null', size: 0 };
+  }
+  if (typeof val === 'string') {
+    try {
+      const json = JSON.stringify(val);
+      return { json, size: val.length };
+    } catch {
+      return { json: 'null', size: 0 };
+    }
+  }
+  try {
+    const json = JSON.stringify(val);
+    return { json, size: json.length };
+  } catch {
+    return { json: 'null', size: 0 };
+  }
+}
+
 export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
   private memoryStore: LogDetailRecord[] = [];
@@ -299,29 +319,18 @@ export class PayloadLogger {
       const upstreamRequest = sanitizeData(params.upstreamRequest, 0, sanitizeMemo) ?? null;
       const response = sanitizeData(params.response, 0, sanitizeMemo) ?? null;
 
-      const rawReqObj = clientRequest ?? upstreamRequest;
-      let reqSize = 0;
-      if (rawReqObj !== undefined && rawReqObj !== null) {
-        try {
-          const raw = typeof rawReqObj === 'string' ? rawReqObj : JSON.stringify(rawReqObj);
-          reqSize = raw.length;
-        } catch {
-          reqSize = 0;
-        }
-      }
+      const clientReqResult = serializePayloadOnce(clientRequest);
+      const upstreamReqResult =
+        upstreamRequest === clientRequest ? clientReqResult : serializePayloadOnce(upstreamRequest);
+      const resResult = serializePayloadOnce(response);
 
-      const rawResObj = response;
-      let resSize = 0;
-      if (rawResObj !== undefined && rawResObj !== null) {
-        try {
-          const raw = typeof rawResObj === 'string' ? rawResObj : JSON.stringify(rawResObj);
-          resSize = raw.length;
-        } catch {
-          resSize = 0;
-        }
-      }
+      const reqSize =
+        clientRequest !== null && clientRequest !== undefined
+          ? clientReqResult.size
+          : upstreamReqResult.size;
+      const resSize = resResult.size;
 
-      const r2Payload: R2TransactionPayload = {
+      const memoryRecord: LogDetailRecord = {
         id: txId,
         timestamp,
         date: dateStr,
@@ -345,10 +354,6 @@ export class PayloadLogger {
         response,
       };
 
-      const memoryRecord: LogDetailRecord = {
-        ...r2Payload,
-      };
-
       const db = env?.DB ?? env?.LOGS_DB;
       const bucket = env?.STORAGE_BUCKET;
 
@@ -356,9 +361,32 @@ export class PayloadLogger {
       const tasks: Promise<unknown>[] = [];
 
       if (bucket) {
+        const metadataOnly = {
+          id: txId,
+          timestamp,
+          date: dateStr,
+          hour: hourStr,
+          filename,
+          protocol,
+          reqPath: params.reqPath || null,
+          method,
+          status: resolvedStatus,
+          durationMs,
+          isStream,
+          originalModel,
+          targetModel,
+          account,
+          serverIndex,
+          serverName,
+          reqSize,
+          resSize,
+        };
+        const metaStr = JSON.stringify(metadataOnly);
+        const r2Json = `${metaStr.slice(0, -1)},"clientRequest":${clientReqResult.json},"upstreamRequest":${upstreamReqResult.json},"response":${resResult.json}}`;
+
         tasks.push(
           bucket
-            .put(r2Key, JSON.stringify(r2Payload), {
+            .put(r2Key, r2Json, {
               httpMetadata: { contentType: 'application/json' },
             })
             .catch((err) => {

@@ -180,7 +180,7 @@ export function sanitizeData(
   if (!data || depth > 12) return data;
 
   if (typeof data === 'string') {
-    if (!SENSITIVE_STRING_HINT_RE.test(data)) {
+    if (data.length < 6 || !SENSITIVE_STRING_HINT_RE.test(data)) {
       return data;
     }
     return data
@@ -197,52 +197,84 @@ export function sanitizeData(
   }
 
   if (Array.isArray(data)) {
-    const arrResult: any[] = [];
-    memo.set(data, arrResult);
+    memo.set(data, data);
+    let arrResult: any[] | null = null;
     for (let i = 0; i < data.length; i++) {
-      arrResult.push(sanitizeData(data[i], depth + 1, memo));
+      const item = data[i];
+      const sanitizedItem = sanitizeData(item, depth + 1, memo);
+      if (arrResult !== null) {
+        arrResult.push(sanitizedItem);
+      } else if (sanitizedItem !== item) {
+        arrResult = data.slice(0, i);
+        arrResult.push(sanitizedItem);
+        memo.set(data, arrResult);
+      }
     }
-    return arrResult;
+    return arrResult !== null ? arrResult : data;
   }
 
-  const sanitized: Record<string, any> = {};
-  memo.set(data, sanitized);
-  for (const [k, v] of Object.entries(data)) {
+  memo.set(data, data);
+  let sanitized: Record<string, any> | null = null;
+
+  for (const k in data) {
+    if (!Object.prototype.hasOwnProperty.call(data, k)) {
+      continue;
+    }
+
+    const v = data[k];
+    let sanitizedVal: any;
+
     const kLower = k.toLowerCase();
     if (
       ['key', 'apikey', 'api_key', 'x-goog-api-key', 'x-api-key'].includes(kLower) &&
       typeof v === 'string'
     ) {
-      sanitized[k] = maskApiKey(v) || '***';
+      sanitizedVal = maskApiKey(v) || '***';
     } else if (kLower === 'authorization' && typeof v === 'string') {
       if (/^bearer\s+/i.test(v)) {
-        sanitized[k] = 'Bearer ***';
+        sanitizedVal = 'Bearer ***';
       } else {
-        sanitized[k] = sanitizeData(v, depth + 1, memo);
+        sanitizedVal = sanitizeData(v, depth + 1, memo);
       }
     } else if (
       (k === 'source' || k === 'inlineData' || k === 'inline_data') &&
       v &&
       typeof v === 'object'
     ) {
-      const cloned = sanitizeData(v, depth + 1, memo);
-      if (typeof cloned.data === 'string' && cloned.data.length > 256) {
-        cloned.data = '[base64_data_omitted]';
+      const child = sanitizeData(v, depth + 1, memo);
+      if (typeof child.data === 'string' && child.data.length > 256) {
+        sanitizedVal = { ...child, data: '[base64_data_omitted]' };
+        memo.set(v, sanitizedVal);
+      } else {
+        sanitizedVal = child;
       }
-      sanitized[k] = cloned;
     } else if (
       k === 'data' &&
       typeof v === 'string' &&
       v.length > 256 &&
       (data.type === 'base64' || data.mimeType || data.media_type || data.mime_type)
     ) {
-      sanitized[k] = '[base64_data_omitted]';
+      sanitizedVal = '[base64_data_omitted]';
     } else {
-      sanitized[k] = sanitizeData(v, depth + 1, memo);
+      sanitizedVal = sanitizeData(v, depth + 1, memo);
+    }
+
+    if (sanitized !== null) {
+      sanitized[k] = sanitizedVal;
+    } else if (sanitizedVal !== v) {
+      sanitized = {};
+      memo.set(data, sanitized);
+      for (const prevKey in data) {
+        if (Object.prototype.hasOwnProperty.call(data, prevKey)) {
+          if (prevKey === k) break;
+          sanitized[prevKey] = data[prevKey];
+        }
+      }
+      sanitized[k] = sanitizedVal;
     }
   }
 
-  return sanitized;
+  return sanitized !== null ? sanitized : data;
 }
 
 export function normalizeError(err: any): NormalizedErrorResponse {

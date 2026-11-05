@@ -928,4 +928,68 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(cleanupSpy).not.toHaveBeenCalled();
     cleanupSpy.mockRestore();
   });
+
+  it('preserves unmodified subtree references in sanitizeData (Copy-on-Write) and handles circular references safely', () => {
+    const benignSubtree = {
+      role: 'user',
+      content: [{ type: 'text', text: 'Normal message without large media' }],
+    };
+    const root = {
+      model: 'claude-sonnet-4-5',
+      messages: [benignSubtree],
+    };
+
+    const sanitized = sanitizeData(root);
+    expect(sanitized).toBe(root);
+    expect(sanitized.messages[0]).toBe(benignSubtree);
+
+    const circular: Record<string, unknown> = { a: 'short' };
+    circular.self = circular;
+    expect(() => sanitizeData(circular)).not.toThrow();
+  });
+
+  it('serializes clientRequest, upstreamRequest, and response at most once during saveTransaction with R2 bound', async () => {
+    const r2Map = new Map<string, string>();
+    const mockR2 = {
+      put: async (k: string, v: string) => {
+        r2Map.set(k, v);
+      },
+    } as unknown as R2Bucket;
+
+    const sharedReq = {
+      model: 'claude-sonnet-4-5',
+      messages: [{ role: 'user', content: 'Single stringify check' }],
+    };
+
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    stringifySpy.mockClear();
+
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-single-stringify',
+        protocol: 'claude',
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        clientRequest: sharedReq,
+        upstreamRequest: sharedReq,
+        response: null,
+        status: 200,
+        reqPath: '/v1/messages',
+      }
+    );
+
+    const sharedReqStringifyCount = stringifySpy.mock.calls.filter(
+      (call) => call[0] === sharedReq
+    ).length;
+    expect(sharedReqStringifyCount).toBe(1);
+    stringifySpy.mockRestore();
+
+    const stored = JSON.parse(Array.from(r2Map.values())[0]);
+    expect(stored.clientRequest).toEqual(sharedReq);
+    expect(stored.upstreamRequest).toEqual(sharedReq);
+    expect(stored.response).toBeNull();
+    expect(stored.reqSize).toBeGreaterThan(0);
+    expect(stored.resSize).toBe(0);
+  });
 });

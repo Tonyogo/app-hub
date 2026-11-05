@@ -53,6 +53,25 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.strategy).toBe('weighted');
   });
 
+  it('preserves original array/object references when tools and messages need no modifications and matches array system patterns without JSON.stringify', () => {
+    const tools = [{ name: 'Bash', input_schema: { type: 'object', properties: {} } }];
+    expect(directPreprocessor.cleanClaudeTools(tools)).toBe(tools);
+
+    const messages = [
+      { role: 'system', content: [{ type: 'text', text: 'ephemeral-sys-marker' }] },
+      { role: 'user', content: 'Keep me' },
+    ];
+    const filtered = directPreprocessor.filterEphemeralMessages(
+      messages as any,
+      [],
+      ['ephemeral-sys-marker']
+    );
+    expect(filtered).toEqual([{ role: 'user', content: 'Keep me' }]);
+
+    const cleanMessages = [{ role: 'user', content: 'No changes needed' }];
+    expect(directPreprocessor.slimHistoricalMessages(cleanMessages as any)).toBe(cleanMessages);
+  });
+
   it('preprocesses Gemini direct requests with model mapping and -high thinkingConfig injection', async () => {
     const cfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro': 'gemini-2.5-pro-high' }),

@@ -70,8 +70,37 @@ function resolvePointer(root: unknown, pointer: string): unknown {
   return current;
 }
 
+export function hasSchemaRefOrDefs(node: unknown, visited = new WeakSet<object>()): boolean {
+  if (!node || typeof node !== 'object') {
+    return false;
+  }
+  if (visited.has(node)) {
+    return false;
+  }
+  visited.add(node);
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) {
+      if (hasSchemaRefOrDefs(node[i], visited)) return true;
+    }
+    return false;
+  }
+  const obj = node as Record<string, unknown>;
+  if (typeof obj.$ref === 'string' || obj.$defs !== undefined || obj.definitions !== undefined) {
+    return true;
+  }
+  for (const key of Object.keys(obj)) {
+    if (hasSchemaRefOrDefs(obj[key], visited)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function inlineSchemaRefs(schema: unknown, root?: unknown, active?: Set<string>): unknown {
   if (!schema || typeof schema !== 'object') {
+    return schema;
+  }
+  if (!root && !hasSchemaRefOrDefs(schema)) {
     return schema;
   }
   if (Array.isArray(schema)) {
@@ -121,8 +150,13 @@ export function inlineSchemaRefs(schema: unknown, root?: unknown, active?: Set<s
   return result;
 }
 
-export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
-  const inlined = inlineSchemaRefs(schema);
+const MAX_SCHEMA_CACHE_ENTRIES = 256;
+const MAX_SCHEMA_CACHE_STRING_LENGTH = 65536;
+
+const schemaObjectCache = new WeakMap<object, Record<string, unknown>>();
+const schemaStringCache = new Map<string, Record<string, unknown>>();
+
+export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, unknown> {
   if (!inlined || typeof inlined !== 'object' || Array.isArray(inlined)) {
     return { type: 'object' };
   }
@@ -172,7 +206,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
     if (key === 'prefixItems' && Array.isArray(value) && !raw.items && !result.items) {
       const sanitizedPrefix = value
         .filter((v) => v && typeof v === 'object')
-        .map((v) => sanitizeGeminiSchema(v));
+        .map((v) => sanitizeInlinedGeminiSchema(v));
       if (sanitizedPrefix.length === 1) {
         result.items = sanitizedPrefix[0];
       } else if (sanitizedPrefix.length > 1) {
@@ -202,7 +236,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
           result.nullable = true;
         }
         if (nonNullVariants.length === 1) {
-          const sanitizedSingle = sanitizeGeminiSchema(nonNullVariants[0]);
+          const sanitizedSingle = sanitizeInlinedGeminiSchema(nonNullVariants[0]);
           for (const [k, v] of Object.entries(sanitizedSingle)) {
             if (k === 'nullable') {
               if (v) result.nullable = true;
@@ -211,7 +245,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
             }
           }
         } else if (nonNullVariants.length > 1) {
-          result.anyOf = nonNullVariants.map((v) => sanitizeGeminiSchema(v));
+          result.anyOf = nonNullVariants.map((v) => sanitizeInlinedGeminiSchema(v));
         }
       }
       continue;
@@ -225,7 +259,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
       const cleanProperties: Record<string, unknown> = {};
       for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
         if (propSchema === false) continue;
-        cleanProperties[propName] = sanitizeGeminiSchema(propSchema);
+        cleanProperties[propName] = sanitizeInlinedGeminiSchema(propSchema);
       }
       result.properties = cleanProperties;
       continue;
@@ -235,7 +269,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
       if (Array.isArray(value)) {
         const sanitizedItems = value
           .filter((v) => v && typeof v === 'object')
-          .map((v) => sanitizeGeminiSchema(v));
+          .map((v) => sanitizeInlinedGeminiSchema(v));
         result.items =
           sanitizedItems.length === 1
             ? sanitizedItems[0]
@@ -243,7 +277,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
               ? { anyOf: sanitizedItems }
               : { type: 'string' };
       } else {
-        result.items = sanitizeGeminiSchema(value);
+        result.items = sanitizeInlinedGeminiSchema(value);
       }
       continue;
     }
@@ -334,6 +368,50 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
     if (!result.type) {
       result.type = 'object';
     }
+  }
+
+  return result;
+}
+
+export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return { type: 'object' };
+  }
+
+  const cachedByObj = schemaObjectCache.get(schema);
+  if (cachedByObj) {
+    return cachedByObj;
+  }
+
+  let serialized: string | null = null;
+  try {
+    const str = JSON.stringify(schema);
+    if (str && str.length <= MAX_SCHEMA_CACHE_STRING_LENGTH) {
+      serialized = str;
+      const cachedByStr = schemaStringCache.get(str);
+      if (cachedByStr) {
+        schemaStringCache.delete(str);
+        schemaStringCache.set(str, cachedByStr);
+        schemaObjectCache.set(schema, cachedByStr);
+        return cachedByStr;
+      }
+    }
+  } catch {
+    // Ignore serialization failure
+  }
+
+  const inlined = hasSchemaRefOrDefs(schema) ? inlineSchemaRefs(schema) : schema;
+  const result = sanitizeInlinedGeminiSchema(inlined);
+
+  schemaObjectCache.set(schema, result);
+  if (serialized !== null) {
+    if (schemaStringCache.size >= MAX_SCHEMA_CACHE_ENTRIES) {
+      const oldestKey = schemaStringCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        schemaStringCache.delete(oldestKey);
+      }
+    }
+    schemaStringCache.set(serialized, result);
   }
 
   return result;
@@ -564,7 +642,7 @@ function generateRandomId(prefix: string): string {
 
 export function convertClaudeToGeminiRequest(
   claudeReq: ClaudeRequest,
-  options?: { isHighEffort?: boolean }
+  options?: { isHighEffort?: boolean; skipTools?: boolean }
 ): GeminiGenerateContentRequest {
   let systemInstruction: { parts: Array<{ text: string }> } | undefined;
 
@@ -722,7 +800,7 @@ export function convertClaudeToGeminiRequest(
   const serverTools: GeminiTool[] = [];
   let hasServerTools = false;
 
-  if (Array.isArray(claudeReq.tools) && claudeReq.tools.length > 0) {
+  if (!options?.skipTools && Array.isArray(claudeReq.tools) && claudeReq.tools.length > 0) {
     for (const t of claudeReq.tools) {
       if (!t || typeof t !== 'object') continue;
       const toolType = typeof t.type === 'string' ? t.type.toLowerCase() : '';
@@ -834,7 +912,7 @@ export function convertClaudeToGeminiRequest(
   let mode: 'AUTO' | 'ANY' | 'NONE' | undefined;
   let allowedFunctionNames: string[] | undefined;
 
-  if (claudeReq.tool_choice) {
+  if (!options?.skipTools && claudeReq.tool_choice) {
     if (typeof claudeReq.tool_choice === 'string') {
       const m = claudeReq.tool_choice.toLowerCase();
       if (m === 'auto') mode = 'AUTO';
@@ -922,7 +1000,7 @@ export function convertClaudeToGeminiRequest(
 export function convertClaudeToGeminiCountTokensRequest(
   claudeReq: ClaudeRequest
 ): GeminiCountTokensRequest {
-  const geminiReq = convertClaudeToGeminiRequest(claudeReq);
+  const geminiReq = convertClaudeToGeminiRequest(claudeReq, { skipTools: true });
   return { contents: geminiReq.contents };
 }
 

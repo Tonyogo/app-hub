@@ -17,6 +17,51 @@ import { ClaudeRequest } from '../src/types';
 
 describe('geminiProxyConverter', () => {
   describe('sanitizeGeminiSchema', () => {
+    it('sanitizes nested schemas in a single $ref pass, reuses cached schemas, and skips tool sanitization in countTokens', () => {
+      const toolSchema = {
+        $defs: {
+          Item: {
+            type: 'object',
+            properties: {
+              count: { type: 'integer', exclusiveMinimum: 0 },
+            },
+          },
+        },
+        type: 'object',
+        properties: {
+          first: { $ref: '#/$defs/Item' },
+          second: { $ref: '#/$defs/Item' },
+        },
+      };
+
+      const firstRes = sanitizeGeminiSchema(toolSchema);
+      const secondRes = sanitizeGeminiSchema(toolSchema);
+      expect(firstRes).toBe(secondRes);
+      expect((firstRes.properties as Record<string, unknown>).first).toEqual({
+        type: 'object',
+        properties: { count: { type: 'integer', minimum: 1 } },
+      });
+
+      let schemaGetterCalls = 0;
+      const countReq: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'Count only' }],
+        tools: [
+          {
+            name: 'heavy_tool',
+            get input_schema() {
+              schemaGetterCalls++;
+              return { type: 'object', properties: { a: { type: 'string' } } };
+            },
+          },
+        ],
+      };
+
+      const gemCountReq = convertClaudeToGeminiCountTokensRequest(countReq);
+      expect(gemCountReq.contents).toHaveLength(1);
+      expect(schemaGetterCalls).toBe(0);
+    });
+
     it('strips unsupported JSON schema keywords while preserving property names like default and title', () => {
       const inputSchema = {
         $schema: 'http://json-schema.org/draft-07/schema#',

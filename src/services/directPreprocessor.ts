@@ -160,47 +160,103 @@ export class DirectPreprocessor {
       return messages;
     }
 
-    return messages
-      .map((msg, index) => {
-        if (!msg) return msg;
-        if (index < lastUserIndex) {
-          if (msg.role === 'system' && systemPatterns.length > 0) {
-            const text =
-              typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
-            if (systemPatterns.some((pattern) => text.includes(pattern))) {
-              return null;
-            }
-          } else if (msg.role === 'user' && userPatterns.length > 0) {
-            if (typeof msg.content === 'string') {
-              if (userPatterns.some((pattern) => msg.content.includes(pattern))) {
-                return null;
-              }
-            } else if (Array.isArray(msg.content)) {
-              const filteredBlocks = msg.content.filter((block: any) => {
-                let blockText = '';
-                if (typeof block === 'string') {
-                  blockText = block.trim();
-                } else if (block && block.type === 'text') {
-                  blockText = (block.text || '').trim();
-                } else if (block && block.text) {
-                  blockText = String(block.text).trim();
-                }
-                if (blockText && userPatterns.some((pattern) => blockText.includes(pattern))) {
-                  return false;
-                }
-                return true;
-              });
+    let modified = false;
+    const result: ClaudeMessage[] = [];
 
-              if (filteredBlocks.length === 0) {
-                return null;
+    for (let index = 0; index < messages.length; index++) {
+      const msg = messages[index];
+      if (!msg) {
+        if (modified) result.push(msg);
+        continue;
+      }
+
+      if (index < lastUserIndex) {
+        if (msg.role === 'system' && systemPatterns.length > 0) {
+          let matches = false;
+          if (typeof msg.content === 'string') {
+            matches = systemPatterns.some((pattern) => (msg.content as string).includes(pattern));
+          } else if (Array.isArray(msg.content)) {
+            matches = (msg.content as unknown[]).some((block) => {
+              let text = '';
+              if (typeof block === 'string') {
+                text = block;
+              } else if (block && typeof block === 'object') {
+                const b = block as Record<string, unknown>;
+                if (typeof b.text === 'string') {
+                  text = b.text;
+                }
               }
-              return { ...msg, content: filteredBlocks };
+              return text ? systemPatterns.some((pattern) => text.includes(pattern)) : false;
+            });
+          }
+          if (matches) {
+            if (!modified) {
+              modified = true;
+              for (let j = 0; j < index; j++) {
+                result.push(messages[j]);
+              }
+            }
+            continue;
+          }
+        } else if (msg.role === 'user' && userPatterns.length > 0) {
+          if (typeof msg.content === 'string') {
+            if (userPatterns.some((pattern) => (msg.content as string).includes(pattern))) {
+              if (!modified) {
+                modified = true;
+                for (let j = 0; j < index; j++) {
+                  result.push(messages[j]);
+                }
+              }
+              continue;
+            }
+          } else if (Array.isArray(msg.content)) {
+            let blockModified = false;
+            const filteredBlocks = (msg.content as any[]).filter((block: any) => {
+              let blockText = '';
+              if (typeof block === 'string') {
+                blockText = block.trim();
+              } else if (block && block.type === 'text') {
+                blockText = (block.text || '').trim();
+              } else if (block && block.text) {
+                blockText = String(block.text).trim();
+              }
+              if (blockText && userPatterns.some((pattern) => blockText.includes(pattern))) {
+                blockModified = true;
+                return false;
+              }
+              return true;
+            });
+
+            if (filteredBlocks.length === 0) {
+              if (!modified) {
+                modified = true;
+                for (let j = 0; j < index; j++) {
+                  result.push(messages[j]);
+                }
+              }
+              continue;
+            }
+
+            if (blockModified) {
+              if (!modified) {
+                modified = true;
+                for (let j = 0; j < index; j++) {
+                  result.push(messages[j]);
+                }
+              }
+              result.push({ ...msg, content: filteredBlocks });
+              continue;
             }
           }
         }
-        return msg;
-      })
-      .filter(Boolean) as ClaudeMessage[];
+      }
+
+      if (modified) {
+        result.push(msg);
+      }
+    }
+
+    return modified ? result : messages;
   }
 
   public slimHistoricalMessages(messages: ClaudeMessage[]): ClaudeMessage[] {
@@ -233,15 +289,22 @@ export class DirectPreprocessor {
       return messages;
     }
 
-    return messages.map((msg, index) => {
+    let modified = false;
+    const result: ClaudeMessage[] = [];
+
+    for (let index = 0; index < messages.length; index++) {
+      const msg = messages[index];
       if (
         !msg ||
         index >= lastHumanIndex ||
         msg.role !== 'assistant' ||
         !Array.isArray(msg.content)
       ) {
-        return msg;
+        if (modified) result.push(msg);
+        continue;
       }
+
+      let msgModified = false;
       const slimmedContent: unknown[] = [];
       for (const item of msg.content) {
         if (!item || typeof item !== 'object') {
@@ -251,23 +314,53 @@ export class DirectPreprocessor {
         const block = item as Record<string, unknown>;
         if (block.type === 'thinking') {
           if (typeof block.signature === 'string' && block.signature.trim().length > 0) {
-            slimmedContent.push({ ...block, thinking: '' });
+            if (block.thinking !== '') {
+              slimmedContent.push({ ...block, thinking: '' });
+              msgModified = true;
+            } else {
+              slimmedContent.push(block);
+            }
+          } else {
+            msgModified = true;
           }
           continue;
         }
         if (block.type === 'redacted_thinking') {
           if (typeof block.data === 'string' && block.data.trim().length > 0) {
             slimmedContent.push(block);
+          } else {
+            msgModified = true;
           }
           continue;
         }
         slimmedContent.push(block);
       }
-      return {
-        ...msg,
-        content: slimmedContent.length > 0 ? slimmedContent : [{ type: 'text', text: '...' }],
-      };
-    });
+
+      const finalContent =
+        slimmedContent.length > 0 ? slimmedContent : [{ type: 'text', text: '...' }];
+      if (slimmedContent.length === 0) {
+        msgModified = true;
+      }
+
+      if (msgModified) {
+        if (!modified) {
+          modified = true;
+          for (let j = 0; j < index; j++) {
+            result.push(messages[j]);
+          }
+        }
+        result.push({
+          ...msg,
+          content: finalContent as ClaudeMessage['content'],
+        });
+      } else {
+        if (modified) {
+          result.push(msg);
+        }
+      }
+    }
+
+    return modified ? result : messages;
   }
 
   public cleanClaudeTools(tools: ClaudeTool[]): ClaudeTool[] {
@@ -275,9 +368,14 @@ export class DirectPreprocessor {
       return tools || [];
     }
 
-    return tools.map((tool) => {
+    let modified = false;
+    const result: ClaudeTool[] = [];
+
+    for (let i = 0; i < tools.length; i++) {
+      const tool = tools[i];
       if (!tool || typeof tool !== 'object') {
-        return tool;
+        if (modified) result.push(tool);
+        continue;
       }
 
       const toolName = (
@@ -287,23 +385,26 @@ export class DirectPreprocessor {
       ).trim();
 
       if (toolName.toLowerCase() !== 'askuserquestion') {
-        return tool;
+        if (modified) result.push(tool);
+        continue;
       }
 
-      let updatedTool: ClaudeTool = { ...tool };
+      let updatedTool: ClaudeTool = tool;
+      let toolModified = false;
 
       if (
         tool.input_schema &&
         typeof tool.input_schema === 'object' &&
         !Array.isArray(tool.input_schema)
       ) {
-        updatedTool = {
-          ...updatedTool,
-          input_schema: pruneAskUserQuestionSchema(tool.input_schema as Record<string, unknown>),
-        };
+        const pruned = pruneAskUserQuestionSchema(tool.input_schema as Record<string, unknown>);
+        if (pruned !== tool.input_schema) {
+          updatedTool = { ...updatedTool, input_schema: pruned };
+          toolModified = true;
+        }
       }
 
-      const toolWithFn = updatedTool as {
+      const toolWithFn = tool as {
         function?: { name?: string; parameters?: Record<string, unknown> };
       };
       if (
@@ -313,17 +414,41 @@ export class DirectPreprocessor {
         typeof toolWithFn.function.parameters === 'object' &&
         !Array.isArray(toolWithFn.function.parameters)
       ) {
-        updatedTool = {
-          ...updatedTool,
-          function: {
-            ...toolWithFn.function,
-            parameters: pruneAskUserQuestionSchema(toolWithFn.function.parameters),
-          },
-        };
+        const pruned = pruneAskUserQuestionSchema(toolWithFn.function.parameters);
+        if (pruned !== toolWithFn.function.parameters) {
+          const fnObj =
+            (
+              updatedTool as {
+                function?: { name?: string; parameters?: Record<string, unknown> };
+              }
+            ).function || toolWithFn.function;
+          updatedTool = {
+            ...updatedTool,
+            function: {
+              ...fnObj,
+              parameters: pruned,
+            },
+          };
+          toolModified = true;
+        }
       }
 
-      return updatedTool;
-    });
+      if (toolModified) {
+        if (!modified) {
+          modified = true;
+          for (let j = 0; j < i; j++) {
+            result.push(tools[j]);
+          }
+        }
+        result.push(updatedTool);
+      } else {
+        if (modified) {
+          result.push(tool);
+        }
+      }
+    }
+
+    return modified ? result : tools;
   }
 
   public preprocessClaudeDirectRequest(

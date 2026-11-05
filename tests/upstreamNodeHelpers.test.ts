@@ -12,6 +12,7 @@ import {
   shouldShowTrafficSplitPreview,
   reindexRecordAfterRemove,
   calculateUpstreamNodeSummary,
+  resolveProbeNodeVisualState,
 } from '../ui/src/utils/upstreamNodeHelpers';
 
 describe('upstreamNodeHelpers', () => {
@@ -126,5 +127,61 @@ describe('upstreamNodeHelpers', () => {
     expect(removeServerApiKeyAtIndex(existing, -1)).toEqual(existing);
     expect(removeServerApiKeyAtIndex(existing, 99)).toEqual(existing);
     expect(removeServerApiKeyAtIndex(undefined, 0)).toEqual([]);
+  });
+
+  it('calculateUpstreamNodeSummary resolves keyCount from apiKeysCount, keyCount, or apiKeys and defaults to 0', () => {
+    const summary = calculateUpstreamNodeSummary([
+      { url: 'https://node0.example.com', apiKeysCount: 0 },
+      { url: 'https://node1.example.com', apiKeysCount: 4 },
+      { url: 'https://node2.example.com', keyCount: 3 },
+      { url: 'https://node3.example.com', apiKeys: ['k1', 'k2'] },
+      { url: 'https://node4.example.com' },
+    ]);
+    expect(summary[0]?.keyCount).toBe(0);
+    expect(summary[1]?.keyCount).toBe(4);
+    expect(summary[2]?.keyCount).toBe(3);
+    expect(summary[3]?.keyCount).toBe(2);
+    expect(summary[4]?.keyCount).toBe(0);
+  });
+
+  it('resolveProbeNodeVisualState classifies 404 as no_health_endpoint and respects isolated/disabled precedence', () => {
+    expect(
+      resolveProbeNodeVisualState(
+        { enabled: true, isIsolated: true },
+        { healthy: true, status: 404 },
+        false
+      )
+    ).toBe('isolated');
+    expect(
+      resolveProbeNodeVisualState(
+        { enabled: false, isIsolated: false },
+        { healthy: false, error: 'Disabled' },
+        false
+      )
+    ).toBe('disabled');
+    expect(
+      resolveProbeNodeVisualState({ enabled: true, isIsolated: false }, undefined, true)
+    ).toBe('probing');
+    expect(
+      resolveProbeNodeVisualState(
+        { enabled: true, isIsolated: false },
+        { healthy: true, status: 404, error: '404 Not Found' },
+        false
+      )
+    ).toBe('no_health_endpoint');
+    expect(
+      resolveProbeNodeVisualState(
+        { enabled: true, isIsolated: false },
+        { healthy: true, status: 200 },
+        false
+      )
+    ).toBe('healthy');
+    expect(
+      resolveProbeNodeVisualState(
+        { enabled: true, isIsolated: false },
+        { healthy: false, status: 500, error: 'Server Error (500)' },
+        false
+      )
+    ).toBe('down');
   });
 });

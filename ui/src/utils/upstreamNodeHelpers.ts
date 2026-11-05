@@ -27,6 +27,7 @@ export interface UpstreamServerInput {
   enabled?: boolean;
   isIsolated?: boolean;
   keyCount?: number;
+  apiKeysCount?: number;
   apiKeys?: string[];
 }
 
@@ -220,11 +221,13 @@ export function calculateUpstreamNodeSummary(
     const enabled = server.enabled !== false;
     const isIsolated = Boolean(server.isIsolated);
     const keyCount =
-      typeof server.keyCount === 'number' && server.keyCount > 0
-        ? server.keyCount
-        : Array.isArray(server.apiKeys) && server.apiKeys.length > 0
-          ? server.apiKeys.length
-          : 1;
+      typeof server.apiKeysCount === 'number' && server.apiKeysCount >= 0
+        ? server.apiKeysCount
+        : typeof server.keyCount === 'number' && server.keyCount >= 0
+          ? server.keyCount
+          : Array.isArray(server.apiKeys)
+            ? server.apiKeys.length
+            : 0;
 
     let requests = 0;
     let success = 0;
@@ -294,4 +297,25 @@ export function calculateUpstreamNodeSummary(
       avgLatency,
     };
   });
+}
+
+export type ProbeNodeVisualState =
+  | 'isolated'
+  | 'disabled'
+  | 'probing'
+  | 'healthy'
+  | 'no_health_endpoint'
+  | 'down';
+
+export function resolveProbeNodeVisualState(
+  node: { enabled: boolean; isIsolated: boolean },
+  probe?: { healthy: boolean; status?: number; error?: string },
+  probing?: boolean
+): ProbeNodeVisualState {
+  if (node.isIsolated) return 'isolated';
+  if (!node.enabled) return 'disabled';
+  if (probing) return 'probing';
+  if (probe?.status === 404) return 'no_health_endpoint';
+  if (probe && !probe.healthy) return 'down';
+  return 'healthy';
 }

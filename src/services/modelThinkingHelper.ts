@@ -66,9 +66,7 @@ export function applyThinkingConfig(
   effortOrBudget: ThinkingEffortLevel | number = 'high'
 ): Record<string, unknown> {
   const budgetTokens =
-    typeof effortOrBudget === 'number'
-      ? effortOrBudget
-      : resolveThinkingBudget(effortOrBudget);
+    typeof effortOrBudget === 'number' ? effortOrBudget : resolveThinkingBudget(effortOrBudget);
   const existing = (
     generationConfig.thinkingConfig &&
     typeof generationConfig.thinkingConfig === 'object' &&

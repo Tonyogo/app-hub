@@ -6,7 +6,7 @@ import {
   RuntimeConfig,
   SchedulingStrategy,
 } from '../types';
-import { applyThinkingConfigHigh, parseModelThinkingSuffix } from './modelThinkingHelper';
+import { applyThinkingConfig, parseModelEffortSuffix } from './modelThinkingHelper';
 import { sanitizeGeminiSchema, thoughtSignatureStore } from './geminiProxyConverter';
 import { normalizeError } from '../utils/requestHelper';
 
@@ -475,7 +475,7 @@ export class DirectPreprocessor {
     const cleanModelName = isCountTokensOverride
       ? config.countTokensModel.trim()
       : mappingInfo.targetModel || claudeBody.model.replace(/^models\//, '');
-    const thinkingInfo = parseModelThinkingSuffix(cleanModelName);
+    const thinkingInfo = parseModelEffortSuffix(cleanModelName);
 
     // In-place shallow clone avoiding full JSON deep clone
     const directRequest: ClaudeRequest = {
@@ -489,11 +489,11 @@ export class DirectPreprocessor {
       directRequest.output_config = { ...claudeBody.output_config };
     }
 
-    if (thinkingInfo.isHigh) {
+    if (thinkingInfo.effortLevel) {
       directRequest.model = thinkingInfo.baseModel;
       directRequest.output_config = {
         ...(directRequest.output_config || {}),
-        effort: 'high',
+        effort: thinkingInfo.effortLevel,
       };
     } else {
       directRequest.model = cleanModelName;
@@ -721,8 +721,8 @@ export class DirectPreprocessor {
     const targetModel = isCountTokensOverride
       ? config.countTokensModel.trim()
       : mappingInfo.targetModel || rawModel;
-    const thinkingInfo = parseModelThinkingSuffix(targetModel);
-    const finalModelName = thinkingInfo.isHigh ? thinkingInfo.baseModel : targetModel;
+    const thinkingInfo = parseModelEffortSuffix(targetModel);
+    const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : targetModel;
 
     const targetPath = `${prefix}/models/${finalModelName}${rest}`;
 
@@ -732,14 +732,14 @@ export class DirectPreprocessor {
         : {};
     const modifiedBody: Record<string, unknown> = { ...rawBody };
 
-    if (thinkingInfo.isHigh) {
+    if (thinkingInfo.effortLevel) {
       const genConfig =
         modifiedBody.generationConfig &&
         typeof modifiedBody.generationConfig === 'object' &&
         !Array.isArray(modifiedBody.generationConfig)
           ? { ...(modifiedBody.generationConfig as Record<string, unknown>) }
           : {};
-      modifiedBody.generationConfig = applyThinkingConfigHigh(genConfig);
+      modifiedBody.generationConfig = applyThinkingConfig(genConfig, thinkingInfo.effortLevel);
     }
     if (modifiedBody.model) {
       modifiedBody.model = finalModelName;

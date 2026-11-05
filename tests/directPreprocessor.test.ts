@@ -53,6 +53,53 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.strategy).toBe('weighted');
   });
 
+  it('converts -low and -medium target model suffixes into Claude output_config.effort and Gemini thinkingBudget (1024 / 8192)', async () => {
+    const cfg = await configManager.getConfig({
+      MODEL_MAPPINGS: JSON.stringify({
+        'claude-haiku': 'claude-haiku-4-5-low',
+        'claude-sonnet': 'claude-sonnet-4-5-medium',
+        'gemini-flash-low': 'gemini-2.5-flash-low',
+        'gemini-pro-med': 'gemini-2.5-pro-medium',
+      }),
+    });
+
+    const claudeLow = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-haiku', messages: [{ role: 'user', content: 'hi' }] },
+      cfg
+    );
+    expect(claudeLow.directRequest.model).toBe('claude-haiku-4-5');
+    expect(claudeLow.directRequest.output_config).toEqual({ effort: 'low' });
+
+    const claudeMed = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-sonnet', messages: [{ role: 'user', content: 'hi' }] },
+      cfg
+    );
+    expect(claudeMed.directRequest.model).toBe('claude-sonnet-4-5');
+    expect(claudeMed.directRequest.output_config).toEqual({ effort: 'medium' });
+
+    const gemLow = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-flash-low:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(gemLow.targetPath).toBe('v1beta/models/gemini-2.5-flash:generateContent');
+    expect(gemLow.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 1024,
+    });
+
+    const gemMed = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro-med:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(gemMed.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
+    expect(gemMed.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 8192,
+    });
+  });
+
   it('preserves original array/object references when tools and messages need no modifications and matches array system patterns without JSON.stringify', () => {
     const tools = [{ name: 'Bash', input_schema: { type: 'object', properties: {} } }];
     expect(directPreprocessor.cleanClaudeTools(tools)).toBe(tools);

@@ -467,6 +467,39 @@ describe('geminiProxyConverter', () => {
       });
     });
 
+    it('maps output_config.effort low/medium/high to thinkingBudget 1024/8192/24576 while respecting explicit budget_tokens', () => {
+      const lowRes = convertClaudeToGeminiRequest({
+        model: 'gemini-2.5-flash',
+        output_config: { effort: 'low' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(lowRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 1024,
+      });
+
+      const medRes = convertClaudeToGeminiRequest({
+        model: 'gemini-2.5-flash',
+        output_config: { effort: 'medium' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(medRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 8192,
+      });
+
+      const explicitOverrideRes = convertClaudeToGeminiRequest({
+        model: 'gemini-2.5-flash',
+        output_config: { effort: 'low' },
+        thinking: { type: 'enabled', budget_tokens: 16000 },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(explicitOverrideRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 16000,
+      });
+    });
+
     it('maps Anthropic built-in client tools (bash/text_editor) and server tools (web_search/code_execution) and sets includeServerSideToolInvocations', () => {
       const req: ClaudeRequest = {
         model: 'gemini-2.5-pro',

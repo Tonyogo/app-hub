@@ -16,7 +16,11 @@ import {
   GeminiToolConfig,
   NormalizedErrorResponse,
 } from '../types';
-import { applyThinkingConfigHigh } from './modelThinkingHelper';
+import {
+  applyThinkingConfig,
+  resolveThinkingBudget,
+  ThinkingEffortLevel,
+} from './modelThinkingHelper';
 
 const ALLOWED_GEMINI_SCHEMA_KEYS = new Set([
   'type',
@@ -970,22 +974,34 @@ export function convertClaudeToGeminiRequest(
     generationConfig.stopSequences = claudeReq.stop_sequences;
   }
 
-  const isHighEffort =
-    Boolean(options?.isHighEffort) ||
-    claudeReq.output_config?.effort === 'high' ||
-    (typeof claudeReq.thinking === 'object' &&
-      claudeReq.thinking !== null &&
-      (claudeReq.thinking as { type?: string }).type === 'enabled');
+  let effortLevel: ThinkingEffortLevel | null = null;
+  const rawEffort = claudeReq.output_config?.effort;
+  if (rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high') {
+    effortLevel = rawEffort;
+  } else if (options?.isHighEffort) {
+    effortLevel = 'high';
+  }
 
-  const budgetTokens =
+  const isThinkingEnabled =
+    typeof claudeReq.thinking === 'object' &&
+    claudeReq.thinking !== null &&
+    (claudeReq.thinking as { type?: string }).type === 'enabled';
+
+  const explicitBudget =
     typeof claudeReq.thinking === 'object' &&
     claudeReq.thinking !== null &&
     typeof (claudeReq.thinking as { budget_tokens?: number }).budget_tokens === 'number'
       ? (claudeReq.thinking as { budget_tokens: number }).budget_tokens
-      : 24576;
+      : null;
 
-  if (isHighEffort) {
-    applyThinkingConfigHigh(generationConfig as Record<string, unknown>, budgetTokens);
+  if (effortLevel || isThinkingEnabled) {
+    const budgetTokens =
+      explicitBudget !== null
+        ? explicitBudget
+        : effortLevel
+          ? resolveThinkingBudget(effortLevel)
+          : 24576;
+    applyThinkingConfig(generationConfig as Record<string, unknown>, budgetTokens);
   }
 
   const result: GeminiGenerateContentRequest = { contents };

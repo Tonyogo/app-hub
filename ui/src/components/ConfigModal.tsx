@@ -1257,7 +1257,7 @@ export default function ConfigModal({
                   <div className="space-y-4 animate-in fade-in duration-150">
                     {/* Section 1: Upstream Gateway Nodes */}
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <label className="text-xs font-semibold text-[var(--text-primary)] block">
                             {t('config.upstreamServersTitle', '上游服务节点')}
@@ -1267,7 +1267,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleExpandAllServers}
-                            className="text-[10px] font-mono text-indigo-500 hover:text-indigo-400 transition-colors flex items-center space-x-1 cursor-pointer"
+                            className="text-[10px] font-mono text-indigo-500 hover:text-indigo-400 transition-colors flex items-center space-x-1 cursor-pointer whitespace-nowrap"
                           >
                             <span>{t('config.expandAll', '全部展开')}</span>
                           </button>
@@ -1275,7 +1275,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleCollapseAllServers}
-                            className="text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center space-x-1 cursor-pointer"
+                            className="text-[10px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors flex items-center space-x-1 cursor-pointer whitespace-nowrap"
                           >
                             <span>{t('config.collapseAll', '全部折叠')}</span>
                           </button>
@@ -1283,7 +1283,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleOfficialDefault}
-                            className="text-[10px] font-mono text-blue-500 hover:text-blue-400 transition-colors flex items-center space-x-1 flex-shrink-0 cursor-pointer"
+                            className="text-[10px] font-mono text-blue-500 hover:text-blue-400 transition-colors flex items-center space-x-1 flex-shrink-0 cursor-pointer whitespace-nowrap"
                           >
                             <Zap className="w-2.5 h-2.5" />
                             <span>{t('config.useOfficialDefault', '填入官方默认')}</span>
@@ -1395,21 +1395,22 @@ export default function ConfigModal({
                                 onClick={() => toggleServerExpand(idx)}
                                 className={`cursor-pointer select-none ${isExpanded ? 'pb-2.5 mb-2.5 border-b border-[var(--border-subtle)]' : ''}`}
                               >
-                                {/* Collapsed Single-Line Row */}
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
+                                {/* Collapsed Node Row */}
+                                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2">
+                                  {/* Order 1: Node Identity (Left on Mobile Row 1 & Desktop) */}
+                                  <div className="order-1 flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
                                     <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
                                       #{idx + 1}
                                     </span>
                                     <span
                                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-500'}`}
                                     />
-                                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate max-w-[120px] sm:max-w-[180px]">
+                                    <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
                                       {displayName}
                                     </span>
                                     {hasCustomName && compactHost && (
                                       <span
-                                        className="font-mono text-[11px] text-[var(--text-secondary)] truncate hidden md:inline max-w-[160px]"
+                                        className="font-mono text-[11px] text-[var(--text-secondary)] truncate hidden lg:inline max-w-[160px]"
                                         title={server.url}
                                       >
                                         {compactHost}
@@ -1438,71 +1439,11 @@ export default function ConfigModal({
                                     )}
                                   </div>
 
-                                  {/* Right Controls: Inline Weight Stepper + Share Pill + Enable Toggle + Delete + Chevron */}
+                                  {/* Order 2 on Mobile (Right of Row 1), Order 3 on Desktop: Switch + Delete + Chevron */}
                                   <div
-                                    className="flex items-center space-x-1.5 sm:space-x-2.5 shrink-0"
+                                    className="order-2 sm:order-3 flex items-center space-x-1.5 sm:space-x-2 shrink-0"
                                     onClick={(e) => e.stopPropagation()}
                                   >
-                                    {/* Inline Weight Stepper */}
-                                    <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 space-x-0.5 shadow-xs">
-                                      <span className="text-[10px] text-[var(--text-secondary)] px-1 hidden sm:inline select-none">
-                                        {t('config.nodeWeight', '权重')}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        data-testid={`server-weight-dec-${idx}`}
-                                        disabled={server.weight <= 1}
-                                        onClick={() =>
-                                          handleUpdateServerWeight(
-                                            idx,
-                                            (Number(server.weight) || 1) - 1
-                                          )
-                                        }
-                                        title={t('config.weightDecrease', '减小权重')}
-                                        className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                                      >
-                                        <Minus className="w-2.5 h-2.5" />
-                                      </button>
-                                      <input
-                                        type="number"
-                                        min={1}
-                                        max={1000}
-                                        data-testid={`server-weight-input-${idx}`}
-                                        value={server.weight}
-                                        onChange={(e) =>
-                                          handleUpdateServerWeight(idx, e.target.value)
-                                        }
-                                        className="w-10 text-center text-[11px] font-mono font-semibold bg-transparent text-[var(--text-primary)] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                      />
-                                      <button
-                                        type="button"
-                                        data-testid={`server-weight-inc-${idx}`}
-                                        disabled={server.weight >= 1000}
-                                        onClick={() =>
-                                          handleUpdateServerWeight(
-                                            idx,
-                                            (Number(server.weight) || 1) + 1
-                                          )
-                                        }
-                                        title={t('config.weightIncrease', '增加权重')}
-                                        className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                                      >
-                                        <Plus className="w-2.5 h-2.5" />
-                                      </button>
-                                    </div>
-
-                                    <span
-                                      className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
-                                        server.enabled
-                                          ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
-                                          : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
-                                      }`}
-                                    >
-                                      {server.enabled
-                                        ? `${pct}%`
-                                        : t('config.nodeDisabled', '已禁用')}
-                                    </span>
-
                                     <button
                                       type="button"
                                       role="switch"
@@ -1581,6 +1522,95 @@ export default function ConfigModal({
                                         className={`w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
                                       />
                                     </button>
+                                  </div>
+
+                                  {/* Order 3 on Mobile (Full-Width Row 2), Order 2 on Desktop: Mobile Badges + Weight Stepper + Share Pill */}
+                                  <div
+                                    className="order-3 sm:order-2 w-full basis-full sm:w-auto sm:basis-auto flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-[var(--border-subtle)]/60 sm:border-t-0 shrink-0"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {/* Mobile-only summary badges on left of Row 2 */}
+                                    <div className="flex items-center space-x-1.5 sm:hidden min-w-0 overflow-hidden">
+                                      {currentModelCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0">
+                                          模型 ×{currentModelCount}
+                                        </span>
+                                      )}
+                                      {currentKeyCount > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+                                          Key ×{currentKeyCount}
+                                        </span>
+                                      )}
+                                      {currentModelCount === 0 && currentKeyCount === 0 && (
+                                        <span className="text-[10px] font-mono text-[var(--text-secondary)] truncate">
+                                          {hasCustomName && compactHost
+                                            ? compactHost
+                                            : t('config.nodeWeight', '权重')}
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    {/* Weight Stepper + Effective Share Pill */}
+                                    <div className="flex items-center space-x-1.5 shrink-0 ml-auto sm:ml-0">
+                                      <div className="inline-flex items-center h-6 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 space-x-0.5 shadow-xs">
+                                        <span className="text-[10px] text-[var(--text-secondary)] px-1 select-none">
+                                          {t('config.nodeWeight', '权重')}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          data-testid={`server-weight-dec-${idx}`}
+                                          disabled={server.weight <= 1}
+                                          onClick={() =>
+                                            handleUpdateServerWeight(
+                                              idx,
+                                              (Number(server.weight) || 1) - 1
+                                            )
+                                          }
+                                          title={t('config.weightDecrease', '减小权重')}
+                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                        >
+                                          <Minus className="w-2.5 h-2.5" />
+                                        </button>
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          max={1000}
+                                          data-testid={`server-weight-input-${idx}`}
+                                          value={server.weight}
+                                          onChange={(e) =>
+                                            handleUpdateServerWeight(idx, e.target.value)
+                                          }
+                                          className="w-9 sm:w-10 h-5 p-0 text-center text-[11px] leading-none font-mono font-semibold bg-transparent text-[var(--text-primary)] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        />
+                                        <button
+                                          type="button"
+                                          data-testid={`server-weight-inc-${idx}`}
+                                          disabled={server.weight >= 1000}
+                                          onClick={() =>
+                                            handleUpdateServerWeight(
+                                              idx,
+                                              (Number(server.weight) || 1) + 1
+                                            )
+                                          }
+                                          title={t('config.weightIncrease', '增加权重')}
+                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                        >
+                                          <Plus className="w-2.5 h-2.5" />
+                                        </button>
+                                      </div>
+
+                                      <span
+                                        className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
+                                          server.enabled
+                                            ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
+                                            : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
+                                        }`}
+                                      >
+                                        {server.enabled
+                                          ? `${pct}%`
+                                          : t('config.nodeDisabled', '已禁用')}
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
                               </div>
@@ -1713,17 +1743,17 @@ export default function ConfigModal({
 
                                   {/* Row 3: API Keys Capsule Manager */}
                                   <div className="space-y-2 p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                                    <div className="flex items-center justify-between">
-                                      <div className="flex items-center space-x-2">
-                                        <Key className="w-3.5 h-3.5 text-indigo-500" />
-                                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <div className="flex items-center space-x-2 min-w-0">
+                                        <Key className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                           {t(
                                             'config.serverApiKeys',
                                             'Gemini API Keys (直连密钥池)'
                                           )}
                                         </span>
                                         {currentKeyCount > 0 && (
-                                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
                                             {t(
                                               'config.serverApiKeysHelp',
                                               '{count} 个密钥'
@@ -1733,7 +1763,7 @@ export default function ConfigModal({
                                       </div>
 
                                       {currentKeyCount > 0 && (
-                                        <div className="flex items-center space-x-1.5">
+                                        <div className="flex items-center space-x-1.5 shrink-0 ml-auto">
                                           <button
                                             type="button"
                                             data-testid={`server-keys-toggle-visibility-${idx}`}
@@ -1803,7 +1833,7 @@ export default function ConfigModal({
                                           'config.serverApiKeysAddPlaceholder',
                                           '输入或粘贴 API Key（支持多行/逗号/空格批量粘贴），回车添加...'
                                         )}
-                                        className="flex-1 ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
+                                        className="flex-1 min-w-0 ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
                                       />
                                       <button
                                         type="button"
@@ -1829,13 +1859,13 @@ export default function ConfigModal({
                                           return (
                                             <div
                                               key={`${idx}-${kIdx}-${keyStr.slice(-6)}`}
-                                              className="inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-colors text-xs font-mono shadow-xs group"
+                                              className="inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-colors text-xs font-mono shadow-xs group max-w-full min-w-0"
                                             >
-                                              <span className="text-[10px] text-[var(--text-muted)] select-none">
+                                              <span className="text-[10px] text-[var(--text-muted)] select-none shrink-0">
                                                 #{kIdx + 1}
                                               </span>
                                               <span
-                                                className="text-[var(--text-primary)] select-all"
+                                                className="text-[var(--text-primary)] select-all truncate max-w-[170px] sm:max-w-[320px]"
                                                 title={keyStr}
                                               >
                                                 {displayedKey}
@@ -1845,7 +1875,7 @@ export default function ConfigModal({
                                                 onClick={() =>
                                                   handleCopyServerKey(idx, kIdx, keyStr)
                                                 }
-                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-blue-500 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-blue-500 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
                                                 title={
                                                   isCopied
                                                     ? t('config.serverApiKeysCopied', '已复制')
@@ -1862,7 +1892,7 @@ export default function ConfigModal({
                                                 type="button"
                                                 data-testid={`server-key-remove-${idx}-${kIdx}`}
                                                 onClick={() => handleRemoveServerKey(idx, kIdx)}
-                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
                                                 title={t(
                                                   'config.serverApiKeysRemove',
                                                   '删除此密钥'

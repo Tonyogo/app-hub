@@ -516,4 +516,21 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(appTsx).toContain('data-testid="mobile-more-embed-fullscreen"');
     expect(appTsx).toContain('data-testid="mobile-more-embed-edit"');
   });
+
+  it('ui/src/components/ConfigModal.tsx uses responsive flex-wrap two-row mobile layout for upstream node header and min-w-0 on key input', () => {
+    const configModalPath = path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx');
+    const configModal = fs.readFileSync(configModalPath, 'utf-8');
+
+    // Collapsed node header wraps into 2 rows on mobile (order-3 sm:order-2 basis-full sm:basis-auto)
+    expect(configModal).toContain('flex-wrap sm:flex-nowrap');
+    expect(configModal).toContain('order-3 sm:order-2 w-full basis-full sm:w-auto sm:basis-auto');
+
+    // Key input has min-w-0 so 16px mobile font-size does not push the Add button out of the card
+    expect(configModal).toMatch(
+      /data-testid=\{`server-key-input-\$\{idx\}`\}[\s\S]*?className="[^"]*min-w-0/
+    );
+
+    // Key capsule text truncates on mobile so revealed plaintext keys do not overflow horizontally
+    expect(configModal).toContain('truncate max-w-[170px] sm:max-w-[320px]');
+  });
 });

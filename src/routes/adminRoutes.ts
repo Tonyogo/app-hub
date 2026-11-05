@@ -141,11 +141,22 @@ adminRoutes.get('/probe', async (c) => {
           };
         }
 
+        if (res.status === 404) {
+          return {
+            serverIndex,
+            name,
+            url: baseUrl,
+            probeUrl,
+            healthy: true,
+            status: 404,
+            latencyMs,
+            error: '404 Not Found',
+          };
+        }
+
         let errorMsg = `HTTP ${res.status}`;
         if (res.status === 401 || res.status === 403) {
           errorMsg = `Auth Failed (${res.status})`;
-        } else if (res.status === 404) {
-          errorMsg = '404 Not Found';
         } else if (res.status >= 500) {
           errorMsg = `Server Error (${res.status})`;
         }

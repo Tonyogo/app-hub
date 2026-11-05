@@ -431,6 +431,50 @@ describe('Worker Routes Integration', () => {
     expect(forcedBody.nodes[0].status).toBe(500);
   });
 
+  it('treats 404 on GET /api/admin/probe as reachable (healthy: true, status: 404) while degrading on 500', async () => {
+    const dualEnv = {
+      ...env,
+      GEMINI_BASE_URL:
+        'https://official.example.com#name=Official,https://proxy.example.com#name=Proxy',
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response('Not Found', { status: 404 });
+    });
+
+    const probe404Res = await app.request(
+      'http://localhost/api/admin/probe?force=1',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      dualEnv
+    );
+    expect(probe404Res.status).toBe(200);
+    const body404 = (await probe404Res.json()) as any;
+    expect(body404.summaryStatus).toBe('healthy');
+    expect(body404.healthyCount).toBe(2);
+    expect(body404.total).toBe(2);
+    expect(body404.nodes[0].healthy).toBe(true);
+    expect(body404.nodes[0].status).toBe(404);
+    expect(body404.nodes[0].error).toBe('404 Not Found');
+
+    // Mixed: node 0 returns 404 (reachable), node 1 returns 500 (unhealthy) -> degraded
+    fetchSpy.mockImplementation(async (input) => {
+      if (String(input).includes('official.example.com')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response('Internal Error', { status: 500 });
+    });
+
+    const mixedRes = await app.request(
+      'http://localhost/api/admin/probe?force=1',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      dualEnv
+    );
+    const mixedBody = (await mixedRes.json()) as any;
+    expect(mixedBody.summaryStatus).toBe('degraded');
+    expect(mixedBody.healthyCount).toBe(1);
+    expect(mixedBody.total).toBe(2);
+  });
+
   it('rotates upstream node apiKeys across GET /api/admin/probe requests instead of pinning apiKeys[0]', async () => {
     const multiKeyEnv = {
       ...env,

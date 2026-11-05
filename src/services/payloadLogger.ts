@@ -1395,7 +1395,8 @@ export class PayloadLogger {
           }
         }
 
-        const baseModel = modelName.replace(/-high$/, '');
+        const rawBase = modelName.replace(/-(?:low|medium|high)$/i, '').trim();
+        const baseModel = rawBase || modelName;
         if (!bucket.modelNodes[baseModel]) {
           bucket.modelNodes[baseModel] = {};
         }

@@ -3,7 +3,10 @@ import defaultConfigJson from '../config/defaultConfig.json';
 import { configManager, parseUpstreamServers } from '../src/config/configManager';
 import {
   parseModelThinkingSuffix,
+  parseModelEffortSuffix,
+  applyThinkingConfig,
   applyThinkingConfigHigh,
+  THINKING_BUDGET_BY_EFFORT,
 } from '../src/services/modelThinkingHelper';
 
 describe('modelThinkingHelper & ConfigManager', () => {
@@ -19,6 +22,63 @@ describe('modelThinkingHelper & ConfigManager', () => {
     const genCfg: Record<string, any> = {};
     applyThinkingConfigHigh(genCfg);
     expect(genCfg.thinkingConfig).toEqual({ includeThoughts: true, thinkingBudget: 24576 });
+  });
+
+  it('parses -low, -medium, and -high suffixes and injects tier-specific thinkingBudget (1024/8192/24576)', () => {
+    expect(parseModelEffortSuffix('gemini-2.5-pro-low')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      effortLevel: 'low',
+      isHigh: false,
+    });
+    expect(parseModelEffortSuffix('gemini-2.5-pro-medium')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      effortLevel: 'medium',
+      isHigh: false,
+    });
+    expect(parseModelEffortSuffix('gemini-2.5-pro-HIGH')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      effortLevel: 'high',
+      isHigh: true,
+    });
+    expect(parseModelEffortSuffix('gemini-2.5-pro')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      effortLevel: null,
+      isHigh: false,
+    });
+    expect(parseModelEffortSuffix('-high')).toEqual({
+      baseModel: '-high',
+      effortLevel: null,
+      isHigh: false,
+    });
+
+    // Backward-compatible parseModelThinkingSuffix strips all 3 suffixes for baseModel
+    expect(parseModelThinkingSuffix('gemini-2.5-pro-low')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      isHigh: false,
+    });
+    expect(parseModelThinkingSuffix('gemini-2.5-pro-medium')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      isHigh: false,
+    });
+
+    expect(THINKING_BUDGET_BY_EFFORT).toEqual({
+      low: 1024,
+      medium: 8192,
+      high: 24576,
+    });
+
+    expect(applyThinkingConfig({}, 'low').thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 1024,
+    });
+    expect(applyThinkingConfig({}, 'medium').thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 8192,
+    });
+    expect(applyThinkingConfig({}, 'high').thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 24576,
+    });
   });
 
   it('parses upstream servers from string and array and defaults type to direct', () => {

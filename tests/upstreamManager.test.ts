@@ -37,6 +37,8 @@ describe('UpstreamManager', () => {
 
   it('filters by allowedModels (including -high base model matching) and rotates node apiKeys', () => {
     expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-high')).toBe(true);
+    expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-low')).toBe(true);
+    expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-medium')).toBe(true);
     expect(upstreamManager.hasUpstreamForModel(servers, 'unsupported-model')).toBe(false);
 
     const sel = upstreamManager.getUpstreamServer(servers, {

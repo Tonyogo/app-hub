@@ -992,4 +992,75 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(stored.reqSize).toBeGreaterThan(0);
     expect(stored.resSize).toBe(0);
   });
+
+  it('truncates message/content base64 media in saveTransaction without traversing tools or response events', async () => {
+    let toolsVisited = 0;
+    let responseVisited = 0;
+    const rawBase64 = 'B'.repeat(300);
+
+    const clientReq = {
+      model: 'claude-sonnet-4-5',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: rawBase64 } },
+          ],
+        },
+      ],
+      tools: [
+        {
+          name: 'Bash',
+          get input_schema() {
+            toolsVisited++;
+            return { type: 'object' };
+          },
+        },
+      ],
+    };
+
+    const sseResponse = [
+      {
+        type: 'content_block_delta',
+        get delta() {
+          responseVisited++;
+          return { type: 'text_delta', text: 'stream chunk' };
+        },
+      },
+    ];
+
+    // Reset counters before saveTransaction; JSON.stringify will read them once during serialization,
+    // whereas recursive sanitization would have read them a second time before JSON.stringify.
+    toolsVisited = 0;
+    responseVisited = 0;
+
+    await payloadLogger.saveTransaction(undefined, {
+      transactionId: 'tx-lightweight-media',
+      protocol: 'claude',
+      originalModel: 'claude-sonnet-4-5',
+      targetModel: 'claude-sonnet-4-5',
+      clientRequest: clientReq,
+      upstreamRequest: null,
+      response: sseResponse,
+      status: 200,
+      isStream: true,
+      reqPath: '/v1/messages',
+    });
+
+    // Only JSON.stringify reads tools and response once; no sanitization traversal touches them
+    expect(toolsVisited).toBe(1);
+    expect(responseVisited).toBe(1);
+
+    const list = await payloadLogger.listLogs(undefined, 1, 50);
+    const detail = await payloadLogger.getLogDetail(
+      undefined,
+      list.logs[0].date,
+      list.logs[0].hour,
+      list.logs[0].filename
+    );
+    expect((detail?.clientRequest as any).messages[0].content[0].source.data).toBe(
+      '[base64_data_omitted]'
+    );
+    expect((clientReq.messages[0].content[0] as any).source.data).toBe(rawBase64);
+  });
 });

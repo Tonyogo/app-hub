@@ -10,7 +10,168 @@ import {
   StatsResult,
   TimeSeriesPoint,
 } from '../types';
-import { sanitizeData } from '../utils/requestHelper';
+
+function omitMediaBlockBase64(block: unknown, memo: WeakMap<object, unknown>): unknown {
+  if (!block || typeof block !== 'object') return block;
+  if (memo.has(block)) return memo.get(block);
+
+  const rec = block as Record<string, unknown>;
+  let modified: Record<string, unknown> | null = null;
+
+  for (const mediaKey of ['source', 'inlineData', 'inline_data'] as const) {
+    const mediaObj = rec[mediaKey];
+    if (mediaObj && typeof mediaObj === 'object' && !Array.isArray(mediaObj)) {
+      const mRec = mediaObj as Record<string, unknown>;
+      if (typeof mRec.data === 'string' && mRec.data.length > 256) {
+        const clonedMedia = { ...mRec, data: '[base64_data_omitted]' };
+        memo.set(mediaObj, clonedMedia);
+        if (!modified) modified = { ...rec };
+        modified[mediaKey] = clonedMedia;
+      }
+    }
+  }
+
+  if (rec.type === 'tool_result' && Array.isArray(rec.content)) {
+    let subArr: unknown[] | null = null;
+    for (let i = 0; i < rec.content.length; i++) {
+      const item = rec.content[i];
+      const nextItem = omitMediaBlockBase64(item, memo);
+      if (subArr !== null) {
+        subArr.push(nextItem);
+      } else if (nextItem !== item) {
+        subArr = rec.content.slice(0, i);
+        subArr.push(nextItem);
+      }
+    }
+    if (subArr !== null) {
+      if (!modified) modified = { ...rec };
+      modified.content = subArr;
+    }
+  }
+
+  const res = modified ?? block;
+  memo.set(block, res);
+  return res;
+}
+
+export function omitRequestMediaBase64(
+  payload: unknown,
+  memo: WeakMap<object, unknown> = new WeakMap()
+): unknown {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return payload;
+  }
+  if (memo.has(payload)) {
+    return memo.get(payload);
+  }
+
+  const rec = payload as Record<string, unknown>;
+  let nextMessages: unknown[] | null = null;
+  let nextContents: unknown[] | null = null;
+
+  if (Array.isArray(rec.messages)) {
+    const msgs = rec.messages;
+    if (memo.has(msgs)) {
+      const cachedMsgs = memo.get(msgs) as unknown[];
+      if (cachedMsgs !== msgs) nextMessages = cachedMsgs;
+    } else {
+      for (let i = 0; i < msgs.length; i++) {
+        const msg = msgs[i];
+        if (!msg || typeof msg !== 'object') {
+          if (nextMessages !== null) nextMessages.push(msg);
+          continue;
+        }
+        let nextMsg: unknown = msg;
+        if (memo.has(msg)) {
+          nextMsg = memo.get(msg);
+        } else {
+          const msgRec = msg as Record<string, unknown>;
+          if (Array.isArray(msgRec.content)) {
+            let nextBlocks: unknown[] | null = null;
+            for (let j = 0; j < msgRec.content.length; j++) {
+              const blk = msgRec.content[j];
+              const nextBlk = omitMediaBlockBase64(blk, memo);
+              if (nextBlocks !== null) {
+                nextBlocks.push(nextBlk);
+              } else if (nextBlk !== blk) {
+                nextBlocks = msgRec.content.slice(0, j);
+                nextBlocks.push(nextBlk);
+              }
+            }
+            if (nextBlocks !== null) {
+              nextMsg = { ...msgRec, content: nextBlocks };
+            }
+          }
+          memo.set(msg, nextMsg);
+        }
+        if (nextMessages !== null) {
+          nextMessages.push(nextMsg);
+        } else if (nextMsg !== msg) {
+          nextMessages = msgs.slice(0, i);
+          nextMessages.push(nextMsg);
+        }
+      }
+      memo.set(msgs, nextMessages ?? msgs);
+    }
+  }
+
+  if (Array.isArray(rec.contents)) {
+    const turns = rec.contents;
+    if (memo.has(turns)) {
+      const cachedTurns = memo.get(turns) as unknown[];
+      if (cachedTurns !== turns) nextContents = cachedTurns;
+    } else {
+      for (let i = 0; i < turns.length; i++) {
+        const turn = turns[i];
+        if (!turn || typeof turn !== 'object') {
+          if (nextContents !== null) nextContents.push(turn);
+          continue;
+        }
+        let nextTurn: unknown = turn;
+        if (memo.has(turn)) {
+          nextTurn = memo.get(turn);
+        } else {
+          const turnRec = turn as Record<string, unknown>;
+          if (Array.isArray(turnRec.parts)) {
+            let nextParts: unknown[] | null = null;
+            for (let j = 0; j < turnRec.parts.length; j++) {
+              const part = turnRec.parts[j];
+              const nextPart = omitMediaBlockBase64(part, memo);
+              if (nextParts !== null) {
+                nextParts.push(nextPart);
+              } else if (nextPart !== part) {
+                nextParts = turnRec.parts.slice(0, j);
+                nextParts.push(nextPart);
+              }
+            }
+            if (nextParts !== null) {
+              nextTurn = { ...turnRec, parts: nextParts };
+            }
+          }
+          memo.set(turn, nextTurn);
+        }
+        if (nextContents !== null) {
+          nextContents.push(nextTurn);
+        } else if (nextTurn !== turn) {
+          nextContents = turns.slice(0, i);
+          nextContents.push(nextTurn);
+        }
+      }
+      memo.set(turns, nextContents ?? turns);
+    }
+  }
+
+  if (nextMessages === null && nextContents === null) {
+    memo.set(payload, payload);
+    return payload;
+  }
+
+  const clonedPayload: Record<string, unknown> = { ...rec };
+  if (nextMessages !== null) clonedPayload.messages = nextMessages;
+  if (nextContents !== null) clonedPayload.contents = nextContents;
+  memo.set(payload, clonedPayload);
+  return clonedPayload;
+}
 
 export interface ParseSseStreamOptions {
   signal?: AbortSignal;
@@ -338,10 +499,10 @@ export class PayloadLogger {
 
       const account = params.account || null;
 
-      const sanitizeMemo = new WeakMap<object, unknown>();
-      const clientRequest = sanitizeData(params.clientRequest, 0, sanitizeMemo) ?? null;
-      const upstreamRequest = sanitizeData(params.upstreamRequest, 0, sanitizeMemo) ?? null;
-      const response = sanitizeData(params.response, 0, sanitizeMemo) ?? null;
+      const mediaMemo = new WeakMap<object, unknown>();
+      const clientRequest = omitRequestMediaBase64(params.clientRequest, mediaMemo) ?? null;
+      const upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, mediaMemo) ?? null;
+      const response = params.response ?? null;
 
       const clientReqResult = serializePayloadOnce(clientRequest);
       const upstreamReqResult =

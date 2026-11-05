@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from 'react';
 import {
   LayoutDashboard,
   FileText,
@@ -48,6 +48,7 @@ import {
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
+import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -109,6 +110,7 @@ export default function App() {
   });
   const [adminKey, setAdminKey] = useState(localStorage.getItem('adminKey') || '');
   const [inputKey, setInputKey] = useState(localStorage.getItem('adminKey') || '');
+  const [probeSummary, setProbeSummary] = useState<UpstreamProbeSummary | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [authError, setAuthError] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
@@ -140,6 +142,42 @@ export default function App() {
   >(undefined);
 
   const { theme, toggleTheme } = useTheme();
+
+  const systemStatusUI = useMemo(() => {
+    const status = probeSummary?.summaryStatus;
+    if (status === 'degraded') {
+      return {
+        dotClass: 'bg-amber-400',
+        textClass: 'text-amber-500 dark:text-amber-400',
+        badgeClass: 'bg-amber-500/10 border border-amber-500/20 text-amber-500 dark:text-amber-400',
+        label: t('dashboard.degraded', '部分降级'),
+      };
+    }
+    if (status === 'down') {
+      return {
+        dotClass: 'bg-rose-400',
+        textClass: 'text-rose-500 dark:text-rose-400',
+        badgeClass: 'bg-rose-500/10 border border-rose-500/20 text-rose-500 dark:text-rose-400',
+        label: t('dashboard.unhealthy', '服务异常'),
+      };
+    }
+    if (status === 'no_nodes') {
+      return {
+        dotClass: 'bg-slate-400',
+        textClass: 'text-slate-500 dark:text-slate-400',
+        badgeClass: 'bg-slate-500/10 border border-slate-500/20 text-slate-500 dark:text-slate-400',
+        label: t('dashboard.probeNoNodes', '无活跃节点'),
+      };
+    }
+    return {
+      dotClass: 'bg-emerald-400',
+      textClass: 'text-emerald-500 dark:text-emerald-400',
+      badgeClass:
+        'bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 dark:text-emerald-400',
+      label: t('dashboard.online', '在线'),
+    };
+  }, [probeSummary?.summaryStatus, t]);
+
   const [isMoreOpen, setIsMoreOpen] = useState<boolean>(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const configCloseHandlerRef = useRef<(() => void) | null>(null);
@@ -400,6 +438,13 @@ export default function App() {
           }
         })
         .catch(() => {});
+
+      fetch('/api/admin/probe?force=1', { headers: { 'x-admin-key': adminKey } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((probe: UpstreamProbeSummary | null) => {
+          if (probe) setProbeSummary(probe);
+        })
+        .catch(() => {});
     }
     setTimeout(() => setIsRefreshing(false), 600);
   }, [adminKey, syncEffortStateFromConfig]);
@@ -428,6 +473,15 @@ export default function App() {
         setIsAuthenticated(true);
         setAdminKey(keyToTest);
         localStorage.setItem('adminKey', keyToTest);
+
+        if (keyToTest) {
+          fetch('/api/admin/probe', { headers: { 'x-admin-key': keyToTest } })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((probe: UpstreamProbeSummary | null) => {
+              if (probe) setProbeSummary(probe);
+            })
+            .catch(() => {});
+        }
       } else if (res.status === 401) {
         setIsAuthenticated(false);
         setAuthError('Invalid Admin Secret Key. Access Denied (401).');
@@ -471,6 +525,7 @@ export default function App() {
   const handleLogout = () => {
     setAdminKey('');
     setInputKey('');
+    setProbeSummary(null);
     localStorage.removeItem('adminKey');
     setIsAuthenticated(false);
   };
@@ -735,15 +790,17 @@ export default function App() {
             className={`flex items-center px-3 py-2 rounded-xl text-xs text-slate-500 dark:text-slate-400 transition-colors ${
               isSidebarCollapsed ? 'justify-center px-0' : 'space-x-2.5'
             }`}
-            title={lang === 'zh' ? '系统运行正常' : 'System Online'}
+            title={systemStatusUI.label}
           >
             <div className="relative flex items-center justify-center shrink-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="absolute w-2 h-2 rounded-full bg-emerald-400 animate-ping opacity-75" />
+              <span className={`w-2 h-2 rounded-full ${systemStatusUI.dotClass}`} />
+              <span
+                className={`absolute w-2 h-2 rounded-full ${systemStatusUI.dotClass} animate-ping opacity-75`}
+              />
             </div>
             {!isSidebarCollapsed && (
-              <span className="text-[11px] font-mono text-emerald-500 dark:text-emerald-400 truncate">
-                {lang === 'zh' ? '服务运行中' : 'Proxy Active'}
+              <span className={`text-[11px] font-mono ${systemStatusUI.textClass} truncate`}>
+                {systemStatusUI.label}
               </span>
             )}
           </div>
@@ -1169,10 +1226,14 @@ export default function App() {
                 </span>
               </button>
 
-              {/* Status Online Badge (Desktop) */}
-              <div className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{lang === 'zh' ? '在线' : 'Online'}</span>
+              {/* Status Badge (Desktop) */}
+              <div
+                className={`hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg ${systemStatusUI.badgeClass} text-[11px] font-mono`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${systemStatusUI.dotClass} animate-pulse`}
+                />
+                <span>{systemStatusUI.label}</span>
               </div>
 
               {/* Mobile Primary View Actions */}
@@ -1330,6 +1391,7 @@ export default function App() {
               <DashboardView
                 key={refreshTrigger}
                 adminKey={adminKey}
+                onProbeDataChange={setProbeSummary}
                 onEditNodes={() => {
                   setConfigModalInitialTab('upstream');
                   setIsConfigModalOpen(true);

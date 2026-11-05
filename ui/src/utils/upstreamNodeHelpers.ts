@@ -300,12 +300,7 @@ export function calculateUpstreamNodeSummary(
 }
 
 export type ProbeNodeVisualState =
-  | 'isolated'
-  | 'disabled'
-  | 'probing'
-  | 'healthy'
-  | 'no_health_endpoint'
-  | 'down';
+  'isolated' | 'disabled' | 'probing' | 'healthy' | 'no_health_endpoint' | 'down';
 
 export function resolveProbeNodeVisualState(
   node: { enabled: boolean; isIsolated: boolean },

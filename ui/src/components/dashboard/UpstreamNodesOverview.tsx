@@ -3,6 +3,7 @@ import { Server, ShieldCheck, ShieldAlert, KeyRound, RefreshCw } from 'lucide-re
 import { useTranslation } from '../../i18n/LanguageContext';
 import {
   calculateUpstreamNodeSummary,
+  resolveProbeNodeVisualState,
   UpstreamNodeSummaryItem,
 } from '../../utils/upstreamNodeHelpers';
 
@@ -114,13 +115,17 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {summary.map((node: UpstreamNodeSummaryItem) => {
           const probe = probeMap.get(node.serverIndex);
-          const isProbeDown = probe && !probe.healthy && node.enabled;
+          const visualState = resolveProbeNodeVisualState(node, probe, probing);
 
           return (
             <div
               key={node.serverIndex}
               className={`ui-card p-4 sm:p-5 rounded-2xl transition-all ${
-                node.isIsolated ? 'border-rose-500/30' : isProbeDown ? 'border-amber-500/30' : ''
+                node.isIsolated || visualState === 'down'
+                  ? 'border-rose-500/30'
+                  : visualState === 'no_health_endpoint'
+                    ? 'border-amber-500/30'
+                    : ''
               } ${!node.enabled ? 'opacity-65 bg-[var(--bg-surface-sub)]/50' : ''}`}
             >
               {/* Row 1: Node Title, Weight & Status Pill */}
@@ -146,7 +151,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                 </div>
 
                 <div className="flex items-center space-x-2 shrink-0">
-                  {node.isIsolated ? (
+                  {visualState === 'isolated' ? (
                     <button
                       type="button"
                       onClick={onReprobe}
@@ -157,15 +162,47 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       <ShieldAlert className="w-3.5 h-3.5" />
                       <span>{t('dashboard.nodesIsolated', '熔断隔离')}</span>
                     </button>
-                  ) : !node.enabled ? (
+                  ) : visualState === 'disabled' ? (
                     <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
                       <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
                     </span>
-                  ) : probing ? (
+                  ) : visualState === 'probing' ? (
                     <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
                       <RefreshCw className="w-3 h-3 animate-spin" />
                       <span>{t('dashboard.probing', '探测中...')}</span>
                     </span>
+                  ) : visualState === 'no_health_endpoint' && probe ? (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer group"
+                      title={`探测目标: ${probe.probeUrl}\n状态: 404\n说明: ${t('dashboard.probeNoHealthTooltip', '节点网络可达，仅未实现 /health 探测接口，不影响正常调用')}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                      <span>{t('dashboard.probeNoHealthEndpoint', '未实现 /health (404)')}</span>
+                      {probe.latencyMs !== undefined && (
+                        <span className="text-[10px] font-mono opacity-80">
+                          ({probe.latencyMs}ms)
+                        </span>
+                      )}
+                    </button>
+                  ) : visualState === 'down' ? (
+                    <button
+                      type="button"
+                      onClick={onReprobe}
+                      disabled={probing}
+                      className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
+                      title={`探测目标: ${probe?.probeUrl ?? ''}\n状态: ${probe?.status ?? 'N/A'}\n错误: ${probe?.error ?? 'Unknown'}\nRTT: ${probe?.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
+                      <span>{probe?.error || t('dashboard.probeDown', '离线/异常')}</span>
+                      {probe?.latencyMs !== undefined && (
+                        <span className="text-[10px] font-mono opacity-80">
+                          ({probe.latencyMs}ms)
+                        </span>
+                      )}
+                    </button>
                   ) : probe?.healthy ? (
                     <button
                       type="button"
@@ -179,22 +216,6 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       {probe.latencyMs !== undefined && (
                         <span className="text-[10px] font-mono opacity-80">
                           ⚡{probe.latencyMs}ms
-                        </span>
-                      )}
-                    </button>
-                  ) : probe && !probe.healthy ? (
-                    <button
-                      type="button"
-                      onClick={onReprobe}
-                      disabled={probing}
-                      className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
-                      title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 'N/A'}\n错误: ${probe.error ?? 'Unknown'}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
-                    >
-                      <ShieldAlert className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-                      <span>{probe.error || t('dashboard.probeDown', '离线/异常')}</span>
-                      {probe.latencyMs !== undefined && (
-                        <span className="text-[10px] font-mono opacity-80">
-                          ({probe.latencyMs}ms)
                         </span>
                       )}
                     </button>
@@ -265,7 +286,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   <span>
                     {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
                       '{count}',
-                      String(node.keyCount ?? 1)
+                      String(node.keyCount ?? 0)
                     )}
                   </span>
                 </div>

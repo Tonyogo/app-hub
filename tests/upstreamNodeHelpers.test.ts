@@ -159,9 +159,9 @@ describe('upstreamNodeHelpers', () => {
         false
       )
     ).toBe('disabled');
-    expect(
-      resolveProbeNodeVisualState({ enabled: true, isIsolated: false }, undefined, true)
-    ).toBe('probing');
+    expect(resolveProbeNodeVisualState({ enabled: true, isIsolated: false }, undefined, true)).toBe(
+      'probing'
+    );
     expect(
       resolveProbeNodeVisualState(
         { enabled: true, isIsolated: false },

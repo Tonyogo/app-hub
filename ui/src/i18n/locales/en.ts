@@ -167,6 +167,9 @@ export const en = {
     probeNoNodes: 'No Active Nodes',
     probeAuthFailed: 'Auth Failed',
     probeTimeout: 'Timeout',
+    probeNoHealthEndpoint: 'No /health (404)',
+    probeNoHealthTooltip:
+      'Node is reachable; /health endpoint not implemented (404), normal API calls are unaffected',
     uptime: 'Uptime',
     totalTransactions: 'Total Calls',
     sampledRequests: 'Sampled: recent requests',

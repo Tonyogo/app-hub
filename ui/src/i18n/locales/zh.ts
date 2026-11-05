@@ -166,6 +166,8 @@ export const zh: Translations = {
     probeNoNodes: '无活跃节点',
     probeAuthFailed: '鉴权失败',
     probeTimeout: '连接超时',
+    probeNoHealthEndpoint: '未实现 /health (404)',
+    probeNoHealthTooltip: '节点网络可达，仅未实现 /health 探测接口，不影响正常调用',
     uptime: '运行时间',
     totalTransactions: '总调用量',
     sampledRequests: '已采样: 最近请求',

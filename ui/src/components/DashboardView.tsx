@@ -25,9 +25,11 @@ interface TimeSeriesPoint {
 export default function DashboardView({
   adminKey,
   onEditNodes,
+  onProbeDataChange,
 }: {
   adminKey: string;
   onEditNodes?: () => void;
+  onProbeDataChange?: (data: UpstreamProbeSummary) => void;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<any>(null);
@@ -48,14 +50,17 @@ export default function DashboardView({
       fetch(`/api/admin/probe${force ? '?force=1' : ''}`, { headers })
         .then((r) => (r.ok ? r.json() : null))
         .then((data: UpstreamProbeSummary | null) => {
-          if (data) setProbeData(data);
+          if (data) {
+            setProbeData(data);
+            onProbeDataChange?.(data);
+          }
         })
         .catch(() => {})
         .finally(() => {
           setProbing(false);
         });
     },
-    [adminKey]
+    [adminKey, onProbeDataChange]
   );
 
   const loadData = (currentRange = range) => {

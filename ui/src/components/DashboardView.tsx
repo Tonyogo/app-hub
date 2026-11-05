@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { Zap, Clock, CheckCircle2, AlertCircle, Server, BarChart3, RefreshCw } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useToast } from './ToastContext';
 import ModelPerformanceMatrix from './dashboard/ModelPerformanceMatrix';
 import UpstreamNodesOverview, { UpstreamProbeSummary } from './dashboard/UpstreamNodesOverview';
 import {
@@ -32,6 +33,7 @@ export default function DashboardView({
   onProbeDataChange?: (data: UpstreamProbeSummary) => void;
 }) {
   const { t } = useTranslation();
+  const toast = useToast();
   const [status, setStatus] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -170,7 +172,7 @@ export default function DashboardView({
       const activeCount = currentServers.filter((s: any) => s.enabled !== false).length;
       const isCurrentActive = currentServers[serverIndex]?.enabled !== false;
       if (!nextEnabled && isCurrentActive && activeCount <= 1) {
-        alert(t('dashboard.cannotDisableLastNode', '至少需要保留一个启用的上游节点'));
+        toast.warning(t('dashboard.cannotDisableLastNode', '至少需要保留一个启用的上游节点'));
         return;
       }
 
@@ -254,10 +256,11 @@ export default function DashboardView({
           setStats((prev: any) => (prev ? { ...prev, upstreamServers: data.nodes } : prev));
         }
         fetchProbe(true);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setStatus(prevStatus);
         setStats(prevStats);
-        alert(err.message || t('dashboard.nodeToggleFailed', '切换节点状态失败，请重试'));
+        const errMsg = err instanceof Error ? err.message : String(err);
+        toast.error(errMsg || t('dashboard.nodeToggleFailed', '切换节点状态失败，请重试'));
       } finally {
         setTogglingIndexes((prev) => {
           const next = { ...prev };
@@ -266,7 +269,7 @@ export default function DashboardView({
         });
       }
     },
-    [upstreamServers, status, stats, adminKey, t, fetchProbe]
+    [upstreamServers, status, stats, adminKey, t, fetchProbe, toast]
   );
 
   if (loading) {

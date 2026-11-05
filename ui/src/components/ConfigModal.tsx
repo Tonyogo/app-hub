@@ -28,6 +28,7 @@ import {
   Key,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useToast } from './ToastContext';
 import type { EffortLevel } from './EffortSelector';
 import CustomSelect, { SelectOptionItem } from './CustomSelect';
 import {
@@ -135,6 +136,7 @@ export default function ConfigModal({
   onRegisterCloseHandler,
 }: ConfigModalProps) {
   const { t } = useTranslation();
+  const toast = useToast();
 
   const [activeTab, setActiveTab] = useState<ConfigTabId>(() => {
     if (initialTab) {
@@ -207,7 +209,6 @@ export default function ConfigModal({
 
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
-  const [toast, setToast] = useState<string>('');
 
   const activeTotalWeight = useMemo(() => {
     return upstreamServers
@@ -539,9 +540,10 @@ export default function ConfigModal({
         ...prev,
         [editingEffortTab]: clonedRaw,
       }));
-    } catch (err: any) {
-      alert(
-        `${t('effort.invalidJsonInLevel', { level: sourceLevel.toUpperCase() })}${err.message}`
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(
+        `${t('effort.invalidJsonInLevel', { level: sourceLevel.toUpperCase() })}${errMsg}`
       );
     }
   };
@@ -558,15 +560,15 @@ export default function ConfigModal({
     for (const lvl of ['low', 'medium', 'high'] as EffortLevel[]) {
       try {
         parsedEffortMappings[lvl] = JSON.parse(effortMappingsRaw[lvl] || '{}');
-      } catch (err: any) {
-        alert(`${t('effort.invalidJsonInLevel', { level: lvl.toUpperCase() })}${err.message}`);
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        toast.error(`${t('effort.invalidJsonInLevel', { level: lvl.toUpperCase() })}${errMsg}`);
         setEditingEffortTab(lvl);
         return;
       }
     }
 
     setSaving(true);
-    setToast('');
 
     const headers: Record<string, string> = {
       'content-type': 'application/json',
@@ -623,7 +625,7 @@ export default function ConfigModal({
       });
 
       if (res.ok) {
-        setToast(t('config.toastSaved'));
+        toast.success(t('config.toastSaved'));
         setUpstreamServers(normalizedServers);
         setServerModelInputs(nextModelInputs);
         setServerKeyInputs({});
@@ -648,14 +650,12 @@ export default function ConfigModal({
         };
         setSnapshotRevision((prev) => prev + 1);
         if (onSaved) onSaved();
-        setTimeout(() => {
-          setToast('');
-        }, 2000);
       } else {
-        alert(t('config.alertSaveFail'));
+        toast.error(t('config.alertSaveFail'));
       }
-    } catch (err: any) {
-      alert(`${t('config.alertSaveError')}${err.message}`);
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`${t('config.alertSaveError')}${errMsg}`);
     } finally {
       setSaving(false);
     }
@@ -664,7 +664,6 @@ export default function ConfigModal({
   const handleResetToEnv = async () => {
     if (window.confirm(t('config.confirmReset'))) {
       setSaving(true);
-      setToast('');
       const headers: Record<string, string> = {
         'content-type': 'application/json',
         ...(adminKey ? { 'x-admin-key': adminKey } : {}),
@@ -676,17 +675,15 @@ export default function ConfigModal({
           body: JSON.stringify({ resetToEnv: true }),
         });
         if (res.ok) {
-          setToast(t('config.toastReset'));
+          toast.success(t('config.toastReset'));
           if (onSaved) onSaved();
           fetchConfig();
-          setTimeout(() => {
-            setToast('');
-          }, 2000);
         } else {
-          alert(t('config.alertResetFail'));
+          toast.error(t('config.alertResetFail'));
         }
-      } catch (err: any) {
-        alert(`${t('config.alertResetError')}${err.message}`);
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        toast.error(`${t('config.alertResetError')}${errMsg}`);
       } finally {
         setSaving(false);
       }
@@ -1210,13 +1207,6 @@ export default function ConfigModal({
             {/* Main Config Form Area */}
             <form onSubmit={handleSave} className="flex flex-col flex-1 min-w-0 overflow-hidden">
               <div className="p-3.5 sm:p-6 overflow-y-auto overscroll-contain flex-1 space-y-4 sm:space-y-5">
-                {toast && (
-                  <div className="p-3 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs text-center font-bold flex items-center justify-center space-x-2 animate-in fade-in">
-                    <Check className="w-4 h-4 text-emerald-400" />
-                    <span>{toast}</span>
-                  </div>
-                )}
-
                 {/* Desktop Tab Header Banner */}
                 <div className="hidden sm:flex items-center justify-between pb-3.5 mb-1 border-b border-[var(--border-subtle)]">
                   <div className="flex items-center space-x-2.5">

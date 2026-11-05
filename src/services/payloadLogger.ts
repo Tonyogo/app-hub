@@ -27,23 +27,6 @@ export async function parseSseStreamToEvents(
   const decoder = new TextDecoder();
   let buffer = '';
 
-  const processLines = (lines: string[]) => {
-    for (const rawLine of lines) {
-      if (events.length >= maxEvents) return;
-      const line = rawLine.trim();
-      if (line.startsWith('data:')) {
-        const dataStr = line.slice(5).trim();
-        if (!dataStr || dataStr === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(dataStr);
-          events.push(parsed);
-        } catch {
-          // Non-JSON SSE data chunk ignored
-        }
-      }
-    }
-  };
-
   const signal = options?.signal;
   const chunkTimeoutMs = options?.chunkTimeoutMs ?? 25_000;
 
@@ -59,6 +42,27 @@ export async function parseSseStreamToEvents(
       })
     : null;
 
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  let timeoutResolver: (() => void) | undefined;
+  const timeoutPromise = new Promise<{ done: true; timeout: true }>((resolve) => {
+    timeoutResolver = () => resolve({ done: true, timeout: true });
+  });
+
+  const resetTimer = () => {
+    if (timerId !== undefined) clearTimeout(timerId);
+    timerId = setTimeout(() => {
+      timeoutResolver?.();
+    }, chunkTimeoutMs);
+  };
+
+  type ReadRaceResult =
+    | ReadableStreamReadResult<Uint8Array>
+    | { done: true; timeout: true; value?: undefined }
+    | { done: true; aborted: true; value?: undefined };
+
+  const racers: Promise<ReadRaceResult>[] = [timeoutPromise];
+  if (abortPromise) racers.push(abortPromise);
+
   try {
     while (true) {
       if (signal?.aborted) {
@@ -66,27 +70,8 @@ export async function parseSseStreamToEvents(
         break;
       }
 
-      let timerId: ReturnType<typeof setTimeout> | undefined;
-
-      const readPromise = reader.read();
-
-      const timeoutPromise = new Promise<{ done: true; timeout: true }>((resolve) => {
-        timerId = setTimeout(() => {
-          resolve({ done: true, timeout: true });
-        }, chunkTimeoutMs);
-      });
-
-      type ReadRaceResult =
-        | ReadableStreamReadResult<Uint8Array>
-        | { done: true; timeout: true; value?: undefined }
-        | { done: true; aborted: true; value?: undefined };
-
-      const racers: Promise<ReadRaceResult>[] = [readPromise, timeoutPromise];
-      if (abortPromise) racers.push(abortPromise);
-
-      const result = await Promise.race(racers);
-
-      if (timerId !== undefined) clearTimeout(timerId);
+      resetTimer();
+      const result = await Promise.race([reader.read(), ...racers]);
 
       if ('timeout' in result || 'aborted' in result) {
         await reader.cancel().catch(() => {});
@@ -97,12 +82,26 @@ export async function parseSseStreamToEvents(
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-      processLines(lines);
+      let newlineIdx: number;
+      while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
+        const rawLine = buffer.slice(0, newlineIdx).trim();
+        buffer = buffer.slice(newlineIdx + 1);
+        if (rawLine.startsWith('data:')) {
+          const dataStr = rawLine.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+          try {
+            events.push(JSON.parse(dataStr));
+          } catch {
+            // Non-JSON SSE data chunk ignored
+          }
+          if (events.length >= maxEvents) {
+            await reader.cancel().catch(() => {});
+            break;
+          }
+        }
+      }
 
       if (events.length >= maxEvents) {
-        await reader.cancel().catch(() => {});
         break;
       }
     }
@@ -110,14 +109,39 @@ export async function parseSseStreamToEvents(
     // Flush remaining buffer
     if (events.length < maxEvents) {
       buffer += decoder.decode();
-      if (buffer.trim()) {
-        const remainingLines = buffer.split('\n');
-        processLines(remainingLines);
+      let newlineIdx: number;
+      while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
+        const rawLine = buffer.slice(0, newlineIdx).trim();
+        buffer = buffer.slice(newlineIdx + 1);
+        if (rawLine.startsWith('data:')) {
+          const dataStr = rawLine.slice(5).trim();
+          if (!dataStr || dataStr === '[DONE]') continue;
+          try {
+            events.push(JSON.parse(dataStr));
+          } catch {
+            // Non-JSON SSE data chunk ignored
+          }
+          if (events.length >= maxEvents) break;
+        }
+      }
+      const remainingLine = buffer.trim();
+      if (remainingLine.startsWith('data:') && events.length < maxEvents) {
+        const dataStr = remainingLine.slice(5).trim();
+        if (dataStr && dataStr !== '[DONE]') {
+          try {
+            events.push(JSON.parse(dataStr));
+          } catch {
+            // Non-JSON SSE data chunk ignored
+          }
+        }
       }
     }
   } catch {
     // Stream read error or client abort
   } finally {
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+    }
     if (signal && abortHandler) {
       signal.removeEventListener('abort', abortHandler);
     }

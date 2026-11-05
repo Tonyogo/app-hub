@@ -801,6 +801,31 @@ describe('geminiProxyConverter', () => {
   });
 
   describe('createGeminiToClaudeSseTransformStream', () => {
+    it('invokes onEvent callback with emitted Claude SSE event objects during stream transformation', async () => {
+      const captured: unknown[] = [];
+      const transformStream = createGeminiToClaudeSseTransformStream('claude-sonnet-4-5', {
+        onEvent: (ev) => captured.push(ev),
+      });
+
+      const readable = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"Direct capture"}]}}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2}}\n\n'
+            )
+          );
+          controller.close();
+        },
+      });
+
+      const resStream = readable.pipeThrough(transformStream);
+      await new Response(resStream).text();
+
+      expect(captured.length).toBeGreaterThanOrEqual(4);
+      expect((captured[0] as { type: string }).type).toBe('message_start');
+      expect((captured[captured.length - 1] as { type: string }).type).toBe('message_stop');
+    });
+
     it('transforms split chunks, thoughts, text, and tool_use SSE frames into Claude SSE events', async () => {
       const transformStream = createGeminiToClaudeSseTransformStream('claude-3-7-sonnet');
 

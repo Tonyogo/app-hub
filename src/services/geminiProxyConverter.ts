@@ -1177,7 +1177,8 @@ export function convertGeminiErrorToClaudeError(
 }
 
 export function createGeminiToClaudeSseTransformStream(
-  requestedModel: string
+  requestedModel: string,
+  options?: { onEvent?: (event: unknown) => void }
 ): TransformStream<Uint8Array, Uint8Array> {
   const msgId = generateRandomId('msg_');
   let messageStarted = false;
@@ -1198,6 +1199,11 @@ export function createGeminiToClaudeSseTransformStream(
     eventType: string,
     data: unknown
   ) => {
+    try {
+      options?.onEvent?.(data);
+    } catch {
+      // Ignored
+    }
     controller.enqueue(encoder.encode(`event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`));
   };
 

@@ -1105,6 +1105,71 @@ describe('Worker Routes Integration', () => {
       expect(detail.response[0].type).toBe('message_start');
     });
 
+    it('persists partial captured SSE events in proxy mode when client cancels stream early', async () => {
+      const encoder = new TextEncoder();
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"candidates":[{"content":{"parts":[{"text":"Partial proxy chunk"}]}}],"usageMetadata":{"promptTokenCount":4}}\n\n'
+              )
+            );
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      });
+
+      const waitUntilPromises: Promise<unknown>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as unknown as ExecutionContext;
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-proxy-cancel' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            stream: true,
+            messages: [{ role: 'user', content: 'Cancel proxy stream' }],
+          }),
+        },
+        proxyEnv,
+        executionCtx
+      );
+
+      expect(res.status).toBe(200);
+      const reader = res.body!.getReader();
+      await reader.read();
+      await reader.cancel('Client stopped');
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      const logsData = (await logsRes.json()) as {
+        logs: Array<{ date: string; hour: string; filename: string }>;
+      };
+      expect(logsData.logs).toHaveLength(1);
+      const first = logsData.logs[0];
+      const detailRes = await app.request(
+        `http://localhost/api/admin/logs/${first.date}/${first.hour}/${first.filename}`,
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnv
+      );
+      const detail = (await detailRes.json()) as { response: Array<{ type: string }> };
+      expect(Array.isArray(detail.response)).toBe(true);
+      expect(detail.response[0].type).toBe('message_start');
+    });
+
     it('normalizes upstream Gemini errors on /v1/messages to Claude error format', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
         return new Response(

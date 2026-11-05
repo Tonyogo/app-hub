@@ -234,28 +234,77 @@ claudeDirectRoutes.post('/messages', async (c) => {
     const effectiveUpstreamReq = isProxyMode ? geminiRequest : directRequest;
 
     if (isStreamResponse && upstreamRes.body) {
-      const effectiveBodyStream: ReadableStream<Uint8Array> = isProxyMode
-        ? upstreamRes.body.pipeThrough(
-            createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
-          )
-        : upstreamRes.body;
+      if (config.enableTransactionLogs === false) {
+        const bodyStream: ReadableStream<Uint8Array> = isProxyMode
+          ? upstreamRes.body.pipeThrough(
+              createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
+            )
+          : upstreamRes.body;
+        return new Response(bodyStream, {
+          status: upstreamRes.status,
+          headers: resHeaders,
+        });
+      }
 
-      if (config.enableTransactionLogs !== false) {
-        const [rawClientStream, logStream] = effectiveBodyStream.tee();
-        const streamCancelController = new AbortController();
-        const streamAbortSignal = createCombinedAbortSignal(
-          c.req.raw.signal,
-          streamCancelController.signal
+      if (isProxyMode) {
+        const capturedEvents: unknown[] = [];
+        const transformStream = createGeminiToClaudeSseTransformStream(
+          originalModel || cleanModelName,
+          {
+            onEvent: (ev) => {
+              if (capturedEvents.length < 2000) {
+                capturedEvents.push(ev);
+              }
+            },
+          }
         );
-        const clientStream = createMonitoredClientStream(rawClientStream, () => {
-          streamCancelController.abort();
+
+        const transformedStream = upstreamRes.body.pipeThrough(transformStream);
+        const reader = transformedStream.getReader();
+
+        let finishResolved = false;
+        let resolveFinished: () => void;
+        const streamFinishedPromise = new Promise<void>((resolve) => {
+          resolveFinished = () => {
+            if (!finishResolved) {
+              finishResolved = true;
+              resolve();
+            }
+          };
+        });
+
+        if (c.req.raw.signal) {
+          if (c.req.raw.signal.aborted) {
+            resolveFinished!();
+          } else {
+            c.req.raw.signal.addEventListener('abort', () => resolveFinished!(), { once: true });
+          }
+        }
+
+        const clientStream = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            try {
+              const { done, value } = await reader.read();
+              if (done) {
+                resolveFinished!();
+                controller.close();
+              } else {
+                controller.enqueue(value);
+              }
+            } catch (err) {
+              resolveFinished!();
+              controller.error(err);
+            }
+          },
+          async cancel(reason) {
+            resolveFinished!();
+            return reader.cancel(reason);
+          },
         });
 
         const logTask = (async () => {
           try {
-            const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
-              signal: streamAbortSignal,
-            });
+            await streamFinishedPromise;
             const duration = Date.now() - startTime;
             await payloadLogger.saveTransaction(c.env, {
               transactionId,
@@ -265,7 +314,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: effectiveUpstreamReq,
-              response: sseEvents,
+              response: capturedEvents,
               durationMs: duration,
               reqPath: '/v1/messages',
               method: 'POST',
@@ -277,7 +326,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               retentionDays: config.logRetentionDays,
             });
           } catch (err) {
-            console.error('[PayloadLogger] error logging claude stream:', err);
+            console.error('[PayloadLogger] error logging claude proxy stream:', err);
           }
         })();
         scheduleBackgroundTask(c, logTask);
@@ -288,7 +337,49 @@ claudeDirectRoutes.post('/messages', async (c) => {
         });
       }
 
-      return new Response(effectiveBodyStream, {
+      // Non-proxy direct Claude stream (e.g. Anthropic upstream)
+      const [rawClientStream, logStream] = upstreamRes.body.tee();
+      const streamCancelController = new AbortController();
+      const streamAbortSignal = createCombinedAbortSignal(
+        c.req.raw.signal,
+        streamCancelController.signal
+      );
+      const clientStream = createMonitoredClientStream(rawClientStream, () => {
+        streamCancelController.abort();
+      });
+
+      const logTask = (async () => {
+        try {
+          const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
+            signal: streamAbortSignal,
+          });
+          const duration = Date.now() - startTime;
+          await payloadLogger.saveTransaction(c.env, {
+            transactionId,
+            protocol: 'claude',
+            originalModel,
+            targetModel: cleanModelName,
+            serverName: selection.server.name || null,
+            clientRequest: clientReqSnapshot,
+            upstreamRequest: effectiveUpstreamReq,
+            response: sseEvents,
+            durationMs: duration,
+            reqPath: '/v1/messages',
+            method: 'POST',
+            status: upstreamRes.status,
+            isStream: true,
+            account,
+            serverIndex: selection.serverIndex,
+            timeZone: config.timeZone,
+            retentionDays: config.logRetentionDays,
+          });
+        } catch (err) {
+          console.error('[PayloadLogger] error logging claude stream:', err);
+        }
+      })();
+      scheduleBackgroundTask(c, logTask);
+
+      return new Response(clientStream, {
         status: upstreamRes.status,
         headers: resHeaders,
       });

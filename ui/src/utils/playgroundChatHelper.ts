@@ -1,5 +1,8 @@
 import defaultConfigJson from '../../../config/defaultConfig.json';
 import type { SelectOptionItem } from './logPayloadHelpers';
+import type { PlaygroundAttachment } from './fileAttachmentHelper';
+
+export type { PlaygroundAttachment };
 
 export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
   Array.isArray(defaultConfigJson.playgroundModels) && defaultConfigJson.playgroundModels.length > 0
@@ -12,6 +15,7 @@ export interface PlaygroundChatTurn {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: PlaygroundAttachment[];
   thinking?: string;
   latencyMs?: number;
   statusCode?: number;
@@ -46,7 +50,10 @@ export function buildPlaygroundRequest(
 ): PlaygroundRequestSpec {
   const model = settings.model.trim() || 'gemini-flash-lite-latest';
   const effectiveKey = settings.apiKey.trim() || settings.adminKey?.trim() || '';
-  const validTurns = turns.filter((t) => !t.isError && t.content.trim().length > 0);
+  const validTurns = turns.filter(
+    (t) =>
+      !t.isError && (t.content.trim().length > 0 || (t.attachments && t.attachments.length > 0))
+  );
 
   if (settings.protocol === 'gemini') {
     const url = `/v1beta/models/${model}:${settings.stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
@@ -60,10 +67,37 @@ export function buildPlaygroundRequest(
       headers['x-admin-key'] = settings.adminKey.trim();
     }
 
-    const contents = validTurns.map((t) => ({
-      role: t.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: t.content }],
-    }));
+    const contents = validTurns.map((t) => {
+      const role = t.role === 'assistant' ? 'model' : 'user';
+      const parts: Array<Record<string, unknown>> = [];
+
+      if (t.attachments && t.attachments.length > 0) {
+        for (const att of t.attachments) {
+          if (att.category === 'image' || att.category === 'document') {
+            if (att.base64Data) {
+              parts.push({
+                inlineData: {
+                  mimeType:
+                    att.type || (att.category === 'document' ? 'application/pdf' : 'image/png'),
+                  data: att.base64Data,
+                },
+              });
+            }
+          } else if (att.category === 'text') {
+            const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
+            parts.push({
+              text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
+            });
+          }
+        }
+      }
+
+      if (t.content.trim().length > 0) {
+        parts.push({ text: t.content });
+      }
+
+      return { role, parts };
+    });
 
     const generationConfig: Record<string, any> = {
       temperature: settings.temperature,
@@ -108,10 +142,56 @@ export function buildPlaygroundRequest(
     headers['x-admin-key'] = settings.adminKey.trim();
   }
 
-  const messages = validTurns.map((t) => ({
-    role: t.role === 'assistant' ? 'assistant' : 'user',
-    content: t.content,
-  }));
+  const messages = validTurns.map((t) => {
+    const role = t.role === 'assistant' ? 'assistant' : 'user';
+    if (!t.attachments || t.attachments.length === 0) {
+      return {
+        role,
+        content: t.content,
+      };
+    }
+
+    const blocks: Array<Record<string, unknown>> = [];
+    for (const att of t.attachments) {
+      if (att.category === 'image') {
+        blocks.push({
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: att.type || 'image/png',
+            data: att.base64Data || '',
+          },
+        });
+      } else if (att.category === 'document') {
+        blocks.push({
+          type: 'document',
+          source: {
+            type: 'base64',
+            media_type: att.type || 'application/pdf',
+            data: att.base64Data || '',
+          },
+        });
+      } else if (att.category === 'text') {
+        const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
+        blocks.push({
+          type: 'text',
+          text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
+        });
+      }
+    }
+
+    if (t.content.trim().length > 0) {
+      blocks.push({
+        type: 'text',
+        text: t.content,
+      });
+    }
+
+    return {
+      role,
+      content: blocks,
+    };
+  });
 
   const body: Record<string, any> = {
     model,
@@ -330,11 +410,32 @@ export function deriveSessionTitleFromTurns(
   turns: ReadonlyArray<PlaygroundChatTurn>,
   fallbackTitle = 'New Chat'
 ): string {
-  const firstUser = turns.find((t) => t.role === 'user' && t.content.trim().length > 0);
+  const firstUser = turns.find(
+    (t) =>
+      t.role === 'user' &&
+      (t.content.trim().length > 0 || (t.attachments && t.attachments.length > 0))
+  );
   if (!firstUser) return fallbackTitle;
-  const singleLine = firstUser.content.replace(/\s+/g, ' ').trim();
-  if (singleLine.length <= 28) return singleLine;
-  return `${singleLine.slice(0, 27)}…`;
+
+  if (firstUser.content.trim().length > 0) {
+    const singleLine = firstUser.content.replace(/\s+/g, ' ').trim();
+    if (singleLine.length <= 28) return singleLine;
+    return `${singleLine.slice(0, 27)}…`;
+  }
+
+  const firstAtt = firstUser.attachments?.[0];
+  if (!firstAtt) return fallbackTitle;
+
+  const prefix =
+    firstAtt.category === 'image'
+      ? '[图片]'
+      : firstAtt.category === 'document'
+        ? '[文档]'
+        : '[文件]';
+  const name = firstAtt.name.trim();
+  const title = `${prefix} ${name}`;
+  if (title.length <= 28) return title;
+  return `${title.slice(0, 27)}…`;
 }
 
 export function isPlaygroundProtocolLocked(
@@ -442,26 +543,65 @@ export function savePlaygroundSessionsToStorage(
       ? (globalThis as unknown as { localStorage?: PlaygroundStorageWriter }).localStorage
       : undefined);
   if (!targetStorage) return;
+
+  const sanitizeSession = (s: PlaygroundChatSession, stripMedia: boolean) => ({
+    id: s.id,
+    title: s.title,
+    isCustomTitle: Boolean(s.isCustomTitle),
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    protocol: s.protocol,
+    model: s.model,
+    isCustomModel: s.isCustomModel,
+    customModelName: s.customModelName,
+    temperature: s.temperature,
+    maxTokens: s.maxTokens,
+    stream: s.stream,
+    thinkingEnabled: s.thinkingEnabled,
+    systemInstruction: s.systemInstruction,
+    turns: s.turns.map((turn) => {
+      if (!turn.attachments || turn.attachments.length === 0) {
+        return turn;
+      }
+      if (!stripMedia) {
+        return turn;
+      }
+      return {
+        ...turn,
+        attachments: turn.attachments.map((att) => ({
+          id: att.id,
+          name: att.name,
+          size: att.size,
+          type: att.type,
+          category: att.category,
+          textContent: att.textContent,
+        })),
+      };
+    }),
+  });
+
+  const sliced = sessions.slice(0, MAX_PLAYGROUND_SESSIONS);
+
   try {
-    const sanitized = sessions.slice(0, MAX_PLAYGROUND_SESSIONS).map((s) => ({
-      id: s.id,
-      title: s.title,
-      isCustomTitle: Boolean(s.isCustomTitle),
-      createdAt: s.createdAt,
-      updatedAt: s.updatedAt,
-      protocol: s.protocol,
-      model: s.model,
-      isCustomModel: s.isCustomModel,
-      customModelName: s.customModelName,
-      temperature: s.temperature,
-      maxTokens: s.maxTokens,
-      stream: s.stream,
-      thinkingEnabled: s.thinkingEnabled,
-      systemInstruction: s.systemInstruction,
-      turns: s.turns,
-    }));
+    const sanitized = sliced.map((s) => sanitizeSession(s, false));
     targetStorage.setItem(PLAYGROUND_SESSIONS_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
-    // Ignore storage quota errors
+    // Quota fallback: if multiple sessions, first try stripping media from historical sessions (idx > 0)
+    if (sliced.length > 1) {
+      try {
+        const sanitized = sliced.map((s, idx) => sanitizeSession(s, idx > 0));
+        targetStorage.setItem(PLAYGROUND_SESSIONS_STORAGE_KEY, JSON.stringify(sanitized));
+        return;
+      } catch {
+        // Continue to strip all
+      }
+    }
+    // Fallback: strip media from all sessions
+    try {
+      const sanitized = sliced.map((s) => sanitizeSession(s, true));
+      targetStorage.setItem(PLAYGROUND_SESSIONS_STORAGE_KEY, JSON.stringify(sanitized));
+    } catch {
+      // Ignore storage errors if quota cannot be recovered
+    }
   }
 }

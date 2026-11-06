@@ -98,6 +98,146 @@ describe('playgroundChatHelper', () => {
     expect(curl).toContain('gemini-flash-latest');
   });
 
+  it('builds multimodal Gemini /v1beta request with inlineData and text attachments', () => {
+    const turnsWithMedia: PlaygroundChatTurn[] = [
+      {
+        id: '1',
+        role: 'user',
+        content: 'What is this diagram?',
+        attachments: [
+          {
+            id: 'att-1',
+            name: 'chart.png',
+            size: 1024,
+            type: 'image/png',
+            category: 'image',
+            base64Data:
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+          },
+          {
+            id: 'att-2',
+            name: 'main.py',
+            size: 32,
+            type: 'text/x-python',
+            category: 'text',
+            textContent: 'print("hello world")',
+          },
+        ],
+        timestamp: 1,
+      },
+    ];
+
+    const settings: PlaygroundRunSettings = {
+      protocol: 'gemini',
+      model: 'gemini-pro-latest',
+      temperature: 0.7,
+      maxTokens: 4096,
+      stream: false,
+      thinkingEnabled: false,
+      systemInstruction: '',
+      apiKey: '',
+      adminKey: 'admin-secret',
+    };
+
+    const req = buildPlaygroundRequest(turnsWithMedia, settings);
+    expect(req.body.contents[0].parts).toHaveLength(3);
+    expect(req.body.contents[0].parts[0]).toEqual({
+      inlineData: {
+        mimeType: 'image/png',
+        data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      },
+    });
+    expect(req.body.contents[0].parts[1].text).toContain('[File: main.py]');
+    expect(req.body.contents[0].parts[2]).toEqual({ text: 'What is this diagram?' });
+  });
+
+  it('builds multimodal Claude /v1/messages request with image and document blocks', () => {
+    const turnsWithMedia: PlaygroundChatTurn[] = [
+      {
+        id: '1',
+        role: 'user',
+        content: '',
+        attachments: [
+          {
+            id: 'att-pdf',
+            name: 'invoice.pdf',
+            size: 2048,
+            type: 'application/pdf',
+            category: 'document',
+            base64Data: 'JVBERi0xLjQK...',
+          },
+        ],
+        timestamp: 1,
+      },
+    ];
+
+    const settings: PlaygroundRunSettings = {
+      protocol: 'claude',
+      model: 'gemini-flash-latest',
+      temperature: 1.0,
+      maxTokens: 2048,
+      stream: false,
+      thinkingEnabled: false,
+      systemInstruction: '',
+      apiKey: '',
+      adminKey: 'admin-secret',
+    };
+
+    const req = buildPlaygroundRequest(turnsWithMedia, settings);
+    expect(req.body.messages[0].content).toEqual([
+      {
+        type: 'document',
+        source: {
+          type: 'base64',
+          media_type: 'application/pdf',
+          data: 'JVBERi0xLjQK...',
+        },
+      },
+    ]);
+  });
+
+  it('derives title from attachment name when first user turn has only attachments', () => {
+    expect(
+      deriveSessionTitleFromTurns([
+        {
+          id: 'u-img',
+          role: 'user',
+          content: '',
+          attachments: [
+            {
+              id: 'att-1',
+              name: 'architecture-diagram.png',
+              size: 500,
+              type: 'image/png',
+              category: 'image',
+            },
+          ],
+          timestamp: 1,
+        },
+      ])
+    ).toBe('[图片] architecture-diagram.p…');
+
+    expect(
+      deriveSessionTitleFromTurns([
+        {
+          id: 'u-doc',
+          role: 'user',
+          content: '',
+          attachments: [
+            {
+              id: 'att-2',
+              name: 'spec.pdf',
+              size: 500,
+              type: 'application/pdf',
+              category: 'document',
+            },
+          ],
+          timestamp: 1,
+        },
+      ])
+    ).toBe('[文档] spec.pdf');
+  });
+
   it('parses streaming SSE deltas and non-stream responses for both Gemini and Claude (including thinking)', () => {
     const gemThoughtChunk = JSON.stringify({
       candidates: [{ content: { parts: [{ thought: true, text: 'Let me think...' }] } }],
@@ -227,5 +367,47 @@ describe('playgroundChatHelper', () => {
     expect(loaded).toHaveLength(2);
     expect(loaded[0]?.id).toBe('sess-2');
     expect(loaded[0]?.protocol).toBe('claude');
+  });
+
+  it('strips redundant base64Data on QuotaExceededError during savePlaygroundSessionsToStorage', () => {
+    let callCount = 0;
+    let savedValue = '';
+    const mockStorage = {
+      getItem: () => null,
+      setItem: (_k: string, v: string) => {
+        callCount++;
+        if (callCount === 1) {
+          throw new Error('QuotaExceededError');
+        }
+        savedValue = v;
+      },
+    };
+
+    const sessionWithMedia = createPlaygroundSession({
+      id: 'sess-media',
+      turns: [
+        {
+          id: 't-1',
+          role: 'user',
+          content: 'Here is an image',
+          timestamp: 1,
+          attachments: [
+            {
+              id: 'a1',
+              name: 'huge.png',
+              size: 2048,
+              type: 'image/png',
+              category: 'image',
+              dataUrl: 'data:image/png;base64,xxxxxx',
+              base64Data: 'xxxxxx',
+            },
+          ],
+        },
+      ],
+    });
+
+    savePlaygroundSessionsToStorage([sessionWithMedia], mockStorage);
+    expect(callCount).toBeGreaterThan(1);
+    expect(savedValue).not.toContain('data:image/png;base64,xxxxxx');
   });
 });

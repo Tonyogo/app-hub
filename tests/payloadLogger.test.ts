@@ -776,6 +776,36 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(queryCount).toBe(2);
   });
 
+  it('computes "today" hourly buckets based on US Pacific Standard Time (PST, UTC-8)', async () => {
+    // Scenario A: 08:30 UTC -> 00:30 PST (16:30 Beijing time) -> 1 hour bucket
+    vi.setSystemTime(new Date('2026-11-06T08:30:00.000Z'));
+    payloadLogger.clearStatsCache();
+    const stats00 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats00.timeSeries).toHaveLength(1);
+    expect(stats00.timeSeries[0].time).toBe('2026-11-06 16:00');
+
+    // Scenario B: 10:15 UTC -> 02:15 PST (18:15 Beijing time) -> 3 hour buckets
+    vi.setSystemTime(new Date('2026-11-06T10:15:00.000Z'));
+    payloadLogger.clearStatsCache();
+    const stats02 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats02.timeSeries).toHaveLength(3);
+    expect(stats02.timeSeries.map((p) => p.time)).toEqual([
+      '2026-11-06 16:00',
+      '2026-11-06 17:00',
+      '2026-11-06 18:00',
+    ]);
+
+    // Scenario C: 07:45 UTC -> 23:45 PST (15:45 Beijing time) -> 24 hour buckets spanning across midnight
+    vi.setSystemTime(new Date('2026-11-06T07:45:00.000Z'));
+    payloadLogger.clearStatsCache();
+    const stats23 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats23.timeSeries).toHaveLength(24);
+    expect(stats23.timeSeries[0].time).toBe('2026-11-05 16:00');
+    expect(stats23.timeSeries[23].time).toBe('2026-11-06 15:00');
+
+    vi.useRealTimers();
+  });
+
   it('memoizes shared object subtrees in sanitizeData and skips regex replacement on benign strings', async () => {
     const sharedMessage = {
       role: 'user',

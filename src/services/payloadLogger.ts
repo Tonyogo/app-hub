@@ -1207,38 +1207,13 @@ export class PayloadLogger {
     const trailingHours: string[] = [];
 
     if (rangeParam === 'today') {
-      try {
-        const formatter = getSharedDateTimeFormatter('en-US', {
-          timeZone,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-          hour: '2-digit',
-          hourCycle: 'h23',
-        });
-        const parts = formatter.formatToParts(now);
-        const getPart = (t: string) => parts.find((p) => p.type === t)?.value || '00';
-        let currentHour = parseInt(getPart('hour'), 10);
-        if (currentHour === 24) currentHour = 0;
+      // US Pacific Standard Time (PST, fixed UTC-8). Gemini quota resets at 00:00 PST.
+      const pstDate = new Date(now.getTime() - 8 * 3600 * 1000);
+      const hoursCount = pstDate.getUTCHours() + 1; // 1 to 24 hours elapsed today in PST
 
-        let hoursCount = 0;
-        if (currentHour >= 15) {
-          hoursCount = currentHour - 15 + 1;
-        } else {
-          hoursCount = currentHour + 24 - 15 + 1;
-        }
-
-        for (let i = hoursCount - 1; i >= 0; i--) {
-          const d = new Date(now.getTime() - i * 3600 * 1000);
-          trailingHours.push(this.getHourKey(d, timeZone));
-        }
-      } catch {
-        const currentHour = now.getHours();
-        let hoursCount = currentHour >= 15 ? currentHour - 15 + 1 : currentHour + 24 - 15 + 1;
-        for (let i = hoursCount - 1; i >= 0; i--) {
-          const d = new Date(now.getTime() - i * 3600 * 1000);
-          trailingHours.push(this.getHourKey(d, timeZone));
-        }
+      for (let i = hoursCount - 1; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 3600 * 1000);
+        trailingHours.push(this.getHourKey(d, timeZone));
       }
     } else {
       const rangeHours = typeof rangeParam === 'number' ? rangeParam : 24;

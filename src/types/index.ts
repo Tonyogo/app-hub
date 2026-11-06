@@ -1,6 +1,16 @@
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
 export type UpstreamServerType = 'direct' | 'proxy';
+export type NotificationType = 'success' | 'error' | 'warning' | 'info';
+
+export interface AdminNotification {
+  id: string;
+  type: NotificationType;
+  title?: string;
+  message: string;
+  durationMs?: number;
+  timestamp: number;
+}
 
 export interface ModelMappingRule {
   target?: string;

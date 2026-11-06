@@ -1054,8 +1054,14 @@ describe('geminiProxyConverter', () => {
         model: 'gemini-2.5-pro',
         messages: [{ role: 'user', content: 'Search latest Hono release' }],
         tools: [
-          { name: 'Bash', input_schema: { type: 'object', properties: { command: { type: 'string' } } } },
-          { name: 'WebSearch', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
+          {
+            name: 'Bash',
+            input_schema: { type: 'object', properties: { command: { type: 'string' } } },
+          },
+          {
+            name: 'WebSearch',
+            input_schema: { type: 'object', properties: { query: { type: 'string' } } },
+          },
         ],
       };
 
@@ -1090,7 +1096,12 @@ describe('geminiProxyConverter', () => {
               groundingChunks: [
                 { web: { title: 'Hono Docs', uri: 'https://hono.dev/docs' } },
                 { web: { title: 'Duplicate Hono Docs', uri: 'https://hono.dev/docs' } },
-                { web: { title: 'Cloudflare Docs', uri: 'https://developers.cloudflare.com/workers' } },
+                {
+                  web: {
+                    title: 'Cloudflare Docs',
+                    uri: 'https://developers.cloudflare.com/workers',
+                  },
+                },
               ],
             },
           },
@@ -1100,8 +1111,7 @@ describe('geminiProxyConverter', () => {
       const claudeRes = convertGeminiToClaudeResponse(geminiRes, 'gemini-2.5-pro');
       expect(claudeRes.content[0]).toEqual({
         type: 'text',
-        text:
-          'Cloudflare Workers supports Hono.\n\n---\n🔍 **Sources**: [Hono Docs](https://hono.dev/docs) · [Cloudflare Docs](https://developers.cloudflare.com/workers)',
+        text: 'Cloudflare Workers supports Hono.\n\n---\n🔍 **Sources**: [Hono Docs](https://hono.dev/docs) · [Cloudflare Docs](https://developers.cloudflare.com/workers)',
       });
 
       const sseChunk = `data: ${JSON.stringify(geminiRes)}\n\n`;

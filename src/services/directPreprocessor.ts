@@ -1090,10 +1090,7 @@ export class DirectPreprocessor {
         ? [...(modifiedBody.tools as Array<Record<string, unknown>>)]
         : [];
       const hasSearch = currentTools.some(
-        (t) =>
-          t &&
-          typeof t === 'object' &&
-          ('googleSearch' in t || 'google_search' in t)
+        (t) => t && typeof t === 'object' && ('googleSearch' in t || 'google_search' in t)
       );
       if (!hasSearch) {
         currentTools.push({ googleSearch: {} });

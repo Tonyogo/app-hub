@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   CONFIG_TAB_ORDER,
   DEFAULT_PLAYGROUND_MODELS,
@@ -45,5 +47,18 @@ describe('configModalHelpers', () => {
     expect(DEFAULT_PLAYGROUND_MODELS.length).toBeGreaterThanOrEqual(3);
     expect(COMMON_TIMEZONE_OPTIONS.some((tz) => tz.value === 'Asia/Shanghai')).toBe(true);
     expect(COMMON_TIMEZONE_OPTIONS.some((tz) => tz.value === 'UTC')).toBe(true);
+  });
+
+  it('wires enableGoogleSearchGrounding state, dirty check, save payload, and switch in ConfigModal.tsx', () => {
+    const modalPath = path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx');
+    const zhPath = path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts');
+    const enPath = path.resolve(__dirname, '../ui/src/i18n/locales/en.ts');
+
+    const modalCode = fs.readFileSync(modalPath, 'utf-8');
+    const zhCode = fs.readFileSync(zhPath, 'utf-8');
+    expect(modalCode).toContain('enableGoogleSearchGrounding');
+    expect(modalCode).toContain('data-testid="config-enable-google-search-switch"');
+    expect(zhCode).toContain('enableGoogleSearchTitle');
+    expect(fs.readFileSync(enPath, 'utf-8')).toContain('enableGoogleSearchTitle');
   });
 });

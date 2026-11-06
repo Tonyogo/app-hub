@@ -619,6 +619,9 @@ export const en = {
     stripFingerprintsTitle: 'Strip Client Identity Fingerprints',
     stripFingerprintsDesc:
       'Automatically remove Claude billing headers, CLI identity strings, and Git attributions before forwarding.',
+    enableGoogleSearchTitle: 'Enable Gemini Google Search Grounding',
+    enableGoogleSearchDesc:
+      'Automatically inject the native googleSearch tool into Gemini requests for real-time web grounding and source citations.',
     ignoredToolsTitle: 'Filter Client Tool Declarations',
     ignoredToolsDesc:
       'Omit specified tool declarations (e.g. Artifact) before forwarding to prevent unsupported tool calls and save tokens.',

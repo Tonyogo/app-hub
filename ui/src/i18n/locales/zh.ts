@@ -607,6 +607,9 @@ export const zh: Translations = {
     stripFingerprintsTitle: '移除客户端身份指纹',
     stripFingerprintsDesc:
       '转发前自动剥离 Claude 客户端计费头、CLI 身份声明与 Git 署名特征，保持纯净请求上下文。',
+    enableGoogleSearchTitle: '启用 Gemini Google 联网搜索 (Search Grounding)',
+    enableGoogleSearchDesc:
+      '开启后自动为 Gemini 请求注入原生 googleSearch 工具，支持 Claude Code 与客户端实时联网检索并附带来源链接。',
     ignoredToolsTitle: '拦截客户端工具声明',
     ignoredToolsDesc:
       '转发前自动剔除指定工具（如 Artifact），避免上游模型误触发客户端专属工具并节省 Token。',

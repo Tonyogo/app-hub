@@ -216,10 +216,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     });
     expect(envCfg.enableGoogleSearchGrounding).toBe(true);
 
-    const updated = await configManager.updateConfig(
-      {},
-      { enableGoogleSearchGrounding: true }
-    );
+    const updated = await configManager.updateConfig({}, { enableGoogleSearchGrounding: true });
     expect(updated.enableGoogleSearchGrounding).toBe(true);
   });
 

@@ -134,6 +134,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   if (isProxyMode) {
     geminiRequest = geminiProxyConverter.convertClaudeToGeminiRequest(directRequest, {
       isHighEffort: directRequest.output_config?.effort === 'high',
+      enableGoogleSearchGrounding: config.enableGoogleSearchGrounding,
     });
     requestBodyString = JSON.stringify(geminiRequest);
     targetUrl = isStream

@@ -1085,6 +1085,22 @@ export class DirectPreprocessor {
       }
     }
 
+    if (config.enableGoogleSearchGrounding && !rest.startsWith(':countTokens')) {
+      const currentTools: Array<Record<string, unknown>> = Array.isArray(modifiedBody.tools)
+        ? [...(modifiedBody.tools as Array<Record<string, unknown>>)]
+        : [];
+      const hasSearch = currentTools.some(
+        (t) =>
+          t &&
+          typeof t === 'object' &&
+          ('googleSearch' in t || 'google_search' in t)
+      );
+      if (!hasSearch) {
+        currentTools.push({ googleSearch: {} });
+      }
+      modifiedBody.tools = currentTools;
+    }
+
     return {
       targetPath,
       originalModel: rawModel,

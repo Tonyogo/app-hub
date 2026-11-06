@@ -455,4 +455,38 @@ describe('DirectPreprocessor & RequestHelper', () => {
     );
     expect(res.directRequest.output_config).toEqual({ effort: 'high' });
   });
+
+  it('injects { googleSearch: {} } in preprocessGeminiDirectRequest when enableGoogleSearchGrounding is true (except countTokens)', async () => {
+    const baseConfig = await configManager.getConfig();
+    const config = {
+      ...baseConfig,
+      enableGoogleSearchGrounding: true,
+    };
+
+    const genRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] },
+      config
+    );
+    expect(genRes.modifiedBody.tools).toEqual([{ googleSearch: {} }]);
+
+    // Does not duplicate if googleSearch is already present
+    const existingRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:streamGenerateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
+        tools: [{ googleSearch: {} }],
+      },
+      config
+    );
+    expect(existingRes.modifiedBody.tools).toEqual([{ googleSearch: {} }]);
+
+    // Does not inject on :countTokens
+    const countRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:countTokens',
+      { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] },
+      config
+    );
+    expect(countRes.modifiedBody.tools).toBeUndefined();
+  });
 });

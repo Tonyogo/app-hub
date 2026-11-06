@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { BarChart3, RefreshCw, X } from 'lucide-react';
+import { BarChart3, RefreshCw, X, Server } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import {
   extractTopModelsUsage,
@@ -15,6 +15,7 @@ export interface HeaderModelUsageProps {
 
 interface StatsApiResponse {
   timeSeries?: unknown;
+  upstreamServers?: unknown[];
 }
 
 export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, refreshTrigger }) => {
@@ -24,6 +25,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
   const [usageSummary, setUsageSummary] = useState<TopModelsUsageSummary>({
     totalRequests: 0,
     topModels: [],
+    nodeTotals: [],
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -42,7 +44,11 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
       const data: unknown = await res.json();
       if (data && typeof data === 'object' && 'timeSeries' in data) {
         const statsData = data as StatsApiResponse;
-        const summary = extractTopModelsUsage(statsData.timeSeries, 3);
+        const summary = extractTopModelsUsage(
+          statsData.timeSeries,
+          3,
+          Array.isArray(statsData.upstreamServers) ? statsData.upstreamServers : undefined
+        );
         setUsageSummary(summary);
       }
     } catch {
@@ -96,7 +102,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
     };
   }, [isOpen]);
 
-  const { totalRequests, topModels } = usageSummary;
+  const { totalRequests, topModels, nodeTotals } = usageSummary;
 
   const rankBadges = [
     'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
@@ -165,7 +171,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
           role="dialog"
           aria-modal="true"
           data-testid="header-model-usage-popover"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-80 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 shadow-2xl flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 shadow-2xl flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
         >
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-subtle)]">
@@ -201,6 +207,50 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
               </button>
             </div>
           </div>
+
+          {/* Global Node Usage Summary */}
+          {nodeTotals.length > 0 && (
+            <div
+              data-testid="header-node-usage-summary"
+              className="p-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] space-y-1.5"
+            >
+              <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                <Server className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {t('modelUsage.nodeSummaryTitle', '今日节点用量')}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {nodeTotals.map((node) => {
+                  const dotColor = node.isIsolated
+                    ? 'bg-rose-400'
+                    : node.isLegacy
+                      ? 'bg-slate-400'
+                      : 'bg-emerald-400';
+                  return (
+                    <div
+                      key={node.nodeKey}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-input)] dark:bg-white/[0.04] border border-[var(--border-subtle)] text-[11px]"
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
+                      <span
+                        className="text-[var(--text-primary)] font-medium truncate max-w-[140px]"
+                        title={node.nodeName}
+                      >
+                        {node.nodeName}
+                      </span>
+                      <span className="font-mono text-indigo-600 dark:text-indigo-400 tabular-nums font-semibold">
+                        {node.requests.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-[var(--text-secondary)]">
+                        {t('modelUsage.callsUnit', '次')}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Model Breakdown List */}
           {topModels.length === 0 ? (
@@ -260,6 +310,45 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
                         <span className="font-mono tabular-nums">{sharePercent.toFixed(1)}%</span>
                       </div>
                     </div>
+
+                    {/* Per-Model Node Breakdown */}
+                    {item.nodes && item.nodes.length > 0 && (
+                      <div
+                        data-testid="header-model-nodes"
+                        className="pt-1.5 border-t border-[var(--border-subtle)]/60 flex flex-wrap items-center gap-1.5"
+                      >
+                        <span className="text-[10px] text-[var(--text-secondary)] font-medium">
+                          {t('modelUsage.modelNodesLabel', '节点分布')}:
+                        </span>
+                        {item.nodes.map((node) => {
+                          const dotColor = node.isIsolated
+                            ? 'bg-rose-400'
+                            : node.isLegacy
+                              ? 'bg-slate-400'
+                              : 'bg-emerald-400';
+                          return (
+                            <div
+                              key={node.nodeKey}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-input)]/80 dark:bg-white/[0.03] border border-[var(--border-subtle)] text-[10px]"
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
+                              <span
+                                className="text-[var(--text-primary)] font-medium truncate max-w-[120px]"
+                                title={node.nodeName}
+                              >
+                                {node.nodeName}
+                              </span>
+                              <span className="font-mono text-indigo-600 dark:text-indigo-400 tabular-nums font-semibold">
+                                {node.requests.toLocaleString()}
+                              </span>
+                              <span className="text-[9px] text-[var(--text-secondary)]">
+                                {t('modelUsage.callsUnit', '次')}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}

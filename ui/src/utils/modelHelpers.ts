@@ -482,8 +482,7 @@ export function extractTopModelsUsage(
         n.requests > 0 ? Math.round(((n.requests - n.error) / n.requests) * 1000) / 10 : 100;
       const percentage =
         totalNodeRequests > 0 ? Math.round((n.requests / totalNodeRequests) * 1000) / 10 : 0;
-      const avgLatency =
-        n.durationCount > 0 ? Math.round(n.totalDuration / n.durationCount) : 0;
+      const avgLatency = n.durationCount > 0 ? Math.round(n.totalDuration / n.durationCount) : 0;
 
       return {
         nodeKey: n.nodeKey,

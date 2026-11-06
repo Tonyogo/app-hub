@@ -865,6 +865,8 @@ export const en = {
     callsUnit: 'reqs',
     noUsageToday: 'No model requests recorded today',
     refresh: 'Refresh stats',
+    nodeSummaryTitle: "Today's Node Usage",
+    modelNodesLabel: 'Nodes',
   },
   groupChat: {
     title: 'Multi-Agent Roundtable',

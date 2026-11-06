@@ -842,6 +842,8 @@ export const zh: Translations = {
     callsUnit: '次',
     noUsageToday: '今日暂无模型调用记录',
     refresh: '刷新统计',
+    nodeSummaryTitle: '今日节点用量',
+    modelNodesLabel: '节点分布',
   },
   groupChat: {
     title: '多 Agent 圆桌群聊',

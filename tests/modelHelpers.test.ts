@@ -184,21 +184,25 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
     const summary = extractTopModelsUsage(timeSeries, 3, upstreamServers);
     expect(summary.totalRequests).toBe(130);
     expect(summary.topModels).toHaveLength(2);
-    expect(summary.topModels[0]?.nodes?.map((n) => ({
-      nodeKey: n.nodeKey,
-      nodeName: n.nodeName,
-      requests: n.requests,
-    }))).toEqual([
+    expect(
+      summary.topModels[0]?.nodes?.map((n) => ({
+        nodeKey: n.nodeKey,
+        nodeName: n.nodeName,
+        requests: n.requests,
+      }))
+    ).toEqual([
       { nodeKey: 'node_0', nodeName: '香港主节点', requests: 60 },
       { nodeKey: 'node_1', nodeName: '美国备用节点', requests: 20 },
     ]);
 
-    expect(summary.nodeTotals.map((n) => ({
-      nodeKey: n.nodeKey,
-      nodeName: n.nodeName,
-      requests: n.requests,
-      isIsolated: n.isIsolated,
-    }))).toEqual([
+    expect(
+      summary.nodeTotals.map((n) => ({
+        nodeKey: n.nodeKey,
+        nodeName: n.nodeName,
+        requests: n.requests,
+        isIsolated: n.isIsolated,
+      }))
+    ).toEqual([
       { nodeKey: 'node_0', nodeName: '香港主节点', requests: 75, isIsolated: false },
       { nodeKey: 'node_1', nodeName: '美国备用节点', requests: 55, isIsolated: true },
     ]);
@@ -244,10 +248,25 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     expect(appContent).toContain('<HeaderModelUsage');
   });
 
-  it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys', () => {
+  it('ui/src/components/HeaderModelUsage.tsx passes upstreamServers and renders node usage summary and per-model node counts', () => {
+    const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
+    expect(headerModelUsageCode).toContain('statsData.upstreamServers');
+    expect(headerModelUsageCode).toContain('data-testid="header-node-usage-summary"');
+    expect(headerModelUsageCode).toContain('data-testid="header-model-nodes"');
+    expect(headerModelUsageCode).toContain('nodeTotals');
+  });
+
+  it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys including node usage labels', () => {
     const zhContent = fs.readFileSync(zhPath, 'utf-8');
     const enContent = fs.readFileSync(enPath, 'utf-8');
-    for (const key of ['todayTop3Title', 'todayShort', 'totalCalls', 'noUsageToday']) {
+    for (const key of [
+      'todayTop3Title',
+      'todayShort',
+      'totalCalls',
+      'noUsageToday',
+      'nodeSummaryTitle',
+      'modelNodesLabel',
+    ]) {
       expect(zhContent).toContain(key);
       expect(enContent).toContain(key);
     }

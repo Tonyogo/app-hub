@@ -422,4 +422,20 @@ adminRoutes.get('/notify/stream', (c) => {
   });
 });
 
+adminRoutes.get('/notifications', async (c) => {
+  const notifications = await notificationHub.listAll(c.env);
+  return c.json({ notifications });
+});
+
+adminRoutes.delete('/notifications', async (c) => {
+  await notificationHub.clearAll(c.env);
+  return c.json({ success: true });
+});
+
+adminRoutes.delete('/notifications/:id', async (c) => {
+  const id = c.req.param('id');
+  const result = await notificationHub.deleteById(c.env, id);
+  return c.json({ success: true, ...result });
+});
+
 export default adminRoutes;

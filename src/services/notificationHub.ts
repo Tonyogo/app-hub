@@ -1,6 +1,6 @@
 import { AdminNotification, Env, NotificationType } from '../types';
 
-export const MAX_STORED_NOTIFICATIONS = 30;
+export const MAX_STORED_NOTIFICATIONS = 50;
 export const KV_NOTIFICATIONS_KEY = 'admin_notifications';
 
 export function validateAndBuildNotification(
@@ -130,31 +130,96 @@ export class NotificationHub {
     return notification;
   }
 
-  async listSince(env: Env | undefined, sinceTimestamp: number): Promise<AdminNotification[]> {
-    let notifications = this.memoryBuffer;
-
+  private async loadAllMerged(env: Env | undefined): Promise<AdminNotification[]> {
+    let kvItems: AdminNotification[] = [];
     if (env?.CONFIG_KV) {
       const now = Date.now();
       if (this.kvCache && now - this.kvCache.timestamp < this.KV_CACHE_TTL_MS) {
-        notifications = this.kvCache.notifications;
+        kvItems = this.kvCache.notifications;
       } else {
         try {
           const raw = await env.CONFIG_KV.get(KV_NOTIFICATIONS_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
-              notifications = parsed;
-              this.kvCache = { timestamp: now, notifications };
+              kvItems = parsed;
+              this.kvCache = { timestamp: now, notifications: kvItems };
             }
           } else {
             this.kvCache = { timestamp: now, notifications: [...this.memoryBuffer] };
+            kvItems = this.memoryBuffer;
           }
         } catch {
-          notifications = this.memoryBuffer;
+          kvItems = this.memoryBuffer;
         }
+      }
+    } else {
+      kvItems = this.memoryBuffer;
+    }
+
+    const map = new Map<string, AdminNotification>();
+    for (const item of kvItems) {
+      if (item && item.id) {
+        map.set(item.id, item);
+      }
+    }
+    for (const item of this.memoryBuffer) {
+      if (item && item.id) {
+        map.set(item.id, item);
       }
     }
 
+    return Array.from(map.values());
+  }
+
+  async listAll(env: Env | undefined): Promise<AdminNotification[]> {
+    const all = await this.loadAllMerged(env);
+    return all
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, MAX_STORED_NOTIFICATIONS);
+  }
+
+  async deleteById(
+    env: Env | undefined,
+    id: string
+  ): Promise<{ deleted: boolean; remaining: number }> {
+    const all = await this.loadAllMerged(env);
+    const initialCount = all.length;
+    const remainingItems = all.filter((n) => n.id !== id);
+    const deleted = remainingItems.length < initialCount;
+
+    this.memoryBuffer = this.memoryBuffer.filter((n) => n.id !== id);
+    const sortedRemaining = remainingItems.sort((a, b) => a.timestamp - b.timestamp);
+    this.kvCache = { timestamp: Date.now(), notifications: sortedRemaining };
+
+    if (env?.CONFIG_KV) {
+      try {
+        await env.CONFIG_KV.put(KV_NOTIFICATIONS_KEY, JSON.stringify(sortedRemaining));
+      } catch (err) {
+        console.warn('Failed to update admin notifications in CONFIG_KV:', err);
+      }
+    }
+
+    return {
+      deleted,
+      remaining: sortedRemaining.length,
+    };
+  }
+
+  async clearAll(env: Env | undefined): Promise<void> {
+    this.memoryBuffer = [];
+    this.kvCache = { timestamp: Date.now(), notifications: [] };
+    if (env?.CONFIG_KV) {
+      try {
+        await env.CONFIG_KV.put(KV_NOTIFICATIONS_KEY, JSON.stringify([]));
+      } catch (err) {
+        console.warn('Failed to clear admin notifications in CONFIG_KV:', err);
+      }
+    }
+  }
+
+  async listSince(env: Env | undefined, sinceTimestamp: number): Promise<AdminNotification[]> {
+    const notifications = await this.loadAllMerged(env);
     return notifications
       .filter((n) => n.timestamp > sinceTimestamp)
       .sort((a, b) => a.timestamp - b.timestamp);

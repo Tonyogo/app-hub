@@ -215,4 +215,90 @@ describe('NotificationHub service', () => {
     abortController.abort();
     await reader.cancel();
   });
+
+  it('supports listing history newest-first, deleting a single notification by id, and clearing all notifications', async () => {
+    const { default: app } = await import('../src/index');
+    const kvStore = new Map<string, string>();
+    const env: Env = {
+      ADMIN_SECRET_KEY: 'secret-123',
+      CONFIG_KV: {
+        get: async (k: string) => kvStore.get(k) ?? null,
+        put: async (k: string, v: string) => {
+          kvStore.set(k, v);
+        },
+        delete: async (k: string) => {
+          kvStore.delete(k);
+        },
+      } as unknown as KVNamespace,
+    };
+
+    const n1 = validateAndBuildNotification({ title: 'T1', message: 'First' }, 1000);
+    const n2 = validateAndBuildNotification({ title: 'T2', message: 'Second' }, 2000);
+    const n3 = validateAndBuildNotification({ title: 'T3', message: 'Third' }, 3000);
+    if (!n1.ok || !n2.ok || !n3.ok) throw new Error('Failed to build test notifications');
+
+    await notificationHub.publish(env, n1.notification);
+    await notificationHub.publish(env, n2.notification);
+    await notificationHub.publish(env, n3.notification);
+
+    // 1. GET /api/admin/notifications returns newest-first
+    const listRes = await app.fetch(
+      new Request('http://localhost/api/admin/notifications', {
+        headers: { 'x-admin-key': 'secret-123' },
+      }),
+      env
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { notifications: Array<{ id: string; message: string }> };
+    expect(listBody.notifications.map((n) => n.message)).toEqual(['Third', 'Second', 'First']);
+
+    // 2. DELETE /api/admin/notifications/:id removes the specified item
+    const delRes = await app.fetch(
+      new Request(`http://localhost/api/admin/notifications/${encodeURIComponent(n2.notification.id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': 'secret-123' },
+      }),
+      env
+    );
+    expect(delRes.status).toBe(200);
+    expect(await delRes.json()).toEqual({
+      success: true,
+      deleted: true,
+      remaining: 2,
+    });
+
+    // Deleting non-existent ID returns deleted: false
+    const delMissingRes = await app.fetch(
+      new Request('http://localhost/api/admin/notifications/non-existent-id', {
+        method: 'DELETE',
+        headers: { 'x-admin-key': 'secret-123' },
+      }),
+      env
+    );
+    expect(await delMissingRes.json()).toEqual({
+      success: true,
+      deleted: false,
+      remaining: 2,
+    });
+
+    // 3. DELETE /api/admin/notifications clears all
+    const clearRes = await app.fetch(
+      new Request('http://localhost/api/admin/notifications', {
+        method: 'DELETE',
+        headers: { 'x-admin-key': 'secret-123' },
+      }),
+      env
+    );
+    expect(clearRes.status).toBe(200);
+    expect(await clearRes.json()).toEqual({ success: true });
+
+    const afterClearRes = await app.fetch(
+      new Request('http://localhost/api/admin/notifications', {
+        headers: { 'x-admin-key': 'secret-123' },
+      }),
+      env
+    );
+    const afterClearBody = (await afterClearRes.json()) as { notifications: unknown[] };
+    expect(afterClearBody.notifications).toEqual([]);
+  });
 });

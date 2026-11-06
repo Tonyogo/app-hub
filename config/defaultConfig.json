@@ -6,6 +6,7 @@
   "enableTransactionLogs": true,
   "logRetentionDays": 7,
   "stripSystemFingerprints": true,
+  "enableGoogleSearchGrounding": false,
   "customSystemInstruction": "",
   "countTokensModel": "gemini-flash-lite-latest",
   "upstreamServers": [

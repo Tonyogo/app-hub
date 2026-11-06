@@ -418,6 +418,17 @@ export class ConfigManager {
           ? env.STRIP_SYSTEM_FINGERPRINTS !== 'false'
           : defaultStripFingerprints;
 
+    const defaultEnableSearchGrounding =
+      defaultConfigJson.enableGoogleSearchGrounding !== undefined
+        ? Boolean(defaultConfigJson.enableGoogleSearchGrounding)
+        : false;
+    const enableGoogleSearchGrounding =
+      overrides.enableGoogleSearchGrounding !== undefined
+        ? Boolean(overrides.enableGoogleSearchGrounding)
+        : env?.ENABLE_GOOGLE_SEARCH_GROUNDING !== undefined
+          ? env.ENABLE_GOOGLE_SEARCH_GROUNDING === 'true'
+          : defaultEnableSearchGrounding;
+
     const customSystemInstruction =
       overrides.customSystemInstruction !== undefined
         ? String(overrides.customSystemInstruction)
@@ -501,6 +512,7 @@ export class ConfigManager {
       modelMappings: activeModelMappings,
       upstreamServers,
       stripSystemFingerprints,
+      enableGoogleSearchGrounding,
       customSystemInstruction,
       ephemeralUserMessages,
       ephemeralSystemMessages,

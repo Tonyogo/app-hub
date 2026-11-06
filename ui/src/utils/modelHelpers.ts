@@ -378,6 +378,7 @@ export function aggregateModelStats(
 export interface TopModelsUsageSummary {
   totalRequests: number;
   topModels: ModelStatItem[];
+  nodeTotals: ModelNodeStatItem[];
 }
 
 /**
@@ -401,20 +402,110 @@ export function formatCompactModelLabel(modelName: string): string {
 }
 
 /**
- * Extracts the top N models sorted by request count from stats timeSeries.
+ * Extracts the top N models sorted by request count from stats timeSeries,
+ * resolves upstream node names, and computes cross-model node totals.
  */
 export function extractTopModelsUsage(
   timeSeries: unknown,
-  topN: number = 3
+  topN: number = 3,
+  upstreamServers?: unknown[]
 ): TopModelsUsageSummary {
   if (!Array.isArray(timeSeries) || timeSeries.length === 0) {
-    return { totalRequests: 0, topModels: [] };
+    return { totalRequests: 0, topModels: [], nodeTotals: [] };
   }
-  const aggregated = aggregateModelStats(timeSeries as Parameters<typeof aggregateModelStats>[0]);
-  const topModels = aggregated.list.filter((item) => item.requests > 0).slice(0, Math.max(1, topN));
+  const aggregated = aggregateModelStats(
+    timeSeries as Parameters<typeof aggregateModelStats>[0],
+    Array.isArray(upstreamServers) ? upstreamServers : undefined
+  );
+  const topModels = aggregated.list
+    .filter((item) => item.requests > 0)
+    .slice(0, Math.max(1, topN))
+    .map((item) => ({
+      ...item,
+      nodes: (item.nodes || []).filter((n) => n.requests > 0),
+    }));
+
+  const nodeMap = new Map<
+    string,
+    {
+      nodeKey: string;
+      nodeName: string;
+      url?: string;
+      type?: string;
+      weight?: number;
+      isIsolated?: boolean;
+      isLegacy?: boolean;
+      requests: number;
+      success: number;
+      error: number;
+      totalDuration: number;
+      durationCount: number;
+    }
+  >();
+
+  aggregated.list.forEach((item) => {
+    (item.nodes || []).forEach((n) => {
+      let acc = nodeMap.get(n.nodeKey);
+      if (!acc) {
+        acc = {
+          nodeKey: n.nodeKey,
+          nodeName: n.nodeName,
+          url: n.url,
+          type: n.type,
+          weight: n.weight,
+          isIsolated: n.isIsolated,
+          isLegacy: n.isLegacy,
+          requests: 0,
+          success: 0,
+          error: 0,
+          totalDuration: 0,
+          durationCount: 0,
+        };
+        nodeMap.set(n.nodeKey, acc);
+      }
+      acc.requests += n.requests;
+      acc.success += n.success;
+      acc.error += n.error;
+      if (n.avgLatency > 0 && n.requests > 0) {
+        acc.totalDuration += n.avgLatency * n.requests;
+        acc.durationCount += n.requests;
+      }
+    });
+  });
+
+  const totalNodeRequests = Array.from(nodeMap.values()).reduce((sum, n) => sum + n.requests, 0);
+
+  const nodeTotals: ModelNodeStatItem[] = Array.from(nodeMap.values())
+    .filter((n) => n.requests > 0)
+    .map((n) => {
+      const successRate =
+        n.requests > 0 ? Math.round(((n.requests - n.error) / n.requests) * 1000) / 10 : 100;
+      const percentage =
+        totalNodeRequests > 0 ? Math.round((n.requests / totalNodeRequests) * 1000) / 10 : 0;
+      const avgLatency =
+        n.durationCount > 0 ? Math.round(n.totalDuration / n.durationCount) : 0;
+
+      return {
+        nodeKey: n.nodeKey,
+        nodeName: n.nodeName,
+        url: n.url,
+        type: n.type,
+        weight: n.weight,
+        isIsolated: n.isIsolated,
+        isLegacy: n.isLegacy,
+        requests: n.requests,
+        success: n.success,
+        error: n.error,
+        successRate,
+        percentage,
+        avgLatency,
+      };
+    })
+    .sort((a, b) => b.requests - a.requests);
 
   return {
     totalRequests: aggregated.totalRequests,
     topModels,
+    nodeTotals,
   };
 }

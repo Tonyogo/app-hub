@@ -156,9 +156,65 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
     ]);
   });
 
+  it('extracts top 3 models, resolves upstream node names, and aggregates nodeTotals sorted by requests descending', () => {
+    const upstreamServers = [
+      { index: 0, name: '香港主节点', url: 'https://hk.example.com', isIsolated: false },
+      { index: 1, name: '美国备用节点', url: 'https://us.example.com', isIsolated: true },
+    ];
+
+    const timeSeries = [
+      {
+        models: {
+          'gemini-3.8-flash-high': 80,
+          'gemini-4-argon': 50,
+        },
+        modelNodes: {
+          'gemini-3.8-flash-high': {
+            node_0: { requests: 60, success: 60, error: 0, totalDuration: 6000, durationCount: 60 },
+            node_1: { requests: 20, success: 19, error: 1, totalDuration: 4000, durationCount: 19 },
+          },
+          'gemini-4-argon': {
+            node_0: { requests: 15, success: 15, error: 0, totalDuration: 3000, durationCount: 15 },
+            node_1: { requests: 35, success: 35, error: 0, totalDuration: 7000, durationCount: 35 },
+          },
+        },
+      },
+    ];
+
+    const summary = extractTopModelsUsage(timeSeries, 3, upstreamServers);
+    expect(summary.totalRequests).toBe(130);
+    expect(summary.topModels).toHaveLength(2);
+    expect(summary.topModels[0]?.nodes?.map((n) => ({
+      nodeKey: n.nodeKey,
+      nodeName: n.nodeName,
+      requests: n.requests,
+    }))).toEqual([
+      { nodeKey: 'node_0', nodeName: '香港主节点', requests: 60 },
+      { nodeKey: 'node_1', nodeName: '美国备用节点', requests: 20 },
+    ]);
+
+    expect(summary.nodeTotals.map((n) => ({
+      nodeKey: n.nodeKey,
+      nodeName: n.nodeName,
+      requests: n.requests,
+      isIsolated: n.isIsolated,
+    }))).toEqual([
+      { nodeKey: 'node_0', nodeName: '香港主节点', requests: 75, isIsolated: false },
+      { nodeKey: 'node_1', nodeName: '美国备用节点', requests: 55, isIsolated: true },
+    ]);
+  });
+
   it('safely handles empty or non-array timeSeries input', () => {
-    expect(extractTopModelsUsage(null)).toEqual({ totalRequests: 0, topModels: [] });
-    expect(extractTopModelsUsage([])).toEqual({ totalRequests: 0, topModels: [] });
+    expect(extractTopModelsUsage(null)).toEqual({
+      totalRequests: 0,
+      topModels: [],
+      nodeTotals: [],
+    });
+    expect(extractTopModelsUsage([])).toEqual({
+      totalRequests: 0,
+      topModels: [],
+      nodeTotals: [],
+    });
   });
 });
 

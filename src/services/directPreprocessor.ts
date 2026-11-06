@@ -705,7 +705,8 @@ export class DirectPreprocessor {
       if (!hasGoogleSearch) {
         toolsList.push({
           name: 'googleSearch',
-          description: 'Google Search',
+          description:
+            'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
           input_schema: {
             type: 'object',
             properties: {},

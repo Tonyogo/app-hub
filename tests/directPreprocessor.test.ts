@@ -508,7 +508,8 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(resNoTools.directRequest.tools).toEqual([
       {
         name: 'googleSearch',
-        description: 'Google Search',
+        description:
+          'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
         input_schema: {
           type: 'object',
           properties: {},
@@ -535,7 +536,8 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(resWithTools.directRequest.tools?.[0]?.name).toBe('Bash');
     expect(resWithTools.directRequest.tools?.[1]).toEqual({
       name: 'googleSearch',
-      description: 'Google Search',
+      description:
+        'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
       input_schema: {
         type: 'object',
         properties: {},

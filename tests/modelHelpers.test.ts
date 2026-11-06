@@ -248,12 +248,15 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     expect(appContent).toContain('<HeaderModelUsage');
   });
 
-  it('ui/src/components/HeaderModelUsage.tsx passes upstreamServers and renders node usage summary and per-model node counts', () => {
+  it('ui/src/components/HeaderModelUsage.tsx renders simplified model cards with upstream node capsules and without global node summary or percentages', () => {
     const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
     expect(headerModelUsageCode).toContain('statsData.upstreamServers');
-    expect(headerModelUsageCode).toContain('data-testid="header-node-usage-summary"');
     expect(headerModelUsageCode).toContain('data-testid="header-model-nodes"');
-    expect(headerModelUsageCode).toContain('nodeTotals');
+    expect(headerModelUsageCode).toContain(
+      'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+    );
+    expect(headerModelUsageCode).not.toContain('data-testid="header-node-usage-summary"');
+    expect(headerModelUsageCode).not.toContain('sharePercent');
   });
 
   it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys including node usage labels', () => {

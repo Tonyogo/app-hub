@@ -489,4 +489,69 @@ describe('DirectPreprocessor & RequestHelper', () => {
     );
     expect(countRes.modifiedBody.tools).toBeUndefined();
   });
+
+  it('injects Claude-compliant googleSearch tool in preprocessClaudeDirectRequest when enableGoogleSearchGrounding is true (except isCountTokens)', async () => {
+    const baseConfig = await configManager.getConfig();
+    const config = {
+      ...baseConfig,
+      enableGoogleSearchGrounding: true,
+    };
+
+    // 1. Injects when tools is undefined
+    const resNoTools = directPreprocessor.preprocessClaudeDirectRequest(
+      {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Hello' }],
+      },
+      config
+    );
+    expect(resNoTools.directRequest.tools).toEqual([
+      {
+        name: 'googleSearch',
+        description: 'Google Search',
+        input_schema: {
+          type: 'object',
+          properties: {},
+        },
+      },
+    ]);
+
+    // 2. Appends alongside existing client tools without duplicating
+    const resWithTools = directPreprocessor.preprocessClaudeDirectRequest(
+      {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Hello' }],
+        tools: [
+          {
+            name: 'Bash',
+            description: 'Run bash',
+            input_schema: { type: 'object', properties: { command: { type: 'string' } } },
+          },
+        ],
+      },
+      config
+    );
+    expect(resWithTools.directRequest.tools).toHaveLength(2);
+    expect(resWithTools.directRequest.tools?.[0]?.name).toBe('Bash');
+    expect(resWithTools.directRequest.tools?.[1]).toEqual({
+      name: 'googleSearch',
+      description: 'Google Search',
+      input_schema: {
+        type: 'object',
+        properties: {},
+      },
+    });
+
+    // 3. Does not inject when isCountTokens is true
+    const resCountTokens = directPreprocessor.preprocessClaudeDirectRequest(
+      {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Hello' }],
+      },
+      config,
+      undefined,
+      { isCountTokens: true }
+    );
+    expect(resCountTokens.directRequest.tools).toBeUndefined();
+  });
 });

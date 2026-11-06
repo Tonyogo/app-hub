@@ -687,6 +687,34 @@ export class DirectPreprocessor {
       directRequest.tools = this.cleanClaudeTools(directRequest.tools);
     }
 
+    if (config.enableGoogleSearchGrounding && !options?.isCountTokens) {
+      const toolsList: ClaudeTool[] = Array.isArray(directRequest.tools)
+        ? [...directRequest.tools]
+        : [];
+      const hasGoogleSearch = toolsList.some((tool) => {
+        if (!tool || typeof tool !== 'object') return false;
+        const tName = typeof tool.name === 'string' ? tool.name.trim().toLowerCase() : '';
+        const tType = typeof tool.type === 'string' ? tool.type.trim().toLowerCase() : '';
+        return (
+          tName === 'googlesearch' ||
+          tName === 'google_search' ||
+          tType === 'googlesearch' ||
+          tType === 'google_search'
+        );
+      });
+      if (!hasGoogleSearch) {
+        toolsList.push({
+          name: 'googleSearch',
+          description: 'Google Search',
+          input_schema: {
+            type: 'object',
+            properties: {},
+          },
+        });
+      }
+      directRequest.tools = toolsList;
+    }
+
     return {
       directRequest,
       cleanModelName,

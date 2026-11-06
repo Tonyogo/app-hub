@@ -856,7 +856,11 @@ export function convertClaudeToGeminiRequest(
         toolType.startsWith('web_search') ||
         toolName.startsWith('web_search') ||
         toolType.startsWith('image_search') ||
-        toolName.startsWith('image_search')
+        toolName.startsWith('image_search') ||
+        toolType === 'googlesearch' ||
+        toolName === 'googlesearch' ||
+        toolType === 'google_search' ||
+        toolName === 'google_search'
       ) {
         if (!serverTools.some((st) => st.googleSearch)) {
           serverTools.push({ googleSearch: {} });

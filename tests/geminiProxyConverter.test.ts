@@ -1080,6 +1080,21 @@ describe('geminiProxyConverter', () => {
       });
       expect(gemReq2.tools).toEqual([{ googleSearch: {} }]);
       expect(gemReq2.toolConfig?.includeServerSideToolInvocations).toBe(true);
+
+      const reqWithGoogleSearchTool: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'Search news' }],
+        tools: [
+          {
+            name: 'googleSearch',
+            description: 'Google Search',
+            input_schema: { type: 'object', properties: {} },
+          },
+        ],
+      };
+      const gemReq3 = convertClaudeToGeminiRequest(reqWithGoogleSearchTool);
+      expect(gemReq3.tools).toEqual([{ googleSearch: {} }]);
+      expect(gemReq3.toolConfig?.includeServerSideToolInvocations).toBe(true);
     });
 
     it('appends deduplicated grounding sources markdown in non-streaming and streaming Claude responses', async () => {

@@ -99,3 +99,67 @@ export function enqueueToast(
 export function removeToastById(queue: ReadonlyArray<ToastItem>, id: string): ToastItem[] {
   return queue.filter((item) => item.id !== id);
 }
+
+export interface ParsedIncomingNotification {
+  id?: string;
+  type: ToastType;
+  message: string;
+  durationMs?: number;
+  timestamp?: number;
+}
+
+/**
+ * Validates and normalizes incoming notification payloads from SSE or postMessage.
+ * Formats optional title prefix as 【title】message without duplication.
+ */
+export function parseIncomingNotification(raw: unknown): ParsedIncomingNotification | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const rawMsg = record.message ?? record.text ?? record.content;
+  const normalizedMsg = normalizeToastMessage(rawMsg);
+  if (!normalizedMsg) {
+    return null;
+  }
+
+  const type: ToastType =
+    record.type === 'success' ||
+    record.type === 'error' ||
+    record.type === 'warning' ||
+    record.type === 'info'
+      ? record.type
+      : 'info';
+
+  let finalMessage = normalizedMsg;
+  if (typeof record.title === 'string' && record.title.trim()) {
+    const titlePrefix = `【${record.title.trim()}】`;
+    if (!finalMessage.startsWith(titlePrefix)) {
+      finalMessage = `${titlePrefix}${finalMessage}`;
+    }
+  }
+
+  return {
+    ...(typeof record.id === 'string' ? { id: record.id } : {}),
+    type,
+    message: finalMessage,
+    ...(typeof record.durationMs === 'number' && Number.isFinite(record.durationMs)
+      ? { durationMs: resolveToastDuration(type, record.durationMs) }
+      : {}),
+    ...(typeof record.timestamp === 'number' && Number.isFinite(record.timestamp)
+      ? { timestamp: record.timestamp }
+      : {}),
+  };
+}
+
+/**
+ * Constructs the SSE notification stream URL with cursor timestamp and optional admin_key query param.
+ */
+export function buildNotifyStreamUrl(adminKey?: string, since: number = Date.now()): string {
+  const base = `/api/admin/notify/stream?since=${Math.floor(since)}`;
+  if (adminKey && adminKey.trim()) {
+    return `${base}&admin_key=${encodeURIComponent(adminKey.trim())}`;
+  }
+  return base;
+}

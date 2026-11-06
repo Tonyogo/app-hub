@@ -64,10 +64,7 @@ export class NotificationHub {
     this.kvCache = null;
   }
 
-  async publish(
-    env: Env | undefined,
-    notification: AdminNotification
-  ): Promise<AdminNotification> {
+  async publish(env: Env | undefined, notification: AdminNotification): Promise<AdminNotification> {
     // 1. In-memory buffer update
     this.memoryBuffer.push(notification);
     if (this.memoryBuffer.length > MAX_STORED_NOTIFICATIONS) {
@@ -125,10 +122,7 @@ export class NotificationHub {
     return notification;
   }
 
-  async listSince(
-    env: Env | undefined,
-    sinceTimestamp: number
-  ): Promise<AdminNotification[]> {
+  async listSince(env: Env | undefined, sinceTimestamp: number): Promise<AdminNotification[]> {
     let notifications = this.memoryBuffer;
 
     if (env?.CONFIG_KV) {

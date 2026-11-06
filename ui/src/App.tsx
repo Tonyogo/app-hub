@@ -50,6 +50,8 @@ import { EffortSelector, EffortLevel, EffortModelMappings } from './components/E
 import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
+import { useToast } from './components/ToastContext';
+import { buildNotifyStreamUrl, parseIncomingNotification } from './utils/toastHelpers';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -87,6 +89,8 @@ const GITHUB_REPO_URL = 'https://github.com/Tonyogo/app-hub';
 
 export default function App() {
   const { t, lang, setLang } = useTranslation();
+  const toast = useToast();
+  const lastNotifyTimestampRef = useRef<number>(Date.now());
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
     if (
@@ -255,6 +259,38 @@ export default function App() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, []);
+
+  // Live admin notification SSE stream
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined' || typeof EventSource === 'undefined') {
+      return;
+    }
+
+    const streamUrl = buildNotifyStreamUrl(adminKey, lastNotifyTimestampRef.current);
+    const es = new EventSource(streamUrl);
+
+    es.addEventListener('notification', (event: Event) => {
+      try {
+        const rawData = (event as MessageEvent).data;
+        if (typeof rawData !== 'string') return;
+        const rawJson: unknown = JSON.parse(rawData);
+        const parsed = parseIncomingNotification(rawJson);
+        if (parsed) {
+          lastNotifyTimestampRef.current = Math.max(
+            lastNotifyTimestampRef.current,
+            parsed.timestamp || Date.now()
+          );
+          toast.showToast(parsed.type, parsed.message, parsed.durationMs);
+        }
+      } catch {
+        // Ignore unparseable notification events
+      }
+    });
+
+    return () => {
+      es.close();
+    };
+  }, [isAuthenticated, adminKey, toast]);
 
   // Guard against mobile root viewport displacement and auto-zoom (e.g. soft keyboard or child focus scrolling window)
   useEffect(() => {

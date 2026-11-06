@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
-import { ToastType, ToastItem, enqueueToast, removeToastById } from '../utils/toastHelpers';
+import {
+  ToastType,
+  ToastItem,
+  enqueueToast,
+  removeToastById,
+  parseIncomingNotification,
+} from '../utils/toastHelpers';
 
 export interface ToastContextValue {
   toasts: ToastItem[];
@@ -125,6 +131,28 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [showToast]
   );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleMessage = (event: MessageEvent<unknown>) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      const record = data as Record<string, unknown>;
+      if (record.type === 'APP_HUB_TOAST') {
+        const payload = record.payload ?? record;
+        const parsed = parseIncomingNotification(payload);
+        if (parsed) {
+          showToast(parsed.type, parsed.message, parsed.durationMs);
+        }
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [showToast]);
 
   const contextValue = useMemo<ToastContextValue>(
     () => ({

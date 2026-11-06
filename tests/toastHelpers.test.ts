@@ -6,6 +6,8 @@ import {
   resolveToastDuration,
   enqueueToast,
   removeToastById,
+  parseIncomingNotification,
+  buildNotifyStreamUrl,
   type ToastItem,
 } from '../ui/src/utils/toastHelpers';
 
@@ -82,5 +84,48 @@ describe('toastHelpers', () => {
 
     const afterRemove = removeToastById(queue, 'id-4');
     expect(afterRemove.map((item) => item.id)).toEqual(['id-3', 'id-5', 'id-6']);
+  });
+
+  it('parseIncomingNotification formats optional title prefix, normalizes type, and rejects empty payloads', () => {
+    expect(
+      parseIncomingNotification({
+        id: 'n-1',
+        type: 'warning',
+        title: '额度预警',
+        message: '主节点 Gemini API 每日调用配额已使用 85%',
+        durationMs: 5000,
+        timestamp: 1730900000000,
+      })
+    ).toEqual({
+      id: 'n-1',
+      type: 'warning',
+      message: '【额度预警】主节点 Gemini API 每日调用配额已使用 85%',
+      durationMs: 5000,
+      timestamp: 1730900000000,
+    });
+
+    // Does not double-prefix if message already starts with 【title】
+    expect(
+      parseIncomingNotification({
+        type: 'info',
+        title: '系统',
+        message: '【系统】已完成同步',
+      })
+    ).toEqual({
+      type: 'info',
+      message: '【系统】已完成同步',
+    });
+
+    expect(parseIncomingNotification({ message: '   ' })).toBeNull();
+    expect(parseIncomingNotification(null)).toBeNull();
+  });
+
+  it('buildNotifyStreamUrl encodes admin_key and since query parameters', () => {
+    expect(buildNotifyStreamUrl('my secret+key', 1730900000000)).toBe(
+      '/api/admin/notify/stream?since=1730900000000&admin_key=my%20secret%2Bkey'
+    );
+    expect(buildNotifyStreamUrl('', 1730900000000)).toBe(
+      '/api/admin/notify/stream?since=1730900000000'
+    );
   });
 });

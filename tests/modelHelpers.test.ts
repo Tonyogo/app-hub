@@ -275,3 +275,20 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     }
   });
 });
+
+describe('chartHelpers - formatThroughput', () => {
+  it('calculates throughput for "today" based on PST (UTC-8) elapsed hours', async () => {
+    const { formatThroughput } = await import('../ui/src/utils/chartHelpers');
+    const { vi } = await import('vitest');
+
+    // 08:30 UTC -> 00:30 PST (0.5 hours elapsed in PST, clamped to min 1 hour)
+    vi.setSystemTime(new Date('2026-11-06T08:30:00.000Z'));
+    expect(formatThroughput(3600, 'today')).toBe('1.00 req/s');
+
+    // 10:00 UTC -> 02:00 PST (2 hours elapsed in PST)
+    vi.setSystemTime(new Date('2026-11-06T10:00:00.000Z'));
+    expect(formatThroughput(7200, 'today')).toBe('1.00 req/s');
+
+    vi.useRealTimers();
+  });
+});

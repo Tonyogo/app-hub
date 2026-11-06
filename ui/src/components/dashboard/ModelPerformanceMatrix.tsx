@@ -149,7 +149,8 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
     let hours = typeof range === 'number' ? range : 24;
     if (range === 'today') {
       const now = new Date();
-      hours = Math.max(1, now.getHours() + now.getMinutes() / 60);
+      const pstDate = new Date(now.getTime() - 8 * 3600 * 1000);
+      hours = Math.max(1, pstDate.getUTCHours() + pstDate.getUTCMinutes() / 60);
     }
     const qps = requests / (hours * 3600);
     return `${qps.toFixed(2)} req/s`;

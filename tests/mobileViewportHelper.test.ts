@@ -9,6 +9,7 @@ import {
   getInitialPlaygroundSettingsOpen,
   getInitialPlaygroundHistoryOpen,
   resolvePlaygroundDrawerToggle,
+  getInitialEmbeddedFullscreen,
   MOBILE_VIEWPORT_META_CONTENT,
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
@@ -175,6 +176,12 @@ describe('mobileViewportHelper - getInitialPlaygroundSettingsOpen & History / Dr
   it('returns false on mobile and true on desktop for Run Settings', () => {
     expect(getInitialPlaygroundSettingsOpen(true)).toBe(false);
     expect(getInitialPlaygroundSettingsOpen(false)).toBe(true);
+  });
+
+  it('returns true on mobile and false on desktop for getInitialEmbeddedFullscreen', () => {
+    expect(getInitialEmbeddedFullscreen(true)).toBe(true);
+    expect(getInitialEmbeddedFullscreen(false)).toBe(false);
+    expect(getInitialEmbeddedFullscreen()).toBe(false);
   });
 
   it('defaults to true when executed in Node/SSR environment (window undefined)', () => {
@@ -542,7 +549,15 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     );
   });
 
-  it('ui/src/App.tsx hides inline embedded action buttons on mobile and collapses them into the mobile more dropdown', () => {
+  it('ui/src/App.tsx defaults embedded web apps to fullscreen on mobile and hides the fullscreen toggle button on mobile', () => {
+    const embeddedWebViewPath = path.resolve(__dirname, '../ui/src/components/EmbeddedWebView.tsx');
+    const embeddedWebView = fs.readFileSync(embeddedWebViewPath, 'utf-8');
+
+    expect(appTsx).toMatch(
+      /import\s*\{[^}]*getInitialEmbeddedFullscreen[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
+    );
+    expect(appTsx).toContain('setIsEmbeddedFullscreen(getInitialEmbeddedFullscreen())');
+
     expect(appTsx).toMatch(/data-testid="embed-refresh-btn"[\s\S]*?hidden md:inline-flex/);
     expect(appTsx).toMatch(/data-testid="embed-open-external-btn"[\s\S]*?hidden md:inline-flex/);
     expect(appTsx).toMatch(/data-testid="embed-fullscreen-btn"[\s\S]*?hidden md:inline-flex/);
@@ -550,8 +565,12 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(appTsx).toContain('data-testid="mobile-more-menu-trigger"');
     expect(appTsx).toContain('data-testid="mobile-more-embed-refresh"');
     expect(appTsx).toContain('data-testid="mobile-more-embed-external"');
-    expect(appTsx).toContain('data-testid="mobile-more-embed-fullscreen"');
+    expect(appTsx).not.toContain('data-testid="mobile-more-embed-fullscreen"');
     expect(appTsx).toContain('data-testid="mobile-more-embed-edit"');
+
+    expect(embeddedWebView).toContain(
+      'border-0 rounded-none md:border md:border-[var(--border-subtle)] md:rounded-2xl md:shadow-sm'
+    );
   });
 
   it('ui/src/components/ConfigModal.tsx uses responsive flex-wrap two-row mobile layout for upstream node header and min-w-0 on key input', () => {

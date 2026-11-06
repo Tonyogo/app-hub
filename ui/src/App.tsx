@@ -45,6 +45,7 @@ import {
   resolveNextDiscoverSubViewOnTabChange,
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
+  getInitialEmbeddedFullscreen,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
@@ -427,6 +428,7 @@ export default function App() {
 
   const handleSelectCustomApp = (app: CustomWebAppItem) => {
     setActiveEmbeddedApp(app);
+    setIsEmbeddedFullscreen(getInitialEmbeddedFullscreen());
     setDiscoverSubView('embeddedWeb');
   };
 
@@ -1150,28 +1152,6 @@ export default function App() {
                     >
                       <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>{t('discover.openExternal', '在新窗口打开')}</span>
-                    </button>
-
-                    {/* Fullscreen Toggle */}
-                    <button
-                      type="button"
-                      data-testid="mobile-more-embed-fullscreen"
-                      onClick={() => {
-                        setIsEmbeddedFullscreen((prev) => !prev);
-                        setIsMoreOpen(false);
-                      }}
-                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
-                    >
-                      {isEmbeddedFullscreen ? (
-                        <Minimize2 className="w-4 h-4 text-slate-400 shrink-0" />
-                      ) : (
-                        <Maximize2 className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                      <span>
-                        {isEmbeddedFullscreen
-                          ? t('discover.exitFullscreen', '退出全屏')
-                          : t('discover.fullscreen', '全屏沉浸')}
-                      </span>
                     </button>
 
                     {/* Edit Custom App */}

@@ -189,6 +189,17 @@ export function getInitialPlaygroundHistoryOpen(): boolean {
   return false;
 }
 
+/**
+ * Determines whether an embedded custom web app should default to fullscreen mode
+ * when opened from the Discover Hub. On mobile viewports (< 768px or mobile UA),
+ * it defaults to true so the secondary app fills the screen immediately.
+ */
+export function getInitialEmbeddedFullscreen(
+  isMobile: boolean = isMobileScreenOrDevice()
+): boolean {
+  return isMobile;
+}
+
 export interface PlaygroundDrawerState {
   isHistoryOpen: boolean;
   isSettingsOpen: boolean;

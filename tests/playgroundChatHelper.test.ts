@@ -36,12 +36,12 @@ describe('playgroundChatHelper', () => {
 
   it('builds multi-turn Gemini /v1beta request with systemInstruction and thinkingConfig', () => {
     const settings: PlaygroundRunSettings = {
-      protocol: 'gemini',
       model: 'gemini-pro-latest',
       temperature: 0.7,
       maxTokens: 4096,
       stream: true,
       thinkingEnabled: true,
+      searchEnabled: false,
       systemInstruction: 'Be concise.',
       apiKey: '',
       adminKey: 'admin-secret',
@@ -63,39 +63,47 @@ describe('playgroundChatHelper', () => {
     });
   });
 
-  it('builds multi-turn Claude /v1/messages request and cURL command', () => {
+  it('injects tools: [{ googleSearch: {} }] when searchEnabled is true and generates cURL command', () => {
     const settings: PlaygroundRunSettings = {
-      protocol: 'claude',
-      model: 'gemini-flash-latest',
-      temperature: 1.0,
-      maxTokens: 2048,
-      stream: false,
-      thinkingEnabled: true,
-      systemInstruction: 'You are an expert.',
+      model: 'gemini-2.5-pro',
+      temperature: 0.7,
+      maxTokens: 4096,
+      stream: true,
+      thinkingEnabled: false,
+      searchEnabled: true,
+      systemInstruction: '',
       apiKey: 'sk-custom',
       adminKey: 'admin-secret',
     };
 
     const req = buildPlaygroundRequest(sampleTurns, settings);
-    expect(req.url).toBe('/v1/messages');
-    expect(req.headers['x-api-key']).toBe('sk-custom');
-    expect(req.body).toMatchObject({
-      model: 'gemini-flash-latest',
-      stream: false,
-      max_tokens: 2048,
-      temperature: 1.0,
-      system: 'You are an expert.',
-      output_config: { effort: 'high' },
-      messages: [
-        { role: 'user', content: 'Hello' },
-        { role: 'assistant', content: 'Hi! How can I help?' },
-        { role: 'user', content: 'Explain edge computing.' },
-      ],
-    });
+    expect(req.url).toBe('/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse');
+    expect(req.headers['x-goog-api-key']).toBe('sk-custom');
+    expect(req.body.tools).toEqual([{ googleSearch: {} }]);
 
     const curl = buildPlaygroundCurlCommand('https://app-hub.example.com', sampleTurns, settings);
-    expect(curl).toContain('curl -X POST "https://app-hub.example.com/v1/messages"');
-    expect(curl).toContain('gemini-flash-latest');
+    expect(curl).toContain(
+      'curl -X POST "https://app-hub.example.com/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse"'
+    );
+    expect(curl).toContain('googleSearch');
+  });
+
+  it('omits tools when searchEnabled is false', () => {
+    const settings: PlaygroundRunSettings = {
+      model: 'gemini-pro-latest',
+      temperature: 0.7,
+      maxTokens: 4096,
+      stream: false,
+      thinkingEnabled: false,
+      searchEnabled: false,
+      systemInstruction: '',
+      apiKey: '',
+      adminKey: 'admin-secret',
+    };
+
+    const req = buildPlaygroundRequest(sampleTurns, settings);
+    expect(req.url).toBe('/v1beta/models/gemini-pro-latest:generateContent');
+    expect(req.body.tools).toBeUndefined();
   });
 
   it('builds multimodal Gemini /v1beta request with inlineData and text attachments', () => {
@@ -128,12 +136,12 @@ describe('playgroundChatHelper', () => {
     ];
 
     const settings: PlaygroundRunSettings = {
-      protocol: 'gemini',
       model: 'gemini-pro-latest',
       temperature: 0.7,
       maxTokens: 4096,
       stream: false,
       thinkingEnabled: false,
+      searchEnabled: false,
       systemInstruction: '',
       apiKey: '',
       adminKey: 'admin-secret',
@@ -149,51 +157,6 @@ describe('playgroundChatHelper', () => {
     });
     expect(req.body.contents[0].parts[1].text).toContain('[File: main.py]');
     expect(req.body.contents[0].parts[2]).toEqual({ text: 'What is this diagram?' });
-  });
-
-  it('builds multimodal Claude /v1/messages request with image and document blocks', () => {
-    const turnsWithMedia: PlaygroundChatTurn[] = [
-      {
-        id: '1',
-        role: 'user',
-        content: '',
-        attachments: [
-          {
-            id: 'att-pdf',
-            name: 'invoice.pdf',
-            size: 2048,
-            type: 'application/pdf',
-            category: 'document',
-            base64Data: 'JVBERi0xLjQK...',
-          },
-        ],
-        timestamp: 1,
-      },
-    ];
-
-    const settings: PlaygroundRunSettings = {
-      protocol: 'claude',
-      model: 'gemini-flash-latest',
-      temperature: 1.0,
-      maxTokens: 2048,
-      stream: false,
-      thinkingEnabled: false,
-      systemInstruction: '',
-      apiKey: '',
-      adminKey: 'admin-secret',
-    };
-
-    const req = buildPlaygroundRequest(turnsWithMedia, settings);
-    expect(req.body.messages[0].content).toEqual([
-      {
-        type: 'document',
-        source: {
-          type: 'base64',
-          media_type: 'application/pdf',
-          data: 'JVBERi0xLjQK...',
-        },
-      },
-    ]);
   });
 
   it('derives title from attachment name when first user turn has only attachments', () => {
@@ -238,58 +201,45 @@ describe('playgroundChatHelper', () => {
     ).toBe('[文档] spec.pdf');
   });
 
-  it('parses streaming SSE deltas and non-stream responses for both Gemini and Claude (including thinking)', () => {
-    const gemThoughtChunk = JSON.stringify({
-      candidates: [{ content: { parts: [{ thought: true, text: 'Let me think...' }] } }],
-    });
-    const gemTextChunk = JSON.stringify({
-      candidates: [{ content: { parts: [{ text: 'Final answer' }] } }],
-      usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 34 },
-    });
-
-    expect(extractSseDataDelta(gemThoughtChunk, 'gemini')).toEqual({
-      textDelta: '',
-      thinkingDelta: 'Let me think...',
-      inputTokens: undefined,
-      outputTokens: undefined,
-    });
-    expect(extractSseDataDelta(gemTextChunk, 'gemini')).toEqual({
-      textDelta: 'Final answer',
-      thinkingDelta: '',
-      inputTokens: 12,
-      outputTokens: 34,
-    });
-
-    const claudeThinkingDelta = JSON.stringify({
-      type: 'content_block_delta',
-      delta: { type: 'thinking_delta', thinking: 'Step 1...' },
-    });
-    expect(extractSseDataDelta(claudeThinkingDelta, 'claude')).toEqual({
-      textDelta: '',
-      thinkingDelta: 'Step 1...',
-      inputTokens: undefined,
-      outputTokens: undefined,
-    });
-
-    const claudeNonStream = {
-      content: [
-        { type: 'thinking', thinking: 'Deep thought' },
-        { type: 'text', text: 'Direct reply' },
+  it('extracts groundingMetadata from Gemini streaming SSE and non-streaming responses', () => {
+    const sseChunk = JSON.stringify({
+      candidates: [
+        {
+          content: { parts: [{ text: 'Here is the latest news.' }] },
+          groundingMetadata: {
+            webSearchQueries: ['latest tech news 2026'],
+            groundingChunks: [
+              { web: { title: 'TechCrunch News', uri: 'https://techcrunch.com/article' } },
+            ],
+          },
+        },
       ],
-      usage: { input_tokens: 10, output_tokens: 20 },
-    };
-    expect(extractNonStreamResult(claudeNonStream, 'claude')).toEqual({
-      text: 'Direct reply',
-      thinking: 'Deep thought',
-      inputTokens: 10,
-      outputTokens: 20,
     });
+
+    const sseResult = extractSseDataDelta(sseChunk);
+    expect(sseResult.textDelta).toBe('Here is the latest news.');
+    expect(sseResult.groundingMetadata?.webSearchQueries).toEqual(['latest tech news 2026']);
+    expect(sseResult.groundingMetadata?.groundingChunks?.[0]?.web?.title).toBe('TechCrunch News');
+
+    const nonStreamResult = extractNonStreamResult({
+      candidates: [
+        {
+          content: { parts: [{ text: 'Full article text' }] },
+          groundingMetadata: {
+            webSearchQueries: ['gemini updates'],
+          },
+        },
+      ],
+    });
+    expect(nonStreamResult.text).toBe('Full article text');
+    expect(nonStreamResult.groundingMetadata?.webSearchQueries).toEqual(['gemini updates']);
   });
 
-  it('locks protocol switching when turns exist or streaming is active, and unlocks when empty', () => {
+  it('isPlaygroundProtocolLocked always returns false as protocol is unified', () => {
     expect(isPlaygroundProtocolLocked([], false)).toBe(false);
-    expect(isPlaygroundProtocolLocked([], true)).toBe(true);
-    expect(isPlaygroundProtocolLocked(sampleTurns, false)).toBe(true);
+    expect(isPlaygroundProtocolLocked([], true)).toBe(false);
+    expect(isPlaygroundProtocolLocked(sampleTurns, false)).toBe(false);
+    expect(isPlaygroundProtocolLocked(sampleTurns, true)).toBe(false);
   });
 
   it('formats single-line preview for System Instructions bar and truncates long instructions', () => {
@@ -343,16 +293,16 @@ describe('playgroundChatHelper', () => {
     const s1 = createPlaygroundSession({
       id: 'sess-1',
       title: 'First Chat',
-      protocol: 'gemini',
       updatedAt: 1000,
+      searchEnabled: true,
       turns: [{ id: 't1', role: 'user', content: 'Hi', timestamp: 1000 }],
     });
     const s2 = createPlaygroundSession({
       id: 'sess-2',
       title: 'Second Chat',
-      protocol: 'claude',
       updatedAt: 2000,
-      turns: [{ id: 't2', role: 'user', content: 'Hello Claude', timestamp: 2000 }],
+      searchEnabled: false,
+      turns: [{ id: 't2', role: 'user', content: 'Hello', timestamp: 2000 }],
     });
 
     const list = upsertPlaygroundSession([s1], s2, 50);
@@ -366,7 +316,26 @@ describe('playgroundChatHelper', () => {
     const loaded = loadPlaygroundSessionsFromStorage(mockStorage);
     expect(loaded).toHaveLength(2);
     expect(loaded[0]?.id).toBe('sess-2');
-    expect(loaded[0]?.protocol).toBe('claude');
+    expect(loaded[0]?.protocol).toBe('gemini');
+    expect(loaded[0]?.searchEnabled).toBe(false);
+    expect(loaded[1]?.searchEnabled).toBe(true);
+
+    // Legacy session protocol normalization to gemini
+    const legacyStorage = {
+      getItem: () =>
+        JSON.stringify([
+          {
+            id: 'legacy-claude',
+            title: 'Legacy',
+            protocol: 'claude',
+            searchEnabled: false,
+            turns: [],
+          },
+        ]),
+      setItem: () => {},
+    };
+    const legacyLoaded = loadPlaygroundSessionsFromStorage(legacyStorage);
+    expect(legacyLoaded[0]?.protocol).toBe('gemini');
   });
 
   it('strips redundant base64Data on QuotaExceededError during savePlaygroundSessionsToStorage', () => {

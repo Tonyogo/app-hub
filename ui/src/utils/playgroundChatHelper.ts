@@ -4,12 +4,27 @@ import type { PlaygroundAttachment } from './fileAttachmentHelper';
 
 export type { PlaygroundAttachment };
 
+export interface GroundingChunk {
+  web?: {
+    uri?: string;
+    title?: string;
+  };
+}
+
+export interface GroundingMetadata {
+  webSearchQueries?: string[];
+  groundingChunks?: GroundingChunk[];
+  searchEntryPoint?: {
+    renderedContent?: string;
+  };
+}
+
 export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
   Array.isArray(defaultConfigJson.playgroundModels) && defaultConfigJson.playgroundModels.length > 0
     ? defaultConfigJson.playgroundModels
     : ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'];
 
-export type PlaygroundProtocol = 'gemini' | 'claude';
+export type PlaygroundProtocol = 'gemini';
 
 export interface PlaygroundChatTurn {
   id: string;
@@ -17,6 +32,7 @@ export interface PlaygroundChatTurn {
   content: string;
   attachments?: PlaygroundAttachment[];
   thinking?: string;
+  groundingMetadata?: GroundingMetadata;
   latencyMs?: number;
   statusCode?: number;
   inputTokens?: number;
@@ -26,12 +42,13 @@ export interface PlaygroundChatTurn {
 }
 
 export interface PlaygroundRunSettings {
-  protocol: PlaygroundProtocol;
+  protocol?: PlaygroundProtocol;
   model: string;
   temperature: number;
   maxTokens: number;
   stream: boolean;
   thinkingEnabled: boolean;
+  searchEnabled: boolean;
   systemInstruction: string;
   apiKey: string;
   adminKey?: string;
@@ -55,157 +72,73 @@ export function buildPlaygroundRequest(
       !t.isError && (t.content.trim().length > 0 || (t.attachments && t.attachments.length > 0))
   );
 
-  if (settings.protocol === 'gemini') {
-    const url = `/v1beta/models/${model}:${settings.stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (effectiveKey) {
-      headers['x-goog-api-key'] = effectiveKey;
-    }
-    if (settings.adminKey?.trim()) {
-      headers['x-admin-key'] = settings.adminKey.trim();
-    }
-
-    const contents = validTurns.map((t) => {
-      const role = t.role === 'assistant' ? 'model' : 'user';
-      const parts: Array<Record<string, unknown>> = [];
-
-      if (t.attachments && t.attachments.length > 0) {
-        for (const att of t.attachments) {
-          if (att.category === 'image' || att.category === 'document') {
-            if (att.base64Data) {
-              parts.push({
-                inlineData: {
-                  mimeType:
-                    att.type || (att.category === 'document' ? 'application/pdf' : 'image/png'),
-                  data: att.base64Data,
-                },
-              });
-            }
-          } else if (att.category === 'text') {
-            const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
-            parts.push({
-              text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
-            });
-          }
-        }
-      }
-
-      if (t.content.trim().length > 0) {
-        parts.push({ text: t.content });
-      }
-
-      return { role, parts };
-    });
-
-    const generationConfig: Record<string, any> = {
-      temperature: settings.temperature,
-      maxOutputTokens: settings.maxTokens,
-    };
-    if (settings.thinkingEnabled) {
-      generationConfig.thinkingConfig = {
-        includeThoughts: true,
-        thinkingBudget: 24576,
-      };
-    }
-
-    const body: Record<string, any> = {
-      contents,
-      generationConfig,
-    };
-
-    if (settings.systemInstruction.trim()) {
-      body.systemInstruction = {
-        parts: [{ text: settings.systemInstruction.trim() }],
-      };
-    }
-
-    return {
-      url,
-      method: 'POST',
-      headers,
-      body,
-    };
-  }
-
-  // Claude protocol
-  const url = '/v1/messages';
+  const url = `/v1beta/models/${model}:${settings.stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'anthropic-version': '2023-06-01',
   };
   if (effectiveKey) {
-    headers['x-api-key'] = effectiveKey;
+    headers['x-goog-api-key'] = effectiveKey;
   }
   if (settings.adminKey?.trim()) {
     headers['x-admin-key'] = settings.adminKey.trim();
   }
 
-  const messages = validTurns.map((t) => {
-    const role = t.role === 'assistant' ? 'assistant' : 'user';
-    if (!t.attachments || t.attachments.length === 0) {
-      return {
-        role,
-        content: t.content,
-      };
-    }
+  const contents = validTurns.map((t) => {
+    const role = t.role === 'assistant' ? 'model' : 'user';
+    const parts: Array<Record<string, unknown>> = [];
 
-    const blocks: Array<Record<string, unknown>> = [];
-    for (const att of t.attachments) {
-      if (att.category === 'image') {
-        blocks.push({
-          type: 'image',
-          source: {
-            type: 'base64',
-            media_type: att.type || 'image/png',
-            data: att.base64Data || '',
-          },
-        });
-      } else if (att.category === 'document') {
-        blocks.push({
-          type: 'document',
-          source: {
-            type: 'base64',
-            media_type: att.type || 'application/pdf',
-            data: att.base64Data || '',
-          },
-        });
-      } else if (att.category === 'text') {
-        const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
-        blocks.push({
-          type: 'text',
-          text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
-        });
+    if (t.attachments && t.attachments.length > 0) {
+      for (const att of t.attachments) {
+        if (att.category === 'image' || att.category === 'document') {
+          if (att.base64Data) {
+            parts.push({
+              inlineData: {
+                mimeType:
+                  att.type || (att.category === 'document' ? 'application/pdf' : 'image/png'),
+                data: att.base64Data,
+              },
+            });
+          }
+        } else if (att.category === 'text') {
+          const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
+          parts.push({
+            text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
+          });
+        }
       }
     }
 
     if (t.content.trim().length > 0) {
-      blocks.push({
-        type: 'text',
-        text: t.content,
-      });
+      parts.push({ text: t.content });
     }
 
-    return {
-      role,
-      content: blocks,
-    };
+    return { role, parts };
   });
 
-  const body: Record<string, any> = {
-    model,
-    stream: settings.stream,
-    max_tokens: settings.maxTokens,
+  const generationConfig: Record<string, any> = {
     temperature: settings.temperature,
-    messages,
+    maxOutputTokens: settings.maxTokens,
+  };
+  if (settings.thinkingEnabled) {
+    generationConfig.thinkingConfig = {
+      includeThoughts: true,
+      thinkingBudget: 24576,
+    };
+  }
+
+  const body: Record<string, any> = {
+    contents,
+    generationConfig,
   };
 
-  if (settings.systemInstruction.trim()) {
-    body.system = settings.systemInstruction.trim();
+  if (settings.searchEnabled) {
+    body.tools = [{ googleSearch: {} }];
   }
-  if (settings.thinkingEnabled) {
-    body.output_config = { effort: 'high' };
+
+  if (settings.systemInstruction.trim()) {
+    body.systemInstruction = {
+      parts: [{ text: settings.systemInstruction.trim() }],
+    };
   }
 
   return {
@@ -234,12 +167,19 @@ export function buildPlaygroundCurlCommand(
 
 export function extractSseDataDelta(
   dataStr: string,
-  protocol: PlaygroundProtocol
-): { textDelta: string; thinkingDelta: string; inputTokens?: number; outputTokens?: number } {
+  _protocol?: PlaygroundProtocol
+): {
+  textDelta: string;
+  thinkingDelta: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  groundingMetadata?: GroundingMetadata;
+} {
   let textDelta = '';
   let thinkingDelta = '';
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
+  let groundingMetadata: GroundingMetadata | undefined;
 
   let raw = dataStr.trim();
   if (raw.startsWith('data:')) {
@@ -256,109 +196,74 @@ export function extractSseDataDelta(
     return { textDelta, thinkingDelta, inputTokens, outputTokens };
   }
 
-  if (protocol === 'gemini') {
-    const candidate = parsed.candidates?.[0];
-    if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
-      for (const part of candidate.content.parts) {
-        if (part.thought) {
-          thinkingDelta += part.text || '';
-        } else if (part.text) {
-          textDelta += part.text;
-        }
-      }
-    }
-    if (parsed.usageMetadata) {
-      if (typeof parsed.usageMetadata.promptTokenCount === 'number') {
-        inputTokens = parsed.usageMetadata.promptTokenCount;
-      }
-      if (typeof parsed.usageMetadata.candidatesTokenCount === 'number') {
-        outputTokens = parsed.usageMetadata.candidatesTokenCount;
-      }
-    }
-  } else {
-    // Claude protocol
-    if (parsed.type === 'content_block_delta') {
-      if (parsed.delta?.type === 'thinking_delta') {
-        thinkingDelta += parsed.delta.thinking || '';
-      } else if (parsed.delta?.type === 'text_delta') {
-        textDelta += parsed.delta.text || '';
-      }
-    } else if (parsed.type === 'message_start') {
-      if (typeof parsed.message?.usage?.input_tokens === 'number') {
-        inputTokens = parsed.message.usage.input_tokens;
-      }
-      if (typeof parsed.message?.usage?.output_tokens === 'number') {
-        outputTokens = parsed.message.usage.output_tokens;
-      }
-    } else if (parsed.type === 'message_delta') {
-      if (typeof parsed.usage?.output_tokens === 'number') {
-        outputTokens = parsed.usage.output_tokens;
-      }
-      if (typeof parsed.usage?.input_tokens === 'number') {
-        inputTokens = parsed.usage.input_tokens;
+  const candidate = parsed.candidates?.[0];
+  if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
+    for (const part of candidate.content.parts) {
+      if (part.thought) {
+        thinkingDelta += part.text || '';
+      } else if (part.text) {
+        textDelta += part.text;
       }
     }
   }
+  if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
+    groundingMetadata = candidate.groundingMetadata;
+  }
+  if (parsed.usageMetadata) {
+    if (typeof parsed.usageMetadata.promptTokenCount === 'number') {
+      inputTokens = parsed.usageMetadata.promptTokenCount;
+    }
+    if (typeof parsed.usageMetadata.candidatesTokenCount === 'number') {
+      outputTokens = parsed.usageMetadata.candidatesTokenCount;
+    }
+  }
 
-  return { textDelta, thinkingDelta, inputTokens, outputTokens };
+  return { textDelta, thinkingDelta, inputTokens, outputTokens, groundingMetadata };
 }
 
 export function extractNonStreamResult(
   json: any,
-  protocol: PlaygroundProtocol
-): { text: string; thinking: string; inputTokens?: number; outputTokens?: number } {
+  _protocol?: PlaygroundProtocol
+): {
+  text: string;
+  thinking: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  groundingMetadata?: GroundingMetadata;
+} {
   let text = '';
   let thinking = '';
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
+  let groundingMetadata: GroundingMetadata | undefined;
 
   if (!json || typeof json !== 'object') {
     return { text, thinking, inputTokens, outputTokens };
   }
 
-  if (protocol === 'gemini') {
-    const candidate = json.candidates?.[0];
-    if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
-      for (const part of candidate.content.parts) {
-        if (part.thought) {
-          thinking += part.text || '';
-        } else if (part.text) {
-          text += part.text;
-        }
-      }
-    }
-    if (json.usageMetadata) {
-      if (typeof json.usageMetadata.promptTokenCount === 'number') {
-        inputTokens = json.usageMetadata.promptTokenCount;
-      }
-      if (typeof json.usageMetadata.candidatesTokenCount === 'number') {
-        outputTokens = json.usageMetadata.candidatesTokenCount;
-      }
-    }
-  } else {
-    // Claude protocol
-    if (Array.isArray(json.content)) {
-      for (const block of json.content) {
-        if (block.type === 'thinking') {
-          thinking += block.thinking || '';
-        } else if (block.type === 'text') {
-          text += block.text || '';
-        }
-      }
-    } else if (typeof json.content === 'string') {
-      text = json.content;
-    }
-    if (json.usage) {
-      if (typeof json.usage.input_tokens === 'number') {
-        inputTokens = json.usage.input_tokens;
-      }
-      if (typeof json.usage.output_tokens === 'number') {
-        outputTokens = json.usage.output_tokens;
+  const candidate = json.candidates?.[0];
+  if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
+    for (const part of candidate.content.parts) {
+      if (part.thought) {
+        thinking += part.text || '';
+      } else if (part.text) {
+        text += part.text;
       }
     }
   }
+  if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
+    groundingMetadata = candidate.groundingMetadata;
+  }
+  if (json.usageMetadata) {
+    if (typeof json.usageMetadata.promptTokenCount === 'number') {
+      inputTokens = json.usageMetadata.promptTokenCount;
+    }
+    if (typeof json.usageMetadata.candidatesTokenCount === 'number') {
+      outputTokens = json.usageMetadata.candidatesTokenCount;
+    }
+  }
 
-  return { text, thinking, inputTokens, outputTokens };
+  return { text, thinking, inputTokens, outputTokens, groundingMetadata };
 }
 
 export const PLAYGROUND_SESSIONS_STORAGE_KEY = 'app_hub_playground_sessions_v1';
@@ -371,7 +276,8 @@ export interface PlaygroundChatSession {
   isCustomTitle?: boolean;
   createdAt: number;
   updatedAt: number;
-  protocol: PlaygroundProtocol;
+  protocol?: PlaygroundProtocol;
+  searchEnabled: boolean;
   model: string;
   isCustomModel: boolean;
   customModelName: string;
@@ -393,7 +299,8 @@ export function createPlaygroundSession(
     isCustomTitle: Boolean(partial.isCustomTitle),
     createdAt: typeof partial.createdAt === 'number' ? partial.createdAt : now,
     updatedAt: typeof partial.updatedAt === 'number' ? partial.updatedAt : now,
-    protocol: partial.protocol === 'claude' ? 'claude' : 'gemini',
+    protocol: 'gemini',
+    searchEnabled: Boolean(partial.searchEnabled),
     model: partial.model || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest',
     isCustomModel: Boolean(partial.isCustomModel),
     customModelName: partial.customModelName || '',
@@ -439,10 +346,10 @@ export function deriveSessionTitleFromTurns(
 }
 
 export function isPlaygroundProtocolLocked(
-  turns: ReadonlyArray<PlaygroundChatTurn>,
-  isStreaming: boolean
+  _turns?: ReadonlyArray<PlaygroundChatTurn>,
+  _isStreaming?: boolean
 ): boolean {
-  return isStreaming || turns.length > 0;
+  return false;
 }
 
 /**
@@ -513,7 +420,8 @@ export function loadPlaygroundSessionsFromStorage(
           isCustomTitle: Boolean(item.isCustomTitle),
           createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
           updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
-          protocol: item.protocol === 'claude' ? 'claude' : 'gemini',
+          protocol: 'gemini',
+          searchEnabled: Boolean(item.searchEnabled),
           model: typeof item.model === 'string' ? item.model : 'gemini-flash-lite-latest',
           isCustomModel: Boolean(item.isCustomModel),
           customModelName: typeof item.customModelName === 'string' ? item.customModelName : '',
@@ -550,7 +458,8 @@ export function savePlaygroundSessionsToStorage(
     isCustomTitle: Boolean(s.isCustomTitle),
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
-    protocol: s.protocol,
+    protocol: s.protocol || 'gemini',
+    searchEnabled: Boolean(s.searchEnabled),
     model: s.model,
     isCustomModel: s.isCustomModel,
     customModelName: s.customModelName,

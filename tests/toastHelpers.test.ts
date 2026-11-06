@@ -11,6 +11,11 @@ import {
   parseIncomingNotification,
   buildNotifyStreamUrl,
   type ToastItem,
+  normalizeHistoryNotification,
+  mergeNotificationHistory,
+  countUnreadNotifications,
+  formatUnreadBadge,
+  formatNotificationTimestamp,
 } from '../ui/src/utils/toastHelpers';
 
 describe('toastHelpers', () => {
@@ -139,5 +144,56 @@ describe('toastHelpers', () => {
     expect(appCode).not.toContain('[isAuthenticated, adminKey, toast]');
     expect(appCode).toContain('[isAuthenticated, adminKey, showToast]');
     expect(appCode).toContain('seenNotificationIdsRef');
+  });
+
+  it('normalizeHistoryNotification and mergeNotificationHistory deduplicate by id and sort newest-first', () => {
+    const item1 = normalizeHistoryNotification({
+      id: 'n-1',
+      type: 'info',
+      title: 'Deploy',
+      message: 'v1.0 deployed',
+      timestamp: 1000,
+    });
+    expect(item1).toEqual({
+      id: 'n-1',
+      type: 'info',
+      title: 'Deploy',
+      message: 'v1.0 deployed',
+      timestamp: 1000,
+    });
+
+    const merged = mergeNotificationHistory(
+      [item1!],
+      [
+        { id: 'n-1', type: 'info', title: 'Deploy', message: 'v1.0 deployed', timestamp: 1000 },
+        { id: 'n-2', type: 'warning', title: 'Quota', message: '85% used', timestamp: 3000 },
+        { id: 'n-3', type: 'error', message: 'Node 2 down', timestamp: 2000 },
+      ]
+    );
+    expect(merged.map((m) => m.id)).toEqual(['n-2', 'n-3', 'n-1']);
+    expect(merged[0].title).toBe('Quota');
+    expect(merged[0].message).toBe('85% used');
+  });
+
+  it('countUnreadNotifications, formatUnreadBadge, and formatNotificationTimestamp handle boundaries cleanly', () => {
+    const list = [
+      { id: 'n-3', type: 'error' as const, message: 'M3', timestamp: 3000 },
+      { id: 'n-2', type: 'warning' as const, message: 'M2', timestamp: 2000 },
+      { id: 'n-1', type: 'info' as const, message: 'M1', timestamp: 1000 },
+    ];
+    expect(countUnreadNotifications(list, 1500)).toBe(2);
+    expect(countUnreadNotifications(list, 3000)).toBe(0);
+
+    expect(formatUnreadBadge(0)).toBe('');
+    expect(formatUnreadBadge(-5)).toBe('');
+    expect(formatUnreadBadge(7)).toBe('7');
+    expect(formatUnreadBadge(99)).toBe('99');
+    expect(formatUnreadBadge(120)).toBe('99+');
+
+    const sameDayNow = new Date(2026, 10, 6, 18, 30, 0).getTime();
+    const sameDayTs = new Date(2026, 10, 6, 9, 5, 4).getTime();
+    const prevDayTs = new Date(2026, 10, 5, 21, 15, 8).getTime();
+    expect(formatNotificationTimestamp(sameDayTs, sameDayNow)).toBe('09:05:04');
+    expect(formatNotificationTimestamp(prevDayTs, sameDayNow)).toBe('11-05 21:15:08');
   });
 });

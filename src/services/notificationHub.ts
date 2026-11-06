@@ -174,9 +174,7 @@ export class NotificationHub {
 
   async listAll(env: Env | undefined): Promise<AdminNotification[]> {
     const all = await this.loadAllMerged(env);
-    return all
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, MAX_STORED_NOTIFICATIONS);
+    return all.sort((a, b) => b.timestamp - a.timestamp).slice(0, MAX_STORED_NOTIFICATIONS);
   }
 
   async deleteById(

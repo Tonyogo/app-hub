@@ -249,15 +249,20 @@ describe('NotificationHub service', () => {
       env
     );
     expect(listRes.status).toBe(200);
-    const listBody = (await listRes.json()) as { notifications: Array<{ id: string; message: string }> };
+    const listBody = (await listRes.json()) as {
+      notifications: Array<{ id: string; message: string }>;
+    };
     expect(listBody.notifications.map((n) => n.message)).toEqual(['Third', 'Second', 'First']);
 
     // 2. DELETE /api/admin/notifications/:id removes the specified item
     const delRes = await app.fetch(
-      new Request(`http://localhost/api/admin/notifications/${encodeURIComponent(n2.notification.id)}`, {
-        method: 'DELETE',
-        headers: { 'x-admin-key': 'secret-123' },
-      }),
+      new Request(
+        `http://localhost/api/admin/notifications/${encodeURIComponent(n2.notification.id)}`,
+        {
+          method: 'DELETE',
+          headers: { 'x-admin-key': 'secret-123' },
+        }
+      ),
       env
     );
     expect(delRes.status).toBe(200);

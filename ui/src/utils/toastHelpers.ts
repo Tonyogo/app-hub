@@ -278,10 +278,7 @@ export function formatUnreadBadge(count: number): string {
  * Returns "HH:mm:ss" if the timestamp is on the same day as now,
  * otherwise returns "MM-DD HH:mm:ss".
  */
-export function formatNotificationTimestamp(
-  timestamp: number,
-  now: number = Date.now()
-): string {
+export function formatNotificationTimestamp(timestamp: number, now: number = Date.now()): string {
   if (!Number.isFinite(timestamp)) return '';
   const date = new Date(timestamp);
   const nowDate = new Date(now);

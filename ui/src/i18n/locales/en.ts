@@ -922,6 +922,16 @@ export const en = {
     templateBrainstorm: 'Creative Brainstorming Workshop',
     templateDebate: 'Red vs Blue Deep Debate',
   },
+  notifications: {
+    title: 'Notifications',
+    totalCount: '{count} total',
+    clearAll: 'Clear All',
+    empty: 'No notifications yet',
+    copy: 'Copy message',
+    copied: 'Copied!',
+    delete: 'Delete notification',
+    refresh: 'Refresh notifications',
+  },
 };
 
 export type Translations = typeof en;

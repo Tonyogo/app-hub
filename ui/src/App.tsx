@@ -49,9 +49,15 @@ import {
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
+import { HeaderNotifications } from './components/HeaderNotifications';
 import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
 import { useToast } from './components/ToastContext';
-import { buildNotifyStreamUrl, parseIncomingNotification } from './utils/toastHelpers';
+import {
+  buildNotifyStreamUrl,
+  parseIncomingNotification,
+  normalizeHistoryNotification,
+  type NotificationHistoryItem,
+} from './utils/toastHelpers';
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -92,6 +98,9 @@ export default function App() {
   const { showToast } = useToast();
   const lastNotifyTimestampRef = useRef<number>(Date.now());
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
+  const [latestNotification, setLatestNotification] = useState<NotificationHistoryItem | null>(
+    null
+  );
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
     if (
@@ -292,6 +301,11 @@ export default function App() {
             parsed.timestamp || Date.now()
           );
           showToast(parsed.type, parsed.message, parsed.durationMs);
+
+          const historyItem = normalizeHistoryNotification(rawJson);
+          if (historyItem) {
+            setLatestNotification(historyItem);
+          }
         }
       } catch {
         // Ignore unparseable notification events
@@ -1032,6 +1046,13 @@ export default function App() {
               {/* AI Quick Translate */}
               <HeaderQuickTranslate adminKey={adminKey} />
 
+              {/* Header Notifications */}
+              <HeaderNotifications
+                adminKey={adminKey}
+                liveNotification={latestNotification}
+                refreshTrigger={refreshTrigger}
+              />
+
               <div className="hidden md:block h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
 
               <button
@@ -1241,6 +1262,13 @@ export default function App() {
 
               {/* AI Quick Translate */}
               <HeaderQuickTranslate adminKey={adminKey} />
+
+              {/* Header Notifications */}
+              <HeaderNotifications
+                adminKey={adminKey}
+                liveNotification={latestNotification}
+                refreshTrigger={refreshTrigger}
+              />
 
               {/* GitHub Repository Link (Desktop) */}
               <a

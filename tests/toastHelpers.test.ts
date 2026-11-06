@@ -196,4 +196,18 @@ describe('toastHelpers', () => {
     expect(formatNotificationTimestamp(sameDayTs, sameDayNow)).toBe('09:05:04');
     expect(formatNotificationTimestamp(prevDayTs, sameDayNow)).toBe('11-05 21:15:08');
   });
+
+  it('HeaderNotifications component exists and is mounted in App.tsx with live notification wiring', () => {
+    const compPath = path.resolve(__dirname, '../ui/src/components/HeaderNotifications.tsx');
+    expect(fs.existsSync(compPath)).toBe(true);
+
+    const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
+    const appCode = fs.readFileSync(appPath, 'utf-8');
+
+    expect(appCode).toContain(
+      "import { HeaderNotifications } from './components/HeaderNotifications'"
+    );
+    expect(appCode).toContain('<HeaderNotifications');
+    expect(appCode).toContain('setLatestNotification(historyItem)');
+  });
 });

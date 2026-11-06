@@ -897,4 +897,14 @@ export const zh: Translations = {
     templateBrainstorm: '创意头脑风暴工坊',
     templateDebate: '红蓝方深度辩论赛',
   },
+  notifications: {
+    title: '消息通知',
+    totalCount: '共 {count} 条',
+    clearAll: '清空全部',
+    empty: '暂无历史通知记录',
+    copy: '复制内容',
+    copied: '已复制',
+    delete: '删除此通知',
+    refresh: '刷新通知',
+  },
 };

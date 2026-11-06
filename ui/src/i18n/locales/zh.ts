@@ -471,6 +471,11 @@ export const zh: Translations = {
     removeAttachment: '移除附件',
     viewOriginalImage: '查看原图',
     attachmentsCount: '{count} 个附件',
+    searchGrounding: 'Google 搜索联网',
+    searchGroundingDesc: '启用 Google Search 获取实时网络信息与参考来源',
+    searchSources: '参考来源',
+    searchQueries: '搜索关键词',
+    searchToggle: '联网搜索',
   },
   translate: {
     title: 'AI 翻译工作台',

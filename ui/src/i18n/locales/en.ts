@@ -478,6 +478,11 @@ export const en = {
     removeAttachment: 'Remove attachment',
     viewOriginalImage: 'View original image',
     attachmentsCount: '{count} attachments',
+    searchGrounding: 'Google Search Grounding',
+    searchGroundingDesc: 'Enable Google Search for real-time web citations and sources',
+    searchSources: 'Sources',
+    searchQueries: 'Search Queries',
+    searchToggle: 'Search',
   },
   translate: {
     title: 'AI Translate Studio',

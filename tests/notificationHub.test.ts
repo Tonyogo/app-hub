@@ -99,4 +99,102 @@ describe('NotificationHub service', () => {
     abortController.abort();
     await reader.cancel();
   });
+
+  it('handles POST /api/admin/notify and streams events via GET /api/admin/notify/stream with admin_key auth', async () => {
+    const { default: app } = await import('../src/index');
+    const env: Env = {
+      ADMIN_SECRET_KEY: 'secret-123',
+    };
+
+    // Unauthorized without key
+    const unauthRes = await app.fetch(
+      new Request('http://localhost/api/admin/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'test' }),
+      }),
+      env
+    );
+    expect(unauthRes.status).toBe(401);
+
+    // Connect SSE stream using ?admin_key=secret-123&since=1000
+    const abortController = new AbortController();
+    const sseRes = await app.fetch(
+      new Request('http://localhost/api/admin/notify/stream?admin_key=secret-123&since=1000', {
+        signal: abortController.signal,
+      }),
+      env
+    );
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    const first = await reader.read();
+    expect(decoder.decode(first.value)).toContain(': connected');
+
+    // Push notification via POST /api/admin/notify
+    const postRes = await app.fetch(
+      new Request('http://localhost/api/admin/notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'secret-123',
+        },
+        body: JSON.stringify({
+          type: 'warning',
+          title: '系统通知',
+          message: '测试实时通知推送',
+        }),
+      }),
+      env
+    );
+    expect(postRes.status).toBe(200);
+    const postData = (await postRes.json()) as {
+      success: boolean;
+      notification: { message: string; title?: string; type: string };
+    };
+    expect(postData.success).toBe(true);
+    expect(postData.notification.message).toBe('测试实时通知推送');
+
+    // Read SSE broadcast
+    const second = await reader.read();
+    const sseText = decoder.decode(second.value);
+    expect(sseText).toContain('event: notification');
+    expect(sseText).toContain('测试实时通知推送');
+
+    // POST /notify rejects invalid JSON or missing message
+    const badJsonRes = await app.fetch(
+      new Request('http://localhost/api/admin/notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'secret-123',
+        },
+        body: 'invalid-json{',
+      }),
+      env
+    );
+    expect(badJsonRes.status).toBe(400);
+    expect(await badJsonRes.json()).toEqual({ error: 'Invalid JSON body' });
+
+    const missingMsgRes = await app.fetch(
+      new Request('http://localhost/api/admin/notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-key': 'secret-123',
+        },
+        body: JSON.stringify({ title: 'Only title' }),
+      }),
+      env
+    );
+    expect(missingMsgRes.status).toBe(400);
+    expect(await missingMsgRes.json()).toEqual({
+      error: "Missing required parameter: 'message'",
+    });
+
+    abortController.abort();
+    await reader.cancel();
+  });
 });

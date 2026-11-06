@@ -3,6 +3,7 @@ import { Env, RuntimeConfig, UpstreamProbeNodeResult, UpstreamProbeSummary } fro
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { payloadLogger } from '../services/payloadLogger';
+import { notificationHub, validateAndBuildNotification } from '../services/notificationHub';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -373,6 +374,45 @@ adminRoutes.delete('/logs', async (c) => {
   const date = c.req.query('date') || undefined;
   const result = await payloadLogger.clearLogs(c.env, date);
   return c.json({ success: true, ...result });
+});
+
+adminRoutes.post('/notify', async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const validation = validateAndBuildNotification(body);
+  if (!validation.ok) {
+    return c.json({ error: validation.error }, 400);
+  }
+
+  const saved = await notificationHub.publish(c.env, validation.notification);
+  return c.json({ success: true, notification: saved });
+});
+
+adminRoutes.get('/notify/stream', (c) => {
+  const rawSince = c.req.query('since');
+  const parsedSince = rawSince !== undefined ? Number(rawSince) : Number.NaN;
+  const since = Number.isFinite(parsedSince) ? parsedSince : Date.now();
+
+  const stream = notificationHub.createSseStream(c.env, {
+    since,
+    signal: c.req.raw.signal,
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
 });
 
 export default adminRoutes;

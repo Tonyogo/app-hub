@@ -465,6 +465,12 @@ export const zh: Translations = {
     protocolLockedBadge: '协议已锁定',
     renameSession: '重命名标题',
     toggleHistory: '切换历史对话栏',
+    attachFiles: '添加图片或文档',
+    fileSizeExceeded: '文件 "{name}" 超过 5MB 限制',
+    dragDropHint: '释放文件即可上传至对话',
+    removeAttachment: '移除附件',
+    viewOriginalImage: '查看原图',
+    attachmentsCount: '{count} 个附件',
   },
   translate: {
     title: 'AI 翻译工作台',

@@ -472,6 +472,12 @@ export const en = {
     protocolLockedBadge: 'Protocol locked',
     renameSession: 'Rename chat',
     toggleHistory: 'Toggle history sidebar',
+    attachFiles: 'Attach images or documents',
+    fileSizeExceeded: 'File "{name}" exceeds 5MB limit',
+    dragDropHint: 'Drop files to upload to chat',
+    removeAttachment: 'Remove attachment',
+    viewOriginalImage: 'View original image',
+    attachmentsCount: '{count} attachments',
   },
   translate: {
     title: 'AI Translate Studio',

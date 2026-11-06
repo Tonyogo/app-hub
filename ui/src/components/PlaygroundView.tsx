@@ -24,8 +24,18 @@ import {
   Lock,
   Search,
   Edit3,
+  Paperclip,
+  FileText,
+  FileCode,
+  Maximize2,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useToast } from './ToastContext';
+import {
+  PlaygroundAttachment,
+  readFileAsAttachment,
+  formatFileSize,
+} from '../utils/fileAttachmentHelper';
 import {
   PLAYGROUND_DEFAULT_MODELS,
   PLAYGROUND_CUSTOM_MODEL_VALUE,
@@ -119,6 +129,78 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const promptFocusTimersRef = useRef<number[]>([]);
+
+  // Multimodal file attachments state
+  const { warning: showWarningToast } = useToast();
+  const [stagedAttachments, setStagedAttachments] = useState<PlaygroundAttachment[]>([]);
+  const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Esc key closes image lightbox preview
+  useEffect(() => {
+    if (!previewImageUrl) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewImageUrl(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewImageUrl]);
+
+  const handleFilesUpload = async (files: FileList | File[]) => {
+    const fileArray = Array.from(files);
+    for (const file of fileArray) {
+      try {
+        const att = await readFileAsAttachment(file);
+        setStagedAttachments((prev) => [...prev, att]);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : t('playground.fileSizeExceeded', `File "${file.name}" exceeds 5MB limit`, {
+                name: file.name,
+              });
+        showWarningToast(
+          t('playground.fileSizeExceeded', `File "${file.name}" exceeds 5MB limit`, {
+            name: file.name,
+          }) || msg
+        );
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
+      e.preventDefault();
+      void handleFilesUpload(e.clipboardData.files);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingOver) {
+      setIsDraggingOver(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void handleFilesUpload(e.dataTransfer.files);
+    }
+  };
 
   const effectiveModel = isCustomModel
     ? customModelName.trim() || 'gemini-flash-lite-latest'
@@ -422,6 +504,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     setIsCustomTitle(false);
     setSystemInstruction('');
     setInputPrompt('');
+    setStagedAttachments([]);
     setIsEditingTitle(false);
     if (isMobileScreenOrDevice()) {
       setIsHistoryOpen(false);
@@ -453,6 +536,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     setIsCustomTitle(Boolean(session.isCustomTitle));
     setIsEditingTitle(false);
     setInputPrompt('');
+    setStagedAttachments([]);
     if (isMobileScreenOrDevice()) {
       setIsHistoryOpen(false);
     }
@@ -542,6 +626,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       handleStop();
     }
     setTurns([]);
+    setStagedAttachments([]);
     if (!isCustomTitle) {
       setSessionTitle('');
     }
@@ -592,16 +677,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
     if (!overrideBaseTurns) {
       const trimmed = inputPrompt.trim();
-      if (!trimmed) return;
+      const hasAttachments = stagedAttachments.length > 0;
+      if (!trimmed && !hasAttachments) return;
 
       const userTurn: PlaygroundChatTurn = {
         id: `user-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         role: 'user',
         content: trimmed,
+        attachments: hasAttachments ? [...stagedAttachments] : undefined,
         timestamp: Date.now(),
       };
       baseTurns = [...turns, userTurn];
       setInputPrompt('');
+      setStagedAttachments([]);
     }
 
     const assistantTurnId = `asst-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -836,7 +924,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      handleSend();
+      if (inputPrompt.trim() || stagedAttachments.length > 0) {
+        handleSend();
+      }
     }
   };
 
@@ -1013,7 +1103,23 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       )}
 
       {/* Column 2: Center Main Chat Workbench */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)]">
+      <div
+        className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)] relative"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {/* Drag and Drop Upload Overlay */}
+        {isDraggingOver && (
+          <div className="absolute inset-0 z-40 bg-indigo-500/10 backdrop-blur-[2px] border-2 border-dashed border-indigo-500 rounded-xl flex flex-col items-center justify-center p-4 pointer-events-none transition-all">
+            <div className="p-3 bg-white dark:bg-slate-900 rounded-full shadow-lg text-indigo-600 dark:text-indigo-400 mb-2">
+              <Paperclip className="w-6 h-6 animate-bounce" />
+            </div>
+            <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
+              {t('playground.dragDropHint', 'Drop files to upload to chat')}
+            </span>
+          </div>
+        )}
         {/* Top Header Bar (Google AI Studio Style — Clean & Non-Overlapping) */}
         <div className="flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
           {/* Left: History Toggle + Editable Title + Compact Model/Protocol Pill */}
@@ -1443,6 +1549,57 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
                     {/* Turn Body */}
                     <div className="text-xs leading-relaxed break-words min-w-0">
+                      {/* Attached files chips & images */}
+                      {turn.attachments && turn.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          {turn.attachments.map((att) => {
+                            if (att.category === 'image' && (att.dataUrl || att.base64Data)) {
+                              const imgSrc =
+                                att.dataUrl ||
+                                `data:${att.type || 'image/png'};base64,${att.base64Data}`;
+                              return (
+                                <div
+                                  key={att.id}
+                                  onClick={() => setPreviewImageUrl(imgSrc)}
+                                  className="group relative rounded-lg border border-[var(--border-subtle)] overflow-hidden bg-black/5 dark:bg-white/5 cursor-pointer max-w-[200px]"
+                                  title={t('playground.viewOriginalImage', 'View original image')}
+                                >
+                                  <img
+                                    src={imgSrc}
+                                    alt={att.name}
+                                    className="max-h-40 w-auto object-contain rounded-lg transition-transform group-hover:scale-105"
+                                  />
+                                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                    <Maximize2 className="w-4 h-4 text-white drop-shadow" />
+                                  </div>
+                                  <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)]/90 border-t border-[var(--border-subtle)]/50">
+                                    {att.name} ({formatFileSize(att.size)})
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div
+                                key={att.id}
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
+                              >
+                                {att.category === 'document' ? (
+                                  <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                ) : (
+                                  <FileCode className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                )}
+                                <span className="font-medium text-[11px] truncate max-w-[150px]">
+                                  {att.name}
+                                </span>
+                                <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                                  {formatFileSize(att.size)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
                       {/* Collapsible Thinking Block */}
                       {turn.thinking ? (
                         <div className="mb-2">
@@ -1463,7 +1620,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                           <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
                           <span>{t('playground.sending', 'Generating response...')}</span>
                         </div>
-                      ) : (
+                      ) : turn.attachments && turn.attachments.length > 0 ? null : (
                         <span className="text-slate-400 italic text-xs">
                           {t('playground.noContent', 'No content')}
                         </span>
@@ -1508,11 +1665,69 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         {/* Bottom Prompt Composer */}
         <div className="p-2.5 sm:p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 composer-safe-bottom shrink-0">
           <div className="flex flex-col bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
+            {/* Attachment Staging Preview Bar */}
+            {stagedAttachments.length > 0 && (
+              <div className="flex items-center gap-2 px-3 pt-2.5 pb-1 overflow-x-auto scrollbar-thin">
+                {stagedAttachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="relative group flex items-center gap-2 p-1.5 pr-2.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs shrink-0 max-w-[200px]"
+                  >
+                    {att.category === 'image' && att.dataUrl ? (
+                      <div
+                        className="w-8 h-8 rounded overflow-hidden shrink-0 cursor-pointer relative"
+                        onClick={() => setPreviewImageUrl(att.dataUrl || null)}
+                        title={t('playground.viewOriginalImage', 'View original image')}
+                      >
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <Maximize2 className="w-3 h-3 text-white" />
+                        </div>
+                      </div>
+                    ) : att.category === 'document' ? (
+                      <div className="w-8 h-8 rounded bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
+                        <FileCode className="w-4 h-4" />
+                      </div>
+                    )}
+
+                    <div className="flex flex-col min-w-0 pr-2">
+                      <span className="truncate font-medium text-[11px] text-[var(--text-primary)] leading-tight">
+                        {att.name}
+                      </span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-mono leading-tight">
+                        {formatFileSize(att.size)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStagedAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                      }
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-700 text-white hover:bg-rose-600 flex items-center justify-center text-[10px] shadow cursor-pointer transition-colors"
+                      title={t('playground.removeAttachment', 'Remove attachment')}
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
               value={inputPrompt}
               onChange={(e) => setInputPrompt(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               onFocus={handlePromptFocus}
               onBlur={handlePromptBlur}
               placeholder={t(
@@ -1524,7 +1739,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             />
 
             <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 rounded-b-xl select-none gap-2">
-              {/* Quick Composer Toggles (Thinking Mode Chip + Keyboard Hint) */}
+              {/* Quick Composer Toggles (Thinking Mode Chip + Attach Files Button + Keyboard Hint) */}
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -1544,6 +1759,30 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   <span>Thinking</span>
                 </button>
 
+                {/* Paperclip Attachment Button & Hidden File Input */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf,text/*,.txt,.md,.json,.csv,.py,.js,.ts,.tsx,.jsx,.html,.css,.yaml,.yml,.sh,.bash,.zsh,.sql,.xml,.env,.log,.toml,.rs,.go,.java,.c,.cpp,.h"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      void handleFilesUpload(e.target.files);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-all cursor-pointer shrink-0"
+                  title={t('playground.attachFiles', 'Attach images or documents')}
+                >
+                  <Paperclip className="w-3 h-3 text-slate-400" />
+                  <span>{t('playground.attachFiles', 'Attach')}</span>
+                </button>
+
                 <span className="text-[11px] text-[var(--text-muted)] font-mono hidden md:inline truncate">
                   Shift + Enter for newline
                 </span>
@@ -1561,7 +1800,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 ) : (
                   <button
                     onClick={() => handleSend()}
-                    disabled={!inputPrompt.trim()}
+                    disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
                     className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
@@ -1820,6 +2059,33 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             </div>
           </div>
         </>
+      )}
+
+      {/* High-Resolution Image Lightbox Modal */}
+      {previewImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 select-none"
+          onClick={() => setPreviewImageUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] flex flex-col items-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewImageUrl(null)}
+              className="absolute -top-10 right-0 p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              title="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={previewImageUrl}
+              alt="High resolution preview"
+              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
+            />
+          </div>
+        </div>
       )}
     </div>
   );

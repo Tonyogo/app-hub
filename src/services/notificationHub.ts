@@ -49,7 +49,15 @@ export function validateAndBuildNotification(
 }
 
 export function formatSseNotificationEvent(notification: AdminNotification): string {
-  return `event: notification\ndata: ${JSON.stringify(notification)}\n\n`;
+  return `id: ${notification.id}\nevent: notification\ndata: ${JSON.stringify(notification)}\n\n`;
+}
+
+export function extractTimestampFromNotificationId(eventId?: string | null): number | null {
+  if (!eventId || typeof eventId !== 'string') return null;
+  const match = eventId.trim().match(/^notif-(\d+)-/);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export class NotificationHub {
@@ -148,7 +156,7 @@ export class NotificationHub {
     }
 
     return notifications
-      .filter((n) => n.timestamp >= sinceTimestamp)
+      .filter((n) => n.timestamp > sinceTimestamp)
       .sort((a, b) => a.timestamp - b.timestamp);
   }
 

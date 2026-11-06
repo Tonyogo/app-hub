@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   MAX_VISIBLE_TOASTS,
   DEFAULT_TOAST_DURATION_MS,
@@ -127,5 +129,15 @@ describe('toastHelpers', () => {
     expect(buildNotifyStreamUrl('', 1730900000000)).toBe(
       '/api/admin/notify/stream?since=1730900000000'
     );
+  });
+
+  it('App.tsx SSE useEffect depends on stable showToast (not mutable toast context object) and deduplicates seen notification IDs', () => {
+    const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
+    const appCode = fs.readFileSync(appPath, 'utf-8');
+
+    // Must not depend on `toast` object in the EventSource useEffect (which causes reconnect loop on showToast/dismissToast)
+    expect(appCode).not.toContain('[isAuthenticated, adminKey, toast]');
+    expect(appCode).toContain('[isAuthenticated, adminKey, showToast]');
+    expect(appCode).toContain('seenNotificationIdsRef');
   });
 });

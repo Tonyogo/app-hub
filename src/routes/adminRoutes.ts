@@ -3,7 +3,11 @@ import { Env, RuntimeConfig, UpstreamProbeNodeResult, UpstreamProbeSummary } fro
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { payloadLogger } from '../services/payloadLogger';
-import { notificationHub, validateAndBuildNotification } from '../services/notificationHub';
+import {
+  extractTimestampFromNotificationId,
+  notificationHub,
+  validateAndBuildNotification,
+} from '../services/notificationHub';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -396,7 +400,10 @@ adminRoutes.post('/notify', async (c) => {
 adminRoutes.get('/notify/stream', (c) => {
   const rawSince = c.req.query('since');
   const parsedSince = rawSince !== undefined ? Number(rawSince) : Number.NaN;
-  const since = Number.isFinite(parsedSince) ? parsedSince : Date.now();
+  const baseSince = Number.isFinite(parsedSince) ? parsedSince : Date.now();
+  const lastEventId = c.req.header('last-event-id');
+  const lastEventTs = extractTimestampFromNotificationId(lastEventId);
+  const since = lastEventTs !== null ? Math.max(baseSince, lastEventTs) : baseSince;
 
   const stream = notificationHub.createSseStream(c.env, {
     since,

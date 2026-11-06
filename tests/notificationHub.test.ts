@@ -100,6 +100,24 @@ describe('NotificationHub service', () => {
     await reader.cancel();
   });
 
+  it('does not re-emit notifications whose timestamp is <= since or matching Last-Event-ID on reconnect', async () => {
+    const built1 = validateAndBuildNotification({ message: 'First alert' }, 5000);
+    const built2 = validateAndBuildNotification({ message: 'Second alert' }, 6000);
+    expect(built1.ok && built2.ok).toBe(true);
+    if (!built1.ok || !built2.ok) return;
+
+    await notificationHub.publish(undefined, built1.notification);
+    await notificationHub.publish(undefined, built2.notification);
+
+    // listSince(5000) must strictly return only items with timestamp > 5000
+    const after5000 = await notificationHub.listSince(undefined, 5000);
+    expect(after5000.map((n) => n.id)).toEqual([built2.notification.id]);
+
+    // listSince(6000) must return empty array (not re-emitting timestamp === 6000)
+    const after6000 = await notificationHub.listSince(undefined, 6000);
+    expect(after6000).toEqual([]);
+  });
+
   it('handles POST /api/admin/notify and streams events via GET /api/admin/notify/stream with admin_key auth', async () => {
     const { default: app } = await import('../src/index');
     const env: Env = {

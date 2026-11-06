@@ -89,8 +89,9 @@ const GITHUB_REPO_URL = 'https://github.com/Tonyogo/app-hub';
 
 export default function App() {
   const { t, lang, setLang } = useTranslation();
-  const toast = useToast();
+  const { showToast } = useToast();
   const lastNotifyTimestampRef = useRef<number>(Date.now());
+  const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
     if (
@@ -276,11 +277,21 @@ export default function App() {
         const rawJson: unknown = JSON.parse(rawData);
         const parsed = parseIncomingNotification(rawJson);
         if (parsed) {
+          if (parsed.id && seenNotificationIdsRef.current.has(parsed.id)) {
+            return;
+          }
+          if (parsed.id) {
+            seenNotificationIdsRef.current.add(parsed.id);
+            if (seenNotificationIdsRef.current.size > 200) {
+              const first = seenNotificationIdsRef.current.values().next().value;
+              if (first !== undefined) seenNotificationIdsRef.current.delete(first);
+            }
+          }
           lastNotifyTimestampRef.current = Math.max(
             lastNotifyTimestampRef.current,
             parsed.timestamp || Date.now()
           );
-          toast.showToast(parsed.type, parsed.message, parsed.durationMs);
+          showToast(parsed.type, parsed.message, parsed.durationMs);
         }
       } catch {
         // Ignore unparseable notification events
@@ -290,7 +301,7 @@ export default function App() {
     return () => {
       es.close();
     };
-  }, [isAuthenticated, adminKey, toast]);
+  }, [isAuthenticated, adminKey, showToast]);
 
   // Guard against mobile root viewport displacement and auto-zoom (e.g. soft keyboard or child focus scrolling window)
   useEffect(() => {

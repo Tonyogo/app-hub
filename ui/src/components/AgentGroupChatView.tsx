@@ -20,6 +20,7 @@ import {
   Swords,
   Lightbulb,
   Layers,
+  TrendingUp,
   Search,
   Bot,
   User,
@@ -800,6 +801,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                       {tmpl.id === 'tech_review' && <Layers className="w-3.5 h-3.5" />}
                       {tmpl.id === 'brainstorm' && <Lightbulb className="w-3.5 h-3.5" />}
                       {tmpl.id === 'debate' && <Swords className="w-3.5 h-3.5" />}
+                      {tmpl.id === 'stock_analysis' && <TrendingUp className="w-3.5 h-3.5" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-[11px] font-medium text-[var(--text-primary)] truncate">

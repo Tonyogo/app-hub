@@ -21,16 +21,31 @@ import {
 
 describe('agentGroupChatHelper', () => {
   describe('Preset Templates & Session Factory', () => {
-    it('defines the 3 core preset templates and avatar gradients', () => {
-      expect(PRESET_GROUP_TEMPLATES).toHaveLength(3);
+    it('defines the 4 core preset templates and avatar gradients', () => {
+      expect(PRESET_GROUP_TEMPLATES).toHaveLength(4);
       const templateIds = PRESET_GROUP_TEMPLATES.map((t) => t.id);
-      expect(templateIds).toEqual(['tech_review', 'brainstorm', 'debate']);
+      expect(templateIds).toEqual(['tech_review', 'brainstorm', 'debate', 'stock_analysis']);
       expect(AVATAR_GRADIENT_OPTIONS.length).toBeGreaterThanOrEqual(4);
 
       const tech = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'tech_review')!;
       expect(tech.members.length).toBeGreaterThanOrEqual(3);
       expect(tech.members.some((m) => m.thinkingEnabled)).toBe(true);
       expect(tech.members.every((m) => m.enabled)).toBe(true);
+
+      const stock = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'stock_analysis')!;
+      expect(stock.name).toBe('股票与投资深度研报团');
+      expect(stock.icon).toBe('TrendingUp');
+      expect(stock.members).toHaveLength(4);
+      expect(stock.members.map((m) => m.id)).toEqual(['macro', 'fundamental', 'technical', 'risk']);
+      expect(stock.members.filter((m) => m.thinkingEnabled)).toHaveLength(2);
+    });
+
+    it('creates a fresh session with stock_analysis template', () => {
+      const session = createGroupChatSessionFromTemplate('stock_analysis');
+      expect(session.templateId).toBe('stock_analysis');
+      expect(session.title).toBe('股票与投资深度研报团');
+      expect(session.topic).toContain('剖析标的资产');
+      expect(session.members).toHaveLength(4);
     });
 
     it('creates a fresh session with default preset and handles custom overrides', () => {
@@ -627,6 +642,15 @@ describe('agentGroupChatHelper', () => {
       expect(viewRaw).toContain('onFocus={handlePromptFocus}');
       expect(viewRaw).toContain('onBlur={handlePromptBlur}');
       expect(viewRaw).not.toContain('scrollIntoView');
+    });
+
+    it('AgentGroupChatView imports and renders TrendingUp for stock_analysis template', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('TrendingUp');
+      expect(viewRaw).toContain("tmpl.id === 'stock_analysis' && <TrendingUp");
     });
   });
 });

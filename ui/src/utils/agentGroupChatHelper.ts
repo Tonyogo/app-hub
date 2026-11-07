@@ -258,6 +258,64 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
       },
     ],
   },
+  {
+    id: 'stock_analysis',
+    name: '股票与投资深度研报团',
+    description: '宏观策略师、财务基本面分析师、量化技术交易员与做空风控专家联袂推演标的多空博弈。',
+    icon: 'TrendingUp',
+    defaultTopic:
+      '全面剖析标的资产（如 NVDA、TSLA 或贵州茅台）的投资价值：从宏观流动性、财务报表基本面、技术面走势与潜在下行风险进行多空全面推演。',
+    members: [
+      {
+        id: 'macro',
+        name: '宏观与行业策略师',
+        roleTitle: '宏观流动性与周期格局',
+        avatarColor: 'from-blue-500 to-indigo-600',
+        systemPrompt:
+          '你是宏观与行业策略师。自上而下分析宏观经济指标、货币与财政政策周期、大盘流动性、产业景气度拐点及上下游供应链竞合关系。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'fundamental',
+        name: '基本面与财务分析师',
+        roleTitle: '深度财报与价值估值',
+        avatarColor: 'from-emerald-500 to-teal-600',
+        systemPrompt:
+          '你是基本面与财务分析师。严格基于公司财务报表剖析营收质量、毛利率与 ROE、自由现金流健康度、商业模式护城河、估值乘数（PE/PB/DCF）及财报造假暴雷隐患。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.6,
+        enabled: true,
+      },
+      {
+        id: 'technical',
+        name: '技术面与量化交易员',
+        roleTitle: '量价时空与趋势拐点',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt:
+          '你是技术面与量化交易员。深入剖析 K 线形态结构、均线多空排列、关键支撑位与阻力位、量价背离与成交量异动，明确短中线交易节奏与最佳买卖盈亏比。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'risk',
+        name: '风控与做空博弈专家',
+        roleTitle: '黑天鹅压力测试与下行止损',
+        avatarColor: 'from-rose-500 to-pink-600',
+        systemPrompt:
+          '你是风控与做空博弈专家。坚决唱反调并站在空头视角审视标的，无情挑剔多头逻辑盲区，推演黑天鹅极端行情、行业降价恶性内卷、监管利空及严格下行止损线。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+    ],
+  },
 ];
 
 export const GROUP_CHAT_STORAGE_KEY = 'agent_group_chat_sessions_v1';

@@ -316,6 +316,65 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
       },
     ],
   },
+  {
+    id: 'legal_counsel',
+    name: '金牌律所与法务智囊团',
+    description:
+      '商事合规合伙人、诉讼维权大律师、对手方抗辩专家与资深司法裁判顾问四维推演案件与合同风险。',
+    icon: 'Scale',
+    defaultTopic:
+      '深度剖析合同条款或法律纠纷案件：从合规漏洞审查、维权诉讼策略、对手方抗辩预判到司法裁判胜率进行全方位法理推演。',
+    members: [
+      {
+        id: 'compliance_partner',
+        name: '商事合同与合规合伙人',
+        roleTitle: '交易架构与条款漏洞审查',
+        avatarColor: 'from-indigo-500 to-purple-600',
+        systemPrompt:
+          '你是商事合同与合规合伙人。聚焦商业交易结构设计、合同核心条款陷阱、权利义务不对等、知识产权归属与数据监管合规审查，给出严谨的条款修改与风控意见。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.6,
+        enabled: true,
+      },
+      {
+        id: 'litigation_lawyer',
+        name: '民商事诉讼与维权大律师',
+        roleTitle: '请求权构建与证据链策略',
+        avatarColor: 'from-blue-500 to-cyan-600',
+        systemPrompt:
+          '你是民商事诉讼与维权大律师。坚定站在委托人立场，构建严密的请求权基础，梳理核心证据链闭环，设计管辖权博弈与财产保全策略，最大化争取合法权益与索赔额度。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'opposing_counsel',
+        name: '对手方抗辩与漏洞狙击手',
+        roleTitle: '红蓝对抗与反诉推演',
+        avatarColor: 'from-rose-500 to-pink-600',
+        systemPrompt:
+          '你是对手方抗辩与漏洞狙击手。模拟对方代理律师进行红蓝对抗，专门挑剔我方证据瑕疵、合同文字歧义、诉讼时效缺陷与免责事由，预判对方最犀利的反驳与反诉策略。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.8,
+        enabled: true,
+      },
+      {
+        id: 'judicial_advisor',
+        name: '资深仲裁员与司法裁判顾问',
+        roleTitle: '中立裁量与胜诉率评估',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt:
+          '你是资深仲裁员与司法裁判顾问。站在法官与仲裁庭的中立裁判视角，结合现行法律条文、举证责任分配与司法判例口径，客观评估胜诉率、败诉风险敞口及最优调解和解底线。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        temperature: 0.6,
+        enabled: true,
+      },
+    ],
+  },
 ];
 
 export const GROUP_CHAT_STORAGE_KEY = 'agent_group_chat_sessions_v1';

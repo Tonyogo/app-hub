@@ -21,10 +21,16 @@ import {
 
 describe('agentGroupChatHelper', () => {
   describe('Preset Templates & Session Factory', () => {
-    it('defines the 4 core preset templates and avatar gradients', () => {
-      expect(PRESET_GROUP_TEMPLATES).toHaveLength(4);
+    it('defines the 5 core preset templates and avatar gradients', () => {
+      expect(PRESET_GROUP_TEMPLATES).toHaveLength(5);
       const templateIds = PRESET_GROUP_TEMPLATES.map((t) => t.id);
-      expect(templateIds).toEqual(['tech_review', 'brainstorm', 'debate', 'stock_analysis']);
+      expect(templateIds).toEqual([
+        'tech_review',
+        'brainstorm',
+        'debate',
+        'stock_analysis',
+        'legal_counsel',
+      ]);
       expect(AVATAR_GRADIENT_OPTIONS.length).toBeGreaterThanOrEqual(4);
 
       const tech = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'tech_review')!;
@@ -38,6 +44,26 @@ describe('agentGroupChatHelper', () => {
       expect(stock.members).toHaveLength(4);
       expect(stock.members.map((m) => m.id)).toEqual(['macro', 'fundamental', 'technical', 'risk']);
       expect(stock.members.filter((m) => m.thinkingEnabled)).toHaveLength(2);
+
+      const legal = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'legal_counsel')!;
+      expect(legal.name).toBe('金牌律所与法务智囊团');
+      expect(legal.icon).toBe('Scale');
+      expect(legal.members).toHaveLength(4);
+      expect(legal.members.map((m) => m.id)).toEqual([
+        'compliance_partner',
+        'litigation_lawyer',
+        'opposing_counsel',
+        'judicial_advisor',
+      ]);
+      expect(legal.members.filter((m) => m.thinkingEnabled)).toHaveLength(2);
+    });
+
+    it('creates a fresh session with legal_counsel template', () => {
+      const session = createGroupChatSessionFromTemplate('legal_counsel');
+      expect(session.templateId).toBe('legal_counsel');
+      expect(session.title).toBe('金牌律所与法务智囊团');
+      expect(session.topic).toContain('剖析合同条款或法律纠纷案件');
+      expect(session.members).toHaveLength(4);
     });
 
     it('creates a fresh session with stock_analysis template', () => {
@@ -651,6 +677,15 @@ describe('agentGroupChatHelper', () => {
       );
       expect(viewRaw).toContain('TrendingUp');
       expect(viewRaw).toContain("tmpl.id === 'stock_analysis' && <TrendingUp");
+    });
+
+    it('AgentGroupChatView imports and renders Scale for legal_counsel template', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('Scale');
+      expect(viewRaw).toContain("tmpl.id === 'legal_counsel' && <Scale");
     });
   });
 });

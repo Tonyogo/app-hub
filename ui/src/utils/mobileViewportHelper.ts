@@ -230,6 +230,50 @@ export function resolvePlaygroundDrawerToggle(
   };
 }
 
+export interface AgentGroupChatDrawerState {
+  isLeftDrawerOpen: boolean;
+  isRightDrawerOpen: boolean;
+}
+
+/**
+ * Determines the initial open state for the Left (Sessions) and Right (Roster)
+ * drawers in Multi-Agent Group Chat. On mobile viewports (< 768px or mobile UA),
+ * both default to false so the center chat canvas has full width.
+ */
+export function getInitialGroupChatDrawers(
+  isMobile: boolean = isMobileScreenOrDevice()
+): AgentGroupChatDrawerState {
+  return {
+    isLeftDrawerOpen: !isMobile,
+    isRightDrawerOpen: !isMobile,
+  };
+}
+
+/**
+ * Resolves the next open/closed state when toggling either the Left or Right
+ * drawer in Multi-Agent Group Chat. On mobile viewports, opening one drawer
+ * automatically closes the other to prevent overlapping full-screen overlays.
+ */
+export function resolveGroupChatDrawerToggle(
+  target: 'left' | 'right',
+  current: AgentGroupChatDrawerState,
+  isMobile: boolean = isMobileScreenOrDevice()
+): AgentGroupChatDrawerState {
+  if (target === 'left') {
+    const nextLeftOpen = !current.isLeftDrawerOpen;
+    return {
+      isLeftDrawerOpen: nextLeftOpen,
+      isRightDrawerOpen: isMobile && nextLeftOpen ? false : current.isRightDrawerOpen,
+    };
+  }
+
+  const nextRightOpen = !current.isRightDrawerOpen;
+  return {
+    isLeftDrawerOpen: isMobile && nextRightOpen ? false : current.isLeftDrawerOpen,
+    isRightDrawerOpen: nextRightOpen,
+  };
+}
+
 export const MOBILE_VIEWPORT_META_CONTENT =
   'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
 

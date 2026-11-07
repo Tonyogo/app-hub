@@ -10,6 +10,8 @@ import {
   getInitialPlaygroundHistoryOpen,
   resolvePlaygroundDrawerToggle,
   getInitialEmbeddedFullscreen,
+  getInitialGroupChatDrawers,
+  resolveGroupChatDrawerToggle,
   MOBILE_VIEWPORT_META_CONTENT,
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
@@ -217,6 +219,56 @@ describe('mobileViewportHelper - getInitialPlaygroundSettingsOpen & History / Dr
     expect(resolvePlaygroundDrawerToggle('settings', desktopBothOpen, false)).toEqual({
       isHistoryOpen: true,
       isSettingsOpen: false,
+    });
+  });
+
+  it('defaults both group chat drawers closed on mobile and open on desktop', () => {
+    expect(getInitialGroupChatDrawers(true)).toEqual({
+      isLeftDrawerOpen: false,
+      isRightDrawerOpen: false,
+    });
+    expect(getInitialGroupChatDrawers(false)).toEqual({
+      isLeftDrawerOpen: true,
+      isRightDrawerOpen: true,
+    });
+    expect(getInitialGroupChatDrawers()).toEqual({
+      isLeftDrawerOpen: true,
+      isRightDrawerOpen: true,
+    });
+  });
+
+  it('enforces mutual exclusion between left and right group chat drawers on mobile only', () => {
+    expect(
+      resolveGroupChatDrawerToggle(
+        'left',
+        { isLeftDrawerOpen: false, isRightDrawerOpen: true },
+        true
+      )
+    ).toEqual({
+      isLeftDrawerOpen: true,
+      isRightDrawerOpen: false,
+    });
+
+    expect(
+      resolveGroupChatDrawerToggle(
+        'right',
+        { isLeftDrawerOpen: true, isRightDrawerOpen: false },
+        true
+      )
+    ).toEqual({
+      isLeftDrawerOpen: false,
+      isRightDrawerOpen: true,
+    });
+
+    expect(
+      resolveGroupChatDrawerToggle(
+        'left',
+        { isLeftDrawerOpen: false, isRightDrawerOpen: true },
+        false
+      )
+    ).toEqual({
+      isLeftDrawerOpen: true,
+      isRightDrawerOpen: true,
     });
   });
 });

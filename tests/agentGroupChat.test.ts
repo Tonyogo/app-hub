@@ -607,5 +607,26 @@ describe('agentGroupChatHelper', () => {
       expect(appRaw).toContain('<AgentGroupChatView key={refreshTrigger} adminKey={adminKey} />');
       expect(appRaw).toContain("case 'agentGroupChat':");
     });
+
+    it('AgentGroupChatView implements mobile overlay drawers, touch-visible actions, 16px mobile inputs, and container scroll lock', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+
+      expect(viewRaw).toMatch(
+        /import\s*\{[^}]*getInitialGroupChatDrawers[^}]*resolveGroupChatDrawerToggle[^}]*syncChatContainerScrollToBottom[^}]*\}\s*from\s*['"]\.\.\/utils\/mobileViewportHelper['"]/
+      );
+      expect(viewRaw).toContain('getInitialGroupChatDrawers()');
+      expect(viewRaw).toContain('resolveGroupChatDrawerToggle(');
+      expect(viewRaw).toContain('fixed left-0 top-12 bottom-0 z-30');
+      expect(viewRaw).toContain('fixed right-0 top-12 bottom-0 z-30');
+      expect(viewRaw).toContain('composer-safe-bottom');
+      expect(viewRaw).toContain('text-base md:text-xs');
+      expect(viewRaw).toContain('grid-cols-1 sm:grid-cols-2');
+      expect(viewRaw).toContain('onFocus={handlePromptFocus}');
+      expect(viewRaw).toContain('onBlur={handlePromptBlur}');
+      expect(viewRaw).not.toContain('scrollIntoView');
+    });
   });
 });

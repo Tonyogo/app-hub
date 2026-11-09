@@ -141,18 +141,24 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                     className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 border ${
                       node.type === 'proxy'
                         ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
-                        : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border-transparent'
+                        : node.type === 'passthrough'
+                          ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20'
+                          : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border-transparent'
                     }`}
                   >
                     <span className="sm:hidden">
                       {node.type === 'proxy'
                         ? t('config.modeProxyShort', '代理')
-                        : t('config.modeDirectShort', '直连')}
+                        : node.type === 'passthrough'
+                          ? t('config.modePassthroughShort', '透传')
+                          : t('config.modeDirectShort', '直连')}
                     </span>
                     <span className="hidden sm:inline">
                       {node.type === 'proxy'
                         ? t('config.serverTypeProxy', '代理模式 (Proxy)')
-                        : t('config.serverTypeDirect', '直连模式 (Direct)')}
+                        : node.type === 'passthrough'
+                          ? t('config.serverTypePassthrough', '透传模式 (Passthrough)')
+                          : t('config.serverTypeDirect', '直连模式 (Direct)')}
                     </span>
                   </span>
                 </div>

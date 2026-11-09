@@ -3,7 +3,7 @@ export interface UpstreamNodeSummaryItem {
   name: string;
   host: string;
   url: string;
-  type: 'proxy' | 'direct';
+  type: 'proxy' | 'direct' | 'passthrough';
   weight: number;
   effectivePercent: number;
   enabled: boolean;
@@ -214,7 +214,8 @@ export function calculateUpstreamNodeSummary(
     const url = server.url || '';
     const host = extractHost(url);
     const name = resolveServerDisplayName(server, serverIndex);
-    const type = server.type === 'proxy' ? 'proxy' : 'direct';
+    const type =
+      server.type === 'proxy' ? 'proxy' : server.type === 'passthrough' ? 'passthrough' : 'direct';
     const weight = typeof server.weight === 'number' ? server.weight : 1;
     const effectivePercent =
       typeof server.effectivePercent === 'number' ? server.effectivePercent : 0;

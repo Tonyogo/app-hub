@@ -42,9 +42,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const thinkingInfo = parseModelEffortSuffix(targetModel);
   const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : targetModel;
 
-  const targetPath = modelMatch
-    ? `${prefix}/models/${finalModelName}${rest}`
-    : cleanPath;
+  const targetPath = modelMatch ? `${prefix}/models/${finalModelName}${rest}` : cleanPath;
 
   const enableLogs = config.enableTransactionLogs !== false;
   const startTime = Date.now();
@@ -107,8 +105,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
 
   const isPassthroughMode = selection.server.type === 'passthrough';
   const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${targetPath}${cleanSearch}`;
-  const clientStrategy =
-    extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
+  const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
   const upstreamHeaders = buildDirectGeminiHeaders(
     effectiveApiKey,
     c.env.ADMIN_SECRET_KEY,

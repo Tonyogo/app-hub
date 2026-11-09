@@ -184,4 +184,15 @@ describe('upstreamNodeHelpers', () => {
       )
     ).toBe('down');
   });
+
+  it('calculateUpstreamNodeSummary preserves passthrough, proxy, and direct node types', () => {
+    const summary = calculateUpstreamNodeSummary([
+      { url: 'https://generativelanguage.googleapis.com', weight: 1, enabled: true },
+      { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
+      { url: 'https://raw.example.com', weight: 1, enabled: true, type: 'passthrough' },
+    ]);
+    expect(summary[0]?.type).toBe('direct');
+    expect(summary[1]?.type).toBe('proxy');
+    expect(summary[2]?.type).toBe('passthrough');
+  });
 });

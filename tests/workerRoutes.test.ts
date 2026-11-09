@@ -1346,9 +1346,8 @@ describe('Worker Routes Integration', () => {
     });
 
     it('inspects top-level model and stream in raw JSON while ignoring nested model keys inside messages, and rewrites only top-level model', async () => {
-      const { inspectClaudeRawJsonBody, rewriteClaudeModelInRawJson } = await import(
-        '../src/utils/requestHelper'
-      );
+      const { inspectClaudeRawJsonBody, rewriteClaudeModelInRawJson } =
+        await import('../src/utils/requestHelper');
 
       // Case 1: messages comes BEFORE top-level model and contains nested "model" and "stream"
       const trickyJson =

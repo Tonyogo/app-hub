@@ -706,8 +706,10 @@ export const en = {
     serverType: 'Server Type',
     serverTypeProxy: 'Proxy Mode',
     serverTypeDirect: 'Direct Mode',
+    serverTypePassthrough: 'Passthrough Mode',
     modeProxyShort: 'Proxy',
     modeDirectShort: 'Direct',
+    modePassthroughShort: 'Passthrough',
     serverApiKeys: 'Gemini API Keys (Direct Pool)',
     serverApiKeysPlaceholder:
       'One API Key per line. Requests will be load-balanced evenly across keys',

@@ -71,7 +71,7 @@ export interface UpstreamServerConfig {
   enabled: boolean;
   name?: string;
   allowedModels?: string[];
-  type?: 'proxy' | 'direct';
+  type?: 'proxy' | 'direct' | 'passthrough';
   apiKeys?: string[];
 }
 
@@ -1410,12 +1410,16 @@ export default function ConfigModal({
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
                                         server.type === 'proxy'
                                           ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
-                                          : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
+                                          : server.type === 'passthrough'
+                                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30'
+                                            : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
                                       }`}
                                     >
                                       {server.type === 'proxy'
                                         ? t('config.modeProxyShort', '代理')
-                                        : t('config.modeDirectShort', '直连')}
+                                        : server.type === 'passthrough'
+                                          ? t('config.modePassthroughShort', '透传')
+                                          : t('config.modeDirectShort', '直连')}
                                     </span>
                                     {currentModelCount > 0 && (
                                       <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0 hidden sm:inline">
@@ -1659,7 +1663,9 @@ export default function ConfigModal({
                                           const updated = [...upstreamServers];
                                           updated[idx] = {
                                             ...updated[idx],
-                                            type: (val as 'proxy' | 'direct') || 'direct',
+                                            type:
+                                              (val as 'proxy' | 'direct' | 'passthrough') ||
+                                              'direct',
                                           };
                                           setUpstreamServers(updated);
                                         }}
@@ -1674,6 +1680,13 @@ export default function ConfigModal({
                                           {
                                             value: 'proxy',
                                             label: t('config.serverTypeProxy', '代理模式 (Proxy)'),
+                                          },
+                                          {
+                                            value: 'passthrough',
+                                            label: t(
+                                              'config.serverTypePassthrough',
+                                              '透传模式 (Passthrough)'
+                                            ),
                                           },
                                         ]}
                                         ariaLabel={t('config.serverType', '服务器类型')}

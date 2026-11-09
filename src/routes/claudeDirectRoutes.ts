@@ -531,11 +531,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
           serverName: selection.server.name || null,
           clientRequest: isPassthroughMode ? null : clientReqSnapshot,
           clientRequestSerialized: rawBodyText,
-          upstreamRequest: isProxyMode
-            ? geminiRequest
-            : isPassthroughMode
-              ? null
-              : directRequest,
+          upstreamRequest: isProxyMode ? geminiRequest : isPassthroughMode ? null : directRequest,
           upstreamRequestSerialized: requestBodyString,
           response: errorObj,
           durationMs: duration,

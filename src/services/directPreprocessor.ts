@@ -617,17 +617,14 @@ export class DirectPreprocessor {
     const isCountTokensOverride =
       rest.startsWith(':countTokens') && Boolean(config.countTokensModel?.trim());
 
-    const mappingInfo =
-      preResolvedMapping || this.getModelMappingInfo(rawModel, config, true);
+    const mappingInfo = preResolvedMapping || this.getModelMappingInfo(rawModel, config, true);
     const targetModel = isCountTokensOverride
       ? config.countTokensModel.trim()
       : mappingInfo.targetModel || rawModel;
     const thinkingInfo = parseModelEffortSuffix(targetModel);
     const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : targetModel;
 
-    const targetPath = modelMatch
-      ? `${prefix}/models/${finalModelName}${rest}`
-      : cleanPath;
+    const targetPath = modelMatch ? `${prefix}/models/${finalModelName}${rest}` : cleanPath;
 
     const rawBody =
       body && typeof body === 'object' && !Array.isArray(body)

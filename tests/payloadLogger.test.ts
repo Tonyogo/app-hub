@@ -1270,7 +1270,8 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       },
     } as unknown as R2Bucket;
 
-    const rawClientJson = '{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hi"}]}';
+    const rawClientJson =
+      '{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hi"}]}';
     const rawUpstreamJson =
       '{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}';
     const rawResJson = '{"id":"msg_1","content":[{"type":"text","text":"hello"}]}';

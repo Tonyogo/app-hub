@@ -246,4 +246,15 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(c2.effortLevel).toBe('high');
     expect(c3.effortLevel).toBe('high');
   });
+
+  it('normalizes passthrough server type from array config and URL hash fragment', async () => {
+    const parsed = parseUpstreamServers(
+      'https://claude-raw.example.com#type=passthrough&weight=3&name=RawClaude,https://gem.example.com#type=proxy'
+    );
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0].type).toBe('passthrough');
+    expect(parsed[0].weight).toBe(3);
+    expect(parsed[0].name).toBe('RawClaude');
+    expect(parsed[1].type).toBe('proxy');
+  });
 });

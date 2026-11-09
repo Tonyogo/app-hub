@@ -74,11 +74,12 @@ export function sanitizeApiKeys(raw?: unknown): string[] | undefined {
 }
 
 export function normalizeUpstreamServerType(raw?: unknown): UpstreamServerType {
-  return String(raw || '')
+  const val = String(raw || '')
     .trim()
-    .toLowerCase() === 'proxy'
-    ? 'proxy'
-    : 'direct';
+    .toLowerCase();
+  if (val === 'proxy') return 'proxy';
+  if (val === 'passthrough') return 'passthrough';
+  return 'direct';
 }
 
 export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {

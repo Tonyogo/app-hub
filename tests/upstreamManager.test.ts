@@ -64,6 +64,14 @@ describe('UpstreamManager', () => {
     expect(statusList[1].type).toBe('proxy');
   });
 
+  it('preserves passthrough type in getUpstreamServerStatusList', () => {
+    const servers: UpstreamServerConfig[] = [
+      { url: 'https://raw.example.com', weight: 1, enabled: true, type: 'passthrough' },
+    ];
+    const statuses = upstreamManager.getUpstreamServerStatusList(servers);
+    expect(statuses[0].type).toBe('passthrough');
+  });
+
   it('isolates a node after 3 consecutive failures and falls back to model-supporting pool if all are isolated', () => {
     upstreamManager.recordRequestResult(servers, 0, false, 502);
     upstreamManager.recordRequestResult(servers, 0, false, 502);

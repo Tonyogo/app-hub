@@ -1261,4 +1261,50 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       '[base64_data_omitted]'
     );
   });
+
+  it('writes clientRequestSerialized and upstreamRequestSerialized directly to R2 without JSON.parse or JSON.stringify', async () => {
+    const r2Map = new Map<string, string>();
+    const mockR2 = {
+      put: async (k: string, v: string) => {
+        r2Map.set(k, v);
+      },
+    } as unknown as R2Bucket;
+
+    const rawClientJson = '{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hi"}]}';
+    const rawUpstreamJson =
+      '{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}]}';
+    const rawResJson = '{"id":"msg_1","content":[{"type":"text","text":"hello"}]}';
+
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    parseSpy.mockClear();
+
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-raw-passthrough',
+        protocol: 'claude',
+        originalModel: 'claude-3-5-sonnet',
+        targetModel: 'claude-sonnet-4-5',
+        clientRequest: null,
+        clientRequestSerialized: rawClientJson,
+        upstreamRequest: null,
+        upstreamRequestSerialized: rawUpstreamJson,
+        responseSerialized: rawResJson,
+        status: 200,
+        isStream: false,
+        reqPath: '/v1/messages',
+      }
+    );
+
+    expect(parseSpy).not.toHaveBeenCalled();
+    parseSpy.mockRestore();
+
+    const saved = Array.from(r2Map.values())[0];
+    expect(saved).toBeDefined();
+    const parsedR2 = JSON.parse(saved);
+    expect(parsedR2.clientRequest.model).toBe('claude-3-5-sonnet');
+    expect(parsedR2.upstreamRequest.model).toBe('claude-sonnet-4-5');
+    expect(parsedR2.reqSize).toBe(rawClientJson.length);
+    expect(parsedR2.resSize).toBe(rawResJson.length);
+  });
 });

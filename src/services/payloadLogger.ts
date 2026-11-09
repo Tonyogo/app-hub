@@ -665,29 +665,55 @@ export class PayloadLogger {
       const upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, mediaMemo) ?? null;
       const response = params.response ?? null;
 
+      const canReuseClientSerialized =
+        typeof params.clientRequestSerialized === 'string' &&
+        params.clientRequestSerialized.length > 0 &&
+        clientRequest === params.clientRequest;
+
       const canReuseUpstreamSerialized =
         typeof params.upstreamRequestSerialized === 'string' &&
         params.upstreamRequestSerialized.length > 0 &&
         upstreamRequest === params.upstreamRequest;
 
-      let upstreamReqResult: { json: string; size: number };
       let clientReqResult: { json: string; size: number };
+      let upstreamReqResult: { json: string; size: number };
+
+      if (canReuseClientSerialized) {
+        clientReqResult = {
+          json: params.clientRequestSerialized!,
+          size: params.clientRequestSerialized!.length,
+        };
+      } else if (
+        clientRequest !== null &&
+        clientRequest === upstreamRequest &&
+        canReuseUpstreamSerialized
+      ) {
+        clientReqResult = {
+          json: params.upstreamRequestSerialized!,
+          size: params.upstreamRequestSerialized!.length,
+        };
+      } else {
+        clientReqResult = serializePayloadOnce(clientRequest);
+      }
 
       if (canReuseUpstreamSerialized) {
         upstreamReqResult = {
           json: params.upstreamRequestSerialized!,
           size: params.upstreamRequestSerialized!.length,
         };
-        clientReqResult =
-          clientRequest === upstreamRequest
-            ? upstreamReqResult
-            : serializePayloadOnce(clientRequest);
+      } else if (
+        upstreamRequest !== null &&
+        upstreamRequest === clientRequest &&
+        canReuseClientSerialized
+      ) {
+        upstreamReqResult = {
+          json: params.clientRequestSerialized!,
+          size: params.clientRequestSerialized!.length,
+        };
+      } else if (upstreamRequest === clientRequest && clientRequest !== null) {
+        upstreamReqResult = clientReqResult;
       } else {
-        clientReqResult = serializePayloadOnce(clientRequest);
-        upstreamReqResult =
-          upstreamRequest === clientRequest
-            ? clientReqResult
-            : serializePayloadOnce(upstreamRequest);
+        upstreamReqResult = serializePayloadOnce(upstreamRequest);
       }
 
       let resResult: { json: string; size: number };
@@ -701,9 +727,7 @@ export class PayloadLogger {
       }
 
       const reqSize =
-        clientRequest !== null && clientRequest !== undefined
-          ? clientReqResult.size
-          : upstreamReqResult.size;
+        clientReqResult.json !== 'null' ? clientReqResult.size : upstreamReqResult.size;
       const resSize = resResult.size;
 
       const memoryRecord: LogDetailRecord = {
@@ -819,6 +843,28 @@ export class PayloadLogger {
       }
 
       if (!bucket || r2WriteFailed) {
+        if (
+          memoryRecord.clientRequest === null &&
+          typeof params.clientRequestSerialized === 'string' &&
+          params.clientRequestSerialized.length > 0
+        ) {
+          try {
+            memoryRecord.clientRequest = JSON.parse(params.clientRequestSerialized);
+          } catch {
+            memoryRecord.clientRequest = params.clientRequestSerialized;
+          }
+        }
+        if (
+          memoryRecord.upstreamRequest === null &&
+          typeof params.upstreamRequestSerialized === 'string' &&
+          params.upstreamRequestSerialized.length > 0
+        ) {
+          try {
+            memoryRecord.upstreamRequest = JSON.parse(params.upstreamRequestSerialized);
+          } catch {
+            memoryRecord.upstreamRequest = params.upstreamRequestSerialized;
+          }
+        }
         if (
           params.response === undefined &&
           typeof params.responseSerialized === 'string' &&

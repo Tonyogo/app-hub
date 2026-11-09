@@ -1,6 +1,6 @@
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
-export type UpstreamServerType = 'direct' | 'proxy';
+export type UpstreamServerType = 'direct' | 'proxy' | 'passthrough';
 export type NotificationType = 'success' | 'error' | 'warning' | 'info';
 
 export interface AdminNotification {
@@ -284,6 +284,7 @@ export interface SaveTransactionParams {
   serverName?: string | null;
   durationMs?: number | null;
   clientRequest?: unknown;
+  clientRequestSerialized?: string | null;
   upstreamRequest?: unknown;
   upstreamRequestSerialized?: string | null;
   response?: unknown;

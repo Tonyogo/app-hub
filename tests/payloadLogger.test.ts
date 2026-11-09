@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { maskApiKey, sanitizeData } from '../src/utils/requestHelper';
-import { payloadLogger, parseSseStreamToEvents } from '../src/services/payloadLogger';
+import {
+  payloadLogger,
+  parseSseStreamToEvents,
+  collectSseStreamJsonPayload,
+} from '../src/services/payloadLogger';
 import { configManager } from '../src/config/configManager';
 
 describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
@@ -52,6 +56,71 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(events).toHaveLength(2);
     expect((events[0] as Record<string, unknown>).type).toBe('message_start');
     expect((events[1] as Record<string, any>).delta.text).toBe('Hello');
+  });
+
+  it('collects SSE stream into a JSON array string without JSON.parse and writes responseSerialized to R2 without JSON.stringify', async () => {
+    const encoder = new TextEncoder();
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    parseSpy.mockClear();
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1"}}\n\n'
+          )
+        );
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"content_block_delta","delta":{"text":"Hi"}}\n\ndata: [DONE]\n\n'
+          )
+        );
+        controller.close();
+      },
+    });
+
+    const rawArrayJson = await collectSseStreamJsonPayload(stream, 2000);
+    expect(parseSpy).not.toHaveBeenCalled();
+    expect(rawArrayJson).toBe(
+      '[{"type":"message_start","message":{"id":"msg_1"}},{"type":"content_block_delta","delta":{"text":"Hi"}}]'
+    );
+
+    const r2Map = new Map<string, string>();
+    const mockR2 = {
+      put: async (k: string, v: string) => {
+        r2Map.set(k, v);
+      },
+    } as unknown as R2Bucket;
+
+    const reqObj = { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'Hi' }] };
+    const reqSerialized = JSON.stringify(reqObj);
+
+    parseSpy.mockClear();
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-zero-parse-r2',
+        protocol: 'claude',
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        clientRequest: reqObj,
+        upstreamRequest: reqObj,
+        upstreamRequestSerialized: reqSerialized,
+        responseSerialized: rawArrayJson,
+        status: 200,
+        isStream: true,
+        reqPath: '/v1/messages',
+      }
+    );
+
+    // Neither JSON.parse nor JSON.stringify on reqObj/response should be invoked when writing to R2
+    expect(parseSpy).not.toHaveBeenCalled();
+    parseSpy.mockRestore();
+
+    const stored = JSON.parse(Array.from(r2Map.values())[0]);
+    expect(stored.response).toHaveLength(2);
+    expect(stored.response[0].type).toBe('message_start');
+    expect(stored.resSize).toBe(rawArrayJson.length);
   });
 
   it('saves, lists, fetches detail, and prunes expired logs in memory and mock D1', async () => {

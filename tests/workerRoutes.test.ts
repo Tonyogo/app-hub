@@ -585,6 +585,7 @@ describe('Worker Routes Integration', () => {
       passThroughOnException: () => {},
     } as unknown as ExecutionContext;
 
+    const reqAbortController = new AbortController();
     const res = await app.request(
       'http://localhost/v1/messages',
       {
@@ -595,6 +596,7 @@ describe('Worker Routes Integration', () => {
           stream: true,
           messages: [{ role: 'user', content: 'Cancel me' }],
         }),
+        signal: reqAbortController.signal,
       },
       env,
       executionCtx
@@ -605,6 +607,7 @@ describe('Worker Routes Integration', () => {
     const firstChunk = await reader.read();
     expect(firstChunk.done).toBe(false);
     // Client cancels stream early
+    reqAbortController.abort('User clicked stop');
     await reader.cancel('User clicked stop');
 
     await Promise.all(waitUntilPromises);

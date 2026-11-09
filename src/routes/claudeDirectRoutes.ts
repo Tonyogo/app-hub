@@ -3,12 +3,15 @@ import { Env } from '../types';
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
-import { payloadLogger, parseSseStreamToEvents } from '../services/payloadLogger';
+import {
+  payloadLogger,
+  parseSseStreamToEvents,
+  collectSseStreamJsonPayload,
+} from '../services/payloadLogger';
 import {
   buildDirectClaudeHeaders,
   buildDirectGeminiHeaders,
   createCombinedAbortSignal,
-  createMonitoredClientStream,
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
@@ -342,20 +345,12 @@ claudeDirectRoutes.post('/messages', async (c) => {
       }
 
       // Non-proxy direct Claude stream (e.g. Anthropic upstream)
-      const [rawClientStream, logStream] = upstreamRes.body.tee();
-      const streamCancelController = new AbortController();
-      const streamAbortSignal = createCombinedAbortSignal(
-        c.req.raw.signal,
-        streamCancelController.signal
-      );
-      const clientStream = createMonitoredClientStream(rawClientStream, () => {
-        streamCancelController.abort();
-      });
+      const [clientStream, logStream] = upstreamRes.body.tee();
 
       const logTask = (async () => {
         try {
-          const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
-            signal: streamAbortSignal,
+          const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+            signal: c.req.raw.signal,
           });
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
@@ -367,7 +362,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            response: sseEvents,
+            responseSerialized,
             durationMs: duration,
             reqPath: '/v1/messages',
             method: 'POST',
@@ -437,7 +432,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          const parsedRes = await readUpstreamPayload(resClone);
+          const rawResText = await resClone.text().catch(() => '');
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -448,7 +443,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            response: parsedRes,
+            responseSerialized: rawResText || 'null',
             durationMs: duration,
             reqPath: '/v1/messages',
             method: 'POST',
@@ -731,7 +726,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          const parsedRes = await readUpstreamPayload(resClone);
+          const rawResText = await resClone.text().catch(() => '');
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -742,7 +737,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            response: parsedRes,
+            responseSerialized: rawResText || 'null',
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
             method: 'POST',
@@ -923,7 +918,7 @@ claudeDirectRoutes.get('/models', async (c) => {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          const parsedRes = await readUpstreamPayload(resClone);
+          const rawResText = await resClone.text().catch(() => '');
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -933,7 +928,7 @@ claudeDirectRoutes.get('/models', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: null,
             upstreamRequest: null,
-            response: parsedRes,
+            responseSerialized: rawResText || 'null',
             durationMs: duration,
             reqPath: '/v1/models',
             method: 'GET',
@@ -1121,7 +1116,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          const parsedRes = await readUpstreamPayload(resClone);
+          const rawResText = await resClone.text().catch(() => '');
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -1131,7 +1126,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: null,
             upstreamRequest: null,
-            response: parsedRes,
+            responseSerialized: rawResText || 'null',
             durationMs: duration,
             reqPath: `/v1/models/${modelId}`,
             method: 'GET',

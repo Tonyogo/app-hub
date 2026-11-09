@@ -3,11 +3,10 @@ import { Env } from '../types';
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
-import { payloadLogger, parseSseStreamToEvents } from '../services/payloadLogger';
+import { payloadLogger, collectSseStreamJsonPayload } from '../services/payloadLogger';
 import {
   buildDirectGeminiHeaders,
   createCombinedAbortSignal,
-  createMonitoredClientStream,
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
@@ -144,20 +143,12 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
 
     if (config.enableTransactionLogs !== false) {
       if (isStreamResponse && upstreamRes.body) {
-        const [rawClientStream, logStream] = upstreamRes.body.tee();
-        const streamCancelController = new AbortController();
-        const streamAbortSignal = createCombinedAbortSignal(
-          c.req.raw.signal,
-          streamCancelController.signal
-        );
-        const clientStream = createMonitoredClientStream(rawClientStream, () => {
-          streamCancelController.abort();
-        });
+        const [clientStream, logStream] = upstreamRes.body.tee();
 
         const logTask = (async () => {
           try {
-            const sseEvents = await parseSseStreamToEvents(logStream, 2000, {
-              signal: streamAbortSignal,
+            const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+              signal: c.req.raw.signal,
             });
             const duration = Date.now() - startTime;
             await payloadLogger.saveTransaction(c.env, {
@@ -169,7 +160,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
               clientRequest: clientReqSnapshot,
               upstreamRequest: modifiedBody,
               upstreamRequestSerialized: requestBodyString,
-              response: sseEvents,
+              responseSerialized,
               durationMs: duration,
               reqPath: `${url.pathname}${cleanSearch}`,
               method: c.req.method,
@@ -195,17 +186,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       const resClone = upstreamRes.clone();
       const logTask = (async () => {
         try {
-          let parsedRes: any;
-          try {
-            parsedRes = await resClone.json();
-          } catch {
-            try {
-              const text = await resClone.text();
-              parsedRes = { raw: text };
-            } catch {
-              parsedRes = null;
-            }
-          }
+          const rawResText = await resClone.text().catch(() => '');
           const duration = Date.now() - startTime;
           await payloadLogger.saveTransaction(c.env, {
             transactionId,
@@ -216,7 +197,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
             clientRequest: clientReqSnapshot,
             upstreamRequest: modifiedBody,
             upstreamRequestSerialized: requestBodyString,
-            response: parsedRes,
+            responseSerialized: rawResText || 'null',
             durationMs: duration,
             reqPath: `${url.pathname}${cleanSearch}`,
             method: c.req.method,

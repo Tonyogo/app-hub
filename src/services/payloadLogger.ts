@@ -325,6 +325,158 @@ export async function parseSseStreamToEvents(
   return events;
 }
 
+export async function collectSseStreamJsonPayload(
+  stream: ReadableStream<Uint8Array>,
+  maxEvents: number = 2000,
+  options?: ParseSseStreamOptions
+): Promise<string> {
+  const rawEvents: string[] = [];
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const signal = options?.signal;
+  const chunkTimeoutMs = options?.chunkTimeoutMs ?? 25_000;
+
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  let lastActivityAt = Date.now();
+
+  const cancelReader = () => {
+    reader.cancel().catch(() => {});
+  };
+
+  const scheduleTimeoutCheck = () => {
+    const elapsed = Date.now() - lastActivityAt;
+    const remaining = chunkTimeoutMs - elapsed;
+    if (remaining <= 0) {
+      cancelReader();
+      return;
+    }
+    timerId = setTimeout(scheduleTimeoutCheck, remaining);
+  };
+
+  if (chunkTimeoutMs > 0 && Number.isFinite(chunkTimeoutMs)) {
+    scheduleTimeoutCheck();
+  }
+
+  const onAbort = () => {
+    cancelReader();
+  };
+
+  if (signal) {
+    if (signal.aborted) {
+      cancelReader();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  }
+
+  try {
+    while (true) {
+      if (signal?.aborted) {
+        break;
+      }
+
+      let readResult: ReadableStreamReadResult<Uint8Array>;
+      try {
+        readResult = await reader.read();
+      } catch {
+        // Stream aborted or cancelled by timeout
+        break;
+      }
+
+      if (readResult.done) break;
+
+      lastActivityAt = Date.now();
+      buffer += decoder.decode(readResult.value, { stream: true });
+
+      let lineStart = 0;
+      let newlineIdx: number;
+      while ((newlineIdx = buffer.indexOf('\n', lineStart)) !== -1) {
+        const rawLine = buffer.slice(lineStart, newlineIdx).trim();
+        lineStart = newlineIdx + 1;
+        if (rawLine.startsWith('data:')) {
+          const dataStr = rawLine.slice(5).trim();
+          if (
+            dataStr.length >= 2 &&
+            dataStr !== '[DONE]' &&
+            ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
+              (dataStr.startsWith('[') && dataStr.endsWith(']')))
+          ) {
+            rawEvents.push(dataStr);
+            if (rawEvents.length >= maxEvents) {
+              cancelReader();
+              break;
+            }
+          }
+        }
+      }
+
+      if (lineStart > 0) {
+        buffer = buffer.slice(lineStart);
+      }
+
+      if (rawEvents.length >= maxEvents) {
+        break;
+      }
+    }
+
+    // Flush remaining buffer
+    if (rawEvents.length < maxEvents) {
+      buffer += decoder.decode();
+      let lineStart = 0;
+      let newlineIdx: number;
+      while ((newlineIdx = buffer.indexOf('\n', lineStart)) !== -1) {
+        const rawLine = buffer.slice(lineStart, newlineIdx).trim();
+        lineStart = newlineIdx + 1;
+        if (rawLine.startsWith('data:')) {
+          const dataStr = rawLine.slice(5).trim();
+          if (
+            dataStr.length >= 2 &&
+            dataStr !== '[DONE]' &&
+            ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
+              (dataStr.startsWith('[') && dataStr.endsWith(']')))
+          ) {
+            rawEvents.push(dataStr);
+            if (rawEvents.length >= maxEvents) break;
+          }
+        }
+      }
+      if (lineStart > 0) {
+        buffer = buffer.slice(lineStart);
+      }
+      const remainingLine = buffer.trim();
+      if (remainingLine.startsWith('data:') && rawEvents.length < maxEvents) {
+        const dataStr = remainingLine.slice(5).trim();
+        if (
+          dataStr.length >= 2 &&
+          dataStr !== '[DONE]' &&
+          ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
+            (dataStr.startsWith('[') && dataStr.endsWith(']')))
+        ) {
+          rawEvents.push(dataStr);
+        }
+      }
+    }
+  } catch {
+    // Stream read error or client abort
+  } finally {
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+    }
+    if (signal) {
+      signal.removeEventListener('abort', onAbort);
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignored
+    }
+  }
+
+  return '[' + rawEvents.join(',') + ']';
+}
+
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
 export function getSharedDateTimeFormatter(
@@ -538,7 +690,15 @@ export class PayloadLogger {
             : serializePayloadOnce(upstreamRequest);
       }
 
-      const resResult = serializePayloadOnce(response);
+      let resResult: { json: string; size: number };
+      if (typeof params.responseSerialized === 'string' && params.responseSerialized.length > 0) {
+        resResult = {
+          json: params.responseSerialized,
+          size: params.responseSerialized.length,
+        };
+      } else {
+        resResult = serializePayloadOnce(response);
+      }
 
       const reqSize =
         clientRequest !== null && clientRequest !== undefined
@@ -659,6 +819,17 @@ export class PayloadLogger {
       }
 
       if (!bucket || r2WriteFailed) {
+        if (
+          params.response === undefined &&
+          typeof params.responseSerialized === 'string' &&
+          params.responseSerialized.length > 0
+        ) {
+          try {
+            memoryRecord.response = JSON.parse(params.responseSerialized);
+          } catch {
+            memoryRecord.response = params.responseSerialized;
+          }
+        }
         this.memoryStore.unshift(memoryRecord);
         if (this.memoryStore.length > 200) {
           this.memoryStore.length = 200;

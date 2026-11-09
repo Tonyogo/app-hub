@@ -1308,4 +1308,52 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(parsedR2.reqSize).toBe(rawClientJson.length);
     expect(parsedR2.resSize).toBe(rawResJson.length);
   });
+
+  it('scans top-level model and stream in O(1) without traversing large messages array when tail has max_tokens/thinking or omits stream', async () => {
+    const { inspectClaudeRawJsonBody } = await import('../src/utils/requestHelper');
+
+    const hugeText = 'x'.repeat(200_000);
+    const rawWithTailObjects = `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"${hugeText}"}],"max_tokens":32000,"thinking":{"type":"enabled","budget_tokens":16000},"stream":true}`;
+
+    const charCodeSpy = vi.spyOn(String.prototype, 'charCodeAt');
+    charCodeSpy.mockClear();
+
+    const res1 = inspectClaudeRawJsonBody(rawWithTailObjects);
+    expect(res1.validJson).toBe(true);
+    expect(res1.model).toBe('claude-sonnet-4-5');
+    expect(res1.isStream).toBe(true);
+    // Must NOT scan the 200,000-char message body
+    expect(charCodeSpy.mock.calls.length).toBeLessThan(1000);
+
+    charCodeSpy.mockClear();
+    const rawWithoutStream = `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"${hugeText}"}],"max_tokens":8192}`;
+    const res2 = inspectClaudeRawJsonBody(rawWithoutStream);
+    expect(res2.validJson).toBe(true);
+    expect(res2.model).toBe('claude-sonnet-4-5');
+    expect(res2.isStream).toBe(false);
+    expect(charCodeSpy.mock.calls.length).toBeLessThan(1000);
+
+    charCodeSpy.mockRestore();
+  });
+
+  it('skips D1 schema PRAGMA on subsequent D1Database wrapper instances in the same isolate', async () => {
+    let pragmaCount = 0;
+    const createMockDbWrapper = () =>
+      ({
+        prepare: (sql: string) => ({
+          all: async () => {
+            if (sql.includes('PRAGMA')) pragmaCount++;
+            return { results: [{ name: 'id' }, { name: 'r2_key' }] };
+          },
+          bind: () => ({ run: async () => ({}) }),
+          run: async () => ({}),
+        }),
+        batch: async () => [],
+      }) as unknown as D1Database;
+
+    payloadLogger.resetMemoryStore();
+    await payloadLogger.saveTransaction({ DB: createMockDbWrapper() }, { status: 200 });
+    await payloadLogger.saveTransaction({ DB: createMockDbWrapper() }, { status: 200 });
+    expect(pragmaCount).toBe(1);
+  });
 });

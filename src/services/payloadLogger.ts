@@ -512,8 +512,11 @@ export function serializePayloadOnce(val: unknown): { json: string; size: number
   }
 }
 
+const RAW_MEDIA_HINT_RE = /"(?:base64|inlineData|inline_data)"/;
+
 export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
+  private d1SchemaInitializedPromise: Promise<void> | null = null;
   private memoryStore: LogDetailRecord[] = [];
   private statsCache = new Map<string, { timestamp: number; data: StatsResult }>();
   private inFlightStats = new Map<string, Promise<StatsResult>>();
@@ -527,9 +530,15 @@ export class PayloadLogger {
   public resetMemoryStore(): void {
     this.memoryStore = [];
     this.clearStatsCache();
+    this.d1SchemaInitializedPromise = null;
   }
 
   private async ensureD1Schema(db: D1Database): Promise<void> {
+    if (this.d1SchemaInitializedPromise) {
+      await this.d1SchemaInitializedPromise;
+      return;
+    }
+
     let initPromise = PayloadLogger.d1InitPromises.get(db);
     if (!initPromise) {
       initPromise = (async () => {
@@ -568,10 +577,13 @@ export class PayloadLogger {
       PayloadLogger.d1InitPromises.set(db, initPromise);
     }
 
+    this.d1SchemaInitializedPromise = initPromise;
+
     try {
       await initPromise;
     } catch (err) {
       PayloadLogger.d1InitPromises.delete(db);
+      this.d1SchemaInitializedPromise = null;
       throw err;
     }
   }
@@ -660,9 +672,32 @@ export class PayloadLogger {
 
       const account = params.account || null;
 
-      const mediaMemo = new WeakMap<object, unknown>();
-      const clientRequest = omitRequestMediaBase64(params.clientRequest, mediaMemo) ?? null;
-      const upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, mediaMemo) ?? null;
+      let mediaMemo: WeakMap<object, unknown> | null = null;
+      const getMediaMemo = () => {
+        if (!mediaMemo) {
+          mediaMemo = new WeakMap<object, unknown>();
+        }
+        return mediaMemo;
+      };
+
+      const skipClientMediaOmit =
+        typeof params.clientRequestSerialized === 'string' &&
+        params.clientRequestSerialized.length > 0 &&
+        !RAW_MEDIA_HINT_RE.test(params.clientRequestSerialized);
+
+      const clientRequest = skipClientMediaOmit
+        ? (params.clientRequest ?? null)
+        : (omitRequestMediaBase64(params.clientRequest, getMediaMemo()) ?? null);
+
+      const skipUpstreamMediaOmit =
+        typeof params.upstreamRequestSerialized === 'string' &&
+        params.upstreamRequestSerialized.length > 0 &&
+        !RAW_MEDIA_HINT_RE.test(params.upstreamRequestSerialized);
+
+      const upstreamRequest = skipUpstreamMediaOmit
+        ? (params.upstreamRequest ?? null)
+        : (omitRequestMediaBase64(params.upstreamRequest, getMediaMemo()) ?? null);
+
       const response = params.response ?? null;
 
       const canReuseClientSerialized =

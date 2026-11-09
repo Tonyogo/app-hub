@@ -339,6 +339,158 @@ function fallbackJsonParse(rawText: string): ClaudeRawJsonInspection {
   }
 }
 
+function scanTailAfterLastBracket(
+  rawText: string,
+  afterBracketIdx: number,
+  endIdx: number
+): { validTail: boolean; streamFound: boolean; isStream: boolean } {
+  let depth = 1;
+  let inString = false;
+  let isEscape = false;
+  let expectingKey = false;
+  let streamFound = false;
+  let isStream = false;
+
+  for (let i = afterBracketIdx; i <= endIdx; i++) {
+    const ch = rawText.charCodeAt(i);
+
+    if (inString) {
+      if (isEscape) {
+        isEscape = false;
+      } else if (ch === 92 /* '\\' */) {
+        isEscape = true;
+      } else if (ch === 34 /* '"' */) {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch <= 32) {
+      continue;
+    }
+
+    if (ch === 123 /* '{' */) {
+      depth++;
+      continue;
+    }
+
+    if (ch === 125 /* '}' */) {
+      depth--;
+      if (depth === 0) {
+        if (i === endIdx) {
+          return { validTail: true, streamFound, isStream };
+        }
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+      continue;
+    }
+
+    if (ch === 91 /* '[' */) {
+      depth++;
+      continue;
+    }
+
+    if (ch === 93 /* ']' */) {
+      depth--;
+      if (depth < 1) {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+      continue;
+    }
+
+    if (ch === 44 /* ',' */) {
+      if (depth === 1) {
+        expectingKey = true;
+      }
+      continue;
+    }
+
+    if (depth === 1 && expectingKey) {
+      if (ch !== 34 /* '"' */) {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+
+      const keyStart = i + 1;
+      let keyEscaped = false;
+      i++;
+      while (i <= endIdx) {
+        const kch = rawText.charCodeAt(i);
+        if (kch === 92 /* '\\' */) {
+          keyEscaped = true;
+          i += 2;
+          continue;
+        }
+        if (kch === 34 /* '"' */) {
+          break;
+        }
+        i++;
+      }
+      if (i > endIdx) {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+
+      const keyEnd = i;
+      let key = rawText.slice(keyStart, keyEnd);
+      if (keyEscaped) {
+        try {
+          key = JSON.parse(`"${key}"`);
+        } catch {
+          return { validTail: false, streamFound: false, isStream: false };
+        }
+      }
+      expectingKey = false;
+
+      i++;
+      while (i <= endIdx && rawText.charCodeAt(i) <= 32) {
+        i++;
+      }
+      if (i > endIdx || rawText.charCodeAt(i) !== 58 /* ':' */) {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+
+      i++;
+      while (i <= endIdx && rawText.charCodeAt(i) <= 32) {
+        i++;
+      }
+      if (i > endIdx) {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+
+      if (key === 'model') {
+        return { validTail: false, streamFound: false, isStream: false };
+      }
+
+      if (key === 'stream') {
+        if (rawText.startsWith('true', i)) {
+          isStream = true;
+          streamFound = true;
+          i += 3;
+          continue;
+        } else if (rawText.startsWith('false', i)) {
+          isStream = false;
+          streamFound = true;
+          i += 4;
+          continue;
+        } else {
+          return { validTail: false, streamFound: false, isStream: false };
+        }
+      }
+
+      const vch = rawText.charCodeAt(i);
+      if (vch === 34 /* '"' */) {
+        inString = true;
+      } else if (vch === 123 /* '{' */) {
+        depth++;
+      } else if (vch === 91 /* '[' */) {
+        depth++;
+      }
+      continue;
+    }
+  }
+
+  return { validTail: false, streamFound: false, isStream: false };
+}
+
 export function inspectClaudeRawJsonBody(
   rawText: string,
   options?: { needStream?: boolean }
@@ -552,17 +704,15 @@ export function inspectClaudeRawJsonBody(
       if (valChar === 91 /* '[' */ || valChar === 123 /* '{' */) {
         if (model !== null && !streamFound && needStream) {
           const lastBracket = rawText.lastIndexOf(']');
-          if (lastBracket > i) {
-            const tail = rawText.slice(lastBracket);
-            const tailMatch = tail.match(/^\]\s*,\s*"stream"\s*:\s*(true|false)\s*\}$/);
-            if (tailMatch) {
-              isStream = tailMatch[1] === 'true';
+          if (lastBracket > i && endIdx - lastBracket < 8192) {
+            const tailRes = scanTailAfterLastBracket(rawText, lastBracket + 1, endIdx);
+            if (tailRes.validTail) {
               return {
                 validJson: true,
                 model,
                 modelValueStart,
                 modelValueEnd,
-                isStream,
+                isStream: tailRes.isStream,
               };
             }
           }

@@ -10,6 +10,9 @@ import { applyThinkingConfig, parseModelEffortSuffix } from './modelThinkingHelp
 import { sanitizeGeminiSchema, thoughtSignatureStore } from './geminiProxyConverter';
 import { normalizeError } from '../utils/requestHelper';
 
+const SYSTEM_FINGERPRINT_HINT_RE =
+  /(?:^|\n)\s*(?:x-anthropic-billing-header|(?:Darwin|Linux|Windows)\s+[\d.]+)/i;
+
 export function pruneAskUserQuestionSchema(
   schema: Record<string, unknown>
 ): Record<string, unknown> {
@@ -124,10 +127,15 @@ export class DirectPreprocessor {
     if (!rawText) return null;
     if (!stripFingerprints) return rawText;
 
+    if (!SYSTEM_FINGERPRINT_HINT_RE.test(rawText)) {
+      const trimmed = rawText.trim();
+      return trimmed.length > 0 ? trimmed : null;
+    }
+
     const lines = rawText.split(/\r?\n/);
     const cleanedLines = lines.filter((line) => {
       if (/^\s*x-anthropic-billing-header/i.test(line)) return false;
-      if (/^\s*(?:Darwin|Linux|Windows)\s+[\d\.]+/i.test(line)) return false;
+      if (/^\s*(?:Darwin|Linux|Windows)\s+[\d.]+/i.test(line)) return false;
       return true;
     });
 
@@ -480,10 +488,10 @@ export class DirectPreprocessor {
     // In-place shallow clone avoiding full JSON deep clone
     const directRequest: ClaudeRequest = {
       ...claudeBody,
-      messages: Array.isArray(claudeBody.messages) ? [...claudeBody.messages] : [],
+      messages: Array.isArray(claudeBody.messages) ? claudeBody.messages : [],
     };
     if (claudeBody.tools) {
-      directRequest.tools = [...claudeBody.tools];
+      directRequest.tools = claudeBody.tools;
     }
     if (claudeBody.output_config) {
       directRequest.output_config = { ...claudeBody.output_config };
@@ -536,7 +544,7 @@ export class DirectPreprocessor {
     if (config.customSystemInstruction && config.customSystemInstruction.trim()) {
       const instruction = config.customSystemInstruction;
       if (Array.isArray(directRequest.system)) {
-        directRequest.system.push({ type: 'text', text: instruction });
+        directRequest.system = [...directRequest.system, { type: 'text', text: instruction }];
       } else if (typeof directRequest.system === 'string' && directRequest.system.length > 0) {
         directRequest.system = `${directRequest.system}\n\n${instruction}`;
       } else {
@@ -672,12 +680,20 @@ export class DirectPreprocessor {
         config.ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
       );
       if (ignoredSet.size > 0) {
-        directRequest.tools = directRequest.tools.filter((tool: any) => {
+        const hasIgnored = directRequest.tools.some((tool: any) => {
           const toolName = (tool?.name || tool?.function?.name || '').trim().toLowerCase();
-          return !ignoredSet.has(toolName);
+          return ignoredSet.has(toolName);
         });
-        if (directRequest.tools.length === 0) {
-          delete directRequest.tools;
+        if (hasIgnored) {
+          const filtered = directRequest.tools.filter((tool: any) => {
+            const toolName = (tool?.name || tool?.function?.name || '').trim().toLowerCase();
+            return !ignoredSet.has(toolName);
+          });
+          if (filtered.length === 0) {
+            delete directRequest.tools;
+          } else {
+            directRequest.tools = filtered;
+          }
         }
       }
     }
@@ -827,21 +843,11 @@ export class DirectPreprocessor {
     if (Array.isArray(modifiedBody.contents)) {
       interface InternalGeminiTurn {
         role?: string;
-        parts?: Array<Record<string, unknown>>;
+        parts?: Array<unknown>;
         [key: string]: unknown;
       }
 
-      let contents: InternalGeminiTurn[] = (
-        modifiedBody.contents as Array<Record<string, unknown>>
-      ).map((turn) => {
-        if (!turn || typeof turn !== 'object') return { parts: [] };
-        return {
-          ...turn,
-          parts: Array.isArray(turn.parts)
-            ? [...(turn.parts as Array<Record<string, unknown>>)]
-            : [],
-        };
-      });
+      let contents = modifiedBody.contents as InternalGeminiTurn[];
 
       // 2a. Ephemeral filtering
       const userPatterns = config.ephemeralUserMessages || [];
@@ -856,43 +862,90 @@ export class DirectPreprocessor {
         }
 
         if (lastUserIndex !== -1) {
-          contents = contents
-            .map((turn, index) => {
-              if (!turn || typeof turn !== 'object') return turn;
-              if (index < lastUserIndex) {
-                if (turn.role === 'system' && systemPatterns.length > 0) {
-                  const text = JSON.stringify(turn.parts || []);
-                  if (systemPatterns.some((pattern) => text.includes(pattern))) {
-                    return null;
-                  }
-                } else if (turn.role === 'user' && userPatterns.length > 0) {
-                  if (Array.isArray(turn.parts)) {
-                    const filteredParts = turn.parts.filter((p: unknown) => {
-                      let partText = '';
-                      if (typeof p === 'string') {
-                        partText = p.trim();
-                      } else if (
-                        p &&
-                        typeof p === 'object' &&
-                        typeof (p as Record<string, unknown>).text === 'string'
-                      ) {
-                        partText = ((p as Record<string, unknown>).text as string).trim();
-                      }
-                      if (partText && userPatterns.some((pattern) => partText.includes(pattern))) {
-                        return false;
-                      }
-                      return true;
-                    });
-                    if (filteredParts.length === 0) {
-                      return null;
+          let filteredContents: InternalGeminiTurn[] | null = null;
+          for (let index = 0; index < contents.length; index++) {
+            const turn = contents[index];
+            if (!turn || typeof turn !== 'object') {
+              if (filteredContents !== null) filteredContents.push(turn);
+              continue;
+            }
+
+            if (index < lastUserIndex) {
+              if (turn.role === 'system' && systemPatterns.length > 0) {
+                let matchesSystem = false;
+                if (Array.isArray(turn.parts)) {
+                  for (const p of turn.parts) {
+                    let partText = '';
+                    if (typeof p === 'string') {
+                      partText = p;
+                    } else if (
+                      p &&
+                      typeof p === 'object' &&
+                      typeof (p as Record<string, unknown>).text === 'string'
+                    ) {
+                      partText = (p as Record<string, unknown>).text as string;
                     }
-                    return { ...turn, parts: filteredParts };
+                    if (partText && systemPatterns.some((pattern) => partText.includes(pattern))) {
+                      matchesSystem = true;
+                      break;
+                    }
+                  }
+                }
+                if (matchesSystem) {
+                  if (filteredContents === null) {
+                    filteredContents = contents.slice(0, index);
+                  }
+                  continue;
+                }
+              } else if (turn.role === 'user' && userPatterns.length > 0) {
+                if (Array.isArray(turn.parts)) {
+                  let partsModified = false;
+                  const filteredParts: Array<unknown> = [];
+                  for (let pIdx = 0; pIdx < turn.parts.length; pIdx++) {
+                    const p = turn.parts[pIdx];
+                    let partText = '';
+                    if (typeof p === 'string') {
+                      partText = p.trim();
+                    } else if (
+                      p &&
+                      typeof p === 'object' &&
+                      typeof (p as Record<string, unknown>).text === 'string'
+                    ) {
+                      partText = ((p as Record<string, unknown>).text as string).trim();
+                    }
+                    if (partText && userPatterns.some((pattern) => partText.includes(pattern))) {
+                      partsModified = true;
+                      continue;
+                    }
+                    filteredParts.push(p);
+                  }
+
+                  if (filteredParts.length === 0) {
+                    if (filteredContents === null) {
+                      filteredContents = contents.slice(0, index);
+                    }
+                    continue;
+                  }
+
+                  if (partsModified) {
+                    if (filteredContents === null) {
+                      filteredContents = contents.slice(0, index);
+                    }
+                    filteredContents.push({ ...turn, parts: filteredParts });
+                    continue;
                   }
                 }
               }
-              return turn;
-            })
-            .filter((t): t is InternalGeminiTurn => t !== null);
+            }
+
+            if (filteredContents !== null) {
+              filteredContents.push(turn);
+            }
+          }
+
+          if (filteredContents !== null) {
+            contents = filteredContents;
+          }
         }
       }
 
@@ -917,23 +970,60 @@ export class DirectPreprocessor {
       }
 
       if (lastHumanIndex > 0) {
-        contents = contents.map((turn, index) => {
+        let slimmedContents: InternalGeminiTurn[] | null = null;
+        for (let index = 0; index < contents.length; index++) {
+          const turn = contents[index];
           if (
             !turn ||
             index >= lastHumanIndex ||
             turn.role !== 'model' ||
             !Array.isArray(turn.parts)
           ) {
-            return turn;
+            if (slimmedContents !== null) slimmedContents.push(turn);
+            continue;
+          }
+
+          let turnNeedsSlimming = false;
+          if (turn.parts.length === 0) {
+            turnNeedsSlimming = true;
+          } else {
+            for (const p of turn.parts) {
+              if (p && typeof p === 'object') {
+                const rec = p as Record<string, unknown>;
+                if (rec.thought === true) {
+                  turnNeedsSlimming = true;
+                  break;
+                }
+                if (rec.functionCall && typeof rec.functionCall === 'object') {
+                  if (
+                    !rec.thoughtSignature ||
+                    typeof rec.thoughtSignature !== 'string' ||
+                    !rec.thoughtSignature.trim()
+                  ) {
+                    turnNeedsSlimming = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          if (!turnNeedsSlimming) {
+            if (slimmedContents !== null) slimmedContents.push(turn);
+            continue;
+          }
+
+          if (slimmedContents === null) {
+            slimmedContents = contents.slice(0, index);
           }
 
           const slimmedParts: Array<Record<string, unknown>> = [];
           for (const rawPart of turn.parts) {
             if (!rawPart || typeof rawPart !== 'object') {
-              slimmedParts.push(rawPart);
+              slimmedParts.push(rawPart as Record<string, unknown>);
               continue;
             }
-            const part = { ...rawPart };
+            const part = { ...(rawPart as Record<string, unknown>) };
 
             if (part.thought === true) {
               if (
@@ -969,26 +1059,30 @@ export class DirectPreprocessor {
             slimmedParts.push(part);
           }
 
-          return {
+          slimmedContents.push({
             ...turn,
             parts: slimmedParts.length > 0 ? slimmedParts : [{ text: '...' }],
-          };
-        });
+          });
+        }
+
+        if (slimmedContents !== null) {
+          contents = slimmedContents;
+        }
       }
 
       // 2c. Inline role: 'system' conversion and turn merging
       if (contents.length > 0 && contents.some((turn) => turn?.role === 'system')) {
         const convertedTurns: InternalGeminiTurn[] = [];
         let pendingSystemParts: Array<{ text: string }> = [];
-        let pendingUserParts: Array<Record<string, unknown>> = [];
+        let pendingUserParts: Array<unknown> = [];
         let hasUserTurn = false;
 
         const flushUserSegment = () => {
           if (!hasUserTurn && pendingSystemParts.length === 0) return;
-          const fnResponses: Array<Record<string, unknown>> = [];
-          const normalParts: Array<Record<string, unknown>> = [];
+          const fnResponses: Array<unknown> = [];
+          const normalParts: Array<unknown> = [];
           for (const p of pendingUserParts) {
-            if (p && typeof p === 'object' && p.functionResponse) {
+            if (p && typeof p === 'object' && (p as Record<string, unknown>).functionResponse) {
               fnResponses.push(p);
             } else {
               normalParts.push(p);

@@ -556,4 +556,53 @@ describe('DirectPreprocessor & RequestHelper', () => {
     );
     expect(resCountTokens.directRequest.tools).toBeUndefined();
   });
+
+  it('preserves original contents, parts, and messages references in preprocessGeminiDirectRequest and preprocessClaudeDirectRequest when no modifications occur', async () => {
+    const cfg = await configManager.getConfig({
+      CUSTOM_SYSTEM_INSTRUCTION: '',
+      ENABLE_GOOGLE_SEARCH_GROUNDING: 'false',
+    });
+
+    const claudeMessages = [{ role: 'user', content: 'Hello Claude' }];
+    const claudeTools = [{ name: 'Bash', input_schema: { type: 'object', properties: {} } }];
+    const claudeBody = {
+      model: 'claude-sonnet-4-5',
+      system: 'Clean system instruction without billing header',
+      messages: claudeMessages,
+      tools: claudeTools,
+    };
+
+    const claudeRes = directPreprocessor.preprocessClaudeDirectRequest(claudeBody, cfg);
+    expect(claudeRes.directRequest.messages).toBe(claudeMessages);
+    expect(claudeRes.directRequest.tools).toBe(claudeTools);
+
+    const geminiTurn1 = { role: 'user', parts: [{ text: 'First question' }] };
+    const geminiTurn2 = {
+      role: 'model',
+      parts: [
+        {
+          functionCall: { name: 'Read', args: { file_path: '/a.txt' } },
+          thoughtSignature: 'sig-valid',
+        },
+      ],
+    };
+    const geminiTurn3 = {
+      role: 'user',
+      parts: [{ functionResponse: { name: 'Read', response: { result: 'ok' } } }, { text: 'Next' }],
+    };
+    const geminiContents = [geminiTurn1, geminiTurn2, geminiTurn3];
+    const geminiBody = {
+      contents: geminiContents,
+    };
+
+    const gemRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      geminiBody,
+      cfg
+    );
+    expect(gemRes.modifiedBody.contents).toBe(geminiContents);
+    expect(gemRes.modifiedBody.contents[0]).toBe(geminiTurn1);
+    expect(gemRes.modifiedBody.contents[1]).toBe(geminiTurn2);
+    expect(gemRes.modifiedBody.contents[1].parts).toBe(geminiTurn2.parts);
+  });
 });

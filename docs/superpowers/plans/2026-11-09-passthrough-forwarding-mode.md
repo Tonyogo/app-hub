@@ -42,7 +42,7 @@
   - `SaveTransactionParams.clientRequestSerialized?: string | null` in `src/types/index.ts`
   - `normalizeUpstreamServerType(raw?: unknown): UpstreamServerType` in `src/config/configManager.ts`
 
-- [ ] **Step 1: Write failing tests in `tests/configManager.test.ts`, `tests/upstreamManager.test.ts`, and `tests/payloadLogger.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/configManager.test.ts`, `tests/upstreamManager.test.ts`, and `tests/payloadLogger.test.ts`**
 
 Add to `tests/configManager.test.ts`:
 ```ts
@@ -118,12 +118,12 @@ it('writes clientRequestSerialized and upstreamRequestSerialized directly to R2 
 });
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `npx vitest run tests/configManager.test.ts tests/upstreamManager.test.ts tests/payloadLogger.test.ts`
 Expected: FAIL (`parsed[0].type` is `'direct'`, `statuses[0].type` is `'direct'`, `parsedR2.clientRequest` is `null`).
 
-- [ ] **Step 3: Implement `passthrough` type normalization and `clientRequestSerialized` handling**
+- [x] **Step 3: Implement `passthrough` type normalization and `clientRequestSerialized` handling**
 
 1. In `src/types/index.ts`:
    - Change `UpstreamServerType` to `'direct' | 'proxy' | 'passthrough'`.
@@ -138,12 +138,12 @@ Expected: FAIL (`parsed[0].type` is `'direct'`, `statuses[0].type` is `'direct'`
      - Compute `reqSize = clientReqResult.json !== 'null' ? clientReqResult.size : upstreamReqResult.size`.
      - In `if (!bucket || r2WriteFailed)`, also lazily parse `params.clientRequestSerialized` into `memoryRecord.clientRequest` (when `memoryRecord.clientRequest === null`) and `params.upstreamRequestSerialized` into `memoryRecord.upstreamRequest` (when `memoryRecord.upstreamRequest === null`).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/configManager.test.ts tests/upstreamManager.test.ts tests/payloadLogger.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/types/index.ts src/config/configManager.ts src/services/upstreamManager.ts src/services/payloadLogger.ts tests/configManager.test.ts tests/upstreamManager.test.ts tests/payloadLogger.test.ts
@@ -169,7 +169,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
   - `export function inspectClaudeRawJsonBody(rawText: string, options?: { needStream?: boolean }): ClaudeRawJsonInspection` in `src/utils/requestHelper.ts`
   - `export function rewriteClaudeModelInRawJson(rawText: string, inspection: ClaudeRawJsonInspection, targetModel: string): string` in `src/utils/requestHelper.ts`
 
-- [ ] **Step 1: Write failing tests in `tests/workerRoutes.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/workerRoutes.test.ts`**
 
 Add to `tests/workerRoutes.test.ts`:
 ```ts
@@ -305,12 +305,12 @@ it('forwards Claude and Gemini requests in passthrough mode with modelMappings w
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/workerRoutes.test.ts`
 Expected: FAIL (`inspectClaudeRawJsonBody` is not exported from `requestHelper`).
 
-- [ ] **Step 3: Implement `inspectClaudeRawJsonBody`, `rewriteClaudeModelInRawJson`, and route integration**
+- [x] **Step 3: Implement `inspectClaudeRawJsonBody`, `rewriteClaudeModelInRawJson`, and route integration**
 
 1. In `src/utils/requestHelper.ts`:
    - Implement `inspectClaudeRawJsonBody(rawText: string, options?: { needStream?: boolean }): ClaudeRawJsonInspection`:
@@ -349,12 +349,12 @@ Expected: FAIL (`inspectClaudeRawJsonBody` is not exported from `requestHelper`)
    - Else (`'direct'` or `'proxy'`):
      - Parse `body` from `rawBodyText` and call `directPreprocessor.preprocessGeminiDirectRequest(url.pathname, body, config)` (passing pre-resolved `mappingInfo` or avoiding double counter advance).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx vitest run tests/workerRoutes.test.ts tests/directPreprocessor.test.ts tests/payloadLogger.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/requestHelper.ts src/routes/claudeDirectRoutes.ts src/routes/geminiDirectRoutes.ts src/services/directPreprocessor.ts tests/workerRoutes.test.ts
@@ -380,7 +380,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Produces:
   - `UpstreamNodeSummaryItem.type: 'proxy' | 'direct' | 'passthrough'` in `ui/src/utils/upstreamNodeHelpers.ts`
 
-- [ ] **Step 1: Write failing test in `tests/upstreamNodeHelpers.test.ts`**
+- [x] **Step 1: Write failing test in `tests/upstreamNodeHelpers.test.ts`**
 
 Update/add to `tests/upstreamNodeHelpers.test.ts`:
 ```ts
@@ -396,12 +396,12 @@ it('calculateUpstreamNodeSummary preserves passthrough, proxy, and direct node t
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/upstreamNodeHelpers.test.ts`
 Expected: FAIL (`summary[2]?.type` is `'direct'`).
 
-- [ ] **Step 3: Update UI helpers, `ConfigModal.tsx`, `UpstreamNodesOverview.tsx`, and i18n locales**
+- [x] **Step 3: Update UI helpers, `ConfigModal.tsx`, `UpstreamNodesOverview.tsx`, and i18n locales**
 
 1. In `ui/src/utils/upstreamNodeHelpers.ts`:
    - Update `UpstreamNodeSummaryItem.type` to `'proxy' | 'direct' | 'passthrough'`.
@@ -415,12 +415,12 @@ Expected: FAIL (`summary[2]?.type` is `'direct'`).
 4. In `ui/src/components/dashboard/UpstreamNodesOverview.tsx`:
    - Render cyan badge styling and `modePassthroughShort` / `serverTypePassthrough` labels when `node.type === 'passthrough'`.
 
-- [ ] **Step 4: Run full verification pipeline**
+- [x] **Step 4: Run full verification pipeline**
 
 Run: `npm run check`
 Expected: PASS (`typecheck`, `format:check`, and all Vitest test suites pass).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add ui/src/utils/upstreamNodeHelpers.ts ui/src/components/ConfigModal.tsx ui/src/components/dashboard/UpstreamNodesOverview.tsx ui/src/i18n/locales/zh.ts ui/src/i18n/locales/en.ts tests/upstreamNodeHelpers.test.ts

@@ -292,3 +292,329 @@ export function normalizeError(err: any): NormalizedErrorResponse {
     },
   };
 }
+
+export interface ClaudeRawJsonInspection {
+  validJson: boolean;
+  model: string | null;
+  modelValueStart: number;
+  modelValueEnd: number;
+  isStream: boolean;
+  parsedFallback?: Record<string, unknown>;
+}
+
+function fallbackJsonParse(rawText: string): ClaudeRawJsonInspection {
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {
+        validJson: true,
+        model: null,
+        modelValueStart: -1,
+        modelValueEnd: -1,
+        isStream: false,
+        parsedFallback: undefined,
+      };
+    }
+    const model =
+      typeof parsed.model === 'string' && parsed.model.trim().length > 0
+        ? parsed.model.trim()
+        : null;
+    const isStream = Boolean(parsed.stream);
+    return {
+      validJson: true,
+      model,
+      modelValueStart: -1,
+      modelValueEnd: -1,
+      isStream,
+      parsedFallback: parsed as Record<string, unknown>,
+    };
+  } catch {
+    return {
+      validJson: false,
+      model: null,
+      modelValueStart: -1,
+      modelValueEnd: -1,
+      isStream: false,
+    };
+  }
+}
+
+export function inspectClaudeRawJsonBody(
+  rawText: string,
+  options?: { needStream?: boolean }
+): ClaudeRawJsonInspection {
+  const needStream = options?.needStream ?? true;
+  const len = rawText.length;
+
+  let startIdx = 0;
+  while (startIdx < len && rawText.charCodeAt(startIdx) <= 32) {
+    startIdx++;
+  }
+  let endIdx = len - 1;
+  while (endIdx >= 0 && rawText.charCodeAt(endIdx) <= 32) {
+    endIdx--;
+  }
+
+  if (
+    startIdx >= endIdx ||
+    rawText.charCodeAt(startIdx) !== 123 /* '{' */ ||
+    rawText.charCodeAt(endIdx) !== 125 /* '}' */
+  ) {
+    return fallbackJsonParse(rawText);
+  }
+
+  let model: string | null = null;
+  let modelValueStart = -1;
+  let modelValueEnd = -1;
+  let isStream = false;
+  let streamFound = false;
+
+  let depth = 0;
+  let inString = false;
+  let isEscape = false;
+  let expectingKey = false;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const ch = rawText.charCodeAt(i);
+
+    if (inString) {
+      if (isEscape) {
+        isEscape = false;
+      } else if (ch === 92 /* '\\' */) {
+        isEscape = true;
+      } else if (ch === 34 /* '"' */) {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch <= 32) {
+      continue;
+    }
+
+    if (ch === 123 /* '{' */) {
+      depth++;
+      if (depth === 1) {
+        expectingKey = true;
+      }
+      continue;
+    }
+
+    if (ch === 125 /* '}' */) {
+      depth--;
+      if (depth === 0) {
+        break;
+      }
+      continue;
+    }
+
+    if (ch === 91 /* '[' */) {
+      depth++;
+      continue;
+    }
+
+    if (ch === 93 /* ']' */) {
+      depth--;
+      continue;
+    }
+
+    if (ch === 44 /* ',' */) {
+      if (depth === 1) {
+        expectingKey = true;
+      }
+      continue;
+    }
+
+    if (depth === 1 && expectingKey) {
+      if (ch !== 34 /* '"' */) {
+        return fallbackJsonParse(rawText);
+      }
+
+      const keyStart = i + 1;
+      let keyEscaped = false;
+      i++;
+      while (i <= endIdx) {
+        const kch = rawText.charCodeAt(i);
+        if (kch === 92 /* '\\' */) {
+          keyEscaped = true;
+          i += 2;
+          continue;
+        }
+        if (kch === 34 /* '"' */) {
+          break;
+        }
+        i++;
+      }
+      if (i > endIdx) {
+        return fallbackJsonParse(rawText);
+      }
+      const keyEnd = i;
+      let key = rawText.slice(keyStart, keyEnd);
+      if (keyEscaped) {
+        try {
+          key = JSON.parse(`"${key}"`);
+        } catch {
+          return fallbackJsonParse(rawText);
+        }
+      }
+      expectingKey = false;
+
+      i++;
+      while (i <= endIdx && rawText.charCodeAt(i) <= 32) {
+        i++;
+      }
+      if (i > endIdx || rawText.charCodeAt(i) !== 58 /* ':' */) {
+        return fallbackJsonParse(rawText);
+      }
+
+      i++;
+      while (i <= endIdx && rawText.charCodeAt(i) <= 32) {
+        i++;
+      }
+      if (i > endIdx) {
+        return fallbackJsonParse(rawText);
+      }
+
+      const valChar = rawText.charCodeAt(i);
+
+      if (key === 'model') {
+        if (valChar === 34 /* '"' */) {
+          modelValueStart = i;
+          i++;
+          while (i <= endIdx) {
+            const mch = rawText.charCodeAt(i);
+            if (mch === 92 /* '\\' */) {
+              i += 2;
+              continue;
+            }
+            if (mch === 34 /* '"' */) {
+              break;
+            }
+            i++;
+          }
+          if (i > endIdx) {
+            return fallbackJsonParse(rawText);
+          }
+          modelValueEnd = i + 1;
+          try {
+            model = JSON.parse(rawText.slice(modelValueStart, modelValueEnd));
+            if (typeof model === 'string' && model.trim().length === 0) {
+              model = null;
+            }
+          } catch {
+            return fallbackJsonParse(rawText);
+          }
+          if (!needStream || streamFound) {
+            return {
+              validJson: true,
+              model,
+              modelValueStart,
+              modelValueEnd,
+              isStream,
+            };
+          }
+          continue;
+        } else {
+          return fallbackJsonParse(rawText);
+        }
+      } else if (key === 'stream') {
+        if (rawText.startsWith('true', i)) {
+          isStream = true;
+          streamFound = true;
+          i += 3;
+          if (model !== null) {
+            return {
+              validJson: true,
+              model,
+              modelValueStart,
+              modelValueEnd,
+              isStream,
+            };
+          }
+          continue;
+        } else if (rawText.startsWith('false', i)) {
+          isStream = false;
+          streamFound = true;
+          i += 4;
+          if (model !== null) {
+            return {
+              validJson: true,
+              model,
+              modelValueStart,
+              modelValueEnd,
+              isStream,
+            };
+          }
+          continue;
+        }
+      }
+
+      if (valChar === 91 /* '[' */ || valChar === 123 /* '{' */) {
+        if (model !== null && !streamFound && needStream) {
+          const lastBracket = rawText.lastIndexOf(']');
+          if (lastBracket > i) {
+            const tail = rawText.slice(lastBracket);
+            const tailMatch = tail.match(/^\]\s*,\s*"stream"\s*:\s*(true|false)\s*\}$/);
+            if (tailMatch) {
+              isStream = tailMatch[1] === 'true';
+              return {
+                validJson: true,
+                model,
+                modelValueStart,
+                modelValueEnd,
+                isStream,
+              };
+            }
+          }
+        }
+        depth++;
+        continue;
+      } else if (valChar === 34 /* '"' */) {
+        inString = true;
+        continue;
+      } else {
+        continue;
+      }
+    }
+  }
+
+  if (depth !== 0) {
+    return fallbackJsonParse(rawText);
+  }
+
+  if (model !== null) {
+    return {
+      validJson: true,
+      model,
+      modelValueStart,
+      modelValueEnd,
+      isStream,
+    };
+  }
+
+  return fallbackJsonParse(rawText);
+}
+
+export function rewriteClaudeModelInRawJson(
+  rawText: string,
+  inspection: ClaudeRawJsonInspection,
+  targetModel: string
+): string {
+  if (!targetModel || targetModel === inspection.model) {
+    return rawText;
+  }
+  if (inspection.modelValueStart >= 0 && inspection.modelValueEnd > inspection.modelValueStart) {
+    return (
+      rawText.slice(0, inspection.modelValueStart) +
+      JSON.stringify(targetModel) +
+      rawText.slice(inspection.modelValueEnd)
+    );
+  }
+  if (inspection.parsedFallback) {
+    return JSON.stringify({
+      ...inspection.parsedFallback,
+      model: targetModel,
+    });
+  }
+  return rawText;
+}

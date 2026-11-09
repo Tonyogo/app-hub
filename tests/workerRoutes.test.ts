@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import app from '../src/index';
+import { Env } from '../src/types';
 import { configManager } from '../src/config/configManager';
 import { upstreamManager } from '../src/services/upstreamManager';
 import { payloadLogger } from '../src/services/payloadLogger';
@@ -1342,6 +1343,137 @@ describe('Worker Routes Integration', () => {
         true,
         undefined
       );
+    });
+
+    it('inspects top-level model and stream in raw JSON while ignoring nested model keys inside messages, and rewrites only top-level model', async () => {
+      const { inspectClaudeRawJsonBody, rewriteClaudeModelInRawJson } = await import(
+        '../src/utils/requestHelper'
+      );
+
+      // Case 1: messages comes BEFORE top-level model and contains nested "model" and "stream"
+      const trickyJson =
+        '{"messages":[{"role":"user","content":"{\\"model\\":\\"fake-nested-model\\",\\"stream\\":false}","model":"also-nested"}],"model":"claude-3-5-sonnet","stream":true}';
+      const info = inspectClaudeRawJsonBody(trickyJson);
+      expect(info.validJson).toBe(true);
+      expect(info.model).toBe('claude-3-5-sonnet');
+      expect(info.isStream).toBe(true);
+
+      const rewritten = rewriteClaudeModelInRawJson(trickyJson, info, 'claude-sonnet-4-5');
+      const parsed = JSON.parse(rewritten);
+      expect(parsed.model).toBe('claude-sonnet-4-5');
+      expect(parsed.messages[0].model).toBe('also-nested');
+      expect(parsed.messages[0].content).toContain('"fake-nested-model"');
+
+      // Case 2: Invalid JSON and missing model
+      expect(inspectClaudeRawJsonBody('{not-json').validJson).toBe(false);
+      const missingModel = inspectClaudeRawJsonBody('{"messages":[]}');
+      expect(missingModel.validJson).toBe(true);
+      expect(missingModel.model).toBeNull();
+    });
+
+    it('forwards Claude and Gemini requests in passthrough mode with modelMappings while skipping preprocessing and JSON re-serialization', async () => {
+      await configManager.updateConfig(undefined, {
+        stripSystemFingerprints: true,
+        customSystemInstruction: 'Should NOT be injected in passthrough',
+        modelMappings: {
+          'claude-alias': 'claude-sonnet-4-5-high',
+          'gemini-alias': 'gemini-2.5-pro-high',
+        },
+        upstreamServers: [
+          {
+            name: 'RawNode',
+            url: 'https://passthrough-upstream.example.com',
+            weight: 1,
+            enabled: true,
+            type: 'passthrough',
+            apiKeys: ['sk-passthrough-key-123456'],
+          },
+        ],
+      });
+
+      let capturedClaudeUrl = '';
+      let capturedClaudeBodyText = '';
+      let capturedGeminiUrl = '';
+      let capturedGeminiBodyText = '';
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const urlStr = String(input);
+        if (urlStr.includes('/v1/messages')) {
+          capturedClaudeUrl = urlStr;
+          capturedClaudeBodyText = String(init?.body || '');
+          return new Response(
+            JSON.stringify({
+              id: 'msg_pass',
+              type: 'message',
+              role: 'assistant',
+              content: [{ type: 'text', text: 'ok' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        capturedGeminiUrl = urlStr;
+        capturedGeminiBodyText = String(init?.body || '');
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'gem ok' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      });
+
+      const rawClaudePayload = JSON.stringify({
+        model: 'claude-alias',
+        system: 'x-anthropic-billing-header: keep-me\nReal system prompt',
+        messages: [
+          {
+            role: 'assistant',
+            content: [{ type: 'thinking', thinking: 'keep full thinking', signature: 'sig1' }],
+          },
+          { role: 'user', content: 'Hello passthrough' },
+        ],
+      });
+
+      const claudeRes = await app.request(
+        '/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'client-key' },
+          body: rawClaudePayload,
+        },
+        {} as Env
+      );
+      expect(claudeRes.status).toBe(200);
+      expect(capturedClaudeUrl).toBe('https://passthrough-upstream.example.com/v1/messages');
+
+      const sentClaudeObj = JSON.parse(capturedClaudeBodyText);
+      // Model mapped and -high stripped, but output_config NOT injected and system/thinking NOT modified
+      expect(sentClaudeObj.model).toBe('claude-sonnet-4-5');
+      expect(sentClaudeObj.output_config).toBeUndefined();
+      expect(sentClaudeObj.system).toBe('x-anthropic-billing-header: keep-me\nReal system prompt');
+      expect(sentClaudeObj.messages[0].content[0].thinking).toBe('keep full thinking');
+
+      const rawGeminiPayload = JSON.stringify({
+        systemInstruction: { parts: [{ text: 'x-anthropic-billing-header: keep-gem' }] },
+        contents: [{ role: 'user', parts: [{ text: 'Hello Gemini passthrough' }] }],
+      });
+
+      const gemRes = await app.request(
+        '/v1beta/models/gemini-alias:generateContent',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'client-gem-key' },
+          body: rawGeminiPayload,
+        },
+        {} as Env
+      );
+      expect(gemRes.status).toBe(200);
+      expect(capturedGeminiUrl).toBe(
+        'https://passthrough-upstream.example.com/v1beta/models/gemini-2.5-pro:generateContent'
+      );
+      // Exact byte-for-byte body preservation on Gemini passthrough
+      expect(capturedGeminiBodyText).toBe(rawGeminiPayload);
+
+      fetchSpy.mockRestore();
     });
   });
 });

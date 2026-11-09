@@ -598,7 +598,8 @@ export class DirectPreprocessor {
   public preprocessGeminiDirectRequest(
     pathname: string,
     body: unknown,
-    config: RuntimeConfig
+    config: RuntimeConfig,
+    preResolvedMapping?: { targetModel: string; strategy?: SchedulingStrategy }
   ): {
     targetPath: string;
     originalModel?: string;
@@ -616,14 +617,17 @@ export class DirectPreprocessor {
     const isCountTokensOverride =
       rest.startsWith(':countTokens') && Boolean(config.countTokensModel?.trim());
 
-    const mappingInfo = this.getModelMappingInfo(rawModel, config, true);
+    const mappingInfo =
+      preResolvedMapping || this.getModelMappingInfo(rawModel, config, true);
     const targetModel = isCountTokensOverride
       ? config.countTokensModel.trim()
       : mappingInfo.targetModel || rawModel;
     const thinkingInfo = parseModelEffortSuffix(targetModel);
     const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : targetModel;
 
-    const targetPath = `${prefix}/models/${finalModelName}${rest}`;
+    const targetPath = modelMatch
+      ? `${prefix}/models/${finalModelName}${rest}`
+      : cleanPath;
 
     const rawBody =
       body && typeof body === 'object' && !Array.isArray(body)

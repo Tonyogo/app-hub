@@ -39,7 +39,7 @@
   - `inspectClaudeRawJsonBody(rawText: string, options?: { needStream?: boolean }): ClaudeRawJsonInspection` in `src/utils/requestHelper.ts`
   - Media-hint fast-path and isolate-level D1 schema init cache in `src/services/payloadLogger.ts`
 
-- [ ] **Step 1: Write failing tests in `tests/payloadLogger.test.ts`**
+- [x] **Step 1: Write failing tests in `tests/payloadLogger.test.ts`**
 
 Add to `tests/payloadLogger.test.ts`:
 ```ts
@@ -92,12 +92,12 @@ it('skips D1 schema PRAGMA on subsequent D1Database wrapper instances in the sam
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/payloadLogger.test.ts`
 Expected: FAIL (`charCodeSpy.mock.calls.length` is `> 200000` and `pragmaCount` is `2`).
 
-- [ ] **Step 3: Implement $O(1)$ tail scan in `inspectClaudeRawJsonBody` and fast-paths in `PayloadLogger`**
+- [x] **Step 3: Implement $O(1)$ tail scan in `inspectClaudeRawJsonBody` and fast-paths in `PayloadLogger`**
 
 1. In `src/utils/requestHelper.ts`:
    - Add helper `scanTailAfterLastBracket(rawText: string, afterBracketIdx: number, endIdx: number): { validTail: boolean; streamFound: boolean; isStream: boolean }`:
@@ -118,12 +118,12 @@ Expected: FAIL (`charCodeSpy.mock.calls.length` is `> 200000` and `pragmaCount` 
      - If `typeof params.clientRequestSerialized === 'string' && params.clientRequestSerialized.length > 0 && !RAW_MEDIA_HINT_RE.test(params.clientRequestSerialized)`, skip `omitRequestMediaBase64(params.clientRequest, mediaMemo)` and keep `clientRequest = params.clientRequest ?? null`.
      - If `typeof params.upstreamRequestSerialized === 'string' && params.upstreamRequestSerialized.length > 0 && !RAW_MEDIA_HINT_RE.test(params.upstreamRequestSerialized)`, skip `omitRequestMediaBase64(params.upstreamRequest, mediaMemo)` and keep `upstreamRequest = params.upstreamRequest ?? null`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/payloadLogger.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/requestHelper.ts src/services/payloadLogger.ts tests/payloadLogger.test.ts
@@ -145,7 +145,7 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 - Consumes: `PayloadLogger.saveTransaction` from Task 1
 - Produces: Zero-stream-tee, zero-response-clone request logging across `src/routes/claudeDirectRoutes.ts` and `src/routes/geminiDirectRoutes.ts`
 
-- [ ] **Step 1: Update and add tests in `tests/workerRoutes.test.ts` to verify response stream is never tee'd or logged**
+- [x] **Step 1: Update and add tests in `tests/workerRoutes.test.ts` to verify response stream is never tee'd or logged**
 
 In `tests/workerRoutes.test.ts`:
 1. Add a new test verifying `ReadableStream.prototype.tee` and `Response.prototype.clone` are never called when `enableTransactionLogs: true`:
@@ -207,12 +207,12 @@ it('logs request metadata and payloads without calling body.tee() or response.cl
 ```
 2. Update existing assertions in `tests/workerRoutes.test.ts` where upstream response logging was previously checked (`lines ~281-282`, `~560-561`, `~1087`, `~1154-1155`, `~1219-1220`) so they assert `expect(detail.response).toBeNull()`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/workerRoutes.test.ts`
 Expected: FAIL (`teeSpy` is called and `detail.response` is not `null`).
 
-- [ ] **Step 3: Remove response stream `.tee()` and `.clone()` logging from `claudeDirectRoutes.ts` and `geminiDirectRoutes.ts`**
+- [x] **Step 3: Remove response stream `.tee()` and `.clone()` logging from `claudeDirectRoutes.ts` and `geminiDirectRoutes.ts`**
 
 1. In `src/routes/claudeDirectRoutes.ts`:
    - In `POST /v1/messages`:
@@ -230,12 +230,12 @@ Expected: FAIL (`teeSpy` is called and `detail.response` is not `null`).
    - Remove `upstreamRes.body.tee()`, `collectSseStreamJsonPayload`, and `upstreamRes.clone()`.
    - When `config.enableTransactionLogs !== false`, immediately call `scheduleBackgroundTask(c, payloadLogger.saveTransaction(c.env, { ..., response: null, durationMs: Date.now() - startTime, isStream: isStreamResponse || isStreamRequest }))` and return `new Response(upstreamRes.body, { status: upstreamRes.status, headers: resHeaders })`.
 
-- [ ] **Step 4: Run full verification pipeline**
+- [x] **Step 4: Run full verification pipeline**
 
 Run: `npm run check`
 Expected: PASS (`typecheck`, `format:check`, and all Vitest test suites pass).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/routes/claudeDirectRoutes.ts src/routes/geminiDirectRoutes.ts tests/workerRoutes.test.ts

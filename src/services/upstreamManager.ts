@@ -20,6 +20,10 @@ export class UpstreamManager {
   private circuitMap: Map<number, CircuitEntry> = new Map();
   private keyCounters: Map<number, number> = new Map();
   private randomizeColdStart: boolean;
+  private allowedModelsCache = new WeakMap<
+    UpstreamServerConfig,
+    { rawRef: string[]; set: Set<string> }
+  >();
 
   constructor(options?: { randomizeColdStart?: boolean }) {
     this.randomizeColdStart = options?.randomizeColdStart ?? true;
@@ -32,18 +36,34 @@ export class UpstreamManager {
     this.randomizeColdStart = options?.randomizeColdStart ?? false;
   }
 
+  private getAllowedModelsSet(server: UpstreamServerConfig): Set<string> | null {
+    if (!server.allowedModels || server.allowedModels.length === 0) {
+      return null;
+    }
+    const cached = this.allowedModelsCache.get(server);
+    if (cached && cached.rawRef === server.allowedModels) {
+      return cached.set;
+    }
+    const set = new Set<string>();
+    for (const m of server.allowedModels) {
+      const trimmed = (m || '').trim().toLowerCase();
+      if (trimmed) {
+        set.add(trimmed);
+      }
+    }
+    this.allowedModelsCache.set(server, { rawRef: server.allowedModels, set });
+    return set;
+  }
+
   public serverSupportsModel(
     server: UpstreamServerConfig,
     originalModel?: string,
     resolvedModel?: string
   ): boolean {
-    if (!server.allowedModels || server.allowedModels.length === 0) {
+    const allowedSet = this.getAllowedModelsSet(server);
+    if (!allowedSet || allowedSet.size === 0) {
       return true;
     }
-    const allowedSet = new Set(
-      server.allowedModels.map((m) => m.trim().toLowerCase()).filter(Boolean)
-    );
-    if (allowedSet.size === 0) return true;
 
     const normOriginal = originalModel ? originalModel.trim().toLowerCase() : '';
     const normResolved = resolvedModel ? resolvedModel.trim().toLowerCase() : '';
@@ -51,11 +71,15 @@ export class UpstreamManager {
     if (normOriginal && allowedSet.has(normOriginal)) return true;
     if (normResolved && allowedSet.has(normResolved)) return true;
 
-    const baseOriginal = parseModelThinkingSuffix(normOriginal).baseModel.toLowerCase();
-    if (baseOriginal && allowedSet.has(baseOriginal)) return true;
+    if (normOriginal) {
+      const baseOriginal = parseModelThinkingSuffix(normOriginal).baseModel.toLowerCase();
+      if (baseOriginal && allowedSet.has(baseOriginal)) return true;
+    }
 
-    const baseResolved = parseModelThinkingSuffix(normResolved).baseModel.toLowerCase();
-    if (baseResolved && allowedSet.has(baseResolved)) return true;
+    if (normResolved) {
+      const baseResolved = parseModelThinkingSuffix(normResolved).baseModel.toLowerCase();
+      if (baseResolved && allowedSet.has(baseResolved)) return true;
+    }
 
     return false;
   }
@@ -245,15 +269,16 @@ export class UpstreamManager {
     const hasModelFilter = Boolean(originalModel || resolvedModel || options?.model);
 
     // 2. Candidate selection
-    let candidates: Array<UpstreamServerConfig & { serverIndex: number }> = [];
+    let candidates: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
 
     if (hasModelFilter) {
-      const modelCandidatePool = servers
-        .map((s, idx) => ({ ...s, serverIndex: idx }))
-        .filter(
-          (item) =>
-            item.enabled !== false && this.serverSupportsModel(item, originalModel, resolvedModel)
-        );
+      const modelCandidatePool: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
+      for (let idx = 0; idx < servers.length; idx++) {
+        const s = servers[idx];
+        if (s.enabled !== false && this.serverSupportsModel(s, originalModel, resolvedModel)) {
+          modelCandidatePool.push({ server: s, serverIndex: idx });
+        }
+      }
 
       if (modelCandidatePool.length > 0) {
         candidates = modelCandidatePool.filter(
@@ -265,21 +290,29 @@ export class UpstreamManager {
         }
       } else {
         // Fallback if no enabled server supports the model
-        const anySupporting = servers
-          .map((s, idx) => ({ ...s, serverIndex: idx }))
-          .filter((item) => this.serverSupportsModel(item, originalModel, resolvedModel));
+        const anySupporting: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
+        for (let idx = 0; idx < servers.length; idx++) {
+          const s = servers[idx];
+          if (this.serverSupportsModel(s, originalModel, resolvedModel)) {
+            anySupporting.push({ server: s, serverIndex: idx });
+          }
+        }
         if (anySupporting.length > 0) {
           candidates = anySupporting;
         } else {
-          candidates = servers.map((s, idx) => ({ ...s, serverIndex: idx }));
+          candidates = servers.map((s, idx) => ({ server: s, serverIndex: idx }));
         }
       }
     } else {
-      let pool = servers
-        .map((s, idx) => ({ ...s, serverIndex: idx }))
-        .filter((item) => item.enabled !== false);
+      let pool: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
+      for (let idx = 0; idx < servers.length; idx++) {
+        const s = servers[idx];
+        if (s.enabled !== false) {
+          pool.push({ server: s, serverIndex: idx });
+        }
+      }
       if (pool.length === 0) {
-        pool = servers.map((s, idx) => ({ ...s, serverIndex: idx }));
+        pool = servers.map((s, idx) => ({ server: s, serverIndex: idx }));
       }
       candidates = pool.filter((item) => !this.isNodeIsolated(servers, item.serverIndex));
       if (candidates.length === 0) {
@@ -289,17 +322,18 @@ export class UpstreamManager {
 
     if (candidates.length === 1) {
       return {
-        server: candidates[0],
+        server: candidates[0].server,
         serverIndex: candidates[0].serverIndex,
         strategy: 'single',
       };
     }
 
     // 3. Smooth Weighted Round-Robin (SWRR)
-    const poolKey = 'pool:' + candidates.map((c) => `${c.serverIndex}:${c.weight || 1}`).join(',');
+    const poolKey =
+      'pool:' + candidates.map((c) => `${c.serverIndex}:${c.server.weight || 1}`).join(',');
     const state = this.getOrCreatePoolState(poolKey, candidates.length);
 
-    const totalWeight = candidates.reduce((sum, c) => sum + (c.weight || 1), 0);
+    const totalWeight = candidates.reduce((sum, c) => sum + (c.server.weight || 1), 0);
 
     for (const cand of candidates) {
       if (!state.currentWeights.has(cand.serverIndex)) {
@@ -310,7 +344,7 @@ export class UpstreamManager {
     // Step A: currentWeight += weight
     for (const cand of candidates) {
       const cur = state.currentWeights.get(cand.serverIndex) || 0;
-      state.currentWeights.set(cand.serverIndex, cur + (cand.weight || 1));
+      state.currentWeights.set(cand.serverIndex, cur + (cand.server.weight || 1));
     }
 
     // Step B: find candidate with max currentWeight
@@ -340,7 +374,7 @@ export class UpstreamManager {
     state.lastSelectedIndex = bestCand.serverIndex;
 
     return {
-      server: bestCand,
+      server: bestCand.server,
       serverIndex: bestCand.serverIndex,
       strategy: 'swrr',
     };

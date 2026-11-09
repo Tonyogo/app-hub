@@ -1145,7 +1145,9 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       }
     );
 
-    const reqObjStringifyCount = stringifySpy.mock.calls.filter((call) => call[0] === reqObj).length;
+    const reqObjStringifyCount = stringifySpy.mock.calls.filter(
+      (call) => call[0] === reqObj
+    ).length;
     expect(reqObjStringifyCount).toBe(0);
     stringifySpy.mockRestore();
 

@@ -35,8 +35,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   }
 
   const enableLogs = config.enableTransactionLogs !== false;
-  const clientReqSnapshot =
-    enableLogs && body !== undefined ? body : null;
+  const clientReqSnapshot = enableLogs && body !== undefined ? body : null;
   const startTime = Date.now();
   const transactionId = enableLogs ? crypto.randomUUID() : '';
   const account = enableLogs ? maskApiKey(clientKey) : null;

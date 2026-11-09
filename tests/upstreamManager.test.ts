@@ -180,4 +180,26 @@ describe('UpstreamManager', () => {
 
     randomSpy.mockRestore();
   });
+
+  it('reuses cached allowedModels Set and returns original server config reference without cloning', () => {
+    const serverNode: UpstreamServerConfig = {
+      url: 'https://cached-node.example.com',
+      weight: 1,
+      enabled: true,
+      type: 'direct',
+      allowedModels: ['Claude-Sonnet-4-5', 'Gemini-2.5-Pro'],
+    };
+    const nodeList = [serverNode];
+
+    const selection = upstreamManager.getUpstreamServer(nodeList, {
+      model: 'claude-sonnet-4-5-high',
+    });
+    expect(selection.server).toBe(serverNode);
+    expect(selection.serverIndex).toBe(0);
+
+    // Replacing allowedModels array on the same server object must invalidate the cached Set
+    serverNode.allowedModels = ['gemini-2.5-flash'];
+    expect(upstreamManager.serverSupportsModel(serverNode, 'claude-sonnet-4-5')).toBe(false);
+    expect(upstreamManager.serverSupportsModel(serverNode, 'gemini-2.5-flash-high')).toBe(true);
+  });
 });

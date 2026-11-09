@@ -514,3 +514,207 @@ export function savePlaygroundSessionsToStorage(
     }
   }
 }
+
+export type PlaygroundCodeLanguage = 'curl' | 'javascript' | 'python';
+
+export type PlaygroundSamplingPreset = 'custom' | 'code' | 'balanced' | 'creative';
+
+export const PLAYGROUND_SAMPLING_PRESETS: ReadonlyArray<{
+  value: Exclude<PlaygroundSamplingPreset, 'custom'>;
+  label: string;
+  temperature: number;
+  topP: number;
+  topK: number;
+}> = [
+  { value: 'code', label: 'Code', temperature: 0.1, topP: 0.95, topK: 40 },
+  { value: 'balanced', label: 'Balanced', temperature: 1.0, topP: 0.95, topK: 40 },
+  { value: 'creative', label: 'Creative', temperature: 1.1, topP: 0.95, topK: 40 },
+];
+
+export function resolvePlaygroundSamplingPreset(temperature: number): PlaygroundSamplingPreset {
+  if (Math.abs(temperature - 0.1) < 0.001) return 'code';
+  if (Math.abs(temperature - 1.0) < 0.001) return 'balanced';
+  if (Math.abs(temperature - 1.1) < 0.001) return 'creative';
+  return 'custom';
+}
+
+/**
+ * Extracts the latest bold heading from thinking markdown lines (e.g. `**Designing Architecture**`).
+ * Used by ThoughtChunk collapsed footer. Returns '' if no bold heading is found.
+ */
+export function extractLatestThoughtHeading(thinkingText?: string | null): string {
+  if (!thinkingText || !thinkingText.trim()) return '';
+  const headings = thinkingText
+    .split('\n')
+    .map(
+      (line) =>
+        line
+          .trim()
+          .match(/\*\*(.*)\*\*/)?.[1]
+          ?.trim() ?? ''
+    )
+    .filter(Boolean);
+  return headings.at(-1) ?? '';
+}
+
+/**
+ * Calculates total session tokens by summing prompt and candidate tokens across turns,
+ * or returns null if no turn has token usage metrics.
+ */
+export function calculateSessionTotalTokens(
+  turns: ReadonlyArray<PlaygroundChatTurn>
+): number | null {
+  let hasTokens = false;
+  let total = 0;
+  for (const turn of turns) {
+    if (typeof turn.inputTokens === 'number' || typeof turn.outputTokens === 'number') {
+      hasTokens = true;
+      total += (turn.inputTokens ?? 0) + (turn.outputTokens ?? 0);
+    }
+  }
+  return hasTokens ? total : null;
+}
+
+export interface TurnScrollbarItem {
+  id: string;
+  turnIndex: number;
+  label: string;
+}
+
+/**
+ * Builds navigation items for the AI Studio ItemsScrollbar.
+ * Consecutive user turns are grouped into a single item, and labels exceeding 39 chars
+ * are truncated with '...'.
+ */
+export function buildTurnScrollbarItems(
+  turns: ReadonlyArray<PlaygroundChatTurn>,
+  fallbackLabel = 'User'
+): TurnScrollbarItem[] {
+  const items: TurnScrollbarItem[] = [];
+
+  for (let idx = 0; idx < turns.length; idx++) {
+    const turn = turns[idx];
+    if (turn.role !== 'user') continue;
+
+    // Group consecutive user turns
+    if (idx > 0 && turns[idx - 1].role === 'user') continue;
+
+    let text = turn.content.trim();
+    if (!text && turn.attachments && turn.attachments.length > 0) {
+      text = turn.attachments[0].name.trim();
+    }
+    if (!text) {
+      text = fallbackLabel;
+    }
+
+    if (text.length > 39) {
+      text = `${text.slice(0, 39)}...`;
+    }
+
+    items.push({
+      id: turn.id,
+      turnIndex: idx,
+      label: text,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Generates ready-to-run API code snippets (curl, javascript fetch, python urllib)
+ * including the current conversation context and unsubmitted draft prompt.
+ */
+export function generatePlaygroundCodeSnippet(
+  language: PlaygroundCodeLanguage,
+  origin: string,
+  turns: PlaygroundChatTurn[],
+  settings: PlaygroundRunSettings,
+  draftPrompt?: string
+): { code: string; filename: string } {
+  const draft = draftPrompt?.trim() || '';
+  const effectiveTurns = [...turns];
+
+  if (draft) {
+    effectiveTurns.push({
+      id: 'draft',
+      role: 'user',
+      content: draft,
+      timestamp: 0,
+    });
+  } else if (
+    effectiveTurns.length === 0 ||
+    effectiveTurns[effectiveTurns.length - 1].role !== 'user'
+  ) {
+    effectiveTurns.push({
+      id: 'draft',
+      role: 'user',
+      content: 'INSERT_INPUT_HERE',
+      timestamp: 0,
+    });
+  }
+
+  const req = buildPlaygroundRequest(effectiveTurns, settings);
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const fullUrl = `${cleanOrigin}${req.url}`;
+
+  if (language === 'curl') {
+    return {
+      code: buildPlaygroundCurlCommand(origin, effectiveTurns, settings),
+      filename: 'request.sh',
+    };
+  }
+
+  if (language === 'javascript') {
+    const code = `// AI Studio Request Snippet (JavaScript Fetch)
+const url = "${fullUrl}";
+const headers = ${JSON.stringify(req.headers, null, 2)};
+const body = ${JSON.stringify(req.body, null, 2)};
+
+async function run() {
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    throw new Error(\`HTTP \${response.status}: \${await response.text()}\`);
+  }
+
+  const result = await response.json();
+  console.log(JSON.stringify(result, null, 2));
+}
+
+run().catch(console.error);
+`;
+    return {
+      code,
+      filename: 'request.js',
+    };
+  }
+
+  // language === 'python'
+  const code = `# AI Studio Request Snippet (Python urllib)
+import json
+import urllib.request
+
+url = "${fullUrl}"
+headers = ${JSON.stringify(req.headers, null, 2)}
+payload = ${JSON.stringify(req.body, null, 2)}
+
+data = json.dumps(payload).encode("utf-8")
+req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+
+try:
+    with urllib.request.urlopen(req) as response:
+        result = response.read().decode("utf-8")
+        print(result)
+except Exception as e:
+    print(f"Error: {e}")
+`;
+  return {
+    code,
+    filename: 'request.py',
+  };
+}

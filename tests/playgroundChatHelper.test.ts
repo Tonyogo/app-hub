@@ -17,6 +17,11 @@ import {
   upsertPlaygroundSession,
   loadPlaygroundSessionsFromStorage,
   savePlaygroundSessionsToStorage,
+  extractLatestThoughtHeading,
+  resolvePlaygroundSamplingPreset,
+  calculateSessionTotalTokens,
+  buildTurnScrollbarItems,
+  generatePlaygroundCodeSnippet,
 } from '../ui/src/utils/playgroundChatHelper';
 
 describe('playgroundChatHelper', () => {
@@ -378,5 +383,113 @@ describe('playgroundChatHelper', () => {
     savePlaygroundSessionsToStorage([sessionWithMedia], mockStorage);
     expect(callCount).toBeGreaterThan(1);
     expect(savedValue).not.toContain('data:image/png;base64,xxxxxx');
+  });
+
+  it('extracts the latest bold heading from thinking markdown for ThoughtChunk collapsed footer', () => {
+    expect(extractLatestThoughtHeading('')).toBe('');
+    expect(extractLatestThoughtHeading('Plain thought without bold lines')).toBe('');
+    const multiStageThought = [
+      '**Analyzing Request**',
+      'The user wants an edge gateway.',
+      '  **Designing Architecture**  ',
+      'We will use Cloudflare Workers and Hono.',
+    ].join('\n');
+    expect(extractLatestThoughtHeading(multiStageThought)).toBe('Designing Architecture');
+  });
+
+  it('resolves sampling presets and calculates session total tokens and turn scrollbar items', () => {
+    expect(resolvePlaygroundSamplingPreset(0.1)).toBe('code');
+    expect(resolvePlaygroundSamplingPreset(1.0)).toBe('balanced');
+    expect(resolvePlaygroundSamplingPreset(1.1)).toBe('creative');
+    expect(resolvePlaygroundSamplingPreset(0.7)).toBe('custom');
+
+    expect(calculateSessionTotalTokens([])).toBeNull();
+    expect(
+      calculateSessionTotalTokens([
+        { id: 'u1', role: 'user', content: 'Hi', timestamp: 1 },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'Hello',
+          inputTokens: 120,
+          outputTokens: 80,
+          timestamp: 2,
+        },
+      ])
+    ).toBe(200);
+
+    const items = buildTurnScrollbarItems(
+      [
+        {
+          id: 'u1',
+          role: 'user',
+          content:
+            'This is a very long first user prompt that exceeds thirty-nine characters easily',
+          timestamp: 1,
+        },
+        { id: 'u2', role: 'user', content: 'Consecutive user turn grouped', timestamp: 2 },
+        { id: 'a1', role: 'assistant', content: 'Model reply', timestamp: 3 },
+        { id: 'u3', role: 'user', content: 'Short second prompt', timestamp: 4 },
+      ],
+      'User turn'
+    );
+    expect(items).toEqual([
+      {
+        id: 'u1',
+        turnIndex: 0,
+        label: 'This is a very long first user prompt t...',
+      },
+      {
+        id: 'u3',
+        turnIndex: 3,
+        label: 'Short second prompt',
+      },
+    ]);
+  });
+
+  it('generates cURL, JavaScript fetch, and Python code snippets with draft fallback', () => {
+    const settings: PlaygroundRunSettings = {
+      model: 'gemini-2.5-pro',
+      temperature: 1.0,
+      maxTokens: 8192,
+      stream: false,
+      thinkingEnabled: true,
+      searchEnabled: true,
+      systemInstruction: 'Be helpful.',
+      apiKey: 'AIzaTest',
+    };
+
+    const curlRes = generatePlaygroundCodeSnippet(
+      'curl',
+      'https://gw.example.com',
+      [],
+      settings,
+      ''
+    );
+    expect(curlRes.filename).toBe('request.sh');
+    expect(curlRes.code).toContain('INSERT_INPUT_HERE');
+    expect(curlRes.code).toContain('curl -X POST');
+
+    const jsRes = generatePlaygroundCodeSnippet(
+      'javascript',
+      'https://gw.example.com',
+      [],
+      settings,
+      'Hello from draft'
+    );
+    expect(jsRes.filename).toBe('request.js');
+    expect(jsRes.code).toContain('fetch(');
+    expect(jsRes.code).toContain('Hello from draft');
+
+    const pyRes = generatePlaygroundCodeSnippet(
+      'python',
+      'https://gw.example.com',
+      [],
+      settings,
+      'Hello from draft'
+    );
+    expect(pyRes.filename).toBe('request.py');
+    expect(pyRes.code).toContain('import urllib.request');
+    expect(pyRes.code).toContain('Hello from draft');
   });
 });

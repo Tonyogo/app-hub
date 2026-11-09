@@ -29,6 +29,8 @@ import {
   FileText,
   FileCode,
   Maximize2,
+  MoreHorizontal,
+  Download,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
@@ -40,6 +42,12 @@ import {
 import {
   PLAYGROUND_DEFAULT_MODELS,
   PLAYGROUND_CUSTOM_MODEL_VALUE,
+  PLAYGROUND_SAMPLING_PRESETS,
+  resolvePlaygroundSamplingPreset,
+  calculateSessionTotalTokens,
+  buildTurnScrollbarItems,
+  generatePlaygroundCodeSnippet,
+  PlaygroundCodeLanguage,
   PlaygroundChatTurn,
   PlaygroundRunSettings,
   GroundingMetadata,
@@ -169,6 +177,7 @@ export interface PlaygroundViewProps {
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const { t } = useTranslation();
+  const { info: showInfoToast, warning: showWarningToast } = useToast();
 
   // Multi-session state initialization
   const initialSessionsRef = useRef<PlaygroundChatSession[] | null>(null);
@@ -213,8 +222,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
     getInitialPlaygroundSettingsOpen()
   );
+  const [isToolsGroupOpen, setIsToolsGroupOpen] = useState<boolean>(true);
+  const [isAdvancedGroupOpen, setIsAdvancedGroupOpen] = useState<boolean>(false);
+  const [isRawMode, setIsRawMode] = useState<boolean>(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
+  const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState<boolean>(false);
+  const [isCodeModalOpen, setIsCodeModalOpen] = useState<boolean>(false);
+  const [codeLanguage, setCodeLanguage] = useState<PlaygroundCodeLanguage>('curl');
+  const [copiedCode, setCopiedCode] = useState<boolean>(false);
+
+  // Turn inline editing state
+  const [editingTurnId, setEditingTurnId] = useState<string | null>(null);
+  const [editingTurnText, setEditingTurnText] = useState<string>('');
+
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
-  const [copiedCurl, setCopiedCurl] = useState<boolean>(false);
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -225,23 +246,25 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const promptFocusTimersRef = useRef<number[]>([]);
 
   // Multimodal file attachments state
-  const { warning: showWarningToast } = useToast();
   const [stagedAttachments, setStagedAttachments] = useState<PlaygroundAttachment[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Esc key closes image lightbox preview
+  // Esc key closes image lightbox preview and menus
   useEffect(() => {
-    if (!previewImageUrl) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPreviewImageUrl(null);
+        if (previewImageUrl) setPreviewImageUrl(null);
+        if (isCodeModalOpen) setIsCodeModalOpen(false);
+        if (isMoreMenuOpen) setIsMoreMenuOpen(false);
+        if (isToolsPopoverOpen) setIsToolsPopoverOpen(false);
+        if (editingTurnId) setEditingTurnId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewImageUrl]);
+  }, [previewImageUrl, isCodeModalOpen, isMoreMenuOpen, isToolsPopoverOpen, editingTurnId]);
 
   const handleFilesUpload = async (files: FileList | File[]) => {
     const fileArray = Array.from(files);
@@ -269,6 +292,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
       e.preventDefault();
       void handleFilesUpload(e.clipboardData.files);
+      return;
+    }
+
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (text.length > 25000) {
+      e.preventDefault();
+      const now = new Date();
+      const month = now.toLocaleString('en-US', { month: 'long' });
+      const day = String(now.getDate()).padStart(2, '0');
+      const minute = String(now.getMinutes()).padStart(2, '0');
+      const meridiem = now.getHours() < 12 ? 'AM' : 'PM';
+      const name = `Paste ${month} ${day}, ${now.getFullYear()} - ${now.getHours() % 12 || 12}:${minute}${meridiem}.txt`;
+      const file = new File([text], name, { type: 'text/plain' });
+      void handleFilesUpload([file]);
     }
   };
 
@@ -293,6 +330,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     setIsDraggingOver(false);
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       void handleFilesUpload(e.dataTransfer.files);
+    }
+  };
+
+  const handleInlineText = (attId: string) => {
+    const att = stagedAttachments.find((a) => a.id === attId);
+    if (att && att.textContent) {
+      setInputPrompt((prev) => (prev ? `${prev}\n\n${att.textContent}` : att.textContent || ''));
+      setStagedAttachments((prev) => prev.filter((a) => a.id !== attId));
     }
   };
 
@@ -332,10 +377,25 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     return deriveSessionTitleFromTurns(turns, t('playground.untitledChat', 'New Chat'));
   }, [isCustomTitle, sessionTitle, turns, t]);
 
-  // System instruction single-line preview for collapsed AI Studio bar
+  // System instruction single-line preview for collapsed card
   const systemInstructionPreview = useMemo(
-    () => formatSystemInstructionPreview(systemInstruction, 72),
+    () => formatSystemInstructionPreview(systemInstruction, 60),
     [systemInstruction]
+  );
+
+  // Total session tokens badge count
+  const totalTokens = useMemo(() => calculateSessionTotalTokens(turns), [turns]);
+
+  // Items scrollbar navigation items
+  const scrollbarItems = useMemo(
+    () => buildTurnScrollbarItems(turns, t('playground.userRole', 'User')),
+    [turns, t]
+  );
+
+  // Active sampling preset
+  const activeSamplingPreset = useMemo(
+    () => resolvePlaygroundSamplingPreset(temperature),
+    [temperature]
   );
 
   // Mutual-exclusion drawer toggle handler for mobile & desktop
@@ -440,8 +500,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   }, []);
 
   // Scroll chat container to bottom during streaming or when new turns added
-  // (Uses container.scrollTo instead of element.scrollIntoView to prevent mobile Safari/WebView
-  // from scrolling the root document/body and pushing the app header off-screen)
   useEffect(() => {
     if (isStreaming || turns.length > 0) {
       scrollChatToBottom(isStreaming ? 'auto' : 'smooth');
@@ -724,6 +782,43 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     }
   };
 
+  // Make a copy of the active session
+  const handleMakeCopy = () => {
+    const cloned = createPlaygroundSession({
+      title: sessionTitle ? `${sessionTitle} (Copy)` : 'Copy of Chat',
+      isCustomTitle: true,
+      model,
+      isCustomModel,
+      customModelName,
+      temperature,
+      maxTokens,
+      stream,
+      thinkingEnabled,
+      searchEnabled,
+      systemInstruction,
+      turns: JSON.parse(JSON.stringify(turns)),
+    });
+    setSessions((prev) => {
+      const next = upsertPlaygroundSession(prev, cloned);
+      savePlaygroundSessionsToStorage(next);
+      return next;
+    });
+    setActiveSessionId(cloned.id);
+    setSessionTitle(cloned.title);
+    setIsCustomTitle(true);
+    setIsMoreMenuOpen(false);
+    showInfoToast(t('playground.copyCreated', 'Session copy created'));
+  };
+
+  // Reset Run Settings to defaults (preserves system instructions)
+  const handleResetSettings = () => {
+    setTemperature(1.0);
+    setMaxTokens(8192);
+    setThinkingEnabled(false);
+    setSearchEnabled(false);
+    setStream(true);
+  };
+
   // Filter sessions in history sidebar
   const filteredSessions = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -739,15 +834,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     });
   }, [sessions, historySearch, t]);
 
-  // Copy cURL command
-  const handleCopyCurl = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8787';
-    const curl = buildPlaygroundCurlCommand(origin, turns, currentRunSettings);
-    navigator.clipboard.writeText(curl);
-    setCopiedCurl(true);
-    setTimeout(() => setCopiedCurl(false), 2000);
-  };
-
   // Copy individual turn content
   const handleCopyTurn = (turnId: string, content: string) => {
     navigator.clipboard.writeText(content);
@@ -759,6 +845,50 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
   const handleDeleteTurn = (turnId: string) => {
     if (isStreaming) return;
     setTurns((prev) => prev.filter((turn) => turn.id !== turnId));
+  };
+
+  // Save inline edit on a turn
+  const handleSaveTurnEdit = (turnId: string) => {
+    const trimmed = editingTurnText.trim();
+    setTurns((prev) =>
+      prev.map((turn) => (turn.id === turnId ? { ...turn, content: trimmed } : turn))
+    );
+    setEditingTurnId(null);
+    setEditingTurnText('');
+  };
+
+  // Copy generated code in GetCode dialog
+  const handleCopyGeneratedCode = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8787';
+    const { code } = generatePlaygroundCodeSnippet(
+      codeLanguage,
+      origin,
+      turns,
+      currentRunSettings,
+      inputPrompt
+    );
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  // Download generated code in GetCode dialog
+  const handleDownloadGeneratedCode = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8787';
+    const { code, filename } = generatePlaygroundCodeSnippet(
+      codeLanguage,
+      origin,
+      turns,
+      currentRunSettings,
+      inputPrompt
+    );
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   // Execute or send prompt
@@ -1014,11 +1144,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     }
   };
 
-  // Regenerate last assistant turn
-  const handleRegenerate = (asstIndex: number) => {
+  // Regenerate from turn
+  const handleRegenerate = (turnIndex: number) => {
     if (isStreaming) return;
-    const baseTurns = turns.slice(0, asstIndex);
-    handleSend(baseTurns);
+    const targetTurn = turns[turnIndex];
+    if (!targetTurn) return;
+
+    if (targetTurn.role === 'assistant') {
+      const baseTurns = turns.slice(0, turnIndex);
+      handleSend(baseTurns);
+    } else {
+      const baseTurns = turns.slice(0, turnIndex + 1);
+      handleSend(baseTurns);
+    }
   };
 
   // Keyboard shortcut in composer
@@ -1055,7 +1193,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
   return (
     <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm">
-      {/* Column 1: Left Chat History Sidebar (Collapsible, Drawer on Mobile) */}
+      {/* Column 1: Left Chat History Sidebar (Collapsible Drawer on Mobile) */}
       {isHistoryOpen && (
         <>
           {/* Mobile backdrop */}
@@ -1216,14 +1354,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             </span>
           </div>
         )}
-        {/* Top Header Bar (Google AI Studio Style — Clean & Non-Overlapping) */}
+
+        {/* Top Header Bar (AI Studio v3 PlaygroundToolbar style) */}
         <div className="flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
-          {/* Left: History Toggle + Editable Title + Compact Model Pill */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
-            {/* Toggle History Sidebar */}
+          {/* Left: History Toggle + Editable Title + Total Tokens Badge */}
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button
               onClick={() => handleToggleDrawer('history')}
-              className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isHistoryOpen
                   ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
@@ -1233,7 +1371,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               <PanelLeft className="w-4 h-4" />
             </button>
 
-            {/* Editable Session Title */}
+            {/* Editable Title */}
             {isEditingTitle ? (
               <input
                 ref={titleInputRef}
@@ -1251,7 +1389,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             ) : (
               <button
                 onClick={handleStartRename}
-                className="group flex items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[115px] sm:max-w-[200px] lg:max-w-[280px] transition-colors text-left cursor-pointer"
+                className="group flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[140px] sm:max-w-[220px] lg:max-w-[320px] transition-colors text-left cursor-pointer"
                 title={t('playground.renameSession', 'Rename chat')}
               >
                 <span className="truncate">{displayTitle}</span>
@@ -1259,67 +1397,90 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </button>
             )}
 
-            {/* Unified Model Status Pill (Opens Run Settings when clicked) */}
-            <button
-              type="button"
-              onClick={() => handleToggleDrawer('settings')}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-mono border transition-all min-w-0 cursor-pointer ${
-                isSettingsOpen
-                  ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
-                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-indigo-500/30'
-              }`}
-              title={t('playground.runSettings', 'Run Settings')}
-            >
-              <Sparkles className="w-3 h-3 text-indigo-500 shrink-0" />
-              <span className="truncate max-w-[120px] sm:max-w-[180px] md:max-w-[220px]">
-                {effectiveModel}
+            {/* Total Tokens Badge */}
+            {totalTokens !== null && (
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] border border-[var(--border-subtle)] shrink-0">
+                {t('playground.totalTokensBadge', '{count} tokens').replace(
+                  '{count}',
+                  totalTokens.toLocaleString()
+                )}
               </span>
-            </button>
+            )}
           </div>
 
-          {/* Right: Compact Action Toolbar */}
+          {/* Right: New Chat + More Menu (⋯) + Run Settings Toggle */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Get Code (cURL) */}
-            <button
-              onClick={handleCopyCurl}
-              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
-              title={t('playground.getCode', 'Get Code (cURL)')}
-            >
-              {copiedCurl ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span className="hidden lg:inline text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">
-                    {t('playground.copied', 'Copied!')}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Code2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span className="hidden lg:inline">{t('playground.getCode', 'Get Code')}</span>
-                </>
-              )}
-            </button>
-
-            {/* Clear Chat (Icon-only button when conversation has turns) */}
-            {turns.length > 0 && (
-              <button
-                onClick={handleClearChat}
-                className="p-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/20 transition-colors active:scale-95 cursor-pointer"
-                title={t('playground.clearChat', 'Clear Chat')}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {/* Quick New Chat Button */}
+            {/* New Chat Button */}
             <button
               onClick={handleNewChat}
-              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] transition-colors active:scale-95 cursor-pointer"
+              disabled={turns.length === 0 && !inputPrompt && stagedAttachments.length === 0}
+              className="p-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title={t('playground.newChat', 'New Chat')}
             >
-              <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline">{t('playground.newChat', 'New Chat')}</span>
+              <Plus className="w-4 h-4" />
             </button>
+
+            {/* More Actions Dropdown (⋯) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
+                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                  isMoreMenuOpen
+                    ? 'bg-black/[0.08] dark:bg-white/[0.1] text-[var(--text-primary)] border-[var(--border-subtle)]'
+                    : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                }`}
+                title="More actions"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+
+              {isMoreMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setIsMoreMenuOpen(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl py-1 z-40 text-xs font-sans">
+                    {/* Raw Mode Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRawMode(!isRawMode);
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
+                    >
+                      <span>{t('playground.rawMode', 'Raw Mode')}</span>
+                      {isRawMode && <Check className="w-3.5 h-3.5 text-indigo-500" />}
+                    </button>
+
+                    {/* Make a copy */}
+                    <button
+                      type="button"
+                      onClick={handleMakeCopy}
+                      className="w-full flex items-center gap-2 px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{t('playground.makeCopy', 'Make a copy')}</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                    {/* Clear chat */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        handleClearChat();
+                      }}
+                      disabled={turns.length === 0}
+                      className="w-full flex items-center gap-2 px-3 py-2 hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 text-left disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{t('playground.clearChat', 'Clear Chat')}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Toggle Run Settings Sidebar */}
             <button
@@ -1339,92 +1500,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
           </div>
         </div>
 
-        {/* Dedicated AI Studio Collapsible System Instructions Bar */}
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 transition-all">
-          <div
-            onClick={() => setIsSystemOpen(!isSystemOpen)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setIsSystemOpen(!isSystemOpen);
-              }
-            }}
-            className={`w-full flex items-center justify-between px-3 sm:px-4 py-2 text-xs select-none cursor-pointer transition-colors ${
-              isSystemOpen || systemInstruction.trim()
-                ? 'bg-amber-500/[0.04] dark:bg-amber-500/[0.03] hover:bg-amber-500/[0.07]'
-                : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.02]'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
-              <Sparkles
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  systemInstruction.trim() || isSystemOpen ? 'text-amber-500' : 'text-slate-400'
-                }`}
-              />
-              <span
-                className={`font-semibold shrink-0 ${
-                  systemInstruction.trim() || isSystemOpen
-                    ? 'text-amber-800 dark:text-amber-300'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {t('playground.systemInstructions', 'System Instructions')}
-              </span>
-              {systemInstruction.trim() && (
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-              )}
-
-              {!isSystemOpen && (
-                <span
-                  className={`truncate min-w-0 flex-1 text-[11px] ml-1 ${
-                    systemInstructionPreview
-                      ? 'font-mono text-amber-700/90 dark:text-amber-300/80'
-                      : 'text-[var(--text-muted)] hidden sm:inline'
-                  }`}
-                >
-                  {systemInstructionPreview ||
-                    t(
-                      'playground.systemInstructionsCollapsedHint',
-                      'Optional: set model persona, tone, and output constraints...'
-                    )}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0 text-[var(--text-muted)]">
-              {isSystemOpen ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronRight className="w-3.5 h-3.5" />
-              )}
-            </div>
-          </div>
-
-          {isSystemOpen && (
-            <div className="px-3 sm:px-4 pb-3 pt-1 bg-amber-500/[0.03] dark:bg-amber-500/[0.02]">
-              <textarea
-                value={systemInstruction}
-                onChange={(e) => setSystemInstruction(e.target.value)}
-                placeholder={t(
-                  'playground.systemInstructionsPlaceholder',
-                  'Optional system instructions to direct model behavior...'
-                )}
-                rows={2}
-                className="w-full text-base md:text-xs font-mono rounded-lg border border-amber-500/25 bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 resize-y transition-all leading-relaxed"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Chat Stream Canvas */}
+        {/* Center Chat Area with Right ItemsScrollbar */}
         <div
           ref={chatContainerRef}
-          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4 min-h-0"
+          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-4 min-h-0"
         >
           {turns.length === 0 ? (
-            /* Empty State Canvas */
+            /* Empty State Canvas (ZeroState.vue style) */
             <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3 shadow-inner">
                 <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -1439,7 +1521,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 )}
               </p>
 
-              {/* Quick Model Dropdown */}
+              {/* Quick Model Badge & Switcher */}
               <div className="flex items-center justify-center mb-4 w-full max-w-xs sm:w-72">
                 <div className="w-full">
                   <CustomSelect
@@ -1489,232 +1571,241 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
               </div>
             </div>
           ) : (
-            /* Multi-turn Chat Conversation */
-            <div className="min-h-full flex flex-col justify-end space-y-4">
+            /* Multi-turn Chat Conversation (ChatTurn.vue style) */
+            <div className="min-h-full flex flex-col justify-end space-y-3">
               {turns.map((turn, index) => {
                 const isUser = turn.role === 'user';
                 const isLastAssistant =
                   !isUser &&
                   (index === turns.length - 1 ||
                     (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
-                const hasMetrics =
-                  turn.inputTokens !== undefined ||
-                  turn.outputTokens !== undefined ||
-                  turn.latencyMs !== undefined ||
-                  turn.statusCode !== undefined;
+                const prevTurn = index > 0 ? turns[index - 1] : null;
+                const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;
+                const dateObj = new Date(turn.timestamp || Date.now());
+                const timeFormatted = `${String(dateObj.getHours()).padStart(2, '0')}:${String(
+                  dateObj.getMinutes()
+                ).padStart(2, '0')}`;
+                const speedTokPerSec =
+                  turn.outputTokens && turn.latencyMs && turn.latencyMs > 0
+                    ? Math.round((turn.outputTokens / (turn.latencyMs / 1000)) * 10) / 10
+                    : null;
 
                 return (
                   <div
                     key={turn.id}
-                    className={`flex flex-col rounded-xl p-3 sm:p-4 transition-all border ${
-                      isUser
-                        ? 'bg-black/[0.02] dark:bg-white/[0.02] border-[var(--border-subtle)] ml-auto max-w-3xl w-full'
-                        : turn.isError
-                          ? 'bg-rose-500/[0.04] dark:bg-rose-500/[0.06] border-rose-500/30 w-full'
-                          : 'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] w-full'
-                    }`}
+                    id={`turn-${turn.id}`}
+                    data-turn-id={turn.id}
+                    className="rounded-lg border border-transparent hover:border-[var(--border-subtle)] px-3 py-2.5 transition-colors group/turn relative"
                   >
-                    {/* Turn Header: Clean Role + Desktop Metrics + Action Icons */}
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]/60 text-xs gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                            isUser
-                              ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                              : 'bg-indigo-500 text-white'
-                          }`}
+                    {/* Top-right floating action pill */}
+                    <div className="absolute top-2 right-2 opacity-0 group-hover/turn:opacity-100 transition-opacity bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs rounded-lg p-0.5 flex items-center gap-0.5 z-10">
+                      {/* Inline Edit Toggle */}
+                      {editingTurnId === turn.id ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveTurnEdit(turn.id)}
+                          className="p-1 rounded text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                          title="Save edit"
                         >
-                          {isUser ? (
-                            <User className="w-3.5 h-3.5" />
-                          ) : (
-                            <Bot className="w-3.5 h-3.5" />
-                          )}
-                        </div>
-                        <span className="font-semibold text-[var(--text-primary)] truncate">
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTurnId(turn.id);
+                            setEditingTurnText(turn.content);
+                          }}
+                          className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                          title="Edit turn"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {/* Rerun */}
+                      <button
+                        type="button"
+                        onClick={() => handleRegenerate(index)}
+                        className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                        title="Rerun from here"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+
+                      {/* Copy */}
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTurn(turn.id, turn.content)}
+                        className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                        title={t('playground.copyTurn', 'Copy')}
+                      >
+                        {copiedTurnId === turn.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+
+                      {/* Delete */}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTurn(turn.id)}
+                        className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        title={t('playground.deleteTurn', 'Delete')}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Author Header */}
+                    {showAuthorHeader && (
+                      <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-medium mb-1.5 select-none">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {isUser
                             ? t('playground.userRole', 'User')
                             : t('playground.modelRole', 'Model')}
                         </span>
-
-                        {/* Desktop Inline Metrics (Hidden on narrow mobile header to prevent overlap) */}
-                        {hasMetrics && (
-                          <div className="hidden sm:flex items-center gap-1.5 ml-1">
-                            {(turn.inputTokens !== undefined ||
-                              turn.outputTokens !== undefined) && (
-                              <span className="text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
-                                {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
-                              </span>
-                            )}
-                            {turn.latencyMs !== undefined && (
-                              <span className="flex items-center space-x-1 text-[10px] font-mono text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.05] px-2 py-0.5 rounded">
-                                <Clock className="w-3 h-3 text-slate-400" />
-                                <span>{turn.latencyMs}ms</span>
-                              </span>
-                            )}
-                            {turn.statusCode !== undefined && (
-                              <span
-                                className={`text-[10px] font-mono font-medium px-1.5 py-0.5 rounded ${
-                                  turn.statusCode >= 200 && turn.statusCode < 300
-                                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                                }`}
-                              >
-                                {turn.statusCode}
-                              </span>
-                            )}
-                          </div>
-                        )}
+                        <span>•</span>
+                        <span className="font-mono text-[10px]">{timeFormatted}</span>
                       </div>
+                    )}
 
-                      {/* Turn Action Buttons */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        {/* Copy button */}
-                        <button
-                          onClick={() => handleCopyTurn(turn.id, turn.content)}
-                          className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-                          title={t('playground.copyTurn', 'Copy')}
-                        >
-                          {copiedTurnId === turn.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-
-                        {/* Regenerate button (Assistant only) */}
-                        {!isUser && isLastAssistant && !isStreaming && (
-                          <button
-                            onClick={() => handleRegenerate(index)}
-                            className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-                            title={t('playground.regenerate', 'Regenerate')}
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        {/* Delete turn button */}
-                        {!isStreaming && (
-                          <button
-                            onClick={() => handleDeleteTurn(turn.id)}
-                            className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-black/[0.05] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
-                            title={t('playground.deleteTurn', 'Delete')}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Turn Body */}
-                    <div className="text-xs leading-relaxed break-words min-w-0">
-                      {/* Attached files chips & images */}
-                      {turn.attachments && turn.attachments.length > 0 && (
-                        <div className="flex flex-wrap gap-2 mb-2">
-                          {turn.attachments.map((att) => {
-                            if (att.category === 'image' && (att.dataUrl || att.base64Data)) {
-                              const imgSrc =
-                                att.dataUrl ||
-                                `data:${att.type || 'image/png'};base64,${att.base64Data}`;
-                              return (
-                                <div
-                                  key={att.id}
-                                  onClick={() => setPreviewImageUrl(imgSrc)}
-                                  className="group relative rounded-lg border border-[var(--border-subtle)] overflow-hidden bg-black/5 dark:bg-white/5 cursor-pointer max-w-[200px]"
-                                  title={t('playground.viewOriginalImage', 'View original image')}
-                                >
-                                  <img
-                                    src={imgSrc}
-                                    alt={att.name}
-                                    className="max-h-40 w-auto object-contain rounded-lg transition-transform group-hover:scale-105"
-                                  />
-                                  <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                    <Maximize2 className="w-4 h-4 text-white drop-shadow" />
-                                  </div>
-                                  <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)]/90 border-t border-[var(--border-subtle)]/50">
-                                    {att.name} ({formatFileSize(att.size)})
-                                  </div>
-                                </div>
-                              );
-                            }
+                    {/* Attachments */}
+                    {turn.attachments && turn.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        {turn.attachments.map((att) => {
+                          if (att.category === 'image' && (att.dataUrl || att.base64Data)) {
+                            const imgSrc =
+                              att.dataUrl ||
+                              `data:${att.type || 'image/png'};base64,${att.base64Data}`;
                             return (
                               <div
                                 key={att.id}
-                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
+                                onClick={() => setPreviewImageUrl(imgSrc)}
+                                className="group relative rounded-lg border border-[var(--border-subtle)] overflow-hidden bg-black/5 dark:bg-white/5 cursor-pointer max-w-[200px]"
+                                title={t('playground.viewOriginalImage', 'View original image')}
                               >
-                                {att.category === 'document' ? (
-                                  <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                                ) : (
-                                  <FileCode className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                )}
-                                <span className="font-medium text-[11px] truncate max-w-[150px]">
-                                  {att.name}
-                                </span>
-                                <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                                  {formatFileSize(att.size)}
-                                </span>
+                                <img
+                                  src={imgSrc}
+                                  alt={att.name}
+                                  className="max-h-40 w-auto object-contain rounded-lg transition-transform group-hover:scale-105"
+                                />
+                                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                                  <Maximize2 className="w-4 h-4 text-white drop-shadow" />
+                                </div>
+                                <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)]/90 border-t border-[var(--border-subtle)]/50">
+                                  {att.name} ({formatFileSize(att.size)})
+                                </div>
                               </div>
                             );
-                          })}
-                        </div>
-                      )}
+                          }
+                          return (
+                            <div
+                              key={att.id}
+                              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
+                            >
+                              {att.category === 'document' ? (
+                                <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                              ) : (
+                                <FileCode className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                              )}
+                              <span className="font-medium text-[11px] truncate max-w-[150px]">
+                                {att.name}
+                              </span>
+                              <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                                {formatFileSize(att.size)}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                      {/* Collapsible Thinking Block */}
-                      {turn.thinking ? (
-                        <div className="mb-2">
-                          <ThinkingBlock thinking={turn.thinking} defaultExpanded={false} />
-                        </div>
-                      ) : null}
+                    {/* Thinking process card */}
+                    {turn.thinking && (
+                      <div className="mb-2">
+                        <ThinkingBlock
+                          thinking={turn.thinking}
+                          defaultExpanded={false}
+                          isStreaming={isStreaming && index === turns.length - 1}
+                          durationMs={turn.latencyMs}
+                        />
+                      </div>
+                    )}
 
-                      {/* Content Markdown / Error */}
-                      {turn.isError ? (
-                        <div className="flex items-start space-x-2 text-rose-600 dark:text-rose-400 font-mono text-xs p-2 rounded bg-rose-500/10 border border-rose-500/20 whitespace-pre-wrap break-all">
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                          <span>{turn.content}</span>
-                        </div>
-                      ) : turn.content ? (
-                        <MarkdownContent content={turn.content} />
-                      ) : isStreaming && index === turns.length - 1 ? (
-                        <div className="flex items-center space-x-2 py-2 text-slate-400 text-xs font-mono">
-                          <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
-                          <span>{t('playground.sending', 'Generating response...')}</span>
-                        </div>
-                      ) : turn.attachments && turn.attachments.length > 0 ? null : (
-                        <span className="text-slate-400 italic text-xs">
-                          {t('playground.noContent', 'No content')}
-                        </span>
-                      )}
-
-                      {/* Google Search Grounding Sources & Queries */}
-                      {!isUser && turn.groundingMetadata && (
-                        <GroundingSourcesBlock metadata={turn.groundingMetadata} />
-                      )}
-                    </div>
-
-                    {/* Mobile Turn Footer Metrics (Displayed below body on <640px screens) */}
-                    {hasMetrics && (
-                      <div className="flex sm:hidden flex-wrap items-center gap-1.5 mt-2.5 pt-2 border-t border-[var(--border-subtle)]/50 text-[10px] font-mono text-[var(--text-muted)]">
-                        {turn.statusCode !== undefined && (
-                          <span
-                            className={`font-medium px-1.5 py-0.2 rounded ${
-                              turn.statusCode >= 200 && turn.statusCode < 300
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                            }`}
+                    {/* Turn Body (Inline editor / Raw Mode / Markdown) */}
+                    {editingTurnId === turn.id ? (
+                      <div className="space-y-2 mt-1">
+                        <textarea
+                          value={editingTurnText}
+                          onChange={(e) => setEditingTurnText(e.target.value)}
+                          rows={3}
+                          className="w-full text-xs font-mono rounded-lg border border-indigo-500/50 bg-[var(--bg-surface)] p-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          autoFocus
+                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveTurnEdit(turn.id)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
                           >
-                            HTTP {turn.statusCode}
-                          </span>
-                        )}
-                        {turn.latencyMs !== undefined && (
-                          <span className="flex items-center gap-1 bg-black/[0.04] dark:bg-white/[0.05] px-1.5 py-0.2 rounded">
-                            <Clock className="w-2.5 h-2.5 text-slate-400" />
-                            <span>{turn.latencyMs}ms</span>
-                          </span>
-                        )}
-                        {(turn.inputTokens !== undefined || turn.outputTokens !== undefined) && (
-                          <span className="bg-black/[0.04] dark:bg-white/[0.05] px-1.5 py-0.2 rounded">
-                            {turn.inputTokens ?? 0} in / {turn.outputTokens ?? 0} out
-                          </span>
-                        )}
+                            {t('common.save', 'Save')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingTurnId(null)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                          >
+                            {t('common.cancel', 'Cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : turn.isError ? (
+                      <div className="flex items-start space-x-2 text-rose-600 dark:text-rose-400 font-mono text-xs p-2 rounded bg-rose-500/10 border border-rose-500/20 whitespace-pre-wrap break-all">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{turn.content}</span>
+                      </div>
+                    ) : isRawMode ? (
+                      <pre className="font-mono text-xs whitespace-pre-wrap break-words text-[var(--text-primary)] bg-[var(--bg-surface-sub)]/50 p-2.5 rounded-lg border border-[var(--border-subtle)]">
+                        {turn.content}
+                      </pre>
+                    ) : turn.content ? (
+                      <MarkdownContent content={turn.content} />
+                    ) : isStreaming && index === turns.length - 1 ? (
+                      <div className="flex items-center space-x-2 py-2 text-slate-400 text-xs font-mono">
+                        <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
+                        <span>{t('playground.sending', 'Generating response...')}</span>
+                      </div>
+                    ) : turn.attachments && turn.attachments.length > 0 ? null : (
+                      <span className="text-slate-400 italic text-xs">
+                        {t('playground.noContent', 'No content')}
+                      </span>
+                    )}
+
+                    {/* Grounding sources */}
+                    {!isUser && turn.groundingMetadata && (
+                      <GroundingSourcesBlock metadata={turn.groundingMetadata} />
+                    )}
+
+                    {/* Bottom RunStats pill */}
+                    {typeof turn.latencyMs === 'number' && (
+                      <div className="group/stat relative inline-block mt-2">
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] cursor-default select-none">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          <span>{(turn.latencyMs / 1000).toFixed(1)}s</span>
+                        </div>
+
+                        {/* Hover Popover */}
+                        <div className="absolute left-0 bottom-full mb-1 hidden group-hover/stat:block p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-20 whitespace-nowrap text-[10px] font-mono space-y-1">
+                          <div>Latency: {turn.latencyMs}ms</div>
+                          <div>Input tokens: {turn.inputTokens ?? 0}</div>
+                          <div>Output tokens: {turn.outputTokens ?? 0}</div>
+                          {speedTokPerSec !== null && <div>Speed: {speedTokPerSec} tok/s</div>}
+                          {turn.statusCode !== undefined && (
+                            <div>Status: HTTP {turn.statusCode}</div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1725,66 +1816,36 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
           )}
         </div>
 
-        {/* Bottom Prompt Composer */}
-        <div className="p-2.5 sm:p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 composer-safe-bottom shrink-0">
-          <div className="flex flex-col bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all">
-            {/* Attachment Staging Preview Bar */}
-            {stagedAttachments.length > 0 && (
-              <div className="flex items-center gap-2 px-3 pt-2.5 pb-1 overflow-x-auto scrollbar-thin">
-                {stagedAttachments.map((att) => (
-                  <div
-                    key={att.id}
-                    className="relative group flex items-center gap-2 p-1.5 pr-2.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs shrink-0 max-w-[200px]"
-                  >
-                    {att.category === 'image' && att.dataUrl ? (
-                      <div
-                        className="w-8 h-8 rounded overflow-hidden shrink-0 cursor-pointer relative"
-                        onClick={() => setPreviewImageUrl(att.dataUrl || null)}
-                        title={t('playground.viewOriginalImage', 'View original image')}
-                      >
-                        <img
-                          src={att.dataUrl}
-                          alt={att.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                          <Maximize2 className="w-3 h-3 text-white" />
-                        </div>
-                      </div>
-                    ) : att.category === 'document' ? (
-                      <div className="w-8 h-8 rounded bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
-                        <FileText className="w-4 h-4" />
-                      </div>
-                    ) : (
-                      <div className="w-8 h-8 rounded bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
-                        <FileCode className="w-4 h-4" />
-                      </div>
-                    )}
-
-                    <div className="flex flex-col min-w-0 pr-2">
-                      <span className="truncate font-medium text-[11px] text-[var(--text-primary)] leading-tight">
-                        {att.name}
-                      </span>
-                      <span className="text-[10px] text-[var(--text-muted)] font-mono leading-tight">
-                        {formatFileSize(att.size)}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setStagedAttachments((prev) => prev.filter((item) => item.id !== att.id))
-                      }
-                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-slate-700 text-white hover:bg-rose-600 flex items-center justify-center text-[10px] shadow cursor-pointer transition-colors"
-                      title={t('playground.removeAttachment', 'Remove attachment')}
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
+        {/* ItemsScrollbar Navigation along right edge */}
+        {scrollbarItems.length > 0 && (
+          <div className="absolute right-2 top-16 bottom-28 w-5 flex flex-col items-center justify-center pointer-events-none z-10 hidden sm:flex">
+            <div className="flex flex-col items-center gap-2 py-2 px-1 rounded-full bg-[var(--bg-surface)]/80 backdrop-blur-xs border border-[var(--border-subtle)] shadow-2xs pointer-events-auto">
+              {scrollbarItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById(`turn-${item.id}`);
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }
+                  }}
+                  className="group/marker relative w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 hover:bg-indigo-500 hover:scale-125 transition-all cursor-pointer"
+                  title={item.label}
+                >
+                  <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-slate-900 text-white text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
+                    {item.label}
                   </div>
-                ))}
-              </div>
-            )}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
+        {/* Bottom Centered Floating PromptBox (PromptBox.vue style) */}
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/40 composer-safe-bottom shrink-0">
+          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all overflow-hidden flex flex-col">
+            {/* Row 1: Textarea */}
             <textarea
               ref={textareaRef}
               value={inputPrompt}
@@ -1798,50 +1859,80 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 'Type your message... (Shift + Enter for new line, Enter to send)'
               )}
               rows={2}
-              className="w-full text-base md:text-xs p-2.5 sm:p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] sm:min-h-[64px] max-h-40 leading-relaxed font-sans"
+              className="w-full text-base md:text-xs p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] max-h-40 leading-relaxed font-sans"
             />
 
-            <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 rounded-b-xl select-none gap-2">
-              {/* Quick Composer Toggles (Thinking Mode Chip + Search Grounding + Attach Files Button + Keyboard Hint) */}
-              <div className="flex items-center gap-2 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setThinkingEnabled(!thinkingEnabled)}
-                  className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border transition-all cursor-pointer shrink-0 ${
-                    thinkingEnabled
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 shadow-2xs'
-                      : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-secondary)] border-[var(--border-subtle)]'
-                  }`}
-                  title={t('playground.thinkingModeDesc', 'Include chain-of-thought reasoning')}
-                >
-                  <Sparkles
-                    className={`w-3 h-3 shrink-0 ${
-                      thinkingEnabled ? 'text-amber-500' : 'text-slate-400'
-                    }`}
-                  />
-                  <span>Thinking</span>
-                </button>
+            {/* Row 2: Attachment Staging Cards (56px h-14) */}
+            {stagedAttachments.length > 0 && (
+              <div className="flex items-center gap-2 px-3 pb-2.5 pt-1 overflow-x-auto scrollbar-thin">
+                {stagedAttachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="h-14 flex items-center gap-2 px-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs shrink-0 max-w-[220px] relative group"
+                  >
+                    {att.category === 'image' && att.dataUrl ? (
+                      <div
+                        className="w-8 h-8 rounded overflow-hidden shrink-0 cursor-pointer relative"
+                        onClick={() => setPreviewImageUrl(att.dataUrl || null)}
+                        title={t('playground.viewOriginalImage', 'View original image')}
+                      >
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ) : att.category === 'document' ? (
+                      <div className="w-8 h-8 rounded bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
+                        <FileCode className="w-4 h-4" />
+                      </div>
+                    )}
 
-                {/* Google Search Grounding Quick Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setSearchEnabled(!searchEnabled)}
-                  className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border transition-all cursor-pointer shrink-0 ${
-                    searchEnabled
-                      ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30 shadow-2xs'
-                      : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-secondary)] border-[var(--border-subtle)]'
-                  }`}
-                  title={t('playground.searchGroundingDesc')}
-                >
-                  <Globe
-                    className={`w-3 h-3 shrink-0 ${
-                      searchEnabled ? 'text-blue-500' : 'text-slate-400'
-                    }`}
-                  />
-                  <span>{t('playground.searchToggle', 'Search')}</span>
-                </button>
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span className="truncate font-medium text-[11px] text-[var(--text-primary)]">
+                        {att.name}
+                      </span>
+                      <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                        {formatFileSize(att.size)}
+                      </span>
+                    </div>
 
-                {/* Paperclip Attachment Button & Hidden File Input */}
+                    {/* Inline Text button for text files */}
+                    {att.category === 'text' && (
+                      <button
+                        type="button"
+                        onClick={() => handleInlineText(att.id)}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 cursor-pointer transition-colors shrink-0"
+                        title={t('playground.inlineText', 'Inline text')}
+                      >
+                        {t('playground.inlineText', 'Inline text')}
+                      </button>
+                    )}
+
+                    {/* Remove button */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStagedAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                      }
+                      className="p-1 rounded text-slate-400 hover:text-rose-500 cursor-pointer"
+                      title={t('playground.removeAttachment', 'Remove attachment')}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Row 3: Action Buttons & Removable Tool Chips */}
+            <div className="flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 select-none gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                {/* Hidden File Input */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1855,24 +1946,122 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     }
                   }}
                 />
+
+                {/* + Attach files button */}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-all cursor-pointer shrink-0"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-all cursor-pointer shrink-0"
                   title={t('playground.attachFiles', 'Attach images or documents')}
                 >
-                  <Paperclip className="w-3 h-3 text-slate-400" />
+                  <Paperclip className="w-3.5 h-3.5" />
                   <span>{t('playground.attachFiles', 'Attach')}</span>
                 </button>
 
-                <span className="text-[11px] text-[var(--text-muted)] font-mono hidden md:inline truncate">
-                  Shift + Enter for newline
-                </span>
+                {/* Tools Popover Button */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsToolsPopoverOpen(!isToolsPopoverOpen)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-all cursor-pointer shrink-0"
+                    title={t('playground.tools', 'Tools')}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{t('playground.tools', 'Tools')}</span>
+                  </button>
+
+                  {isToolsPopoverOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-30"
+                        onClick={() => setIsToolsPopoverOpen(false)}
+                      />
+                      <div className="absolute left-0 bottom-full mb-1.5 w-60 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-3 z-40 text-xs space-y-3 font-sans">
+                        <div className="font-semibold text-[var(--text-primary)]">
+                          {t('playground.tools', 'Tools')}
+                        </div>
+
+                        {/* Thinking Mode toggle */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[var(--text-secondary)]">
+                            {t('playground.thinkingMode', 'Thinking Mode')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setThinkingEnabled(!thinkingEnabled)}
+                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+                              thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                          >
+                            <div
+                              className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
+                                thinkingEnabled ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {/* Google Search toggle */}
+                        <div className="flex items-center justify-between">
+                          <span className="text-[var(--text-secondary)]">
+                            {t('playground.googleSearch', 'Google Search')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSearchEnabled(!searchEnabled)}
+                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+                              searchEnabled ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                          >
+                            <div
+                              className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
+                                searchEnabled ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Removable Active Tool Chips */}
+                {thinkingEnabled && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30">
+                    <Sparkles className="w-3 h-3 text-amber-500" />
+                    <span>{t('playground.thinkingToolChip', 'Thinking')}</span>
+                    <button
+                      type="button"
+                      onClick={() => setThinkingEnabled(false)}
+                      className="p-0.5 hover:opacity-75 cursor-pointer"
+                      title={t('playground.removeTool', 'Remove tool', { tool: 'Thinking' })}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+
+                {searchEnabled && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-800 dark:text-blue-200 border border-blue-500/30">
+                    <Globe className="w-3 h-3 text-blue-500" />
+                    <span>{t('playground.searchToolChip', 'Google Search')}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSearchEnabled(false)}
+                      className="p-0.5 hover:opacity-75 cursor-pointer"
+                      title={t('playground.removeTool', 'Remove tool', { tool: 'Google Search' })}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
               </div>
 
+              {/* Run / Stop Button with Shortcut Hint */}
               <div className="flex items-center space-x-2 ml-auto shrink-0">
                 {isStreaming ? (
                   <button
+                    type="button"
                     onClick={handleStop}
                     className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm active:scale-95 cursor-pointer"
                   >
@@ -1881,12 +2070,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
                     className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('playground.run', 'Run')}</span>
+                    <span className="hidden sm:inline text-[10px] opacity-75 font-mono">
+                      {t('playground.runKeyHint', '⏎')}
+                    </span>
                   </button>
                 )}
               </div>
@@ -1895,7 +2088,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
         </div>
       </div>
 
-      {/* Column 3: Right Run Settings Sidebar / Mobile Overlay Drawer */}
+      {/* Column 3: Right RunSettings Panel (RunSettings.vue + RunSettingsFrame.vue + SystemInstructions.vue sliding view) */}
       {isSettingsOpen && (
         <>
           {/* Mobile-only backdrop */}
@@ -1904,8 +2097,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
             onClick={() => setIsSettingsOpen(false)}
           />
 
-          <div className="fixed right-0 top-12 bottom-0 z-30 w-76 max-w-[88vw] shadow-2xl md:static md:w-76 lg:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
-            {/* Sidebar Header */}
+          <div className="fixed right-0 top-12 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
+            {/* RunSettings Header */}
             <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 shrink-0">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
@@ -1913,29 +2106,58 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   {t('playground.runSettings', 'Run Settings')}
                 </span>
               </div>
-              <button
-                onClick={() => setIsSettingsOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-                title="Close settings"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                {/* </> Get code button */}
+                <button
+                  type="button"
+                  onClick={() => setIsCodeModalOpen(true)}
+                  className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                  title={t('playground.getCode', 'Get Code')}
+                >
+                  <Code2 className="w-3.5 h-3.5 text-indigo-500" />
+                  <span className="font-mono text-[11px]">&lt;/&gt;</span>
+                </button>
+
+                {/* Reset button */}
+                <button
+                  type="button"
+                  onClick={handleResetSettings}
+                  className="px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                  title={t('playground.resetSettings', 'Reset')}
+                >
+                  {t('playground.resetSettings', 'Reset')}
+                </button>
+
+                {/* Close button */}
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                  title={t('playground.closeSettings', 'Close')}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            <div className="p-4 space-y-5 flex-1 overflow-y-auto">
-              {/* Model Selection via CustomSelect */}
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-primary)] mb-2">
-                  {t('playground.model', 'Model')}
-                </label>
+            <div className="p-4 space-y-4 flex-1 overflow-y-auto">
+              {/* Top Cards: Model Card */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.model', 'Model')}
+                  </span>
+                  <span className="text-[10px] font-mono text-[var(--text-muted)] truncate max-w-[120px]">
+                    {effectiveModel}
+                  </span>
+                </div>
                 <CustomSelect
-                  size="md"
+                  size="sm"
                   value={selectModelValue}
                   onChange={handleModelDropdownChange}
                   options={modelSelectOptions}
                   icon={<Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
                 />
-
                 {isCustomModel && (
                   <input
                     type="text"
@@ -1945,43 +2167,98 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       'playground.customModelPlaceholder',
                       'Enter model ID, e.g. gemini-2.5-pro'
                     )}
-                    className="w-full ui-input px-3 py-2 text-xs font-mono mt-2"
+                    className="w-full ui-input px-2.5 py-1.5 text-xs font-mono mt-1"
                   />
                 )}
               </div>
 
-              {/* Google Search Grounding Toggle */}
-              <div>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
-                      <Globe className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{t('playground.searchGrounding', 'Google Search Grounding')}</span>
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {t(
-                        'playground.searchGroundingDesc',
-                        'Enable Google Search for real-time web citations and sources'
+              {/* Top Cards: System Instructions Card (Sliding/Accordion Panel) */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 overflow-hidden transition-all">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setIsSystemOpen(!isSystemOpen)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setIsSystemOpen(!isSystemOpen);
+                    }
+                  }}
+                  className="flex items-center justify-between p-3 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02] select-none"
+                >
+                  <div className="min-w-0 flex-1 pr-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>{t('playground.systemInstructions', 'System Instructions')}</span>
+                      {systemInstruction.trim() && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                       )}
                     </div>
+                    <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5 font-mono">
+                      {systemInstructionPreview ||
+                        t(
+                          'playground.systemInstructionsCollapsedHint',
+                          'Optional: set model persona, tone, and output constraints...'
+                        )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSearchEnabled(!searchEnabled)}
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 cursor-pointer ${
-                      searchEnabled ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                      isSystemOpen ? 'rotate-180' : ''
                     }`}
-                  >
-                    <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                        searchEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  />
+                </div>
+
+                {/* System instruction editor textarea */}
+                <div className={`px-3 pb-3 ${isSystemOpen ? 'block' : 'hidden'}`}>
+                  <textarea
+                    value={systemInstruction}
+                    onChange={(e) => setSystemInstruction(e.target.value)}
+                    placeholder={t(
+                      'playground.systemInstructionsPlaceholder',
+                      'Optional system instructions (e.g., You are a senior cloud-native architect, provide concise and accurate code snippets)...'
+                    )}
+                    rows={3}
+                    className="w-full text-base md:text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-y transition-all leading-relaxed"
+                  />
                 </div>
               </div>
 
-              {/* Thinking Mode Toggle */}
+              {/* Temperature Slider + Number Input (ms-slider) */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-[var(--text-primary)]">
+                    {t('playground.temperature', 'Temperature')}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="2"
+                    step="0.05"
+                    value={temperature}
+                    onChange={(e) =>
+                      setTemperature(Math.min(2, Math.max(0, parseFloat(e.target.value) || 0)))
+                    }
+                    className="w-14 ui-input px-1.5 py-0.5 text-xs font-mono text-center"
+                  />
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="2"
+                  step="0.05"
+                  value={temperature}
+                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                />
+                <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
+                  <span>0.0 (Precise)</span>
+                  <span>1.0</span>
+                  <span>2.0 (Creative)</span>
+                </div>
+              </div>
+
+              {/* Thinking Mode Row */}
               <div className="pt-2 border-t border-[var(--border-subtle)]">
                 <div className="flex items-center justify-between">
                   <div>
@@ -1994,13 +2271,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => setThinkingEnabled(!thinkingEnabled)}
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 cursor-pointer ${
+                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
                       thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
                     }`}
                   >
                     <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
                         thinkingEnabled ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -2008,119 +2286,281 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                 </div>
               </div>
 
-              {/* Stream Toggle */}
+              {/* Collapsible Tools Group */}
               <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--text-primary)]">
-                      {t('playground.streaming', 'Streaming')}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {t('playground.streamingDesc', 'Real-time SSE token stream')}
+                <button
+                  type="button"
+                  onClick={() => setIsToolsGroupOpen(!isToolsGroupOpen)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-indigo-600 transition-colors cursor-pointer select-none py-1"
+                >
+                  <span>{t('playground.tools', 'Tools')}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                      isToolsGroupOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isToolsGroupOpen && (
+                  <div className="pt-2 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-blue-500" />
+                          <span>{t('playground.googleSearch', 'Google Search')}</span>
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {t('playground.googleSearchSource', 'Source: Google Search')}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSearchEnabled(!searchEnabled)}
+                        className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+                          searchEnabled ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
+                            searchEnabled ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setStream(!stream)}
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 cursor-pointer ${
-                      stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                )}
+              </div>
+
+              {/* Collapsible Advanced Settings Group */}
+              <div className="pt-2 border-t border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setIsAdvancedGroupOpen(!isAdvancedGroupOpen)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-indigo-600 transition-colors cursor-pointer select-none py-1"
+                >
+                  <span>{t('playground.advancedSettings', 'Advanced settings')}</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                      isAdvancedGroupOpen ? 'rotate-180' : ''
                     }`}
-                  >
-                    <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                        stream ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-
-              {/* Temperature Slider */}
-              <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('playground.temperature', 'Temperature')}
-                  </label>
-                  <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
-                    {temperature.toFixed(1)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="2"
-                  step="0.1"
-                  value={temperature}
-                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
-                />
-                <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
-                  <span>0.0 (Precise)</span>
-                  <span>1.0</span>
-                  <span>2.0 (Creative)</span>
-                </div>
-              </div>
-
-              {/* Max Output Tokens */}
-              <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('playground.maxTokens', 'Max Output Tokens')}
-                  </label>
-                  <span className="text-xs font-mono font-medium text-indigo-600 dark:text-indigo-400">
-                    {maxTokens}
-                  </span>
-                </div>
-                <input
-                  type="number"
-                  min="256"
-                  max="65536"
-                  step="256"
-                  value={maxTokens}
-                  onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 8192)}
-                  className="w-full ui-input px-3 py-2 text-xs font-mono"
-                />
-              </div>
-
-              {/* Custom API Key */}
-              <div className="pt-2 border-t border-[var(--border-subtle)]">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('playground.customApiKey', 'Custom API Key')}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowApiKey(!showApiKey)}
-                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
-                  >
-                    {showApiKey ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
-                <div className="relative">
-                  <input
-                    type={showApiKey ? 'text' : 'password'}
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder={t(
-                      'playground.customApiKeyPlaceholder',
-                      'Leave empty to use admin key or pool'
-                    )}
-                    className="w-full ui-input px-3 py-2 text-xs font-mono"
                   />
-                </div>
-                <p className="text-[10px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                  {t(
-                    'playground.customApiKeyDesc',
-                    'Optional override. Falls back to configured admin secret or upstream pool.'
-                  )}
-                </p>
+                </button>
+
+                {isAdvancedGroupOpen && (
+                  <div className="pt-3 space-y-3.5">
+                    {/* Sampling Preset */}
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
+                        {t('playground.samplingPreset', 'Sampling preset')}
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {PLAYGROUND_SAMPLING_PRESETS.map((preset) => (
+                          <button
+                            key={preset.value}
+                            type="button"
+                            onClick={() => setTemperature(preset.temperature)}
+                            className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                              activeSamplingPreset === preset.value
+                                ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                                : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Output Length */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          {t('playground.maxTokens', 'Max Output Tokens')}
+                        </label>
+                        <span className="text-xs font-mono text-indigo-600 dark:text-indigo-400">
+                          {maxTokens}
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        min="1"
+                        max="65536"
+                        step="256"
+                        value={maxTokens}
+                        onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 8192)}
+                        className="w-full ui-input px-3 py-1.5 text-xs font-mono"
+                      />
+                    </div>
+
+                    {/* Stream Toggle */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        {t('playground.streaming', 'Streaming')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setStream(!stream)}
+                        className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+                          stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <div
+                          className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
+                            stream ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Custom API Key */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          {t('playground.customApiKey', 'Custom API Key')}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowApiKey(!showApiKey)}
+                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
+                        >
+                          {showApiKey ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                      <input
+                        type={showApiKey ? 'text' : 'password'}
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        placeholder={t(
+                          'playground.customApiKeyPlaceholder',
+                          'Leave empty to use admin key or pool'
+                        )}
+                        className="w-full ui-input px-2.5 py-1.5 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </>
+      )}
+
+      {/* GetCodeDialog Modal (GetCodeDialog.vue style) */}
+      {isCodeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+          onClick={() => setIsCodeModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70">
+              <div className="flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-indigo-500" />
+                <span className="font-semibold text-sm text-[var(--text-primary)]">
+                  {t('playground.codeDialogTitle', 'Get Code')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCodeModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Language Tabs */}
+            <div className="flex items-center gap-2 px-4 pt-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              {(['curl', 'javascript', 'python'] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => setCodeLanguage(lang)}
+                  className={`pb-2 px-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+                    codeLanguage === lang
+                      ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lang === 'curl'
+                    ? 'cURL'
+                    : lang === 'javascript'
+                      ? 'JavaScript (Fetch)'
+                      : 'Python (urllib)'}
+                </button>
+              ))}
+            </div>
+
+            {/* Code Preview */}
+            <div className="flex-1 p-4 overflow-y-auto min-h-0 bg-[var(--bg-canvas)]">
+              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] selection:bg-indigo-500/30">
+                {
+                  generatePlaygroundCodeSnippet(
+                    codeLanguage,
+                    typeof window !== 'undefined'
+                      ? window.location.origin
+                      : 'http://localhost:8787',
+                    turns,
+                    currentRunSettings,
+                    inputPrompt
+                  ).code
+                }
+              </pre>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50">
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                {
+                  generatePlaygroundCodeSnippet(
+                    codeLanguage,
+                    typeof window !== 'undefined'
+                      ? window.location.origin
+                      : 'http://localhost:8787',
+                    turns,
+                    currentRunSettings,
+                    inputPrompt
+                  ).filename
+                }
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadGeneratedCode}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{t('playground.downloadCode', 'Download')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyGeneratedCode}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer shadow-xs active:scale-95 transition-all"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{t('playground.codeCopied', 'Copied!')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{t('playground.copyCode', 'Copy Code')}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* High-Resolution Image Lightbox Modal */}

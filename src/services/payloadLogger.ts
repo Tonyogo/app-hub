@@ -191,62 +191,63 @@ export async function parseSseStreamToEvents(
   const signal = options?.signal;
   const chunkTimeoutMs = options?.chunkTimeoutMs ?? 25_000;
 
-  let abortHandler: (() => void) | undefined;
-  const abortPromise = signal
-    ? new Promise<{ done: true; aborted: true }>((resolve) => {
-        if (signal.aborted) {
-          resolve({ done: true, aborted: true });
-        } else {
-          abortHandler = () => resolve({ done: true, aborted: true });
-          signal.addEventListener('abort', abortHandler, { once: true });
-        }
-      })
-    : null;
-
   let timerId: ReturnType<typeof setTimeout> | undefined;
-  let timeoutResolver: (() => void) | undefined;
-  const timeoutPromise = new Promise<{ done: true; timeout: true }>((resolve) => {
-    timeoutResolver = () => resolve({ done: true, timeout: true });
-  });
+  let lastActivityAt = Date.now();
 
-  const resetTimer = () => {
-    if (timerId !== undefined) clearTimeout(timerId);
-    timerId = setTimeout(() => {
-      timeoutResolver?.();
-    }, chunkTimeoutMs);
+  const cancelReader = () => {
+    reader.cancel().catch(() => {});
   };
 
-  type ReadRaceResult =
-    | ReadableStreamReadResult<Uint8Array>
-    | { done: true; timeout: true; value?: undefined }
-    | { done: true; aborted: true; value?: undefined };
+  const scheduleTimeoutCheck = () => {
+    const elapsed = Date.now() - lastActivityAt;
+    const remaining = chunkTimeoutMs - elapsed;
+    if (remaining <= 0) {
+      cancelReader();
+      return;
+    }
+    timerId = setTimeout(scheduleTimeoutCheck, remaining);
+  };
 
-  const racers: Promise<ReadRaceResult>[] = [timeoutPromise];
-  if (abortPromise) racers.push(abortPromise);
+  if (chunkTimeoutMs > 0 && Number.isFinite(chunkTimeoutMs)) {
+    scheduleTimeoutCheck();
+  }
+
+  const onAbort = () => {
+    cancelReader();
+  };
+
+  if (signal) {
+    if (signal.aborted) {
+      cancelReader();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  }
 
   try {
     while (true) {
       if (signal?.aborted) {
-        await reader.cancel().catch(() => {});
         break;
       }
 
-      resetTimer();
-      const result = await Promise.race([reader.read(), ...racers]);
-
-      if ('timeout' in result || 'aborted' in result) {
-        await reader.cancel().catch(() => {});
+      let readResult: ReadableStreamReadResult<Uint8Array>;
+      try {
+        readResult = await reader.read();
+      } catch {
+        // Stream aborted or cancelled by timeout
         break;
       }
 
-      const { done, value } = result;
-      if (done) break;
+      if (readResult.done) break;
 
-      buffer += decoder.decode(value, { stream: true });
+      lastActivityAt = Date.now();
+      buffer += decoder.decode(readResult.value, { stream: true });
+
+      let lineStart = 0;
       let newlineIdx: number;
-      while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
-        const rawLine = buffer.slice(0, newlineIdx).trim();
-        buffer = buffer.slice(newlineIdx + 1);
+      while ((newlineIdx = buffer.indexOf('\n', lineStart)) !== -1) {
+        const rawLine = buffer.slice(lineStart, newlineIdx).trim();
+        lineStart = newlineIdx + 1;
         if (rawLine.startsWith('data:')) {
           const dataStr = rawLine.slice(5).trim();
           if (!dataStr || dataStr === '[DONE]') continue;
@@ -256,10 +257,14 @@ export async function parseSseStreamToEvents(
             // Non-JSON SSE data chunk ignored
           }
           if (events.length >= maxEvents) {
-            await reader.cancel().catch(() => {});
+            cancelReader();
             break;
           }
         }
+      }
+
+      if (lineStart > 0) {
+        buffer = buffer.slice(lineStart);
       }
 
       if (events.length >= maxEvents) {
@@ -270,10 +275,11 @@ export async function parseSseStreamToEvents(
     // Flush remaining buffer
     if (events.length < maxEvents) {
       buffer += decoder.decode();
+      let lineStart = 0;
       let newlineIdx: number;
-      while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
-        const rawLine = buffer.slice(0, newlineIdx).trim();
-        buffer = buffer.slice(newlineIdx + 1);
+      while ((newlineIdx = buffer.indexOf('\n', lineStart)) !== -1) {
+        const rawLine = buffer.slice(lineStart, newlineIdx).trim();
+        lineStart = newlineIdx + 1;
         if (rawLine.startsWith('data:')) {
           const dataStr = rawLine.slice(5).trim();
           if (!dataStr || dataStr === '[DONE]') continue;
@@ -284,6 +290,9 @@ export async function parseSseStreamToEvents(
           }
           if (events.length >= maxEvents) break;
         }
+      }
+      if (lineStart > 0) {
+        buffer = buffer.slice(lineStart);
       }
       const remainingLine = buffer.trim();
       if (remainingLine.startsWith('data:') && events.length < maxEvents) {
@@ -303,8 +312,8 @@ export async function parseSseStreamToEvents(
     if (timerId !== undefined) {
       clearTimeout(timerId);
     }
-    if (signal && abortHandler) {
-      signal.removeEventListener('abort', abortHandler);
+    if (signal) {
+      signal.removeEventListener('abort', onAbort);
     }
     try {
       reader.releaseLock();
@@ -504,9 +513,31 @@ export class PayloadLogger {
       const upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, mediaMemo) ?? null;
       const response = params.response ?? null;
 
-      const clientReqResult = serializePayloadOnce(clientRequest);
-      const upstreamReqResult =
-        upstreamRequest === clientRequest ? clientReqResult : serializePayloadOnce(upstreamRequest);
+      const canReuseUpstreamSerialized =
+        typeof params.upstreamRequestSerialized === 'string' &&
+        params.upstreamRequestSerialized.length > 0 &&
+        upstreamRequest === params.upstreamRequest;
+
+      let upstreamReqResult: { json: string; size: number };
+      let clientReqResult: { json: string; size: number };
+
+      if (canReuseUpstreamSerialized) {
+        upstreamReqResult = {
+          json: params.upstreamRequestSerialized!,
+          size: params.upstreamRequestSerialized!.length,
+        };
+        clientReqResult =
+          clientRequest === upstreamRequest
+            ? upstreamReqResult
+            : serializePayloadOnce(clientRequest);
+      } else {
+        clientReqResult = serializePayloadOnce(clientRequest);
+        upstreamReqResult =
+          upstreamRequest === clientRequest
+            ? clientReqResult
+            : serializePayloadOnce(upstreamRequest);
+      }
+
       const resResult = serializePayloadOnce(response);
 
       const reqSize =

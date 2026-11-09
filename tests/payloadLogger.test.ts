@@ -1093,4 +1093,101 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     );
     expect((clientReq.messages[0].content[0] as any).source.data).toBe(rawBase64);
   });
+
+  it('reads multi-chunk SSE streams without allocating per-chunk timers and reuses upstreamRequestSerialized when no media is truncated', async () => {
+    const encoder = new TextEncoder();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+    setTimeoutSpy.mockClear();
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < 20; i++) {
+          controller.enqueue(encoder.encode(`data: {"seq":${i}}\n\n`));
+        }
+        controller.close();
+      },
+    });
+
+    const events = await parseSseStreamToEvents(stream, 2000, { chunkTimeoutMs: 5000 });
+    expect(events).toHaveLength(20);
+    // Only 1 timeout timer should be scheduled for the whole stream, not 20
+    expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(2);
+    setTimeoutSpy.mockRestore();
+
+    const r2Map = new Map<string, string>();
+    const mockR2 = {
+      put: async (k: string, v: string) => {
+        r2Map.set(k, v);
+      },
+    } as unknown as R2Bucket;
+
+    const reqObj = {
+      model: 'claude-sonnet-4-5',
+      messages: [{ role: 'user', content: 'Pre-serialized test' }],
+    };
+    const preSerialized = JSON.stringify(reqObj);
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    stringifySpy.mockClear();
+
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-pre-serialized',
+        protocol: 'claude',
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        clientRequest: reqObj,
+        upstreamRequest: reqObj,
+        upstreamRequestSerialized: preSerialized,
+        response: { ok: true },
+        status: 200,
+        reqPath: '/v1/messages',
+      }
+    );
+
+    const reqObjStringifyCount = stringifySpy.mock.calls.filter((call) => call[0] === reqObj).length;
+    expect(reqObjStringifyCount).toBe(0);
+    stringifySpy.mockRestore();
+
+    // When upstreamRequest contains base64 media > 256B, upstreamRequestSerialized must NOT bypass truncation
+    const mediaReqObj = {
+      model: 'claude-sonnet-4-5',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: 'image/png', data: 'Z'.repeat(300) },
+            },
+          ],
+        },
+      ],
+    };
+    const rawMediaSerialized = JSON.stringify(mediaReqObj);
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-media-truncated',
+        protocol: 'claude',
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        clientRequest: mediaReqObj,
+        upstreamRequest: mediaReqObj,
+        upstreamRequestSerialized: rawMediaSerialized,
+        response: { ok: true },
+        status: 200,
+        reqPath: '/v1/messages',
+      }
+    );
+
+    const mediaEntry = Array.from(r2Map.entries()).find(([k]) =>
+      k.includes('tx-media-truncated')
+    )?.[1];
+    expect(mediaEntry).toBeDefined();
+    const parsedMediaEntry = JSON.parse(mediaEntry!);
+    expect(parsedMediaEntry.upstreamRequest.messages[0].content[0].source.data).toBe(
+      '[base64_data_omitted]'
+    );
+  });
 });

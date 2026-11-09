@@ -285,6 +285,7 @@ export interface SaveTransactionParams {
   durationMs?: number | null;
   clientRequest?: unknown;
   upstreamRequest?: unknown;
+  upstreamRequestSerialized?: string | null;
   response?: unknown;
   reqPath?: string | null;
   method?: string;

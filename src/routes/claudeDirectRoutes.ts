@@ -65,10 +65,11 @@ claudeDirectRoutes.post('/messages', async (c) => {
     );
   }
 
-  const clientReqSnapshot = config.enableTransactionLogs !== false ? claudeBody : null;
+  const enableLogs = config.enableTransactionLogs !== false;
+  const clientReqSnapshot = enableLogs ? claudeBody : null;
   const startTime = Date.now();
-  const transactionId = crypto.randomUUID();
-  const account = maskApiKey(clientKey);
+  const transactionId = enableLogs ? crypto.randomUUID() : '';
+  const account = enableLogs ? maskApiKey(clientKey) : null;
 
   const { directRequest, cleanModelName, originalModel, strategy, isStream } =
     directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config);
@@ -199,6 +200,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: geminiRequest,
+              upstreamRequestSerialized: requestBodyString,
               response: claudeError,
               durationMs: duration,
               reqPath: '/v1/messages',
@@ -315,6 +317,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: effectiveUpstreamReq,
+              upstreamRequestSerialized: requestBodyString,
               response: capturedEvents,
               durationMs: duration,
               reqPath: '/v1/messages',
@@ -363,6 +366,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
+            upstreamRequestSerialized: requestBodyString,
             response: sseEvents,
             durationMs: duration,
             reqPath: '/v1/messages',
@@ -406,6 +410,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: effectiveUpstreamReq,
+              upstreamRequestSerialized: requestBodyString,
               response: claudeRes,
               durationMs: duration,
               reqPath: '/v1/messages',
@@ -442,6 +447,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
+            upstreamRequestSerialized: requestBodyString,
             response: parsedRes,
             durationMs: duration,
             reqPath: '/v1/messages',
@@ -486,6 +492,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,
           upstreamRequest: isProxyMode ? geminiRequest : directRequest,
+          upstreamRequestSerialized: requestBodyString,
           response: errorObj,
           durationMs: duration,
           reqPath: '/v1/messages',
@@ -534,10 +541,11 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     );
   }
 
-  const clientReqSnapshot = config.enableTransactionLogs !== false ? claudeBody : null;
+  const enableLogs = config.enableTransactionLogs !== false;
+  const clientReqSnapshot = enableLogs ? claudeBody : null;
   const startTime = Date.now();
-  const transactionId = crypto.randomUUID();
-  const account = maskApiKey(clientKey);
+  const transactionId = enableLogs ? crypto.randomUUID() : '';
+  const account = enableLogs ? maskApiKey(clientKey) : null;
 
   const { directRequest, cleanModelName, originalModel, strategy } =
     directPreprocessor.preprocessClaudeDirectRequest(claudeBody, config, undefined, {
@@ -667,6 +675,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: effectiveUpstreamReq,
+              upstreamRequestSerialized: requestBodyString,
               response: claudeError,
               durationMs: duration,
               reqPath: '/v1/messages/count_tokens',
@@ -699,6 +708,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
+            upstreamRequestSerialized: requestBodyString,
             response: claudeCountRes,
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
@@ -731,6 +741,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
             upstreamRequest: effectiveUpstreamReq,
+            upstreamRequestSerialized: requestBodyString,
             response: parsedRes,
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
@@ -774,6 +785,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,
           upstreamRequest: effectiveUpstreamReq,
+          upstreamRequestSerialized: requestBodyString,
           response: errorObj,
           durationMs: duration,
           reqPath: '/v1/messages/count_tokens',
@@ -797,9 +809,10 @@ claudeDirectRoutes.get('/models', async (c) => {
   const config = await configManager.getConfig(c.env);
   const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
+  const enableLogs = config.enableTransactionLogs !== false;
   const startTime = Date.now();
-  const transactionId = crypto.randomUUID();
-  const account = maskApiKey(clientKey);
+  const transactionId = enableLogs ? crypto.randomUUID() : '';
+  const account = enableLogs ? maskApiKey(clientKey) : null;
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers);
   const effectiveApiKey = upstreamManager.pickApiKey(
@@ -986,9 +999,10 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   const config = await configManager.getConfig(c.env);
   const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
+  const enableLogs = config.enableTransactionLogs !== false;
   const startTime = Date.now();
-  const transactionId = crypto.randomUUID();
-  const account = maskApiKey(clientKey);
+  const transactionId = enableLogs ? crypto.randomUUID() : '';
+  const account = enableLogs ? maskApiKey(clientKey) : null;
   const modelId = c.req.param('model_id');
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {

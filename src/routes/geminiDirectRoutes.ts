@@ -34,11 +34,12 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     }
   }
 
+  const enableLogs = config.enableTransactionLogs !== false;
   const clientReqSnapshot =
-    config.enableTransactionLogs !== false && body !== undefined ? body : null;
+    enableLogs && body !== undefined ? body : null;
   const startTime = Date.now();
-  const transactionId = crypto.randomUUID();
-  const account = maskApiKey(clientKey);
+  const transactionId = enableLogs ? crypto.randomUUID() : '';
+  const account = enableLogs ? maskApiKey(clientKey) : null;
 
   const { targetPath, originalModel, targetModelName, effectiveStrategy, modifiedBody } =
     directPreprocessor.preprocessGeminiDirectRequest(url.pathname, body, config);
@@ -110,11 +111,13 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   );
   const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
+  const requestBodyString = modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
+
   try {
     const upstreamRes = await fetch(targetUrl, {
       method: c.req.method,
       headers: upstreamHeaders,
-      body: modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined,
+      body: requestBodyString,
       signal,
     });
     clearTimeout(timeoutId);
@@ -166,6 +169,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
               serverName: selection.server.name || null,
               clientRequest: clientReqSnapshot,
               upstreamRequest: modifiedBody,
+              upstreamRequestSerialized: requestBodyString,
               response: sseEvents,
               durationMs: duration,
               reqPath: `${url.pathname}${cleanSearch}`,
@@ -212,6 +216,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
             serverName: selection.server.name || null,
             clientRequest: clientReqSnapshot,
             upstreamRequest: modifiedBody,
+            upstreamRequestSerialized: requestBodyString,
             response: parsedRes,
             durationMs: duration,
             reqPath: `${url.pathname}${cleanSearch}`,
@@ -269,6 +274,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
           serverName: selection.server.name || null,
           clientRequest: clientReqSnapshot,
           upstreamRequest: modifiedBody,
+          upstreamRequestSerialized: requestBodyString,
           response: geminiErrorObj,
           durationMs: duration,
           reqPath: `${url.pathname}${cleanSearch}`,

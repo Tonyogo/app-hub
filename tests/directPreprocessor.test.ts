@@ -14,7 +14,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
   });
 
   it('resolves model mappings, converts -high to output_config.effort=high, cleans system fingerprints, and strips empty system', async () => {
-    const cfg = await configManager.getConfig({
+    const baseCfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({
         'claude-sonnet': {
           targets: ['claude-sonnet-4-5-high', 'claude-sonnet-4-5'],
@@ -24,6 +24,12 @@ describe('DirectPreprocessor & RequestHelper', () => {
       STRIP_SYSTEM_FINGERPRINTS: 'true',
       IGNORED_TOOLS: 'Artifact,ArtifactCheck',
     });
+    const cfg = {
+      ...baseCfg,
+      ephemeralUserMessages: [
+        '[Your previous response had no visible output. Please continue and produce a user-visible response.]',
+      ],
+    };
 
     const body = {
       model: 'claude-sonnet',
@@ -48,8 +54,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.directRequest.output_config).toEqual({ effort: 'high' });
     expect(res.directRequest.system).toBeUndefined();
     expect(res.directRequest.messages).toEqual([{ role: 'user', content: 'Hello world' }]);
-    expect(res.directRequest.tools).toHaveLength(1);
-    expect(res.directRequest.tools![0].name).toBe('Bash');
+    expect(res.directRequest.tools).toBe(body.tools);
     expect(res.strategy).toBe('weighted');
   });
 
@@ -147,80 +152,55 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(headers['x-goog-api-key']).toBe('AIzaSecret');
   });
 
-  it('prunes answers and annotations from AskUserQuestion input_schema.properties when preprocessing Claude direct requests', async () => {
-    const cfg = await configManager.getConfig();
+  it('preserves tools untouched by reference in preprocessClaudeDirectRequest and preprocessGeminiDirectRequest even when ignoredTools, AskUserQuestion, or enableGoogleSearchGrounding are present', async () => {
+    const cfg = await configManager.getConfig({
+      IGNORED_TOOLS: 'Artifact',
+      ENABLE_GOOGLE_SEARCH_GROUNDING: 'true',
+    });
 
-    const askUserQuestionTool = {
-      name: 'AskUserQuestion',
-      description: 'Use this tool only when you are blocked on a decision',
-      input_schema: {
-        $schema: 'https://json-schema.org/draft/2020-12/schema',
-        type: 'object',
-        properties: {
-          questions: {
-            description: 'Questions to ask the user (1-4 questions)',
-            type: 'array',
-            items: { type: 'object' },
-          },
-          answers: {
-            description: 'User answers collected by the permission component',
-            type: 'object',
-          },
-          annotations: {
-            description: 'Optional per-question annotations from the user',
-            type: 'object',
-          },
-          metadata: {
-            description: 'Optional metadata for tracking and analytics purposes',
-            type: 'object',
-          },
+    const claudeTools = [
+      {
+        name: 'AskUserQuestion',
+        input_schema: {
+          type: 'object',
+          properties: { questions: { type: 'array' }, answers: { type: 'object' } },
         },
-        required: ['questions', 'answers'],
-        additionalProperties: false,
       },
-    };
-
-    const normalTool = {
-      name: 'Bash',
-      description: 'Run bash command',
-      input_schema: {
-        type: 'object',
-        properties: {
-          command: { type: 'string' },
-          answers: { type: 'string' }, // normal tool's answers should NOT be touched
-        },
-        required: ['command'],
-      },
-    };
-
-    const body = {
+      { name: 'Artifact', input_schema: { type: 'object' } },
+    ];
+    const claudeBody = {
       model: 'claude-sonnet-4-5',
-      messages: [{ role: 'user', content: 'Please ask a question' }],
-      tools: [askUserQuestionTool, normalTool],
+      messages: [{ role: 'user', content: 'Hi' }],
+      tools: claudeTools,
     };
+    const claudeRes = directPreprocessor.preprocessClaudeDirectRequest(claudeBody as any, cfg);
+    expect(claudeRes.directRequest.tools).toBe(claudeTools);
 
-    const res = directPreprocessor.preprocessClaudeDirectRequest(body as any, cfg);
-
-    expect(res.directRequest.tools).toBeDefined();
-    expect(res.directRequest.tools).toHaveLength(2);
-
-    const processedAskTool = res.directRequest.tools![0];
-    expect(processedAskTool.name).toBe('AskUserQuestion');
-    expect(processedAskTool.input_schema.properties.questions).toBeDefined();
-    expect(processedAskTool.input_schema.properties.metadata).toBeDefined();
-    expect(processedAskTool.input_schema.properties.answers).toBeUndefined();
-    expect(processedAskTool.input_schema.properties.annotations).toBeUndefined();
-    expect(processedAskTool.input_schema.required).toEqual(['questions']);
-    expect(processedAskTool.input_schema.additionalProperties).toBe(false);
-
-    // Ensure normal tool properties were untouched
-    const processedNormalTool = res.directRequest.tools![1];
-    expect(processedNormalTool.input_schema.properties.answers).toBeDefined();
-
-    // Ensure original object was not mutated
-    expect(askUserQuestionTool.input_schema.properties.answers).toBeDefined();
-    expect(askUserQuestionTool.input_schema.properties.annotations).toBeDefined();
-    expect(askUserQuestionTool.input_schema.required).toContain('answers');
+    const geminiTools = [
+      {
+        functionDeclarations: [
+          {
+            name: 'AskUserQuestion',
+            parameters: {
+              type: 'object',
+              properties: { questions: { type: 'array' }, answers: { type: 'object' } },
+              exclusiveMinimum: 0,
+            },
+          },
+          { name: 'Artifact', parameters: { type: 'object' } },
+        ],
+      },
+    ];
+    const geminiBody = {
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+      tools: geminiTools,
+    };
+    const geminiRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      geminiBody,
+      cfg
+    );
+    expect(geminiRes.modifiedBody.tools).toBe(geminiTools);
   });
 
   it('rewrites Claude target model to countTokensModel when isCountTokens is true', async () => {
@@ -327,12 +307,18 @@ describe('DirectPreprocessor & RequestHelper', () => {
   });
 
   it('applies full 7-step preprocessing to Gemini direct requests (systemInstruction, ephemeral filter, inline system reminder, thought slimming, tool filtering & schema sanitization)', async () => {
-    const cfg = await configManager.getConfig({
+    const baseCfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro': 'gemini-2.5-pro-high' }),
       STRIP_SYSTEM_FINGERPRINTS: 'true',
       CUSTOM_SYSTEM_INSTRUCTION: 'Always reply in Chinese.',
       IGNORED_TOOLS: 'Artifact',
     });
+    const cfg = {
+      ...baseCfg,
+      ephemeralUserMessages: [
+        '[Your previous response had no visible output. Please continue and produce a user-visible response.]',
+      ],
+    };
 
     const rawGemBody = {
       systemInstruction: {
@@ -431,16 +417,8 @@ describe('DirectPreprocessor & RequestHelper', () => {
       { text: 'Follow up question' },
     ]);
 
-    // Tools: Artifact removed, AskUserQuestion answers/annotations pruned and exclusiveMinimum converted to minimum: 1, googleSearch preserved
-    expect(res.modifiedBody.tools).toHaveLength(2);
-    const decls = res.modifiedBody.tools[0].functionDeclarations;
-    expect(decls).toHaveLength(1);
-    expect(decls[0].name).toBe('AskUserQuestion');
-    expect(decls[0].parameters.properties.answers).toBeUndefined();
-    expect(decls[0].parameters.properties.annotations).toBeUndefined();
-    expect(decls[0].parameters.properties.limit).toEqual({ type: 'integer', minimum: 1 });
-    expect(decls[0].parameters.additionalProperties).toBeUndefined();
-    expect(res.modifiedBody.tools[1]).toEqual({ googleSearch: {} });
+    // Tools: untouched by reference
+    expect(res.modifiedBody.tools).toBe(rawGemBody.tools);
   });
 
   it('preserves explicit client output_config.effort when target model does not have -high suffix', async () => {
@@ -454,107 +432,6 @@ describe('DirectPreprocessor & RequestHelper', () => {
       cfg
     );
     expect(res.directRequest.output_config).toEqual({ effort: 'high' });
-  });
-
-  it('injects { googleSearch: {} } in preprocessGeminiDirectRequest when enableGoogleSearchGrounding is true (except countTokens)', async () => {
-    const baseConfig = await configManager.getConfig();
-    const config = {
-      ...baseConfig,
-      enableGoogleSearchGrounding: true,
-    };
-
-    const genRes = directPreprocessor.preprocessGeminiDirectRequest(
-      '/v1beta/models/gemini-2.5-pro:generateContent',
-      { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] },
-      config
-    );
-    expect(genRes.modifiedBody.tools).toEqual([{ googleSearch: {} }]);
-
-    // Does not duplicate if googleSearch is already present
-    const existingRes = directPreprocessor.preprocessGeminiDirectRequest(
-      '/v1beta/models/gemini-2.5-pro:streamGenerateContent',
-      {
-        contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
-        tools: [{ googleSearch: {} }],
-      },
-      config
-    );
-    expect(existingRes.modifiedBody.tools).toEqual([{ googleSearch: {} }]);
-
-    // Does not inject on :countTokens
-    const countRes = directPreprocessor.preprocessGeminiDirectRequest(
-      '/v1beta/models/gemini-2.5-pro:countTokens',
-      { contents: [{ role: 'user', parts: [{ text: 'Hello' }] }] },
-      config
-    );
-    expect(countRes.modifiedBody.tools).toBeUndefined();
-  });
-
-  it('injects Claude-compliant googleSearch tool in preprocessClaudeDirectRequest when enableGoogleSearchGrounding is true (except isCountTokens)', async () => {
-    const baseConfig = await configManager.getConfig();
-    const config = {
-      ...baseConfig,
-      enableGoogleSearchGrounding: true,
-    };
-
-    // 1. Injects when tools is undefined
-    const resNoTools = directPreprocessor.preprocessClaudeDirectRequest(
-      {
-        model: 'claude-sonnet-4-5',
-        messages: [{ role: 'user', content: 'Hello' }],
-      },
-      config
-    );
-    expect(resNoTools.directRequest.tools).toEqual([
-      {
-        name: 'googleSearch',
-        description:
-          'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
-        input_schema: {
-          type: 'object',
-          properties: {},
-        },
-      },
-    ]);
-
-    // 2. Appends alongside existing client tools without duplicating
-    const resWithTools = directPreprocessor.preprocessClaudeDirectRequest(
-      {
-        model: 'claude-sonnet-4-5',
-        messages: [{ role: 'user', content: 'Hello' }],
-        tools: [
-          {
-            name: 'Bash',
-            description: 'Run bash',
-            input_schema: { type: 'object', properties: { command: { type: 'string' } } },
-          },
-        ],
-      },
-      config
-    );
-    expect(resWithTools.directRequest.tools).toHaveLength(2);
-    expect(resWithTools.directRequest.tools?.[0]?.name).toBe('Bash');
-    expect(resWithTools.directRequest.tools?.[1]).toEqual({
-      name: 'googleSearch',
-      description:
-        'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
-      input_schema: {
-        type: 'object',
-        properties: {},
-      },
-    });
-
-    // 3. Does not inject when isCountTokens is true
-    const resCountTokens = directPreprocessor.preprocessClaudeDirectRequest(
-      {
-        model: 'claude-sonnet-4-5',
-        messages: [{ role: 'user', content: 'Hello' }],
-      },
-      config,
-      undefined,
-      { isCountTokens: true }
-    );
-    expect(resCountTokens.directRequest.tools).toBeUndefined();
   });
 
   it('preserves original contents, parts, and messages references in preprocessGeminiDirectRequest and preprocessClaudeDirectRequest when no modifications occur', async () => {

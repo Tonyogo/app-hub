@@ -7,7 +7,7 @@ import {
   SchedulingStrategy,
 } from '../types';
 import { applyThinkingConfig, parseModelEffortSuffix } from './modelThinkingHelper';
-import { sanitizeGeminiSchema, thoughtSignatureStore } from './geminiProxyConverter';
+import { thoughtSignatureStore } from './geminiProxyConverter';
 import { normalizeError } from '../utils/requestHelper';
 
 const SYSTEM_FINGERPRINT_HINT_RE =
@@ -372,91 +372,7 @@ export class DirectPreprocessor {
   }
 
   public cleanClaudeTools(tools: ClaudeTool[]): ClaudeTool[] {
-    if (!Array.isArray(tools) || tools.length === 0) {
-      return tools || [];
-    }
-
-    let modified = false;
-    const result: ClaudeTool[] = [];
-
-    for (let i = 0; i < tools.length; i++) {
-      const tool = tools[i];
-      if (!tool || typeof tool !== 'object') {
-        if (modified) result.push(tool);
-        continue;
-      }
-
-      const toolName = (
-        tool.name ||
-        (tool as { function?: { name?: string } }).function?.name ||
-        ''
-      ).trim();
-
-      if (toolName.toLowerCase() !== 'askuserquestion') {
-        if (modified) result.push(tool);
-        continue;
-      }
-
-      let updatedTool: ClaudeTool = tool;
-      let toolModified = false;
-
-      if (
-        tool.input_schema &&
-        typeof tool.input_schema === 'object' &&
-        !Array.isArray(tool.input_schema)
-      ) {
-        const pruned = pruneAskUserQuestionSchema(tool.input_schema as Record<string, unknown>);
-        if (pruned !== tool.input_schema) {
-          updatedTool = { ...updatedTool, input_schema: pruned };
-          toolModified = true;
-        }
-      }
-
-      const toolWithFn = tool as {
-        function?: { name?: string; parameters?: Record<string, unknown> };
-      };
-      if (
-        toolWithFn.function &&
-        typeof toolWithFn.function === 'object' &&
-        toolWithFn.function.parameters &&
-        typeof toolWithFn.function.parameters === 'object' &&
-        !Array.isArray(toolWithFn.function.parameters)
-      ) {
-        const pruned = pruneAskUserQuestionSchema(toolWithFn.function.parameters);
-        if (pruned !== toolWithFn.function.parameters) {
-          const fnObj =
-            (
-              updatedTool as {
-                function?: { name?: string; parameters?: Record<string, unknown> };
-              }
-            ).function || toolWithFn.function;
-          updatedTool = {
-            ...updatedTool,
-            function: {
-              ...fnObj,
-              parameters: pruned,
-            },
-          };
-          toolModified = true;
-        }
-      }
-
-      if (toolModified) {
-        if (!modified) {
-          modified = true;
-          for (let j = 0; j < i; j++) {
-            result.push(tools[j]);
-          }
-        }
-        result.push(updatedTool);
-      } else {
-        if (modified) {
-          result.push(tool);
-        }
-      }
-    }
-
-    return modified ? result : tools;
+    return tools || [];
   }
 
   public preprocessClaudeDirectRequest(
@@ -668,68 +584,6 @@ export class DirectPreprocessor {
         flushUserSegment();
         directRequest.messages = convertedMessages;
       }
-    }
-
-    // Filter ignored tools
-    if (
-      Array.isArray(directRequest.tools) &&
-      Array.isArray(config.ignoredTools) &&
-      config.ignoredTools.length > 0
-    ) {
-      const ignoredSet = new Set(
-        config.ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
-      );
-      if (ignoredSet.size > 0) {
-        const hasIgnored = directRequest.tools.some((tool: any) => {
-          const toolName = (tool?.name || tool?.function?.name || '').trim().toLowerCase();
-          return ignoredSet.has(toolName);
-        });
-        if (hasIgnored) {
-          const filtered = directRequest.tools.filter((tool: any) => {
-            const toolName = (tool?.name || tool?.function?.name || '').trim().toLowerCase();
-            return !ignoredSet.has(toolName);
-          });
-          if (filtered.length === 0) {
-            delete directRequest.tools;
-          } else {
-            directRequest.tools = filtered;
-          }
-        }
-      }
-    }
-
-    // Clean specific tool input_schema (e.g. prune answers and annotations from AskUserQuestion)
-    if (Array.isArray(directRequest.tools) && directRequest.tools.length > 0) {
-      directRequest.tools = this.cleanClaudeTools(directRequest.tools);
-    }
-
-    if (config.enableGoogleSearchGrounding && !options?.isCountTokens) {
-      const toolsList: ClaudeTool[] = Array.isArray(directRequest.tools)
-        ? [...directRequest.tools]
-        : [];
-      const hasGoogleSearch = toolsList.some((tool) => {
-        if (!tool || typeof tool !== 'object') return false;
-        const tName = typeof tool.name === 'string' ? tool.name.trim().toLowerCase() : '';
-        const tType = typeof tool.type === 'string' ? tool.type.trim().toLowerCase() : '';
-        return (
-          tName === 'googlesearch' ||
-          tName === 'google_search' ||
-          tType === 'googlesearch' ||
-          tType === 'google_search'
-        );
-      });
-      if (!hasGoogleSearch) {
-        toolsList.push({
-          name: 'googleSearch',
-          description:
-            'Primary built-in Google Web Search tool (already loaded and active). Always use googleSearch directly for any web search, real-time information, or documentation lookup. NEVER call ToolSearch to load WebSearch.',
-          input_schema: {
-            type: 'object',
-            properties: {},
-          },
-        });
-      }
-      directRequest.tools = toolsList;
     }
 
     return {
@@ -1136,89 +990,6 @@ export class DirectPreprocessor {
       }
 
       modifiedBody.contents = contents;
-    }
-
-    // 3. Clean tools (ignoredTools filtering, AskUserQuestion pruning, sanitizeGeminiSchema)
-    if (Array.isArray(modifiedBody.tools) && modifiedBody.tools.length > 0) {
-      const ignoredSet = new Set(
-        (config.ignoredTools || []).map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
-      );
-
-      const cleanedTools: Array<Record<string, unknown>> = [];
-      for (const rawTool of modifiedBody.tools) {
-        if (!rawTool || typeof rawTool !== 'object') continue;
-        const toolEntry = { ...(rawTool as Record<string, unknown>) };
-
-        if (Array.isArray(toolEntry.functionDeclarations)) {
-          const filteredDecls: Array<Record<string, unknown>> = [];
-          for (const rawDecl of toolEntry.functionDeclarations) {
-            if (!rawDecl || typeof rawDecl !== 'object') continue;
-            const decl = { ...(rawDecl as Record<string, unknown>) };
-            const name = typeof decl.name === 'string' ? decl.name.trim() : '';
-            if (name && ignoredSet.has(name.toLowerCase())) {
-              continue;
-            }
-
-            if (name.toLowerCase() === 'askuserquestion') {
-              if (
-                decl.parameters &&
-                typeof decl.parameters === 'object' &&
-                !Array.isArray(decl.parameters)
-              ) {
-                decl.parameters = pruneAskUserQuestionSchema(
-                  decl.parameters as Record<string, unknown>
-                );
-              }
-              if (
-                decl.parametersJsonSchema &&
-                typeof decl.parametersJsonSchema === 'object' &&
-                !Array.isArray(decl.parametersJsonSchema)
-              ) {
-                decl.parametersJsonSchema = pruneAskUserQuestionSchema(
-                  decl.parametersJsonSchema as Record<string, unknown>
-                );
-              }
-            }
-
-            if (decl.parameters && typeof decl.parameters === 'object') {
-              decl.parameters = sanitizeGeminiSchema(decl.parameters);
-            }
-            if (decl.parametersJsonSchema && typeof decl.parametersJsonSchema === 'object') {
-              decl.parametersJsonSchema = sanitizeGeminiSchema(decl.parametersJsonSchema);
-            }
-
-            filteredDecls.push(decl);
-          }
-
-          const { functionDeclarations: _, ...otherKeys } = toolEntry;
-          if (filteredDecls.length > 0) {
-            cleanedTools.push({ ...otherKeys, functionDeclarations: filteredDecls });
-          } else if (Object.keys(otherKeys).length > 0) {
-            cleanedTools.push(otherKeys);
-          }
-        } else {
-          cleanedTools.push(toolEntry);
-        }
-      }
-
-      if (cleanedTools.length === 0) {
-        delete modifiedBody.tools;
-      } else {
-        modifiedBody.tools = cleanedTools;
-      }
-    }
-
-    if (config.enableGoogleSearchGrounding && !rest.startsWith(':countTokens')) {
-      const currentTools: Array<Record<string, unknown>> = Array.isArray(modifiedBody.tools)
-        ? [...(modifiedBody.tools as Array<Record<string, unknown>>)]
-        : [];
-      const hasSearch = currentTools.some(
-        (t) => t && typeof t === 'object' && ('googleSearch' in t || 'google_search' in t)
-      );
-      if (!hasSearch) {
-        currentTools.push({ googleSearch: {} });
-      }
-      modifiedBody.tools = currentTools;
     }
 
     return {

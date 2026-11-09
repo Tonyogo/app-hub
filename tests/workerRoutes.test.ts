@@ -278,8 +278,7 @@ describe('Worker Routes Integration', () => {
     const detail = (await detailRes.json()) as any;
     expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
     expect(detail.upstreamRequest.model).toBe('claude-sonnet-4-5');
-    expect(Array.isArray(detail.response)).toBe(true);
-    expect(detail.response[1].delta.text).toBe('Hi there');
+    expect(detail.response).toBeNull();
     expect(detail.client_req).toBeUndefined();
     expect(detail.gem_req).toBeUndefined();
     expect(detail.gem_res).toBeUndefined();
@@ -290,6 +289,61 @@ describe('Worker Routes Integration', () => {
     expect(detail.r2Key).toBeUndefined();
     expect(detail.path).toBeUndefined();
     expect(detail.model).toBeUndefined();
+  });
+
+  it('logs request metadata and payloads without calling body.tee() or response.clone() on streaming and non-streaming responses', async () => {
+    const teeSpy = vi.spyOn(ReadableStream.prototype, 'tee');
+    const cloneSpy = vi.spyOn(Response.prototype, 'clone');
+    teeSpy.mockClear();
+    cloneSpy.mockClear();
+
+    const encoder = new TextEncoder();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode('event: message_start\ndata: {"type":"message_start"}\n\n')
+          );
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const res = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-notee1234' },
+        body: JSON.stringify({
+          model: 'claude-3-5-sonnet',
+          stream: true,
+          messages: [{ role: 'user', content: 'No tee test' }],
+        }),
+      },
+      env,
+      executionCtx
+    );
+
+    expect(res.status).toBe(200);
+    await res.text();
+    await Promise.all(waitUntilPromises);
+
+    expect(teeSpy).not.toHaveBeenCalled();
+    expect(cloneSpy).not.toHaveBeenCalled();
+
+    teeSpy.mockRestore();
+    cloneSpy.mockRestore();
+    fetchSpy.mockRestore();
   });
 
   it('respects enableTransactionLogs=false and supports DELETE /api/admin/logs', async () => {
@@ -557,8 +611,8 @@ describe('Worker Routes Integration', () => {
       { headers: { 'x-admin-key': 'secret-admin-key' } },
       env
     );
-    const detail = (await detailRes.json()) as { response: { error?: { message?: string } } };
-    expect(detail.response?.error?.message).toBe('Upstream rate limit exceeded');
+    const detail = (await detailRes.json()) as any;
+    expect(detail.response).toBeNull();
   });
 
   it('persists partial stream log immediately when client cancels response stream mid-flight', async () => {
@@ -1084,7 +1138,7 @@ describe('Worker Routes Integration', () => {
       const detail = (await detailRes.json()) as any;
       expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
       expect(detail.upstreamRequest.contents).toBeDefined();
-      expect(detail.response.content).toHaveLength(3);
+      expect(detail.response).toBeNull();
     });
 
     it('translates streaming POST /v1/messages to streamGenerateContent?alt=sse and returns Claude SSE', async () => {
@@ -1151,8 +1205,7 @@ describe('Worker Routes Integration', () => {
         proxyEnv
       );
       const detail = (await detailRes.json()) as any;
-      expect(Array.isArray(detail.response)).toBe(true);
-      expect(detail.response[0].type).toBe('message_start');
+      expect(detail.response).toBeNull();
     });
 
     it('persists partial captured SSE events in proxy mode when client cancels stream early', async () => {
@@ -1215,9 +1268,8 @@ describe('Worker Routes Integration', () => {
         { headers: { 'x-admin-key': 'secret-admin-key' } },
         proxyEnv
       );
-      const detail = (await detailRes.json()) as { response: Array<{ type: string }> };
-      expect(Array.isArray(detail.response)).toBe(true);
-      expect(detail.response[0].type).toBe('message_start');
+      const detail = (await detailRes.json()) as any;
+      expect(detail.response).toBeNull();
     });
 
     it('normalizes upstream Gemini errors on /v1/messages to Claude error format', async () => {

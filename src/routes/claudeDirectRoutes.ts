@@ -4,11 +4,7 @@ import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
 import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
-import {
-  payloadLogger,
-  parseSseStreamToEvents,
-  collectSseStreamJsonPayload,
-} from '../services/payloadLogger';
+import { payloadLogger } from '../services/payloadLogger';
 import {
   buildDirectClaudeHeaders,
   buildDirectGeminiHeaders,
@@ -240,7 +236,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
               clientRequest: clientReqSnapshot,
               upstreamRequest: geminiRequest,
               upstreamRequestSerialized: requestBodyString,
-              response: claudeError,
+              response: null,
               durationMs: duration,
               reqPath: '/v1/messages',
               method: 'POST',
@@ -280,121 +276,11 @@ claudeDirectRoutes.post('/messages', async (c) => {
         : directRequest;
 
     if (isStreamResponse && upstreamRes.body) {
-      if (config.enableTransactionLogs === false) {
-        const bodyStream: ReadableStream<Uint8Array> = isProxyMode
-          ? upstreamRes.body.pipeThrough(
-              createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
-            )
-          : upstreamRes.body;
-        return new Response(bodyStream, {
-          status: upstreamRes.status,
-          headers: resHeaders,
-        });
-      }
-
-      if (isProxyMode) {
-        const capturedEvents: unknown[] = [];
-        const transformStream = createGeminiToClaudeSseTransformStream(
-          originalModel || cleanModelName,
-          {
-            onEvent: (ev) => {
-              if (capturedEvents.length < 2000) {
-                capturedEvents.push(ev);
-              }
-            },
-          }
-        );
-
-        const transformedStream = upstreamRes.body.pipeThrough(transformStream);
-        const reader = transformedStream.getReader();
-
-        let finishResolved = false;
-        let resolveFinished: () => void;
-        const streamFinishedPromise = new Promise<void>((resolve) => {
-          resolveFinished = () => {
-            if (!finishResolved) {
-              finishResolved = true;
-              resolve();
-            }
-          };
-        });
-
-        if (c.req.raw.signal) {
-          if (c.req.raw.signal.aborted) {
-            resolveFinished!();
-          } else {
-            c.req.raw.signal.addEventListener('abort', () => resolveFinished!(), { once: true });
-          }
-        }
-
-        const clientStream = new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            try {
-              const { done, value } = await reader.read();
-              if (done) {
-                resolveFinished!();
-                controller.close();
-              } else {
-                controller.enqueue(value);
-              }
-            } catch (err) {
-              resolveFinished!();
-              controller.error(err);
-            }
-          },
-          async cancel(reason) {
-            resolveFinished!();
-            return reader.cancel(reason);
-          },
-        });
-
-        const logTask = (async () => {
-          try {
-            await streamFinishedPromise;
-            const duration = Date.now() - startTime;
-            await payloadLogger.saveTransaction(c.env, {
-              transactionId,
-              protocol: 'claude',
-              originalModel,
-              targetModel: cleanModelName,
-              serverName: selection.server.name || null,
-              clientRequest: clientReqSnapshot,
-              clientRequestSerialized: rawBodyText,
-              upstreamRequest: effectiveUpstreamReq,
-              upstreamRequestSerialized: requestBodyString,
-              response: capturedEvents,
-              durationMs: duration,
-              reqPath: '/v1/messages',
-              method: 'POST',
-              status: upstreamRes.status,
-              isStream: true,
-              account,
-              serverIndex: selection.serverIndex,
-              timeZone: config.timeZone,
-              retentionDays: config.logRetentionDays,
-            });
-          } catch (err) {
-            console.error('[PayloadLogger] error logging claude proxy stream:', err);
-          }
-        })();
-        scheduleBackgroundTask(c, logTask);
-
-        return new Response(clientStream, {
-          status: upstreamRes.status,
-          headers: resHeaders,
-        });
-      }
-
-      // Non-proxy direct / passthrough Claude stream (e.g. Anthropic upstream)
-      const [clientStream, logStream] = upstreamRes.body.tee();
-
-      const logTask = (async () => {
-        try {
-          const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
-            signal: c.req.raw.signal,
-          });
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
+      if (config.enableTransactionLogs !== false) {
+        const duration = Date.now() - startTime;
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
             transactionId,
             protocol: 'claude',
             originalModel,
@@ -404,7 +290,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             clientRequestSerialized: rawBodyText,
             upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            responseSerialized,
+            response: null,
             durationMs: duration,
             reqPath: '/v1/messages',
             method: 'POST',
@@ -414,14 +300,17 @@ claudeDirectRoutes.post('/messages', async (c) => {
             serverIndex: selection.serverIndex,
             timeZone: config.timeZone,
             retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging claude stream:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
+          })
+        );
+      }
 
-      return new Response(clientStream, {
+      const bodyStream: ReadableStream<Uint8Array> = isProxyMode
+        ? upstreamRes.body.pipeThrough(
+            createGeminiToClaudeSseTransformStream(originalModel || cleanModelName)
+          )
+        : upstreamRes.body;
+
+      return new Response(bodyStream, {
         status: upstreamRes.status,
         headers: resHeaders,
       });
@@ -437,34 +326,30 @@ claudeDirectRoutes.post('/messages', async (c) => {
 
       if (config.enableTransactionLogs !== false) {
         const duration = Date.now() - startTime;
-        const logTask = (async () => {
-          try {
-            await payloadLogger.saveTransaction(c.env, {
-              transactionId,
-              protocol: 'claude',
-              originalModel,
-              targetModel: cleanModelName,
-              serverName: selection.server.name || null,
-              clientRequest: clientReqSnapshot,
-              clientRequestSerialized: rawBodyText,
-              upstreamRequest: effectiveUpstreamReq,
-              upstreamRequestSerialized: requestBodyString,
-              response: claudeRes,
-              durationMs: duration,
-              reqPath: '/v1/messages',
-              method: 'POST',
-              status: upstreamRes.status,
-              isStream: false,
-              account,
-              serverIndex: selection.serverIndex,
-              timeZone: config.timeZone,
-              retentionDays: config.logRetentionDays,
-            });
-          } catch (err) {
-            console.error('[PayloadLogger] error logging claude proxy non-stream:', err);
-          }
-        })();
-        scheduleBackgroundTask(c, logTask);
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
+            transactionId,
+            protocol: 'claude',
+            originalModel,
+            targetModel: cleanModelName,
+            serverName: selection.server.name || null,
+            clientRequest: clientReqSnapshot,
+            clientRequestSerialized: rawBodyText,
+            upstreamRequest: effectiveUpstreamReq,
+            upstreamRequestSerialized: requestBodyString,
+            response: null,
+            durationMs: duration,
+            reqPath: '/v1/messages',
+            method: 'POST',
+            status: upstreamRes.status,
+            isStream: false,
+            account,
+            serverIndex: selection.serverIndex,
+            timeZone: config.timeZone,
+            retentionDays: config.logRetentionDays,
+          })
+        );
       }
 
       return c.json(claudeRes, upstreamRes.status as any);
@@ -472,37 +357,31 @@ claudeDirectRoutes.post('/messages', async (c) => {
 
     // Direct / passthrough mode non-streaming response
     if (config.enableTransactionLogs !== false) {
-      const resClone = upstreamRes.clone();
-      const logTask = (async () => {
-        try {
-          const rawResText = await resClone.text().catch(() => '');
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel,
-            targetModel: cleanModelName,
-            serverName: selection.server.name || null,
-            clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-            clientRequestSerialized: rawBodyText,
-            upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
-            upstreamRequestSerialized: requestBodyString,
-            responseSerialized: rawResText || 'null',
-            durationMs: duration,
-            reqPath: '/v1/messages',
-            method: 'POST',
-            status: upstreamRes.status,
-            isStream: Boolean(isStream),
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging claude non-stream:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel,
+          targetModel: cleanModelName,
+          serverName: selection.server.name || null,
+          clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+          clientRequestSerialized: rawBodyText,
+          upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
+          upstreamRequestSerialized: requestBodyString,
+          response: null,
+          durationMs: duration,
+          reqPath: '/v1/messages',
+          method: 'POST',
+          status: upstreamRes.status,
+          isStream: Boolean(isStream),
+          account,
+          serverIndex: selection.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
     }
 
     return new Response(upstreamRes.body, {
@@ -752,7 +631,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
               clientRequestSerialized: rawBodyText,
               upstreamRequest: effectiveUpstreamReq,
               upstreamRequestSerialized: requestBodyString,
-              response: claudeError,
+              response: null,
               durationMs: duration,
               reqPath: '/v1/messages/count_tokens',
               method: 'POST',
@@ -786,7 +665,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
             clientRequestSerialized: rawBodyText,
             upstreamRequest: effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            response: claudeCountRes,
+            response: null,
             durationMs: duration,
             reqPath: '/v1/messages/count_tokens',
             method: 'POST',
@@ -805,37 +684,31 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
 
     // Direct / passthrough mode
     if (config.enableTransactionLogs !== false) {
-      const resClone = upstreamRes.clone();
-      const logTask = (async () => {
-        try {
-          const rawResText = await resClone.text().catch(() => '');
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel,
-            targetModel: cleanModelName,
-            serverName: selection.server.name || null,
-            clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-            clientRequestSerialized: rawBodyText,
-            upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
-            upstreamRequestSerialized: requestBodyString,
-            responseSerialized: rawResText || 'null',
-            durationMs: duration,
-            reqPath: '/v1/messages/count_tokens',
-            method: 'POST',
-            status: upstreamRes.status,
-            isStream: false,
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging count_tokens:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel,
+          targetModel: cleanModelName,
+          serverName: selection.server.name || null,
+          clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+          clientRequestSerialized: rawBodyText,
+          upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
+          upstreamRequestSerialized: requestBodyString,
+          response: null,
+          durationMs: duration,
+          reqPath: '/v1/messages/count_tokens',
+          method: 'POST',
+          status: upstreamRes.status,
+          isStream: false,
+          account,
+          serverIndex: selection.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
     }
 
     return new Response(upstreamRes.body, {
@@ -949,7 +822,7 @@ claudeDirectRoutes.get('/models', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: null,
               upstreamRequest: null,
-              response: claudeError,
+              response: null,
               durationMs: duration,
               reqPath: '/v1/models',
               method: 'GET',
@@ -980,7 +853,7 @@ claudeDirectRoutes.get('/models', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: null,
             upstreamRequest: null,
-            response: claudeModelsRes,
+            response: null,
             durationMs: duration,
             reqPath: '/v1/models',
             method: 'GET',
@@ -999,35 +872,29 @@ claudeDirectRoutes.get('/models', async (c) => {
 
     // Direct mode
     if (config.enableTransactionLogs !== false) {
-      const resClone = upstreamRes.clone();
-      const logTask = (async () => {
-        try {
-          const rawResText = await resClone.text().catch(() => '');
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel: null,
-            targetModel: null,
-            serverName: selection.server.name || null,
-            clientRequest: null,
-            upstreamRequest: null,
-            responseSerialized: rawResText || 'null',
-            durationMs: duration,
-            reqPath: '/v1/models',
-            method: 'GET',
-            status: upstreamRes.status,
-            isStream: false,
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging models:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: null,
+          targetModel: null,
+          serverName: selection.server.name || null,
+          clientRequest: null,
+          upstreamRequest: null,
+          response: null,
+          durationMs: duration,
+          reqPath: '/v1/models',
+          method: 'GET',
+          status: upstreamRes.status,
+          isStream: false,
+          account,
+          serverIndex: selection.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
     }
 
     return new Response(upstreamRes.body, {
@@ -1144,7 +1011,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
               serverName: selection.server.name || null,
               clientRequest: null,
               upstreamRequest: null,
-              response: claudeError,
+              response: null,
               durationMs: duration,
               reqPath: `/v1/models/${modelId}`,
               method: 'GET',
@@ -1178,7 +1045,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
             serverName: selection.server.name || null,
             clientRequest: null,
             upstreamRequest: null,
-            response: claudeModelDetail,
+            response: null,
             durationMs: duration,
             reqPath: `/v1/models/${modelId}`,
             method: 'GET',
@@ -1197,35 +1064,29 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
 
     // Direct mode
     if (config.enableTransactionLogs !== false) {
-      const resClone = upstreamRes.clone();
-      const logTask = (async () => {
-        try {
-          const rawResText = await resClone.text().catch(() => '');
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'claude',
-            originalModel: modelId,
-            targetModel: modelId,
-            serverName: selection.server.name || null,
-            clientRequest: null,
-            upstreamRequest: null,
-            responseSerialized: rawResText || 'null',
-            durationMs: duration,
-            reqPath: `/v1/models/${modelId}`,
-            method: 'GET',
-            status: upstreamRes.status,
-            isStream: false,
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging model detail:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: modelId,
+          targetModel: modelId,
+          serverName: selection.server.name || null,
+          clientRequest: null,
+          upstreamRequest: null,
+          response: null,
+          durationMs: duration,
+          reqPath: `/v1/models/${modelId}`,
+          method: 'GET',
+          status: upstreamRes.status,
+          isStream: false,
+          account,
+          serverIndex: selection.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
     }
 
     return new Response(upstreamRes.body, {

@@ -4,7 +4,7 @@ import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
 import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
-import { payloadLogger, collectSseStreamJsonPayload } from '../services/payloadLogger';
+import { payloadLogger } from '../services/payloadLogger';
 import {
   buildDirectGeminiHeaders,
   createCombinedAbortSignal,
@@ -179,84 +179,31 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       (isSseContentType || (isStreamRequest && !isNonStreamErrorOrJson));
 
     if (config.enableTransactionLogs !== false) {
-      if (isStreamResponse && upstreamRes.body) {
-        const [clientStream, logStream] = upstreamRes.body.tee();
-
-        const logTask = (async () => {
-          try {
-            const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
-              signal: c.req.raw.signal,
-            });
-            const duration = Date.now() - startTime;
-            await payloadLogger.saveTransaction(c.env, {
-              transactionId,
-              protocol: 'gemini',
-              originalModel: rawModel || finalModelName,
-              targetModel: finalModelName,
-              serverName: selection.server.name || null,
-              clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-              clientRequestSerialized: rawBodyText || null,
-              upstreamRequest: isPassthroughMode ? null : modifiedBody,
-              upstreamRequestSerialized: requestBodyString || null,
-              responseSerialized,
-              durationMs: duration,
-              reqPath: `${url.pathname}${cleanSearch}`,
-              method: c.req.method,
-              status: upstreamRes.status,
-              isStream: true,
-              account,
-              serverIndex: selection.serverIndex,
-              timeZone: config.timeZone,
-              retentionDays: config.logRetentionDays,
-            });
-          } catch (err) {
-            console.error('[PayloadLogger] error logging gemini stream:', err);
-          }
-        })();
-        scheduleBackgroundTask(c, logTask);
-
-        return new Response(clientStream, {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'gemini',
+          originalModel: rawModel || finalModelName,
+          targetModel: finalModelName,
+          serverName: selection.server.name || null,
+          clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+          clientRequestSerialized: rawBodyText || null,
+          upstreamRequest: isPassthroughMode ? null : modifiedBody,
+          upstreamRequestSerialized: requestBodyString || null,
+          response: null,
+          durationMs: duration,
+          reqPath: `${url.pathname}${cleanSearch}`,
+          method: c.req.method,
           status: upstreamRes.status,
-          headers: resHeaders,
-        });
-      }
-
-      const resClone = upstreamRes.clone();
-      const logTask = (async () => {
-        try {
-          const rawResText = await resClone.text().catch(() => '');
-          const duration = Date.now() - startTime;
-          await payloadLogger.saveTransaction(c.env, {
-            transactionId,
-            protocol: 'gemini',
-            originalModel: rawModel || finalModelName,
-            targetModel: finalModelName,
-            serverName: selection.server.name || null,
-            clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-            clientRequestSerialized: rawBodyText || null,
-            upstreamRequest: isPassthroughMode ? null : modifiedBody,
-            upstreamRequestSerialized: requestBodyString || null,
-            responseSerialized: rawResText || 'null',
-            durationMs: duration,
-            reqPath: `${url.pathname}${cleanSearch}`,
-            method: c.req.method,
-            status: upstreamRes.status,
-            isStream: isStreamRequest,
-            account,
-            serverIndex: selection.serverIndex,
-            timeZone: config.timeZone,
-            retentionDays: config.logRetentionDays,
-          });
-        } catch (err) {
-          console.error('[PayloadLogger] error logging gemini non-stream:', err);
-        }
-      })();
-      scheduleBackgroundTask(c, logTask);
-
-      return new Response(upstreamRes.body, {
-        status: upstreamRes.status,
-        headers: resHeaders,
-      });
+          isStream: Boolean(isStreamResponse || isStreamRequest),
+          account,
+          serverIndex: selection.serverIndex,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
     }
 
     return new Response(upstreamRes.body, {

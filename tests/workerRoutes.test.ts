@@ -1426,6 +1426,7 @@ describe('Worker Routes Integration', () => {
       await configManager.updateConfig(undefined, {
         stripSystemFingerprints: true,
         customSystemInstruction: 'Should NOT be injected in passthrough',
+        countTokensModel: 'gemini-flash-lite-latest',
         modelMappings: {
           'claude-alias': 'claude-sonnet-4-5-high',
           'gemini-alias': 'gemini-2.5-pro-high',
@@ -1447,11 +1448,19 @@ describe('Worker Routes Integration', () => {
       let capturedGeminiUrl = '';
       let capturedGeminiBodyText = '';
 
+      const saveTxSpy = vi.spyOn(payloadLogger, 'saveTransaction');
+
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
         const urlStr = String(input);
         if (urlStr.includes('/v1/messages')) {
           capturedClaudeUrl = urlStr;
           capturedClaudeBodyText = String(init?.body || '');
+          if (urlStr.includes('/count_tokens')) {
+            return new Response(JSON.stringify({ input_tokens: 42 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
           return new Response(
             JSON.stringify({
               id: 'msg_pass',
@@ -1464,6 +1473,12 @@ describe('Worker Routes Integration', () => {
         }
         capturedGeminiUrl = urlStr;
         capturedGeminiBodyText = String(init?.body || '');
+        if (urlStr.includes(':countTokens')) {
+          return new Response(JSON.stringify({ totalTokens: 12 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
         return new Response(
           JSON.stringify({
             candidates: [{ content: { role: 'model', parts: [{ text: 'gem ok' }] } }],
@@ -1495,13 +1510,31 @@ describe('Worker Routes Integration', () => {
       );
       expect(claudeRes.status).toBe(200);
       expect(capturedClaudeUrl).toBe('https://passthrough-upstream.example.com/v1/messages');
+      expect(capturedClaudeBodyText).toBe(rawClaudePayload);
 
       const sentClaudeObj = JSON.parse(capturedClaudeBodyText);
-      // Model mapped and -high stripped, but output_config NOT injected and system/thinking NOT modified
-      expect(sentClaudeObj.model).toBe('claude-sonnet-4-5');
+      expect(sentClaudeObj.model).toBe('claude-alias');
       expect(sentClaudeObj.output_config).toBeUndefined();
       expect(sentClaudeObj.system).toBe('x-anthropic-billing-header: keep-me\nReal system prompt');
       expect(sentClaudeObj.messages[0].content[0].thinking).toBe('keep full thinking');
+
+      // POST /v1/messages/count_tokens
+      const countTokensRes = await app.request(
+        '/v1/messages/count_tokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'client-key' },
+          body: rawClaudePayload,
+        },
+        {} as Env
+      );
+      expect(countTokensRes.status).toBe(200);
+      expect(capturedClaudeUrl).toBe(
+        'https://passthrough-upstream.example.com/v1/messages/count_tokens'
+      );
+      expect(capturedClaudeBodyText).toBe(rawClaudePayload);
+      const sentCountTokensObj = JSON.parse(capturedClaudeBodyText);
+      expect(sentCountTokensObj.model).toBe('claude-alias');
 
       const rawGeminiPayload = JSON.stringify({
         systemInstruction: { parts: [{ text: 'x-anthropic-billing-header: keep-gem' }] },
@@ -1519,11 +1552,37 @@ describe('Worker Routes Integration', () => {
       );
       expect(gemRes.status).toBe(200);
       expect(capturedGeminiUrl).toBe(
-        'https://passthrough-upstream.example.com/v1beta/models/gemini-2.5-pro:generateContent'
+        'https://passthrough-upstream.example.com/v1beta/models/gemini-alias:generateContent'
       );
       // Exact byte-for-byte body preservation on Gemini passthrough
       expect(capturedGeminiBodyText).toBe(rawGeminiPayload);
 
+      // POST /v1beta/models/gemini-alias:countTokens
+      const gemCountRes = await app.request(
+        '/v1beta/models/gemini-alias:countTokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'client-gem-key' },
+          body: rawGeminiPayload,
+        },
+        {} as Env
+      );
+      expect(gemCountRes.status).toBe(200);
+      expect(capturedGeminiUrl).toBe(
+        'https://passthrough-upstream.example.com/v1beta/models/gemini-alias:countTokens'
+      );
+      expect(capturedGeminiBodyText).toBe(rawGeminiPayload);
+
+      // Verify targetModel in audit logs records original model, not mapped or countTokensModel
+      const loggedTargetModels = saveTxSpy.mock.calls.map((call) => call[1].targetModel);
+      expect(loggedTargetModels).toEqual([
+        'claude-alias',
+        'claude-alias',
+        'gemini-alias',
+        'gemini-alias',
+      ]);
+
+      saveTxSpy.mockRestore();
       fetchSpy.mockRestore();
     });
   });

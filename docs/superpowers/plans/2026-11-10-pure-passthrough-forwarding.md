@@ -46,7 +46,7 @@
 - Consumes: `inspectClaudeRawJsonBody`, `buildDirectClaudeHeaders`, `buildDirectGeminiHeaders`, `stripKeyQueryParam` from `src/utils/requestHelper.ts`
 - Produces: Pure byte-for-byte request body and original URL path forwarding whenever `selection.server.type === 'passthrough'`.
 
-- [ ] **Step 1: Update the passthrough test in `tests/workerRoutes.test.ts` to assert pure forwarding without model rewriting**
+- [x] **Step 1: Update the passthrough test in `tests/workerRoutes.test.ts` to assert pure forwarding without model rewriting**
 
 In `tests/workerRoutes.test.ts` (around line 1425), update `'forwards Claude and Gemini requests in passthrough mode...'`:
 - Configure `countTokensModel: 'gemini-flash-lite-latest'` alongside `modelMappings: { 'claude-alias': 'claude-sonnet-4-5-high', 'gemini-alias': 'gemini-2.5-pro-high' }`.
@@ -58,12 +58,12 @@ In `tests/workerRoutes.test.ts` (around line 1425), update `'forwards Claude and
   - Assert `expect(capturedGeminiUrl).toBe('https://passthrough-upstream.example.com/v1beta/models/gemini-alias:generateContent');` (original URL path preserved, not rewritten to `gemini-2.5-pro`).
   - Assert `expect(capturedGeminiBodyText).toBe(rawGeminiPayload);`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/workerRoutes.test.ts`
 Expected: FAIL because `claudeDirectRoutes.ts` rewrites `"model": "claude-alias"` to `"claude-sonnet-4-5"` and `geminiDirectRoutes.ts` rewrites the URL path to `gemini-2.5-pro`.
 
-- [ ] **Step 3: Update `src/routes/claudeDirectRoutes.ts` and `src/routes/geminiDirectRoutes.ts` for pure passthrough forwarding**
+- [x] **Step 3: Update `src/routes/claudeDirectRoutes.ts` and `src/routes/geminiDirectRoutes.ts` for pure passthrough forwarding**
 
 1. In `src/routes/claudeDirectRoutes.ts`:
    - Remove `rewriteClaudeModelInRawJson` from the `../utils/requestHelper` import list.
@@ -80,12 +80,12 @@ Expected: FAIL because `claudeDirectRoutes.ts` rewrites `"model": "claude-alias"
      - Set `const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${effectiveTargetPath}${cleanSearch}`;`.
      - Use `targetModel: effectiveTargetModel` in `txCtx` and in the `catch` block's `payloadLogger.saveTransaction` call.
 
-- [ ] **Step 4: Format and run full verification pipeline**
+- [x] **Step 4: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` passes with 0 errors, `format:check` passes, and all 27 test suites pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/routes/claudeDirectRoutes.ts src/routes/geminiDirectRoutes.ts tests/workerRoutes.test.ts

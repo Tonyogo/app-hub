@@ -105,7 +105,9 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   );
 
   const isPassthroughMode = selection.server.type === 'passthrough';
-  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${targetPath}${cleanSearch}`;
+  const effectiveTargetPath = isPassthroughMode ? cleanPath : targetPath;
+  const effectiveTargetModel = isPassthroughMode ? rawModel || finalModelName : finalModelName;
+  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${effectiveTargetPath}${cleanSearch}`;
   const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
   const upstreamHeaders = buildDirectGeminiHeaders(
     effectiveApiKey,
@@ -186,7 +188,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       enableTransactionLogs: config.enableTransactionLogs !== false,
       protocol: 'gemini',
       originalModel: rawModel || finalModelName,
-      targetModel: finalModelName,
+      targetModel: effectiveTargetModel,
       serverName: selection.server.name || null,
       serverIndex: selection.serverIndex,
       account,
@@ -247,7 +249,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
           transactionId,
           protocol: 'gemini',
           originalModel: rawModel || finalModelName,
-          targetModel: finalModelName,
+          targetModel: effectiveTargetModel,
           serverName: selection.server.name || null,
           clientRequest: isPassthroughMode ? null : clientReqSnapshot,
           clientRequestSerialized: rawBodyText || null,

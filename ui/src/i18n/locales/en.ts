@@ -625,7 +625,6 @@ export const en = {
     playgroundModelsClear: 'Clear All',
     networkAndTokensSection: 'Network Timeouts & Token Counting',
     contextCleanroomSection: 'Protocol Cleanroom & Tool Filtering',
-    ephemeralMessagesSection: 'Historical Ephemeral Prompt Pruning',
     auditAndRuntimeSection: 'Audit Logging & Runtime Policy',
     dangerZoneSection: 'Danger Zone & Baseline Recovery',
     upstreamTimeoutTitle: 'Upstream Request Timeout',
@@ -658,16 +657,6 @@ export const en = {
     customInstructionTitle: 'Global Supplementary System Prompt',
     customInstructionDesc:
       'Supplementary system instructions appended to all upstream requests (leave blank to disable).',
-    ephemeralUserMessagesTitle: 'User Ephemeral Prompt Patterns',
-    ephemeralUserMessagesDesc:
-      'User prompt patterns active only for the current turn (one per line, substring match); stripped from historical turns.',
-    ephemeralUserMessagesPlaceholder:
-      'Enter user prompt patterns to clean up historically, one per line...',
-    ephemeralSystemMessagesTitle: 'System Ephemeral Prompt Patterns',
-    ephemeralSystemMessagesDesc:
-      'System prompt patterns active only for the current turn (one per line, substring match); stripped from historical turns.',
-    ephemeralSystemMessagesPlaceholder:
-      'Enter system prompt patterns to clean up historically, one per line...',
     customInstructionPlaceholder: 'Supplementary instructions injected into all upstream calls...',
     mappingsPlaceholder: '{ "gemini-pro-latest": "gemini-flash-latest" }',
     confirmReset:

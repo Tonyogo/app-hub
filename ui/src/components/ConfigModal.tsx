@@ -125,8 +125,6 @@ interface ConfigSnapshot {
   countTokensModel: string;
   timeZone: string;
   playgroundModels: string[];
-  ephemeralUserMessagesText: string;
-  ephemeralSystemMessagesText: string;
   effortLevel: EffortLevel;
   effortMappingsRaw: Record<EffortLevel, string>;
 }
@@ -180,8 +178,6 @@ export default function ConfigModal({
   const [ignoredTools, setIgnoredTools] = useState<string[]>(DEFAULT_IGNORED_TOOLS);
   const [toolInputText, setToolInputText] = useState<string>('');
   const [customSystemInstruction, setCustomSystemInstruction] = useState<string>('');
-  const [ephemeralUserMessagesText, setEphemeralUserMessagesText] = useState<string>('');
-  const [ephemeralSystemMessagesText, setEphemeralSystemMessagesText] = useState<string>('');
 
   // Mappings State
   const [mappingSearchQuery, setMappingSearchQuery] = useState<string>('');
@@ -368,15 +364,6 @@ export default function ConfigModal({
             : [...DEFAULT_PLAYGROUND_MODELS];
           setPlaygroundModels(presetModels);
 
-          const userMsgs = Array.isArray(data.config.ephemeralUserMessages)
-            ? data.config.ephemeralUserMessages.join('\n')
-            : '';
-          const sysMsgs = Array.isArray(data.config.ephemeralSystemMessages)
-            ? data.config.ephemeralSystemMessages.join('\n')
-            : '';
-          setEphemeralUserMessagesText(userMsgs);
-          setEphemeralSystemMessagesText(sysMsgs);
-
           const lvl: EffortLevel =
             data.config.effortLevel && ['low', 'medium', 'high'].includes(data.config.effortLevel)
               ? data.config.effortLevel
@@ -427,8 +414,6 @@ export default function ConfigModal({
             countTokensModel: data.config.countTokensModel || '',
             timeZone: tz,
             playgroundModels: [...presetModels],
-            ephemeralUserMessagesText: userMsgs,
-            ephemeralSystemMessagesText: sysMsgs,
             effortLevel: lvl,
             effortMappingsRaw: { ...initialRaw },
           };
@@ -603,14 +588,6 @@ export default function ConfigModal({
           countTokensModel,
           timeZone,
           playgroundModels,
-          ephemeralUserMessages: ephemeralUserMessagesText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          ephemeralSystemMessages: ephemeralSystemMessagesText
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
           effortLevel: activeEffortLevel,
           effortModelMappings: parsedEffortMappings,
           modelMappings: parsedEffortMappings[activeEffortLevel],
@@ -637,8 +614,6 @@ export default function ConfigModal({
           countTokensModel,
           timeZone,
           playgroundModels: [...playgroundModels],
-          ephemeralUserMessagesText,
-          ephemeralSystemMessagesText,
           effortLevel: activeEffortLevel,
           effortMappingsRaw: { ...effortMappingsRaw },
         };
@@ -703,8 +678,6 @@ export default function ConfigModal({
       setTimeZone(snap.timeZone || 'Asia/Shanghai');
       setPlaygroundModels([...(snap.playgroundModels || DEFAULT_PLAYGROUND_MODELS)]);
       setPlaygroundModelInput('');
-      setEphemeralUserMessagesText(snap.ephemeralUserMessagesText);
-      setEphemeralSystemMessagesText(snap.ephemeralSystemMessagesText);
       setActiveEffortLevel(snap.effortLevel);
       setEditingEffortTab(snap.effortLevel);
       setEffortMappingsRaw({ ...snap.effortMappingsRaw });
@@ -808,14 +781,6 @@ export default function ConfigModal({
       count++;
       instructionsDirty = true;
     }
-    if (ephemeralUserMessagesText !== snap.ephemeralUserMessagesText) {
-      count++;
-      instructionsDirty = true;
-    }
-    if (ephemeralSystemMessagesText !== snap.ephemeralSystemMessagesText) {
-      count++;
-      instructionsDirty = true;
-    }
     dirtyTabs.instructions = instructionsDirty;
 
     let mappingsDirty = false;
@@ -851,8 +816,6 @@ export default function ConfigModal({
     enableGoogleSearchGrounding,
     ignoredTools,
     customSystemInstruction,
-    ephemeralUserMessagesText,
-    ephemeralSystemMessagesText,
     activeEffortLevel,
     effortMappingsRaw,
     snapshotRevision,
@@ -2499,50 +2462,6 @@ export default function ConfigModal({
                         placeholder={t('config.customInstructionPlaceholder')}
                         className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed"
                       />
-                    </div>
-
-                    {/* Section 3: Historical Ephemeral Prompt Pruning */}
-                    <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">
-                      <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
-                        <Sparkles className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
-                        <span>
-                          {t('config.ephemeralMessagesSection', '历史会话临时提示词脱水')}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-[var(--text-primary)] block">
-                            {t('config.ephemeralUserMessagesTitle')}
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={ephemeralUserMessagesText}
-                            onChange={(e) => setEphemeralUserMessagesText(e.target.value)}
-                            placeholder={t('config.ephemeralUserMessagesPlaceholder')}
-                            className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed font-mono"
-                          />
-                          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
-                            {t('config.ephemeralUserMessagesDesc')}
-                          </p>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-[var(--text-primary)] block">
-                            {t('config.ephemeralSystemMessagesTitle')}
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={ephemeralSystemMessagesText}
-                            onChange={(e) => setEphemeralSystemMessagesText(e.target.value)}
-                            placeholder={t('config.ephemeralSystemMessagesPlaceholder')}
-                            className="w-full ui-input p-2.5 text-xs text-[var(--text-primary)] leading-relaxed font-mono"
-                          />
-                          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
-                            {t('config.ephemeralSystemMessagesDesc')}
-                          </p>
-                        </div>
-                      </div>
                     </div>
                   </div>
                 )}

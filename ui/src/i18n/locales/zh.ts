@@ -614,7 +614,6 @@ export const zh: Translations = {
     playgroundModelsClear: '清空',
     networkAndTokensSection: '网络超时与 Token 统计',
     contextCleanroomSection: '协议净室与工具拦截',
-    ephemeralMessagesSection: '历史会话临时提示词脱水',
     auditAndRuntimeSection: '审计日志与运行时策略',
     dangerZoneSection: '系统重置与安全防护',
     upstreamTimeoutTitle: '请求超时时间',
@@ -644,14 +643,6 @@ export const zh: Translations = {
     ignoredToolsEmpty: '未配置任何忽略工具，所有客户端工具声明将透传至 Gemini 上游。',
     customInstructionTitle: '全局附加系统提示词 (System Prompt)',
     customInstructionDesc: '自动追加至所有上游请求的补充系统指令（留空则不注入）。',
-    ephemeralUserMessagesTitle: 'User 临时提示词特征',
-    ephemeralUserMessagesDesc:
-      '仅在当前轮次生效的 User 提示词（每行一条，支持子串匹配），进入后续历史轮次时自动剔除。',
-    ephemeralUserMessagesPlaceholder: '输入 User 角色需要历史清理的临时提示词模式，每行一条...',
-    ephemeralSystemMessagesTitle: 'System 临时提示词特征',
-    ephemeralSystemMessagesDesc:
-      '仅在当前轮次生效的 System 提示词（每行一条，支持子串匹配），进入后续历史轮次时自动剔除。',
-    ephemeralSystemMessagesPlaceholder: '输入 System 角色需要历史清理的临时提示词模式，每行一条...',
     customInstructionPlaceholder: '注入到所有上游调用的补充指令...',
     mappingsPlaceholder: '{ "gemini-pro-latest": "gemini-flash-latest" }',
     confirmReset: '确定要清除所有动态修改并恢复为初始默认配置吗？',

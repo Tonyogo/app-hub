@@ -83,6 +83,8 @@ describe('Local Automated Deployment Pipeline', () => {
     expect(content).toContain("TARGET_HOST: ${{ secrets.GT_HOST || 'app-hub' }}");
     expect(content).toContain('https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js');
     expect(content).toContain('gt (Gemini Terminal)');
+    expect(content).toContain('./gt.cjs');
+    expect(content).toContain('node ./gt.cjs exec');
     expect(content).toContain('--poll');
     expect(content).toContain('npm run deploy');
 

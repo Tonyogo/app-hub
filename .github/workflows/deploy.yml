@@ -48,15 +48,15 @@ jobs:
           GT_SERVER_URL="${GT_SERVER%/}/gt"
           echo "Attempting to download gt CLI from $GT_SERVER_URL..."
           DOWNLOAD_SUCCESS=0
-          if curl -fsSL -m 15 "$GT_SERVER_URL" -o ./gt.js && grep -q 'gt (Gemini Terminal)' ./gt.js; then
+          if curl -fsSL -m 15 "$GT_SERVER_URL" -o ./gt.cjs && grep -q 'gt (Gemini Terminal)' ./gt.cjs; then
             echo "Successfully downloaded gt CLI from GT_SERVER."
             DOWNLOAD_SUCCESS=1
           fi
 
           if [ "$DOWNLOAD_SUCCESS" -ne 1 ]; then
             echo "Falling back to official raw GitHub artifact..."
-            curl -fsSL -m 15 "https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js" -o ./gt.js
-            if ! grep -q 'gt (Gemini Terminal)' ./gt.js; then
+            curl -fsSL -m 15 "https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js" -o ./gt.cjs
+            if ! grep -q 'gt (Gemini Terminal)' ./gt.cjs; then
               echo "::error::Failed to download a valid gt CLI script."
               exit 1
             fi
@@ -70,7 +70,7 @@ jobs:
           TARGET_HOST: ${{ secrets.GT_HOST || 'app-hub' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '~/app-hub' }}
         run: |
-          node ./gt.js exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '
+          node ./gt.cjs exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '
             set -e
             if [ -s "$HOME/.nvm/nvm.sh" ]; then
               . "$HOME/.nvm/nvm.sh"

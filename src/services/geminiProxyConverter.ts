@@ -644,48 +644,9 @@ function generateRandomId(prefix: string): string {
   return `${prefix}${hex.slice(0, 24)}`;
 }
 
-export function formatGroundingSourcesMarkdown(groundingMetadata: unknown): string {
-  if (!groundingMetadata || typeof groundingMetadata !== 'object') {
-    return '';
-  }
-  const chunks = (groundingMetadata as { groundingChunks?: unknown }).groundingChunks;
-  if (!Array.isArray(chunks) || chunks.length === 0) {
-    return '';
-  }
-
-  const seenUris = new Set<string>();
-  const links: Array<{ title: string; uri: string }> = [];
-
-  for (const chunk of chunks) {
-    if (!chunk || typeof chunk !== 'object') continue;
-    const web = (chunk as { web?: { uri?: unknown; title?: unknown } }).web;
-    if (!web || typeof web !== 'object') continue;
-    if (typeof web.uri !== 'string') continue;
-    const trimmedUri = web.uri.trim();
-    if (!trimmedUri || seenUris.has(trimmedUri)) continue;
-    seenUris.add(trimmedUri);
-
-    let title = typeof web.title === 'string' ? web.title.trim() : '';
-    if (!title) {
-      try {
-        title = new URL(trimmedUri).hostname;
-      } catch {
-        title = trimmedUri;
-      }
-    }
-    links.push({ title, uri: trimmedUri });
-  }
-
-  if (links.length === 0) {
-    return '';
-  }
-
-  return `\n\n---\n🔍 **Sources**: ${links.map((l) => `[${l.title}](${l.uri})`).join(' · ')}`;
-}
-
 export function convertClaudeToGeminiRequest(
   claudeReq: ClaudeRequest,
-  options?: { isHighEffort?: boolean; skipTools?: boolean; enableGoogleSearchGrounding?: boolean }
+  options?: { isHighEffort?: boolean; skipTools?: boolean }
 ): GeminiGenerateContentRequest {
   let systemInstruction: { parts: Array<{ text: string }> } | undefined;
 
@@ -850,25 +811,6 @@ export function convertClaudeToGeminiRequest(
       const toolName = typeof t.name === 'string' ? t.name.toLowerCase() : '';
 
       // Server-side tools
-      if (
-        toolType === 'websearch' ||
-        toolName === 'websearch' ||
-        toolType.startsWith('web_search') ||
-        toolName.startsWith('web_search') ||
-        toolType.startsWith('image_search') ||
-        toolName.startsWith('image_search') ||
-        toolType === 'googlesearch' ||
-        toolName === 'googlesearch' ||
-        toolType === 'google_search' ||
-        toolName === 'google_search'
-      ) {
-        if (!serverTools.some((st) => st.googleSearch)) {
-          serverTools.push({ googleSearch: {} });
-        }
-        hasServerTools = true;
-        continue;
-      }
-
       if (toolType.startsWith('code_execution') || toolName.startsWith('code_execution')) {
         if (!serverTools.some((st) => st.codeExecution)) {
           serverTools.push({ codeExecution: {} });
@@ -943,13 +885,6 @@ export function convertClaudeToGeminiRequest(
         ...(t.input_schema ? { parameters: sanitizeGeminiSchema(t.input_schema) } : {}),
       });
     }
-  }
-
-  if (!options?.skipTools && options?.enableGoogleSearchGrounding) {
-    if (!serverTools.some((st) => st.googleSearch)) {
-      serverTools.push({ googleSearch: {} });
-    }
-    hasServerTools = true;
   }
 
   let tools: GeminiTool[] | undefined;
@@ -1136,18 +1071,6 @@ export function convertGeminiToClaudeResponse(
     content.push({ type: 'text', text: '' });
   }
 
-  if (!hasToolUse) {
-    const sourcesMd = formatGroundingSourcesMarkdown(candidate?.groundingMetadata);
-    if (sourcesMd) {
-      const lastTextBlock = [...content].reverse().find((b) => b.type === 'text');
-      if (lastTextBlock) {
-        lastTextBlock.text = (lastTextBlock.text || '') + sourcesMd;
-      } else {
-        content.push({ type: 'text', text: sourcesMd.trimStart() });
-      }
-    }
-  }
-
   let stopReason: 'end_turn' | 'max_tokens' | 'tool_use' | string = 'end_turn';
   if (hasToolUse) {
     stopReason = 'tool_use';
@@ -1269,7 +1192,6 @@ export function createGeminiToClaudeSseTransformStream(
   let outputTokens = 0;
   let finishStopReason: 'end_turn' | 'max_tokens' | null = null;
   let currentThinkingHasSignature = false;
-  const collectedGroundingChunks: Array<{ web?: { uri?: string; title?: string } }> = [];
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -1338,17 +1260,6 @@ export function createGeminiToClaudeSseTransformStream(
     }
 
     const candidate = parsed.candidates?.[0];
-    const gm =
-      candidate?.groundingMetadata ||
-      (parsed as { groundingMetadata?: unknown })?.groundingMetadata;
-    const gmChunks = (
-      gm as {
-        groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
-      }
-    )?.groundingChunks;
-    if (Array.isArray(gmChunks)) {
-      collectedGroundingChunks.push(...gmChunks);
-    }
 
     if (candidate?.finishReason === 'MAX_TOKENS') {
       finishStopReason = 'max_tokens';
@@ -1537,35 +1448,6 @@ export function createGeminiToClaudeSseTransformStream(
         });
       }
 
-      if (!hasToolUse && collectedGroundingChunks.length > 0) {
-        const sourcesMd = formatGroundingSourcesMarkdown({
-          groundingChunks: collectedGroundingChunks,
-        });
-        if (sourcesMd) {
-          if (currentBlockType !== 'text') {
-            closeCurrentBlock(controller);
-            currentBlockIndex++;
-            currentBlockType = 'text';
-            emitEvent(controller, 'content_block_start', {
-              type: 'content_block_start',
-              index: currentBlockIndex,
-              content_block: {
-                type: 'text',
-                text: '',
-              },
-            });
-          }
-          emitEvent(controller, 'content_block_delta', {
-            type: 'content_block_delta',
-            index: currentBlockIndex,
-            delta: {
-              type: 'text_delta',
-              text: sourcesMd,
-            },
-          });
-        }
-      }
-
       closeCurrentBlock(controller);
 
       const finalStopReason = hasToolUse ? 'tool_use' : finishStopReason || 'end_turn';
@@ -1588,7 +1470,6 @@ export function createGeminiToClaudeSseTransformStream(
 
 export const geminiProxyConverter = {
   sanitizeGeminiSchema,
-  formatGroundingSourcesMarkdown,
   convertClaudeToGeminiRequest,
   convertClaudeToGeminiCountTokensRequest,
   convertGeminiToClaudeResponse,

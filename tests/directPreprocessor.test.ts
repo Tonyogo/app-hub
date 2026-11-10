@@ -155,10 +155,9 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(headers['x-goog-api-key']).toBe('AIzaSecret');
   });
 
-  it('preserves tools untouched by reference in preprocessClaudeDirectRequest and preprocessGeminiDirectRequest even when ignoredTools, AskUserQuestion, or enableGoogleSearchGrounding are present', async () => {
+  it('preserves tools untouched by reference in preprocessClaudeDirectRequest and preprocessGeminiDirectRequest even when ignoredTools or AskUserQuestion are present', async () => {
     const cfg = await configManager.getConfig({
       IGNORED_TOOLS: 'Artifact',
-      ENABLE_GOOGLE_SEARCH_GROUNDING: 'true',
     });
 
     const claudeTools = [
@@ -394,7 +393,6 @@ describe('DirectPreprocessor & RequestHelper', () => {
   it('preserves original contents, parts, and messages references in preprocessGeminiDirectRequest and preprocessClaudeDirectRequest when no modifications occur', async () => {
     const cfg = await configManager.getConfig({
       CUSTOM_SYSTEM_INSTRUCTION: '',
-      ENABLE_GOOGLE_SEARCH_GROUNDING: 'false',
     });
 
     const claudeMessages = [{ role: 'user', content: 'Hello Claude' }];

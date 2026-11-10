@@ -500,14 +500,13 @@ describe('geminiProxyConverter', () => {
       });
     });
 
-    it('maps Anthropic built-in client tools (bash/text_editor) and server tools (web_search/code_execution) and sets includeServerSideToolInvocations', () => {
+    it('maps Anthropic built-in client tools (bash/text_editor) and server tools (code_execution) and sets includeServerSideToolInvocations', () => {
       const req: ClaudeRequest = {
         model: 'gemini-2.5-pro',
-        messages: [{ role: 'user', content: 'Run ls and search web' }],
+        messages: [{ role: 'user', content: 'Run ls and execute code' }],
         tools: [
           { type: 'bash_20250124', name: 'bash' },
           { type: 'text_editor_20250124', name: 'str_replace_editor' },
-          { type: 'web_search_20250305', name: 'web_search' },
           { type: 'code_execution_20250522', name: 'code_execution' },
         ],
         tool_choice: { type: 'auto' },
@@ -523,7 +522,6 @@ describe('geminiProxyConverter', () => {
         properties: { command: { type: 'string' }, restart: { type: 'boolean' } },
       });
       expect(fnDecls?.[1].name).toBe('str_replace_editor');
-      expect(gemReq.tools).toContainEqual({ googleSearch: {} });
       expect(gemReq.tools).toContainEqual({ codeExecution: {} });
       expect(gemReq.toolConfig?.includeServerSideToolInvocations).toBe(true);
     });
@@ -1047,110 +1045,6 @@ describe('geminiProxyConverter', () => {
 
       const err500 = convertGeminiErrorToClaudeError('Internal crash', 500);
       expect(err500.error.type).toBe('api_error');
-    });
-
-    it('recognizes Claude Code WebSearch tool name and injects googleSearch when enableGoogleSearchGrounding is true', () => {
-      const reqWithCamelWebSearch: ClaudeRequest = {
-        model: 'gemini-2.5-pro',
-        messages: [{ role: 'user', content: 'Search latest Hono release' }],
-        tools: [
-          {
-            name: 'Bash',
-            input_schema: { type: 'object', properties: { command: { type: 'string' } } },
-          },
-          {
-            name: 'WebSearch',
-            input_schema: { type: 'object', properties: { query: { type: 'string' } } },
-          },
-        ],
-      };
-
-      const gemReq1 = convertClaudeToGeminiRequest(reqWithCamelWebSearch);
-      const fnDecls1 = gemReq1.tools?.[0]?.functionDeclarations;
-      expect(fnDecls1?.map((d) => d.name)).toEqual(['Bash']);
-      expect(gemReq1.tools).toContainEqual({ googleSearch: {} });
-      expect(gemReq1.toolConfig?.includeServerSideToolInvocations).toBe(true);
-
-      const reqWithoutSearchTool: ClaudeRequest = {
-        model: 'gemini-2.5-pro',
-        messages: [{ role: 'user', content: 'What is the weather today?' }],
-      };
-      const gemReq2 = convertClaudeToGeminiRequest(reqWithoutSearchTool, {
-        enableGoogleSearchGrounding: true,
-      });
-      expect(gemReq2.tools).toEqual([{ googleSearch: {} }]);
-      expect(gemReq2.toolConfig?.includeServerSideToolInvocations).toBe(true);
-
-      const reqWithGoogleSearchTool: ClaudeRequest = {
-        model: 'gemini-2.5-pro',
-        messages: [{ role: 'user', content: 'Search news' }],
-        tools: [
-          {
-            name: 'googleSearch',
-            description: 'Google Search',
-            input_schema: { type: 'object', properties: {} },
-          },
-        ],
-      };
-      const gemReq3 = convertClaudeToGeminiRequest(reqWithGoogleSearchTool);
-      expect(gemReq3.tools).toEqual([{ googleSearch: {} }]);
-      expect(gemReq3.toolConfig?.includeServerSideToolInvocations).toBe(true);
-    });
-
-    it('appends deduplicated grounding sources markdown in non-streaming and streaming Claude responses', async () => {
-      const geminiRes = {
-        candidates: [
-          {
-            content: {
-              role: 'model',
-              parts: [{ text: 'Cloudflare Workers supports Hono.' }],
-            },
-            finishReason: 'STOP',
-            groundingMetadata: {
-              webSearchQueries: ['cloudflare workers hono'],
-              groundingChunks: [
-                { web: { title: 'Hono Docs', uri: 'https://hono.dev/docs' } },
-                { web: { title: 'Duplicate Hono Docs', uri: 'https://hono.dev/docs' } },
-                {
-                  web: {
-                    title: 'Cloudflare Docs',
-                    uri: 'https://developers.cloudflare.com/workers',
-                  },
-                },
-              ],
-            },
-          },
-        ],
-      };
-
-      const claudeRes = convertGeminiToClaudeResponse(geminiRes, 'gemini-2.5-pro');
-      expect(claudeRes.content[0]).toEqual({
-        type: 'text',
-        text: 'Cloudflare Workers supports Hono.\n\n---\n🔍 **Sources**: [Hono Docs](https://hono.dev/docs) · [Cloudflare Docs](https://developers.cloudflare.com/workers)',
-      });
-
-      const sseChunk = `data: ${JSON.stringify(geminiRes)}\n\n`;
-      const encoder = new TextEncoder();
-      const rawStream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(encoder.encode(sseChunk));
-          controller.close();
-        },
-      });
-      const transformed = rawStream.pipeThrough(
-        createGeminiToClaudeSseTransformStream('gemini-2.5-pro')
-      );
-      const events = (await parseSseStreamToEvents(transformed)) as Array<{
-        type: string;
-        delta?: { type: string; text?: string };
-      }>;
-      const textDeltas = events
-        .filter((e) => e.type === 'content_block_delta' && e.delta?.type === 'text_delta')
-        .map((e) => e.delta?.text || '')
-        .join('');
-      expect(textDeltas).toContain('Cloudflare Workers supports Hono.');
-      expect(textDeltas).toContain('[Hono Docs](https://hono.dev/docs)');
-      expect(textDeltas).toContain('[Cloudflare Docs](https://developers.cloudflare.com/workers)');
     });
   });
 });

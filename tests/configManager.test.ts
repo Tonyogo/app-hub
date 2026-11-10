@@ -196,27 +196,11 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(cfg.enableTransactionLogs).toBe(defaultConfigJson.enableTransactionLogs);
     expect(cfg.logRetentionDays).toBe(defaultConfigJson.logRetentionDays);
     expect(cfg.stripSystemFingerprints).toBe(defaultConfigJson.stripSystemFingerprints);
-    expect(cfg.enableGoogleSearchGrounding).toBe(defaultConfigJson.enableGoogleSearchGrounding);
     expect(cfg.ignoredTools).toEqual(defaultConfigJson.ignoredTools);
     expect(cfg.upstreamServers).toEqual(defaultConfigJson.upstreamServers);
     expect(cfg.discoverApps).toEqual(defaultConfigJson.discoverApps);
     expect(cfg.customWebApps).toEqual(defaultConfigJson.customWebApps);
     expect(cfg.playgroundModels).toEqual(defaultConfigJson.playgroundModels);
-  });
-
-  it('resolves enableGoogleSearchGrounding from defaults, env, and KV updates', async () => {
-    configManager.resetMemoryCache();
-    const defaultCfg = await configManager.getConfig({});
-    expect(defaultCfg.enableGoogleSearchGrounding).toBe(false);
-
-    configManager.resetMemoryCache();
-    const envCfg = await configManager.getConfig({
-      ENABLE_GOOGLE_SEARCH_GROUNDING: 'true',
-    });
-    expect(envCfg.enableGoogleSearchGrounding).toBe(true);
-
-    const updated = await configManager.updateConfig({}, { enableGoogleSearchGrounding: true });
-    expect(updated.enableGoogleSearchGrounding).toBe(true);
   });
 
   it('coalesces concurrent getConfig calls onto a single in-flight KV read on cold start', async () => {

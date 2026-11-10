@@ -136,7 +136,6 @@ export interface RuntimeConfig {
   modelMappings: ModelMappingsConfig;
   upstreamServers: UpstreamServerConfig[];
   stripSystemFingerprints: boolean;
-  enableGoogleSearchGrounding: boolean;
   customSystemInstruction: string;
   ignoredTools: string[];
   upstreamTimeoutMs: number;
@@ -157,7 +156,6 @@ export interface DefaultConfigFile {
   enableTransactionLogs?: boolean;
   logRetentionDays?: number;
   stripSystemFingerprints?: boolean;
-  enableGoogleSearchGrounding?: boolean;
   customSystemInstruction?: string;
   countTokensModel?: string;
   upstreamServers?: UpstreamServerConfig[];
@@ -192,7 +190,6 @@ export interface Env {
   IGNORED_TOOLS?: string;
   CUSTOM_SYSTEM_INSTRUCTION?: string;
   STRIP_SYSTEM_FINGERPRINTS?: string;
-  ENABLE_GOOGLE_SEARCH_GROUNDING?: string;
   UPSTREAM_TIMEOUT_MS?: string;
   COUNT_TOKENS_MODEL?: string;
   TIME_ZONE?: string;

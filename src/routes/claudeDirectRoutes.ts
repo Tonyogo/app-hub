@@ -160,7 +160,6 @@ claudeDirectRoutes.post('/messages', async (c) => {
     const upstreamModel = directRequest.model || cleanModelName;
     geminiRequest = geminiProxyConverter.convertClaudeToGeminiRequest(directRequest, {
       isHighEffort: directRequest.output_config?.effort === 'high',
-      enableGoogleSearchGrounding: config.enableGoogleSearchGrounding,
     });
     requestBodyString = JSON.stringify(geminiRequest);
     targetUrl = isStream

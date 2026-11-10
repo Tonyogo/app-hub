@@ -64,7 +64,7 @@
   - `RuntimeConfig`, `DefaultConfigFile`, and `Env` without `enableGoogleSearchGrounding` / `ENABLE_GOOGLE_SEARCH_GROUNDING`.
   - `convertClaudeToGeminiRequest(claudeReq: ClaudeRequest, options?: { isHighEffort?: boolean; skipTools?: boolean }): GeminiGenerateContentRequest` without `googleSearch` injection or `formatGroundingSourcesMarkdown`.
 
-- [ ] **Step 1: Update backend tests in `tests/configManager.test.ts`, `tests/directPreprocessor.test.ts`, and `tests/geminiProxyConverter.test.ts`**
+- [x] **Step 1: Update backend tests in `tests/configManager.test.ts`, `tests/directPreprocessor.test.ts`, and `tests/geminiProxyConverter.test.ts`**
 
 1. In `tests/configManager.test.ts`:
    - Remove `expect(cfg.enableGoogleSearchGrounding).toBe(defaultConfigJson.enableGoogleSearchGrounding);` (line 199).
@@ -75,7 +75,7 @@
    - In the server tools test around line 510: remove `{ type: 'web_search_20250305', name: 'web_search' }` from `req.tools` and remove `expect(gemReq.tools).toContainEqual({ googleSearch: {} });` (keeping `code_execution_20250522` -> `{ codeExecution: {} }`).
    - Remove the two test blocks `'recognizes Claude Code WebSearch tool name and injects googleSearch when enableGoogleSearchGrounding is true'` and `'appends deduplicated grounding sources markdown in non-streaming and streaming Claude responses'` (lines 1052–1155).
 
-- [ ] **Step 2: Remove `enableGoogleSearchGrounding` and grounding logic from backend files**
+- [x] **Step 2: Remove `enableGoogleSearchGrounding` and grounding logic from backend files**
 
 1. In `config/defaultConfig.json`: remove `"enableGoogleSearchGrounding": false,`.
 2. In `src/types/index.ts`:
@@ -95,12 +95,12 @@
    - In `convertGeminiToClaudeResponse`: remove the `if (!hasToolUse) { const sourcesMd = formatGroundingSourcesMarkdown(...); ... }` block (lines 1139–1149).
    - In `createGeminiToClaudeSseTransformStream`: remove `collectedGroundingChunks`, the `candidate?.groundingMetadata` chunk collection (lines 1341–1351), and the `if (!hasToolUse && collectedGroundingChunks.length > 0)` block in `flush()` (lines 1540–1567).
 
-- [ ] **Step 3: Run backend tests to verify they pass**
+- [x] **Step 3: Run backend tests to verify they pass**
 
 Run: `npx vitest run tests/configManager.test.ts tests/directPreprocessor.test.ts tests/geminiProxyConverter.test.ts`
 Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add config/defaultConfig.json src/types/index.ts src/config/configManager.ts src/node/env.ts src/routes/claudeDirectRoutes.ts src/services/geminiProxyConverter.ts tests/configManager.test.ts tests/directPreprocessor.test.ts tests/geminiProxyConverter.test.ts
@@ -121,11 +121,11 @@ git commit -m "refactor(proxy,config): remove gateway Google Search grounding co
 - Consumes: Updated `RuntimeConfig` from `/api/admin/status`
 - Produces: Clean `ConfigModal.tsx` and locale dictionaries (`zh.ts`, `en.ts`) without `enableGoogleSearchGrounding` / `enableGoogleSearchTitle`.
 
-- [ ] **Step 1: Update `tests/configModalHelpers.test.ts`**
+- [x] **Step 1: Update `tests/configModalHelpers.test.ts`**
 
 Remove the `it('wires enableGoogleSearchGrounding state, dirty check, save payload, and switch in ConfigModal.tsx', ...)` test block (lines 52–63) from `tests/configModalHelpers.test.ts`.
 
-- [ ] **Step 2: Remove `enableGoogleSearchGrounding` from `ui/src/components/ConfigModal.tsx` and locale files**
+- [x] **Step 2: Remove `enableGoogleSearchGrounding` from `ui/src/components/ConfigModal.tsx` and locale files**
 
 1. In `ui/src/components/ConfigModal.tsx`:
    - Remove `enableGoogleSearchGrounding: boolean;` from `ConfigSnapshot`.
@@ -138,12 +138,12 @@ Remove the `it('wires enableGoogleSearchGrounding state, dirty check, save paylo
 2. In `ui/src/i18n/locales/zh.ts` and `ui/src/i18n/locales/en.ts`:
    - Remove `enableGoogleSearchTitle` and `enableGoogleSearchDesc` from the `config` section (keep `playground.googleSearch` and `playground.googleSearchSource` intact).
 
-- [ ] **Step 3: Format and run full verification pipeline**
+- [x] **Step 3: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` (both worker and UI) passes with 0 errors, `format:check` passes, and all 27 test suites pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add ui/src/components/ConfigModal.tsx ui/src/i18n/locales/zh.ts ui/src/i18n/locales/en.ts tests/configModalHelpers.test.ts

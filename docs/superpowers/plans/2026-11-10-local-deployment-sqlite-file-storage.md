@@ -75,11 +75,11 @@
     - `delete(key: string): Promise<void>`
     - `asKVNamespace(): KVNamespace`
 
-- [ ] **Step 1: Install dependencies and update `package.json` and `.gitignore`**
+- [x] **Step 1: Install dependencies and update `package.json` and `.gitignore`**
 
 Update `package.json` to add `"start:local": "tsx src/node/server.ts"` and `"dev:local": "tsx watch src/node/server.ts"` under `"scripts"`, add `"@hono/node-server": "^1.13.0"` and `"better-sqlite3": "^11.5.0"` under `"dependencies"`, and add `"@types/better-sqlite3": "^7.6.11"` and `"tsx": "^4.19.0"` under `"devDependencies"`. Append `/data/` to `.gitignore`. Then run `npm install`.
 
-- [ ] **Step 2: Write the failing test in `tests/localKV.test.ts`**
+- [x] **Step 2: Write the failing test in `tests/localKV.test.ts`**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -181,12 +181,12 @@ describe('LocalKVNamespace & LocalExecutionContext', () => {
 });
 ```
 
-- [ ] **Step 3: Run test to verify it fails**
+- [x] **Step 3: Run test to verify it fails**
 
 Run: `npx vitest run tests/localKV.test.ts`
 Expected: FAIL with module resolution error for `../src/node/adapters/localKV`.
 
-- [ ] **Step 4: Implement `src/node/context.ts` and `src/node/adapters/localKV.ts`**
+- [x] **Step 4: Implement `src/node/context.ts` and `src/node/adapters/localKV.ts`**
 
 In `src/node/context.ts`, implement `LocalExecutionContext`:
 - Store tracked promises in `private readonly pending = new Set<Promise<unknown>>()`.
@@ -200,12 +200,12 @@ In `src/node/adapters/localKV.ts`, implement `LocalKVNamespace`:
 - In `get(key, options)`, read UTF-8 string (returning `null` on `ENOENT`); if `options === 'json'` or `(typeof options === 'object' && options?.type === 'json')`, return `JSON.parse(raw)`.
 - Expose `asKVNamespace(): KVNamespace` returning `this as unknown as KVNamespace`.
 
-- [ ] **Step 5: Run test to verify it passes**
+- [x] **Step 5: Run test to verify it passes**
 
 Run: `npx vitest run tests/localKV.test.ts`
 Expected: PASS (5 passed).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add package.json package-lock.json .gitignore src/node/context.ts src/node/adapters/localKV.ts tests/localKV.test.ts
@@ -234,7 +234,7 @@ git commit -m "feat(node): add LocalKVNamespace and LocalExecutionContext adapte
     - `close(): void`
     - `asD1Database(): D1Database`
 
-- [ ] **Step 1: Write the failing test in `tests/localD1.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/localD1.test.ts`**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -353,12 +353,12 @@ describe('LocalD1Database (better-sqlite3 adapter)', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/localD1.test.ts`
 Expected: FAIL with module resolution error for `../src/node/adapters/localD1`.
 
-- [ ] **Step 3: Implement `src/node/adapters/localD1.ts`**
+- [x] **Step 3: Implement `src/node/adapters/localD1.ts`**
 
 Implement `LocalD1PreparedStatement` and `LocalD1Database` backed by `Database` from `better-sqlite3`:
 - Ensure parent directory of `sqlitePath` exists synchronously (`fs.mkdirSync(path.dirname(sqlitePath), { recursive: true })`) before opening `new Database(sqlitePath)`.
@@ -376,12 +376,12 @@ Implement `LocalD1PreparedStatement` and `LocalD1Database` backed by `Database` 
 - In `first<T>(colName?: string)`: call `stmt.get(...this.params) as Record<string, unknown> | undefined`; if `!row` return `null`; if `colName` is provided return `(row[colName] as T) ?? null`; else return `row as unknown as T`.
 - In `batch<T>(statements: D1PreparedStatement[])`: run all statements inside `this.db.transaction(...)`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/localD1.test.ts`
 Expected: PASS (4 passed).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/node/adapters/localD1.ts tests/localD1.test.ts
@@ -409,7 +409,7 @@ git commit -m "feat(node): add LocalD1Database adapter backed by better-sqlite3"
     - `list(options?: R2ListOptions): Promise<R2Objects>`
     - `asR2Bucket(): R2Bucket`
 
-- [ ] **Step 1: Write the failing test in `tests/localR2.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/localR2.test.ts`**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -542,12 +542,12 @@ describe('LocalR2Bucket (file-system R2 adapter)', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/localR2.test.ts`
 Expected: FAIL with module resolution error for `../src/node/adapters/localR2`.
 
-- [ ] **Step 3: Implement `src/node/adapters/localR2.ts`**
+- [x] **Step 3: Implement `src/node/adapters/localR2.ts`**
 
 Implement `LocalR2Bucket`:
 - `private resolveSafePath(key: string): string | null`: normalize `key.replace(/^\/+/, '')`, resolve `path.resolve(this.rootDir, normalized)`, and verify `resolved.startsWith(this.rootDir + path.sep)` (return `null` if it escapes `this.rootDir`).
@@ -560,12 +560,12 @@ Implement `LocalR2Bucket`:
   - Apply `cursor` (numeric offset string) and `limit` (default `1000`) to `objects`, returning `{ objects, truncated, cursor: truncated ? String(nextOffset) : undefined, delimitedPrefixes: Array.from(delimitedSet) } as unknown as R2Objects`.
 - `delete(keys: string | string[])`: normalize to `string[]`, `await fs.unlink(filePath)` (ignoring `ENOENT`), then call `pruneEmptyParents(path.dirname(filePath))` which removes empty directories upward while stopping before `this.rootDir` and `path.join(this.rootDir, 'logs')`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/localR2.test.ts`
 Expected: PASS (5 passed).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/node/adapters/localR2.ts tests/localR2.test.ts
@@ -600,7 +600,7 @@ git commit -m "feat(node): add LocalR2Bucket file storage adapter with delimiter
     - `export function startScheduledLogCleanup(env: Env, executionCtx: LocalExecutionContext, options?: { initialDelayMs?: number; intervalMs?: number }): () => void`
     - `export function startLocalServer(options?: LocalEnvOptions & { port?: number; hostname?: string }): { port: number; close: () => Promise<void> }`
 
-- [ ] **Step 1: Write the failing test in `tests/localServerIntegration.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/localServerIntegration.test.ts`**
 
 ```ts
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -757,12 +757,12 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/localServerIntegration.test.ts`
 Expected: FAIL with module resolution error for `../src/node/env`.
 
-- [ ] **Step 3: Implement `src/node/adapters/localAssets.ts`, `src/node/env.ts`, and `src/node/server.ts`**
+- [x] **Step 3: Implement `src/node/adapters/localAssets.ts`, `src/node/env.ts`, and `src/node/server.ts`**
 
 1. In `src/node/adapters/localAssets.ts`:
    - Resolve `this.staticDir = path.resolve(staticDir)`.
@@ -787,12 +787,12 @@ Expected: FAIL with module resolution error for `../src/node/env`.
    - Implement `startLocalServer(options?)` using `serve` from `@hono/node-server` (`fetch: (req) => app.fetch(req, envHandle.env, executionCtx)`), registering `SIGINT`/`SIGTERM` handlers that close the HTTP server, stop the cleanup timer, `await executionCtx.drain(5000)`, and call `envHandle.close()`.
    - When `server.ts` is executed directly as the entrypoint (`import.meta.url === pathToFileURL(process.argv[1]).href`), call `startLocalServer()`.
 
-- [ ] **Step 4: Run test and full verification suite**
+- [x] **Step 4: Run test and full verification suite**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` passes with 0 errors, `format:check` reports all files formatted, and `vitest run` passes all 27 test files (existing 23 + 4 new local mode test suites).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/node/adapters/localAssets.ts src/node/env.ts src/node/server.ts tests/localServerIntegration.test.ts

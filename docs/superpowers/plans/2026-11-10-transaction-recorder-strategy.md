@@ -62,7 +62,7 @@
     - `export const localTransactionRecorder: LocalTransactionRecorder`
     - `export function getTransactionRecorder(env?: Env): TransactionRecorder`
 
-- [ ] **Step 1: Write the failing test in `tests/transactionRecorder.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/transactionRecorder.test.ts`**
 
 ```ts
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -292,12 +292,12 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/transactionRecorder.test.ts`
 Expected: FAIL with module resolution error for `../src/services/transactionRecorder`.
 
-- [ ] **Step 3: Add `TransactionRecorder` types to `src/types/index.ts` and implement `src/services/transactionRecorder.ts`**
+- [x] **Step 3: Add `TransactionRecorder` types to `src/types/index.ts` and implement `src/services/transactionRecorder.ts`**
 
 1. In `src/types/index.ts`:
    - Add `TransactionBaseContext`, `StreamRecordOptions`, `JsonRecordOptions`, and `TransactionRecorder` interfaces (using `unknown` for context parameter in `src/types/index.ts` or importing `Context` from `'hono'`).
@@ -309,12 +309,12 @@ Expected: FAIL with module resolution error for `../src/services/transactionReco
      - If `env?.TRANSACTION_RECORDER`, return `env.TRANSACTION_RECORDER`.
      - Return `shouldCaptureResponsePayload(env) ? localTransactionRecorder : workerTransactionRecorder`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/transactionRecorder.test.ts`
 Expected: PASS (5 passed).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/types/index.ts src/services/transactionRecorder.ts tests/transactionRecorder.test.ts
@@ -335,11 +335,11 @@ git commit -m "feat(logger): add TransactionRecorder strategy with Worker and Lo
 - Consumes: `getTransactionRecorder`, `localTransactionRecorder`, `workerTransactionRecorder`, `TransactionBaseContext` from `src/services/transactionRecorder.ts`
 - Produces: Clean route handlers in `src/routes/claudeDirectRoutes.ts` and `src/routes/geminiDirectRoutes.ts` delegating stream and JSON response logging to `getTransactionRecorder(c.env)`.
 
-- [ ] **Step 1: Add binding assertion in `tests/localServerIntegration.test.ts`**
+- [x] **Step 1: Add binding assertion in `tests/localServerIntegration.test.ts`**
 
 In `tests/localServerIntegration.test.ts`, inside `'determines response capture policy via shouldCaptureResponsePayload'`, assert that `localHandle.env.TRANSACTION_RECORDER` is defined and `getTransactionRecorder(localHandle.env)` returns `localTransactionRecorder`.
 
-- [ ] **Step 2: Update `src/node/env.ts`, `src/routes/claudeDirectRoutes.ts`, and `src/routes/geminiDirectRoutes.ts`**
+- [x] **Step 2: Update `src/node/env.ts`, `src/routes/claudeDirectRoutes.ts`, and `src/routes/geminiDirectRoutes.ts`**
 
 1. In `src/node/env.ts`:
    - Import `localTransactionRecorder` and `workerTransactionRecorder` from `'../services/transactionRecorder'`.
@@ -361,12 +361,12 @@ In `tests/localServerIntegration.test.ts`, inside `'determines response capture 
    - Remove unused `collectSseStreamJsonPayload` and `shouldCaptureResponsePayload` imports.
    - Build `txCtx: TransactionBaseContext` and delegate to `recorder.recordStreamResponse(...)` (when `isStreamResponse && upstreamRes.body`) or `recorder.recordJsonResponse(...)`.
 
-- [ ] **Step 3: Format and run full verification pipeline**
+- [x] **Step 3: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` passes with 0 errors, `format:check` passes, and all 26 test suites pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/node/env.ts src/routes/claudeDirectRoutes.ts src/routes/geminiDirectRoutes.ts tests/localServerIntegration.test.ts

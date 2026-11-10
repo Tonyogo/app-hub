@@ -13,18 +13,24 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run format:check && npm test",
+    "start:local": "tsx src/node/server.ts",
+    "dev:local": "tsx watch src/node/server.ts",
     "dev": "wrangler dev",
     "build:ui": "npm --prefix ui install && cd ui && npm run build",
     "build": "npm run build:ui && npm run typecheck",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
+    "@hono/node-server": "^1.13.0",
+    "better-sqlite3": "^11.5.0",
     "hono": "^4.6.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241022.0",
+    "@types/better-sqlite3": "^7.6.11",
     "@types/node": "^20.19.43",
     "prettier": "^3.9.10",
+    "tsx": "^4.19.0",
     "typescript": "^5.6.3",
     "vitest": "^2.1.4",
     "wrangler": "^3.83.0"

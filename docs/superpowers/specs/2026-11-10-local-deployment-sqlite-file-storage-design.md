@@ -271,7 +271,7 @@ Local mode loads `.env` automatically (if present in the working directory) befo
 - This allows `tsc --noEmit` to typecheck both Cloudflare Worker files (`src/routes/*`, `src/services/*`) and Node runtime files (`src/node/*`) in a single pass without ambient global collisions between `@cloudflare/workers-types` and `@types/node`.
 
 ### 7.3 NPM Scripts
-- `npm run start:local`: Runs `tsx src/node/server.ts`.
+- `npm start`: Runs `tsx src/node/server.ts` to launch local server.
 - `npm run dev:local`: Runs `tsx watch src/node/server.ts` with hot-reload.
 
 ---

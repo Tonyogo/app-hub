@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run format:check && npm test",
-    "start:local": "tsx src/node/server.ts",
+    "start": "tsx src/node/server.ts",
     "dev:local": "tsx watch src/node/server.ts",
     "dev": "wrangler dev",
     "build:ui": "npm --prefix ui install && cd ui && npm run build",

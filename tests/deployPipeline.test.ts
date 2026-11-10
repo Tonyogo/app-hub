@@ -67,4 +67,27 @@ describe('Local Automated Deployment Pipeline', () => {
     expect(pkg.scripts.deploy).toBe('bash scripts/deploy.sh');
     expect(pkg.scripts['start:build']).toBe('npm run build && npm start');
   });
+
+  it('defines .github/workflows/deploy.yml with gt CLI download fallback and valid remote shell syntax', () => {
+    const workflowDir = path.join(ROOT_DIR, '.github', 'workflows');
+    const deployYmlPath = path.join(workflowDir, 'deploy.yml');
+    expect(fs.existsSync(deployYmlPath)).toBe(true);
+    expect(fs.existsSync(path.join(workflowDir, 'ci.yml'))).toBe(false);
+
+    const content = fs.readFileSync(deployYmlPath, 'utf-8');
+    expect(content).toContain('branches:\n      - main');
+    expect(content).toContain('workflow_dispatch:');
+    expect(content).toContain('group: deploy');
+    expect(content).toContain('cancel-in-progress: false');
+    expect(content).toContain("DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '~/app-hub' }}");
+    expect(content).toContain("TARGET_HOST: ${{ secrets.GT_HOST || 'app-hub' }}");
+    expect(content).toContain('https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js');
+    expect(content).toContain('gt (Gemini Terminal)');
+    expect(content).toContain('--poll');
+    expect(content).toContain('npm run deploy');
+
+    const remoteBlockMatch = content.match(/bash -c '([\s\S]*?)'/);
+    expect(remoteBlockMatch).not.toBeNull();
+    execFileSync('bash', ['-n', '-c', remoteBlockMatch![1]]);
+  });
 });

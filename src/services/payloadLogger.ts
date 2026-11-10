@@ -1,4 +1,5 @@
 import {
+  DirectoryAwareR2Bucket,
   Env,
   LogDetailRecord,
   LogItem,
@@ -1348,8 +1349,13 @@ export class PayloadLogger {
     }
 
     if (bucket) {
-      const prefix = date ? `logs/${date}/` : 'logs/';
-      await this.deleteR2Objects(bucket, prefix);
+      const dirBucket = bucket as DirectoryAwareR2Bucket;
+      if (typeof dirBucket.deletePrefixDirectory === 'function') {
+        await dirBucket.deletePrefixDirectory(date ? `logs/${date}/` : 'logs/');
+      } else {
+        const prefix = date ? `logs/${date}/` : 'logs/';
+        await this.deleteR2Objects(bucket, prefix);
+      }
     }
 
     return { deleted };
@@ -1393,24 +1399,29 @@ export class PayloadLogger {
 
     if (bucket) {
       try {
-        const rootList = await bucket.list({ prefix: 'logs/', delimiter: '/', limit: 500 });
-        if (Array.isArray(rootList.delimitedPrefixes) && rootList.delimitedPrefixes.length > 0) {
-          for (const p of rootList.delimitedPrefixes) {
-            const dateSeg = p.split('/')[1];
-            if (dateSeg && dateSeg < cutoffStr) {
-              await this.deleteR2Objects(bucket, p, undefined, 5);
+        const dirBucket = bucket as DirectoryAwareR2Bucket;
+        if (typeof dirBucket.deleteLogsBeforeDate === 'function') {
+          await dirBucket.deleteLogsBeforeDate(cutoffStr);
+        } else {
+          const rootList = await bucket.list({ prefix: 'logs/', delimiter: '/', limit: 500 });
+          if (Array.isArray(rootList.delimitedPrefixes) && rootList.delimitedPrefixes.length > 0) {
+            for (const p of rootList.delimitedPrefixes) {
+              const dateSeg = p.split('/')[1];
+              if (dateSeg && dateSeg < cutoffStr) {
+                await this.deleteR2Objects(bucket, p, undefined, 5);
+              }
             }
           }
-        }
-        if (rootList.objects && rootList.objects.length > 0) {
-          const directKeysToDelete = rootList.objects
-            .filter((obj) => {
-              const segments = obj.key.split('/');
-              return segments.length >= 3 && segments[1] < cutoffStr;
-            })
-            .map((obj) => obj.key);
-          if (directKeysToDelete.length > 0) {
-            await bucket.delete(directKeysToDelete);
+          if (rootList.objects && rootList.objects.length > 0) {
+            const directKeysToDelete = rootList.objects
+              .filter((obj) => {
+                const segments = obj.key.split('/');
+                return segments.length >= 3 && segments[1] < cutoffStr;
+              })
+              .map((obj) => obj.key);
+            if (directKeysToDelete.length > 0) {
+              await bucket.delete(directKeysToDelete);
+            }
           }
         }
       } catch (err) {

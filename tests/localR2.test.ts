@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -131,6 +131,34 @@ describe('LocalR2Bucket (file-system R2 adapter)', () => {
     const item = list.logs[0];
     const detail = await logger.getLogDetail(env, item.date, item.hour, item.filename);
     expect(detail?.id).toBe('fresh-tx');
+
+    localD1.close();
+  });
+
+  it('executes O(1) directory deletions via deleteLogsBeforeDate and deletePrefixDirectory in PayloadLogger', async () => {
+    const localD1 = new LocalD1Database(path.join(tmpDir, 'app-hub.sqlite'));
+    const env: Env = {
+      DB: localD1.asD1Database(),
+      STORAGE_BUCKET: r2.asR2Bucket(),
+    };
+    const logger = new PayloadLogger();
+
+    await r2.put('logs/2020-01-01/10/tx1.json', '{"id":"tx1"}');
+    await r2.put('logs/2020-01-02/11/tx2.json', '{"id":"tx2"}');
+    await r2.put('logs/2099-12-31/12/tx3.json', '{"id":"tx3"}');
+
+    const deleteLogsSpy = vi.spyOn(r2, 'deleteLogsBeforeDate');
+    const deletePrefixSpy = vi.spyOn(r2, 'deletePrefixDirectory');
+
+    await logger.cleanupExpiredLogs(env, 7, 'Asia/Shanghai');
+    expect(deleteLogsSpy).toHaveBeenCalledTimes(1);
+    expect(await r2.get('logs/2020-01-01/10/tx1.json')).toBeNull();
+    expect(await r2.get('logs/2020-01-02/11/tx2.json')).toBeNull();
+    expect(await r2.get('logs/2099-12-31/12/tx3.json')).not.toBeNull();
+
+    await logger.clearLogs(env, '2099-12-31');
+    expect(deletePrefixSpy).toHaveBeenCalledWith('logs/2099-12-31/');
+    expect(await r2.get('logs/2099-12-31/12/tx3.json')).toBeNull();
 
     localD1.close();
   });

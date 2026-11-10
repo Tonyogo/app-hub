@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { createReadStream, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import type {
@@ -190,7 +190,79 @@ export class LocalR2Bucket {
     const limit = options?.limit ?? 1000;
     const cursor = options?.cursor;
 
-    const allFiles = await this.collectAllFiles(this.rootDir);
+    // Optimized shallow listing when delimiter is '/' and prefix is a directory or empty
+    if (delimiter === '/' && (prefix === '' || prefix.endsWith('/'))) {
+      const dirPath = prefix === '' ? this.rootDir : this.resolveSafePath(prefix);
+      if (!dirPath) {
+        return { objects: [], delimitedPrefixes: [], truncated: false };
+      }
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(dirPath, { withFileTypes: true });
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+          return { objects: [], delimitedPrefixes: [], truncated: false };
+        }
+        throw err;
+      }
+
+      const delimitedPrefixes: string[] = [];
+      const matchingKeys: string[] = [];
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          delimitedPrefixes.push(`${prefix}${entry.name}/`);
+        } else if (entry.isFile()) {
+          matchingKeys.push(`${prefix}${entry.name}`);
+        }
+      }
+
+      delimitedPrefixes.sort();
+      matchingKeys.sort();
+
+      const startIndex = cursor ? parseInt(cursor, 10) : 0;
+      const pagedKeys = matchingKeys.slice(startIndex, startIndex + limit);
+      const truncated = startIndex + limit < matchingKeys.length;
+      const nextCursor = truncated ? String(startIndex + limit) : undefined;
+
+      const objects: R2Object[] = [];
+      for (const key of pagedKeys) {
+        const fullPath = path.resolve(this.rootDir, key);
+        try {
+          const stat = await fs.stat(fullPath);
+          objects.push(this.createR2Object(key, stat.size, stat.mtime));
+        } catch {
+          // file could have been removed concurrently
+        }
+      }
+
+      if (truncated) {
+        return {
+          objects,
+          delimitedPrefixes,
+          truncated: true,
+          cursor: nextCursor!,
+        };
+      } else {
+        return {
+          objects,
+          delimitedPrefixes,
+          truncated: false,
+        };
+      }
+    }
+
+    let startDir = this.rootDir;
+    if (prefix) {
+      const prefixDir = prefix.endsWith('/') ? prefix : path.dirname(prefix);
+      if (prefixDir && prefixDir !== '.') {
+        const resolved = this.resolveSafePath(prefixDir);
+        if (resolved) {
+          startDir = resolved;
+        }
+      }
+    }
+
+    const allFiles = await this.collectAllFiles(startDir);
     const delimitedSet = new Set<string>();
     const matchingKeys: string[] = [];
 
@@ -232,6 +304,7 @@ export class LocalR2Bucket {
     }
 
     const delimitedPrefixes = Array.from(delimitedSet);
+    delimitedPrefixes.sort();
 
     if (truncated) {
       return {
@@ -290,6 +363,51 @@ export class LocalR2Bucket {
 
       await this.pruneEmptyParents(path.dirname(filePath));
     }
+  }
+
+  async deletePrefixDirectory(prefix: string): Promise<number> {
+    const cleanPrefix = prefix.replace(/^\/+|\/+$/g, '');
+    if (!cleanPrefix) {
+      return 0;
+    }
+    const targetDir = this.resolveSafePath(cleanPrefix);
+    if (!targetDir) {
+      return 0;
+    }
+    try {
+      await fs.rm(targetDir, { recursive: true, force: true });
+      await this.pruneEmptyParents(path.dirname(targetDir));
+      return 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  async deleteLogsBeforeDate(cutoffDate: string): Promise<number> {
+    const logsDir = path.join(this.rootDir, 'logs');
+    let entries: Dirent[];
+    try {
+      entries = await fs.readdir(logsDir, { withFileTypes: true });
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 0;
+      }
+      throw err;
+    }
+
+    let removedCount = 0;
+    for (const entry of entries) {
+      if (
+        entry.isDirectory() &&
+        /^\d{4}-\d{2}-\d{2}$/.test(entry.name) &&
+        entry.name < cutoffDate
+      ) {
+        await fs.rm(path.join(logsDir, entry.name), { recursive: true, force: true });
+        removedCount++;
+      }
+    }
+
+    return removedCount;
   }
 
   createMultipartUpload(_key: string, _options?: R2MultipartOptions): Promise<R2MultipartUpload> {

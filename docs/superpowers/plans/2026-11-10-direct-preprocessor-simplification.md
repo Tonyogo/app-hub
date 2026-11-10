@@ -59,7 +59,7 @@
   - `DirectPreprocessor` without `filterEphemeralMessages`, `slimHistoricalMessages`, or `messages`/`contents` loop transformations.
   - `RuntimeConfig` and `DefaultConfigFile` without `ephemeralUserMessages` and `ephemeralSystemMessages`.
 
-- [ ] **Step 1: Update tests in `tests/directPreprocessor.test.ts` and `tests/configManager.test.ts` to reflect the simplified direct mode contract**
+- [x] **Step 1: Update tests in `tests/directPreprocessor.test.ts` and `tests/configManager.test.ts` to reflect the simplified direct mode contract**
 
 1. In `tests/configManager.test.ts`:
    - Remove line 201 (`expect(cfg.ephemeralUserMessages).toEqual(defaultConfigJson.ephemeralUserMessages);`).
@@ -68,12 +68,12 @@
    - Replace `'preserves original array/object references when tools and messages need no modifications and matches array system patterns without JSON.stringify'` and `'preserves redacted_thinking and signed thinking signatures on historical assistant messages while slimming unsigned thinking text'` with a test asserting that `preprocessClaudeDirectRequest` preserves `messages` (including historical `thinking` blocks and `tool_use` blocks) untouched by reference.
    - Update `'applies full 7-step preprocessing to Gemini direct requests...'` to `'applies top-level preprocessing to Gemini direct requests (model mapping, -high thinkingConfig, systemInstruction fingerprint cleaning & customSystemInstruction) while preserving contents and tools by reference'`, asserting `expect(res.modifiedBody.contents).toBe(rawGemBody.contents)` and `expect(res.modifiedBody.tools).toBe(rawGemBody.tools)`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/directPreprocessor.test.ts`
 Expected: FAIL because `preprocessClaudeDirectRequest` and `preprocessGeminiDirectRequest` still mutate `messages` and `contents`.
 
-- [ ] **Step 3: Remove Items 2, 3, 4 from `src/services/directPreprocessor.ts` and remove ephemeral config from `config/defaultConfig.json`, `src/types/index.ts`, and `src/config/configManager.ts`**
+- [x] **Step 3: Remove Items 2, 3, 4 from `src/services/directPreprocessor.ts` and remove ephemeral config from `config/defaultConfig.json`, `src/types/index.ts`, and `src/config/configManager.ts`**
 
 1. In `config/defaultConfig.json`:
    - Remove `"ephemeralUserMessages": [],` and `"ephemeralSystemMessages": [],`.
@@ -89,12 +89,12 @@ Expected: FAIL because `preprocessClaudeDirectRequest` and `preprocessGeminiDire
    - In `preprocessClaudeDirectRequest`: delete the `Filter ephemeral messages` block and the `Convert inline system messages` block so `directRequest.messages` remains untouched after top-level `system` cleaning and `customSystemInstruction` appending.
    - In `preprocessGeminiDirectRequest`: delete section `// 2. Process contents (ephemeral filtering, historical model slimming, inline system merging)` (`if (Array.isArray(modifiedBody.contents)) { ... }`) so `modifiedBody.contents` remains untouched after `modifiedBody.systemInstruction` processing.
 
-- [ ] **Step 4: Run backend tests to verify they pass**
+- [x] **Step 4: Run backend tests to verify they pass**
 
 Run: `npx vitest run tests/directPreprocessor.test.ts tests/configManager.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add config/defaultConfig.json src/types/index.ts src/config/configManager.ts src/services/directPreprocessor.ts tests/configManager.test.ts tests/directPreprocessor.test.ts
@@ -114,7 +114,7 @@ git commit -m "refactor(preprocessor): remove historical message slimming, ephem
 - Consumes: Updated `RuntimeConfig` from backend `/api/admin/status` and `/api/admin/config`
 - Produces: Clean `ConfigModal.tsx` and locale dictionaries (`zh.ts`, `en.ts`) without `ephemeralUserMessages` or `ephemeralSystemMessages`.
 
-- [ ] **Step 1: Remove ephemeral state, snapshot tracking, and Section 3 JSX from `ui/src/components/ConfigModal.tsx`**
+- [x] **Step 1: Remove ephemeral state, snapshot tracking, and Section 3 JSX from `ui/src/components/ConfigModal.tsx`**
 
 In `ui/src/components/ConfigModal.tsx`:
 - Remove `ephemeralUserMessagesText: string;` and `ephemeralSystemMessagesText: string;` from `ConfigSnapshot` interface.
@@ -125,16 +125,16 @@ In `ui/src/components/ConfigModal.tsx`:
 - In the dirty-check `useMemo`, remove the `ephemeralUserMessagesText !== snap.ephemeralUserMessagesText` and `ephemeralSystemMessagesText !== snap.ephemeralSystemMessagesText` checks and remove both variables from the dependency array.
 - In JSX under `activeTab === 'instructions'`, remove `{/* Section 3: Historical Ephemeral Prompt Pruning */}` and its enclosing `<div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">...</div>`.
 
-- [ ] **Step 2: Remove ephemeral translation keys from `ui/src/i18n/locales/zh.ts` and `ui/src/i18n/locales/en.ts`**
+- [x] **Step 2: Remove ephemeral translation keys from `ui/src/i18n/locales/zh.ts` and `ui/src/i18n/locales/en.ts`**
 
 Remove `ephemeralMessagesSection`, `ephemeralUserMessagesTitle`, `ephemeralUserMessagesDesc`, `ephemeralUserMessagesPlaceholder`, `ephemeralSystemMessagesTitle`, `ephemeralSystemMessagesDesc`, and `ephemeralSystemMessagesPlaceholder` from both `ui/src/i18n/locales/zh.ts` and `ui/src/i18n/locales/en.ts`.
 
-- [ ] **Step 3: Format and run full verification pipeline**
+- [x] **Step 3: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` (both worker and UI) passes with 0 errors, `format:check` passes, and all 26 test suites pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add ui/src/components/ConfigModal.tsx ui/src/i18n/locales/zh.ts ui/src/i18n/locales/en.ts

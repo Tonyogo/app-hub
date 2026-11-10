@@ -42,7 +42,7 @@
   - `scripts/deploy.sh` (executable bash script with `[1/5]` git sync, `[2/5]` smart npm install, `[3/5]` UI build & typecheck, `[4/5]` PM2 reload, `[5/5]` `/health` check)
   - `package.json` scripts `"deploy": "bash scripts/deploy.sh"` and `"start:build": "npm run build && npm start"`
 
-- [ ] **Step 1: Write failing tests for `ecosystem.config.cjs`, `scripts/deploy.sh`, and `package.json` in `tests/deployPipeline.test.ts`**
+- [x] **Step 1: Write failing tests for `ecosystem.config.cjs`, `scripts/deploy.sh`, and `package.json` in `tests/deployPipeline.test.ts`**
 
 ```typescript
 import { describe, it, expect } from 'vitest';
@@ -117,21 +117,21 @@ describe('Local Automated Deployment Pipeline', () => {
 });
 ```
 
-- [ ] **Step 2: Run Vitest to verify the test fails**
+- [x] **Step 2: Run Vitest to verify the test fails**
 
 Run: `npx vitest run tests/deployPipeline.test.ts`
 Expected: FAIL (`ecosystem.config.cjs` does not exist)
 
-- [ ] **Step 3: Create `ecosystem.config.cjs`, `scripts/deploy.sh` (`chmod +x`), and update `package.json`**
+- [x] **Step 3: Create `ecosystem.config.cjs`, `scripts/deploy.sh` (`chmod +x`), and update `package.json`**
 
 Create `ecosystem.config.cjs` per Spec §4.2, create `scripts/deploy.sh` per Spec §4.3 (with `.env` `PORT` parsing defaulting to `8787`, `ensure_pm2`, incremental root & `ui/` dependency checks, `npm --prefix ui run build && npm run typecheck`, PM2 reload of `ecosystem.config.cjs`, and 5-attempt `/health` polling), `chmod +x scripts/deploy.sh`, and update `package.json` scripts (`"deploy": "bash scripts/deploy.sh"`, `"start:build": "npm run build && npm start"`).
 
-- [ ] **Step 4: Run Vitest to verify Task 1 tests pass**
+- [x] **Step 4: Run Vitest to verify Task 1 tests pass**
 
 Run: `npx vitest run tests/deployPipeline.test.ts`
 Expected: PASS (3 passed)
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add ecosystem.config.cjs scripts/deploy.sh package.json tests/deployPipeline.test.ts
@@ -150,7 +150,7 @@ git commit -m "feat(deploy): add PM2 ecosystem config and local deploy.sh script
 - Consumes: `npm run deploy` (`scripts/deploy.sh`) on remote host
 - Produces: `.github/workflows/deploy.yml` triggered on `main` push and `workflow_dispatch`
 
-- [ ] **Step 1: Add failing workflow tests to `tests/deployPipeline.test.ts`**
+- [x] **Step 1: Add failing workflow tests to `tests/deployPipeline.test.ts`**
 
 ```typescript
   it('defines .github/workflows/deploy.yml with gt CLI download fallback and valid remote shell syntax', () => {
@@ -177,12 +177,12 @@ git commit -m "feat(deploy): add PM2 ecosystem config and local deploy.sh script
   });
 ```
 
-- [ ] **Step 2: Run Vitest to verify the workflow test fails**
+- [x] **Step 2: Run Vitest to verify the workflow test fails**
 
 Run: `npx vitest run tests/deployPipeline.test.ts`
 Expected: FAIL (`.github/workflows/deploy.yml` does not exist)
 
-- [ ] **Step 3: Create `.github/workflows/deploy.yml`**
+- [x] **Step 3: Create `.github/workflows/deploy.yml`**
 
 Create `.github/workflows/deploy.yml` per Spec §4.1:
 - Trigger on `push.branches: [main]` and `workflow_dispatch`.
@@ -191,12 +191,12 @@ Create `.github/workflows/deploy.yml` per Spec §4.1:
 - Download `gt.js` from `${GT_SERVER%/}/gt` with `gt (Gemini Terminal)` signature check, falling back to `https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js`.
 - Run `node ./gt.js exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '...'` with shell profile loading, tilde expansion, candidate directory probing (`$HOME/app-hub`, `/root/app-hub`, `/home/ubuntu/app-hub`, `/home/yogo/app-hub`, `$(pwd)/app-hub`, `$(pwd)`), and `npm run deploy`.
 
-- [ ] **Step 4: Run full check suite (`npm run check`)**
+- [x] **Step 4: Run full check suite (`npm run check`)**
 
 Run: `npm run format && npm run check`
 Expected: PASS (typecheck + prettier format:check + all Vitest test suites pass)
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add .github/workflows/deploy.yml tests/deployPipeline.test.ts

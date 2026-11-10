@@ -1,0 +1,332 @@
+import type { Context } from 'hono';
+import type {
+  Env,
+  JsonRecordOptions,
+  StreamRecordOptions,
+  TransactionBaseContext,
+  TransactionRecorder,
+} from '../types';
+import { payloadLogger, collectSseStreamJsonPayload } from './payloadLogger';
+import { createGeminiToClaudeSseTransformStream } from './geminiProxyConverter';
+import { scheduleBackgroundTask, shouldCaptureResponsePayload } from '../utils/requestHelper';
+
+export type {
+  TransactionBaseContext,
+  StreamRecordOptions,
+  JsonRecordOptions,
+  TransactionRecorder,
+} from '../types';
+
+export class WorkerTransactionRecorder implements TransactionRecorder {
+  recordStreamResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: StreamRecordOptions
+  ): ReadableStream<Uint8Array> {
+    if (txCtx.enableTransactionLogs !== false) {
+      const duration = Date.now() - txCtx.startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: null,
+          durationMs: duration,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: true,
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        })
+      );
+    }
+
+    return options.mode === 'claude-proxy'
+      ? options.upstreamBody.pipeThrough(
+          createGeminiToClaudeSseTransformStream(options.proxyModelName || '')
+        )
+      : options.upstreamBody;
+  }
+
+  recordJsonResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: JsonRecordOptions
+  ): void {
+    if (txCtx.enableTransactionLogs !== false) {
+      const duration = Date.now() - txCtx.startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: null,
+          durationMs: duration,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: Boolean(options.isStreamFlag),
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        })
+      );
+    }
+  }
+}
+
+export class LocalTransactionRecorder implements TransactionRecorder {
+  recordStreamResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: StreamRecordOptions
+  ): ReadableStream<Uint8Array> {
+    if (txCtx.enableTransactionLogs === false) {
+      return options.mode === 'claude-proxy'
+        ? options.upstreamBody.pipeThrough(
+            createGeminiToClaudeSseTransformStream(options.proxyModelName || '')
+          )
+        : options.upstreamBody;
+    }
+
+    if (options.mode === 'claude-proxy') {
+      const capturedEvents: unknown[] = [];
+      const transformStream = createGeminiToClaudeSseTransformStream(options.proxyModelName || '', {
+        onEvent: (ev) => {
+          if (capturedEvents.length < 2000) {
+            capturedEvents.push(ev);
+          }
+        },
+      });
+
+      const transformedStream = options.upstreamBody.pipeThrough(transformStream);
+      const reader = transformedStream.getReader();
+
+      let finishResolved = false;
+      let resolveFinished: () => void;
+      const streamFinishedPromise = new Promise<void>((resolve) => {
+        resolveFinished = () => {
+          if (!finishResolved) {
+            finishResolved = true;
+            resolve();
+          }
+        };
+      });
+
+      if (c.req?.raw?.signal) {
+        if (c.req.raw.signal.aborted) {
+          resolveFinished!();
+        } else {
+          c.req.raw.signal.addEventListener('abort', () => resolveFinished!(), {
+            once: true,
+          });
+        }
+      }
+
+      const clientStream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              resolveFinished!();
+              controller.close();
+            } else {
+              controller.enqueue(value);
+            }
+          } catch (err) {
+            resolveFinished!();
+            controller.error(err);
+          }
+        },
+        async cancel(reason) {
+          resolveFinished!();
+          return reader.cancel(reason);
+        },
+      });
+
+      const logTask = (async () => {
+        try {
+          await streamFinishedPromise;
+          const duration = Date.now() - txCtx.startTime;
+          await payloadLogger.saveTransaction(c.env, {
+            transactionId: txCtx.transactionId,
+            protocol: txCtx.protocol,
+            originalModel: txCtx.originalModel,
+            targetModel: txCtx.targetModel,
+            serverName: txCtx.serverName,
+            clientRequest: txCtx.clientRequest,
+            clientRequestSerialized: txCtx.clientRequestSerialized,
+            upstreamRequest: txCtx.upstreamRequest,
+            upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+            response: capturedEvents,
+            durationMs: duration,
+            reqPath: txCtx.reqPath,
+            method: txCtx.method,
+            status: txCtx.status,
+            isStream: true,
+            account: txCtx.account,
+            serverIndex: txCtx.serverIndex,
+            timeZone: txCtx.timeZone,
+            retentionDays: txCtx.retentionDays,
+          });
+        } catch (err) {
+          console.error('[PayloadLogger] error logging claude proxy stream:', err);
+        }
+      })();
+      scheduleBackgroundTask(c, logTask);
+
+      return clientStream;
+    }
+
+    // Direct stream mode
+    const [clientStream, logStream] = options.upstreamBody.tee();
+    const logTask = (async () => {
+      try {
+        const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+          signal: c.req?.raw?.signal,
+        });
+        const duration = Date.now() - txCtx.startTime;
+        await payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          responseSerialized,
+          durationMs: duration,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: true,
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        });
+      } catch (err) {
+        console.error('[PayloadLogger] error logging direct stream:', err);
+      }
+    })();
+    scheduleBackgroundTask(c, logTask);
+
+    return clientStream;
+  }
+
+  recordJsonResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: JsonRecordOptions
+  ): void {
+    if (txCtx.enableTransactionLogs === false) {
+      return;
+    }
+
+    if (options.parsedResponse !== undefined) {
+      const duration = Date.now() - txCtx.startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: options.parsedResponse,
+          durationMs: duration,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: Boolean(options.isStreamFlag),
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        })
+      );
+      return;
+    }
+
+    let resClone: Response | null = null;
+    if (options.upstreamRes.body) {
+      try {
+        resClone = options.upstreamRes.clone();
+      } catch {
+        resClone = null;
+      }
+    }
+
+    const logTask = (async () => {
+      let rawResText: string | null = null;
+      if (resClone) {
+        try {
+          rawResText = await resClone.text();
+        } catch {
+          rawResText = null;
+        }
+      }
+      const duration = Date.now() - txCtx.startTime;
+      await payloadLogger.saveTransaction(c.env, {
+        transactionId: txCtx.transactionId,
+        protocol: txCtx.protocol,
+        originalModel: txCtx.originalModel,
+        targetModel: txCtx.targetModel,
+        serverName: txCtx.serverName,
+        clientRequest: txCtx.clientRequest,
+        clientRequestSerialized: txCtx.clientRequestSerialized,
+        upstreamRequest: txCtx.upstreamRequest,
+        upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+        responseSerialized: rawResText,
+        response: rawResText ? undefined : null,
+        durationMs: duration,
+        reqPath: txCtx.reqPath,
+        method: txCtx.method,
+        status: txCtx.status,
+        isStream: Boolean(options.isStreamFlag),
+        account: txCtx.account,
+        serverIndex: txCtx.serverIndex,
+        timeZone: txCtx.timeZone,
+        retentionDays: txCtx.retentionDays,
+      });
+    })();
+    scheduleBackgroundTask(c, logTask);
+  }
+}
+
+export const workerTransactionRecorder = new WorkerTransactionRecorder();
+export const localTransactionRecorder = new LocalTransactionRecorder();
+
+export function getTransactionRecorder(env?: Env): TransactionRecorder {
+  if (env?.ENABLE_RESPONSE_LOGS !== undefined) {
+    return shouldCaptureResponsePayload(env) ? localTransactionRecorder : workerTransactionRecorder;
+  }
+  if (env?.TRANSACTION_RECORDER) {
+    return env.TRANSACTION_RECORDER;
+  }
+  return shouldCaptureResponsePayload(env) ? localTransactionRecorder : workerTransactionRecorder;
+}

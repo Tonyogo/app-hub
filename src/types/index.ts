@@ -1,3 +1,5 @@
+import type { Context } from 'hono';
+
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
 export type UpstreamServerType = 'direct' | 'proxy' | 'passthrough';
@@ -198,6 +200,7 @@ export interface Env {
   CONFIG_KV?: KVNamespace;
   ASSETS?: { fetch: typeof fetch };
   CF_VERSION_METADATA?: WorkerVersionMetadata;
+  TRANSACTION_RECORDER?: TransactionRecorder;
 }
 
 export type LogProtocol = 'claude' | 'gemini';
@@ -298,6 +301,53 @@ export interface SaveTransactionParams {
   serverIndex?: number | null;
   timeZone?: string;
   retentionDays?: number;
+}
+
+export interface TransactionBaseContext {
+  transactionId: string;
+  startTime: number;
+  enableTransactionLogs: boolean;
+  protocol: LogProtocol;
+  originalModel: string | null;
+  targetModel: string | null;
+  serverName: string | null;
+  serverIndex: number;
+  account: string | null;
+  reqPath: string;
+  method: string;
+  status: number;
+  clientRequest: unknown;
+  clientRequestSerialized: string | null;
+  upstreamRequest: unknown;
+  upstreamRequestSerialized: string | null;
+  timeZone: string;
+  retentionDays: number;
+}
+
+export interface StreamRecordOptions {
+  upstreamBody: ReadableStream<Uint8Array>;
+  mode: 'direct' | 'claude-proxy';
+  proxyModelName?: string;
+}
+
+export interface JsonRecordOptions {
+  upstreamRes: Response;
+  parsedResponse?: unknown;
+  isStreamFlag?: boolean;
+}
+
+export interface TransactionRecorder {
+  recordStreamResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: StreamRecordOptions
+  ): ReadableStream<Uint8Array>;
+
+  recordJsonResponse(
+    c: Context<{ Bindings: Env }>,
+    txCtx: TransactionBaseContext,
+    options: JsonRecordOptions
+  ): void;
 }
 
 export interface ClaudeMessage {

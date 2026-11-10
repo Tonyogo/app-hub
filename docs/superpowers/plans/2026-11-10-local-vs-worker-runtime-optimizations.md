@@ -59,7 +59,7 @@
   - `src/services/notificationHub.ts`:
     - Single-process write-through `kvCache` (no 1500ms expiry and no 2500ms `pollTimer` when `isLocalSingleProcessEnv(env)` is `true` and `options?.pollIntervalMs === undefined`).
 
-- [ ] **Step 1: Write the failing test in `tests/notificationHub.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/notificationHub.test.ts`**
 
 Append a new test to `tests/notificationHub.test.ts`:
 
@@ -117,12 +117,12 @@ Append a new test to `tests/notificationHub.test.ts`:
   });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/notificationHub.test.ts`
 Expected: FAIL (`expect(kvGetCount).toBe(1)` fails because `publish` invalidates `kvCache` and calls `CONFIG_KV.get` again).
 
-- [ ] **Step 3: Implement `isLocalSingleProcessEnv` in `src/utils/requestHelper.ts` and update `src/services/notificationHub.ts`**
+- [x] **Step 3: Implement `isLocalSingleProcessEnv` in `src/utils/requestHelper.ts` and update `src/services/notificationHub.ts`**
 
 1. In `src/utils/requestHelper.ts`:
    ```ts
@@ -147,12 +147,12 @@ Expected: FAIL (`expect(kvGetCount).toBe(1)` fails because `publish` invalidates
    - In `createSseStream(env, options)`:
      - Only start `pollTimer` when `!isLocalSingleProcessEnv(env) || options?.pollIntervalMs !== undefined`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/notificationHub.test.ts`
 Expected: PASS (6 passed).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/utils/requestHelper.ts src/services/notificationHub.ts tests/notificationHub.test.ts
@@ -179,7 +179,7 @@ git commit -m "perf(notifications): skip KV polling and use write-through cache 
   - `src/config/configManager.ts`:
     - `mtimeMs`-based cache validation in `ConfigManager.getConfig(env)` when `env.CONFIG_KV` implements `getRevision`.
 
-- [ ] **Step 1: Write the failing test in `tests/localKV.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/localKV.test.ts`**
 
 Append a new test to `tests/localKV.test.ts`:
 
@@ -217,12 +217,12 @@ Append a new test to `tests/localKV.test.ts`:
   });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/localKV.test.ts`
 Expected: FAIL (`expect(getSpy).not.toHaveBeenCalled()` fails because `ConfigManager` unconditionally calls `kv.get` after 5s).
 
-- [ ] **Step 3: Implement `getRevision` in `src/node/adapters/localKV.ts` and revision check in `src/config/configManager.ts`**
+- [x] **Step 3: Implement `getRevision` in `src/node/adapters/localKV.ts` and revision check in `src/config/configManager.ts`**
 
 1. In `src/types/index.ts`:
    ```ts
@@ -259,12 +259,12 @@ Expected: FAIL (`expect(getSpy).not.toHaveBeenCalled()` fails because `ConfigMan
    - In `loadConfig(env)`:
      - When `env?.CONFIG_KV` is present, set `this.lastKvRef = env.CONFIG_KV`. If `typeof (env.CONFIG_KV as RevisionAwareKVNamespace).getRevision === 'function'`, record `this.lastConfigRevision = await (env.CONFIG_KV as RevisionAwareKVNamespace).getRevision!(ConfigManager.KV_KEY)`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx vitest run tests/localKV.test.ts tests/configManager.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/types/index.ts src/node/adapters/localKV.ts src/config/configManager.ts tests/localKV.test.ts
@@ -293,7 +293,7 @@ git commit -m "perf(config): add mtime revision check to avoid redundant KV file
   - `src/services/payloadLogger.ts`:
     - `clearLogs` and `cleanupExpiredLogs` delegate to `deletePrefixDirectory` and `deleteLogsBeforeDate` when available on `env.STORAGE_BUCKET`.
 
-- [ ] **Step 1: Write the failing test in `tests/localR2.test.ts`**
+- [x] **Step 1: Write the failing test in `tests/localR2.test.ts`**
 
 Append a new test to `tests/localR2.test.ts`:
 
@@ -328,12 +328,12 @@ Append a new test to `tests/localR2.test.ts`:
 ```
 (Also add `vi` to the `vitest` import at the top of `tests/localR2.test.ts`.)
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/localR2.test.ts`
 Expected: FAIL (`deleteLogsBeforeDate` does not exist on `LocalR2Bucket`).
 
-- [ ] **Step 3: Implement `DirectoryAwareR2Bucket` methods in `src/node/adapters/localR2.ts` and wire into `src/services/payloadLogger.ts`**
+- [x] **Step 3: Implement `DirectoryAwareR2Bucket` methods in `src/node/adapters/localR2.ts` and wire into `src/services/payloadLogger.ts`**
 
 1. In `src/types/index.ts`:
    ```ts
@@ -366,12 +366,12 @@ Expected: FAIL (`deleteLogsBeforeDate` does not exist on `LocalR2Bucket`).
      - When `bucket` is present, check `const dirBucket = bucket as DirectoryAwareR2Bucket;`.
      - If `typeof dirBucket.deleteLogsBeforeDate === 'function'`, await `dirBucket.deleteLogsBeforeDate(cutoffStr)` inside the `try { ... } catch` block instead of the `bucket.list` + `deleteR2Objects` loop.
 
-- [ ] **Step 4: Run test and full verification pipeline**
+- [x] **Step 4: Run test and full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` passes with 0 errors, `format:check` passes, and all 26 test suites pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/types/index.ts src/node/adapters/localR2.ts src/services/payloadLogger.ts tests/localR2.test.ts

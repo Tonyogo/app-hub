@@ -88,7 +88,7 @@ jobs:
             esac
 
             if [ ! -f "$DEPLOY_DIR/scripts/deploy.sh" ]; then
-              for CANDIDATE in "$HOME/app-hub" "/root/app-hub" "/home/ubuntu/app-hub" "/home/yogo/app-hub" "$(pwd)/app-hub" "$(pwd)"; do
+              for CANDIDATE in "$HOME/github/app-hub" "$HOME/app-hub" "/root/app-hub" "/home/ubuntu/app-hub" "/home/yogo/app-hub" "$(pwd)/app-hub" "$(pwd)"; do
                 if [ -f "$CANDIDATE/scripts/deploy.sh" ]; then
                   DEPLOY_DIR="$CANDIDATE"
                   break

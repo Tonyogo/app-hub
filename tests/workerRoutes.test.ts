@@ -968,7 +968,7 @@ describe('Worker Routes Integration', () => {
     cleanupSpy.mockRestore();
   });
 
-  it('applies unified preprocessing on Gemini /v1beta route (strips fingerprints, forwards tools untouched)', async () => {
+  it('applies unified preprocessing on Gemini /v1beta route (strips fingerprints, filters ignoredTools)', async () => {
     let sentGemBody: any = null;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
       sentGemBody = JSON.parse(String(init?.body));
@@ -1018,10 +1018,9 @@ describe('Worker Routes Integration', () => {
     expect(sentGemBody.systemInstruction).toEqual({
       parts: [{ text: 'Real system prompt' }],
     });
-    expect(sentGemBody.tools[0].functionDeclarations).toHaveLength(2);
-    expect(sentGemBody.tools[0].functionDeclarations[0].name).toBe('Artifact');
-    expect(sentGemBody.tools[0].functionDeclarations[1].name).toBe('Read');
-    expect(sentGemBody.tools[0].functionDeclarations[1].parameters).toEqual({
+    expect(sentGemBody.tools[0].functionDeclarations).toHaveLength(1);
+    expect(sentGemBody.tools[0].functionDeclarations[0].name).toBe('Read');
+    expect(sentGemBody.tools[0].functionDeclarations[0].parameters).toEqual({
       type: 'object',
       additionalProperties: false,
       properties: {

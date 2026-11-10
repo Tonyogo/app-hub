@@ -1,6 +1,5 @@
 import {
   ClaudeRequest,
-  ClaudeTool,
   NormalizedErrorResponse,
   RuntimeConfig,
   SchedulingStrategy,
@@ -141,10 +140,6 @@ export class DirectPreprocessor {
     return joined.length > 0 ? joined : null;
   }
 
-  public cleanClaudeTools(tools: ClaudeTool[]): ClaudeTool[] {
-    return tools || [];
-  }
-
   public preprocessClaudeDirectRequest(
     claudeBody: ClaudeRequest,
     config: RuntimeConfig,
@@ -235,6 +230,40 @@ export class DirectPreprocessor {
         directRequest.system = `${directRequest.system}\n\n${instruction}`;
       } else {
         directRequest.system = instruction;
+      }
+    }
+
+    if (
+      Array.isArray(directRequest.tools) &&
+      directRequest.tools.length > 0 &&
+      Array.isArray(config.ignoredTools) &&
+      config.ignoredTools.length > 0
+    ) {
+      const ignoredSet = new Set(
+        config.ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
+      );
+      if (ignoredSet.size > 0) {
+        const getToolName = (tool: unknown): string => {
+          if (!tool || typeof tool !== 'object') return '';
+          const rec = tool as { name?: unknown; function?: { name?: unknown } };
+          const rawName =
+            typeof rec.name === 'string'
+              ? rec.name
+              : typeof rec.function?.name === 'string'
+                ? rec.function.name
+                : '';
+          return rawName.trim().toLowerCase();
+        };
+
+        const hasIgnored = directRequest.tools.some((tool) => ignoredSet.has(getToolName(tool)));
+        if (hasIgnored) {
+          const filtered = directRequest.tools.filter((tool) => !ignoredSet.has(getToolName(tool)));
+          if (filtered.length === 0) {
+            delete directRequest.tools;
+          } else {
+            directRequest.tools = filtered;
+          }
+        }
       }
     }
 
@@ -344,6 +373,59 @@ export class DirectPreprocessor {
       };
     } else {
       delete modifiedBody.systemInstruction;
+    }
+
+    if (
+      Array.isArray(modifiedBody.tools) &&
+      modifiedBody.tools.length > 0 &&
+      Array.isArray(config.ignoredTools) &&
+      config.ignoredTools.length > 0
+    ) {
+      const ignoredSet = new Set(
+        config.ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
+      );
+      if (ignoredSet.size > 0) {
+        const rawTools = modifiedBody.tools as Array<Record<string, unknown>>;
+        const hasIgnored = rawTools.some((entry) => {
+          if (!entry || typeof entry !== 'object' || !Array.isArray(entry.functionDeclarations)) {
+            return false;
+          }
+          return (entry.functionDeclarations as Array<Record<string, unknown>>).some((decl) => {
+            const name = typeof decl?.name === 'string' ? decl.name.trim().toLowerCase() : '';
+            return Boolean(name && ignoredSet.has(name));
+          });
+        });
+
+        if (hasIgnored) {
+          const cleanedTools: Array<Record<string, unknown>> = [];
+          for (const rawTool of rawTools) {
+            if (!rawTool || typeof rawTool !== 'object') continue;
+            if (Array.isArray(rawTool.functionDeclarations)) {
+              const filteredDecls = (
+                rawTool.functionDeclarations as Array<Record<string, unknown>>
+              ).filter((decl) => {
+                if (!decl || typeof decl !== 'object') return false;
+                const name = typeof decl.name === 'string' ? decl.name.trim().toLowerCase() : '';
+                return !(name && ignoredSet.has(name));
+              });
+              const { functionDeclarations: _unused, ...otherKeys } = rawTool;
+              if (filteredDecls.length > 0) {
+                cleanedTools.push({ ...otherKeys, functionDeclarations: filteredDecls });
+              } else if (Object.keys(otherKeys).length > 0) {
+                cleanedTools.push(otherKeys);
+              }
+            } else {
+              cleanedTools.push(rawTool);
+            }
+          }
+
+          if (cleanedTools.length === 0) {
+            delete modifiedBody.tools;
+          } else {
+            modifiedBody.tools = cleanedTools;
+          }
+        }
+      }
     }
 
     return {

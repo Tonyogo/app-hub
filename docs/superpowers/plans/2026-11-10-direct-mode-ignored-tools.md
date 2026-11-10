@@ -43,7 +43,7 @@
 - Consumes: `RuntimeConfig`, `ClaudeRequest`, `ClaudeTool` from `src/types/index.ts`
 - Produces: Copy-on-Write `ignoredTools` filtering in `DirectPreprocessor.preprocessClaudeDirectRequest` and `DirectPreprocessor.preprocessGeminiDirectRequest`.
 
-- [ ] **Step 1: Update `tests/directPreprocessor.test.ts` to assert `ignoredTools` filtering and Copy-on-Write reference preservation**
+- [x] **Step 1: Update `tests/directPreprocessor.test.ts` to assert `ignoredTools` filtering and Copy-on-Write reference preservation**
 
 In `tests/directPreprocessor.test.ts`:
 1. In test 1 (`'resolves model mappings, converts -high to output_config.effort=high, cleans system fingerprints, and strips empty system'`), where `IGNORED_TOOLS: 'Artifact,ArtifactCheck'` and `body.tools` has `Artifact` and `Bash`, assert:
@@ -56,12 +56,12 @@ In `tests/directPreprocessor.test.ts`:
    - When `IGNORED_TOOLS` does not match any tool in the request (e.g. `IGNORED_TOOLS: 'NonExistentTool'`), assert `claudeRes2.directRequest.tools === claudeTools` and `geminiRes2.modifiedBody.tools === geminiTools`.
 3. In `'applies top-level preprocessing to Gemini direct requests...'` (where `IGNORED_TOOLS: 'Artifact'`), assert `Artifact` is filtered out of `res.modifiedBody.tools[0].functionDeclarations` while `AskUserQuestion` stays untouched.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/directPreprocessor.test.ts`
 Expected: FAIL because `DirectPreprocessor` currently does not filter `ignoredTools`.
 
-- [ ] **Step 3: Implement Copy-on-Write `ignoredTools` filtering in `src/services/directPreprocessor.ts`**
+- [x] **Step 3: Implement Copy-on-Write `ignoredTools` filtering in `src/services/directPreprocessor.ts`**
 
 1. In `preprocessClaudeDirectRequest` (before `return`):
    ```ts
@@ -155,12 +155,12 @@ Expected: FAIL because `DirectPreprocessor` currently does not filter `ignoredTo
    }
    ```
 
-- [ ] **Step 4: Format and run full verification pipeline**
+- [x] **Step 4: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` passes with 0 errors, `format:check` passes, and all 27 test suites pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/services/directPreprocessor.ts tests/directPreprocessor.test.ts

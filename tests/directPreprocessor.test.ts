@@ -48,7 +48,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.directRequest.output_config).toEqual({ effort: 'high' });
     expect(res.directRequest.system).toBeUndefined();
     expect(res.directRequest.messages).toBe(body.messages);
-    expect(res.directRequest.tools).toBe(body.tools);
+    expect(res.directRequest.tools).toEqual([{ name: 'Bash', input_schema: { type: 'object' } }]);
     expect(res.strategy).toBe('weighted');
   });
 
@@ -155,7 +155,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(headers['x-goog-api-key']).toBe('AIzaSecret');
   });
 
-  it('preserves tools untouched by reference in preprocessClaudeDirectRequest and preprocessGeminiDirectRequest even when ignoredTools or AskUserQuestion are present', async () => {
+  it('filters matching ignoredTools in Claude and Gemini direct requests while preserving untouched tool schemas and references when no tool matches', async () => {
     const cfg = await configManager.getConfig({
       IGNORED_TOOLS: 'Artifact',
     });
@@ -176,7 +176,8 @@ describe('DirectPreprocessor & RequestHelper', () => {
       tools: claudeTools,
     };
     const claudeRes = directPreprocessor.preprocessClaudeDirectRequest(claudeBody as any, cfg);
-    expect(claudeRes.directRequest.tools).toBe(claudeTools);
+    expect(claudeRes.directRequest.tools).toEqual([claudeTools[0]]);
+    expect(claudeRes.directRequest.tools![0]).toBe(claudeTools[0]);
 
     const geminiTools = [
       {
@@ -202,7 +203,75 @@ describe('DirectPreprocessor & RequestHelper', () => {
       geminiBody,
       cfg
     );
-    expect(geminiRes.modifiedBody.tools).toBe(geminiTools);
+    expect(geminiRes.modifiedBody.tools).toEqual([
+      {
+        functionDeclarations: [geminiTools[0].functionDeclarations[0]],
+      },
+    ]);
+    expect(geminiRes.modifiedBody.tools[0].functionDeclarations[0]).toBe(
+      geminiTools[0].functionDeclarations[0]
+    );
+
+    // Complete removal when all tools match ignoredTools
+    const claudeAllIgnored = directPreprocessor.preprocessClaudeDirectRequest(
+      {
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'Hi' }],
+        tools: [{ name: 'Artifact', input_schema: { type: 'object' } }],
+      },
+      cfg
+    );
+    expect(claudeAllIgnored.directRequest.tools).toBeUndefined();
+    expect('tools' in claudeAllIgnored.directRequest).toBe(false);
+
+    const geminiAllIgnored = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+        tools: [
+          {
+            functionDeclarations: [{ name: 'Artifact', parameters: { type: 'object' } }],
+          },
+        ],
+      },
+      cfg
+    );
+    expect(geminiAllIgnored.modifiedBody.tools).toBeUndefined();
+    expect('tools' in geminiAllIgnored.modifiedBody).toBe(false);
+
+    // Preserving non-functionDeclaration Gemini tool entries when functionDeclarations entry dropped
+    const geminiMixed = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+        tools: [
+          {
+            functionDeclarations: [{ name: 'Artifact', parameters: { type: 'object' } }],
+          },
+          { codeExecution: {} },
+        ],
+      },
+      cfg
+    );
+    expect(geminiMixed.modifiedBody.tools).toEqual([{ codeExecution: {} }]);
+
+    // Copy-on-Write reference preservation when no tool matches
+    configManager.resetMemoryCache();
+    const cfgNonExistent = await configManager.getConfig({
+      IGNORED_TOOLS: 'NonExistentTool',
+    });
+    const claudeRes2 = directPreprocessor.preprocessClaudeDirectRequest(
+      claudeBody as any,
+      cfgNonExistent
+    );
+    expect(claudeRes2.directRequest.tools).toBe(claudeTools);
+
+    const geminiRes2 = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      geminiBody,
+      cfgNonExistent
+    );
+    expect(geminiRes2.modifiedBody.tools).toBe(geminiTools);
   });
 
   it('rewrites Claude target model to countTokensModel when isCountTokens is true', async () => {
@@ -374,7 +443,18 @@ describe('DirectPreprocessor & RequestHelper', () => {
       thinkingBudget: 24576,
     });
     expect(res.modifiedBody.contents).toBe(rawGemBody.contents);
-    expect(res.modifiedBody.tools).toBe(rawGemBody.tools);
+    const expectedDeclaration = (
+      rawGemBody.tools[0] as {
+        functionDeclarations: Array<Record<string, unknown>>;
+      }
+    ).functionDeclarations[1];
+    expect(res.modifiedBody.tools).toEqual([
+      {
+        functionDeclarations: [expectedDeclaration],
+      },
+      { googleSearch: {} },
+    ]);
+    expect(res.modifiedBody.tools[0].functionDeclarations[0]).toBe(expectedDeclaration);
   });
 
   it('preserves explicit client output_config.effort when target model does not have -high suffix', async () => {

@@ -20,7 +20,8 @@
     "dev": "wrangler dev",
     "build:ui": "npm --prefix ui install && cd ui && npm run build",
     "build": "npm run build:ui && npm run typecheck",
-    "deploy": "npm run build && npm start",
+    "start:build": "npm run build && npm start",
+    "deploy": "bash scripts/deploy.sh",
     "deploy:cf": "npm run build && wrangler deploy"
   },
   "dependencies": {

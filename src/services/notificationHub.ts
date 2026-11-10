@@ -1,4 +1,5 @@
 import { AdminNotification, Env, NotificationType } from '../types';
+import { isLocalSingleProcessEnv } from '../utils/requestHelper';
 
 export const MAX_STORED_NOTIFICATIONS = 50;
 export const KV_NOTIFICATIONS_KEY = 'admin_notifications';
@@ -64,12 +65,14 @@ export class NotificationHub {
   private subscribers = new Set<(notification: AdminNotification) => void>();
   private memoryBuffer: AdminNotification[] = [];
   private kvCache: { timestamp: number; notifications: AdminNotification[] } | null = null;
+  private lastKvRef: unknown = null;
   private readonly KV_CACHE_TTL_MS = 1500;
 
   resetForTests(): void {
     this.subscribers.clear();
     this.memoryBuffer = [];
     this.kvCache = null;
+    this.lastKvRef = null;
   }
 
   async publish(env: Env | undefined, notification: AdminNotification): Promise<AdminNotification> {
@@ -88,18 +91,20 @@ export class NotificationHub {
       }
     }
 
-    // 3. Invalidate KV cache
-    this.kvCache = null;
-
-    // 4. Persist to CONFIG_KV if bound
+    // 3. Persist to CONFIG_KV if bound
     if (env?.CONFIG_KV) {
       try {
+        const isLocal = isLocalSingleProcessEnv(env);
         let existing: AdminNotification[] = [];
-        const raw = await env.CONFIG_KV.get(KV_NOTIFICATIONS_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            existing = parsed;
+        if (isLocal && this.kvCache && this.lastKvRef === env.CONFIG_KV) {
+          existing = this.kvCache.notifications;
+        } else {
+          const raw = await env.CONFIG_KV.get(KV_NOTIFICATIONS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              existing = parsed;
+            }
           }
         }
 
@@ -121,10 +126,14 @@ export class NotificationHub {
           .slice(-MAX_STORED_NOTIFICATIONS);
 
         await env.CONFIG_KV.put(KV_NOTIFICATIONS_KEY, JSON.stringify(merged));
+        this.lastKvRef = env.CONFIG_KV;
         this.kvCache = { timestamp: Date.now(), notifications: merged };
       } catch (err) {
         console.warn('Failed to persist admin notification to CONFIG_KV:', err);
       }
+    } else {
+      this.kvCache = null;
+      this.lastKvRef = null;
     }
 
     return notification;
@@ -134,11 +143,17 @@ export class NotificationHub {
     let kvItems: AdminNotification[] = [];
     if (env?.CONFIG_KV) {
       const now = Date.now();
-      if (this.kvCache && now - this.kvCache.timestamp < this.KV_CACHE_TTL_MS) {
+      const isLocal = isLocalSingleProcessEnv(env);
+      if (
+        this.kvCache &&
+        this.lastKvRef === env.CONFIG_KV &&
+        (isLocal || now - this.kvCache.timestamp < this.KV_CACHE_TTL_MS)
+      ) {
         kvItems = this.kvCache.notifications;
       } else {
         try {
           const raw = await env.CONFIG_KV.get(KV_NOTIFICATIONS_KEY);
+          this.lastKvRef = env.CONFIG_KV;
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
@@ -188,6 +203,7 @@ export class NotificationHub {
 
     this.memoryBuffer = this.memoryBuffer.filter((n) => n.id !== id);
     const sortedRemaining = remainingItems.sort((a, b) => a.timestamp - b.timestamp);
+    this.lastKvRef = env?.CONFIG_KV ?? null;
     this.kvCache = { timestamp: Date.now(), notifications: sortedRemaining };
 
     if (env?.CONFIG_KV) {
@@ -206,6 +222,7 @@ export class NotificationHub {
 
   async clearAll(env: Env | undefined): Promise<void> {
     this.memoryBuffer = [];
+    this.lastKvRef = env?.CONFIG_KV ?? null;
     this.kvCache = { timestamp: Date.now(), notifications: [] };
     if (env?.CONFIG_KV) {
       try {
@@ -317,29 +334,31 @@ export class NotificationHub {
         });
 
         // Periodic KV poll for cross-isolate notification propagation
-        const pollInterval = Math.max(20, options?.pollIntervalMs ?? 2500);
-        pollTimer = setInterval(async () => {
-          if (isClosed) return;
-          try {
-            const recent = await this.listSince(env, lastSeenTimestamp);
+        if (!isLocalSingleProcessEnv(env) || options?.pollIntervalMs !== undefined) {
+          const pollInterval = Math.max(20, options?.pollIntervalMs ?? 2500);
+          pollTimer = setInterval(async () => {
             if (isClosed) return;
-            for (const item of recent) {
-              if (!seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                if (seenIds.size > 200) {
-                  const first = seenIds.values().next().value;
-                  if (first !== undefined) seenIds.delete(first);
+            try {
+              const recent = await this.listSince(env, lastSeenTimestamp);
+              if (isClosed) return;
+              for (const item of recent) {
+                if (!seenIds.has(item.id)) {
+                  seenIds.add(item.id);
+                  if (seenIds.size > 200) {
+                    const first = seenIds.values().next().value;
+                    if (first !== undefined) seenIds.delete(first);
+                  }
+                  if (item.timestamp > lastSeenTimestamp) {
+                    lastSeenTimestamp = item.timestamp;
+                  }
+                  controller.enqueue(encoder.encode(formatSseNotificationEvent(item)));
                 }
-                if (item.timestamp > lastSeenTimestamp) {
-                  lastSeenTimestamp = item.timestamp;
-                }
-                controller.enqueue(encoder.encode(formatSseNotificationEvent(item)));
               }
+            } catch {
+              // Ignore transient KV read failure in poll loop
             }
-          } catch {
-            // Ignore transient KV read failure in poll loop
-          }
-        }, pollInterval);
+          }, pollInterval);
+        }
 
         // Keep-alive heartbeat
         const heartbeatInterval = Math.max(500, options?.heartbeatIntervalMs ?? 15000);

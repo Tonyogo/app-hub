@@ -306,4 +306,56 @@ describe('NotificationHub service', () => {
     const afterClearBody = (await afterClearRes.json()) as { notifications: unknown[] };
     expect(afterClearBody.notifications).toEqual([]);
   });
+
+  it('disables periodic KV polling and uses write-through memory cache in local single-process mode', async () => {
+    const kvStore = new Map<string, string>();
+    let kvGetCount = 0;
+    const localEnv: Env = {
+      CF_VERSION_METADATA: { id: 'local-node', tag: 'local', timestamp: '2026-11-10T00:00:00Z' },
+      CONFIG_KV: {
+        get: async (k: string) => {
+          kvGetCount++;
+          return kvStore.get(k) ?? null;
+        },
+        put: async (k: string, v: string) => {
+          kvStore.set(k, v);
+        },
+        delete: async (k: string) => {
+          kvStore.delete(k);
+        },
+      } as unknown as KVNamespace,
+    };
+
+    // Initial load reads from KV once
+    const initial = await notificationHub.listAll(localEnv);
+    expect(initial).toEqual([]);
+    expect(kvGetCount).toBe(1);
+
+    // Publish updates memory cache and writes through to KV without re-reading KV
+    const built = validateAndBuildNotification({ message: 'Local instant push' }, 3000);
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      await notificationHub.publish(localEnv, built.notification);
+    }
+    expect(kvGetCount).toBe(1);
+
+    // Subsequent listAll hits memory cache even without waiting for TTL
+    const listed = await notificationHub.listAll(localEnv);
+    expect(listed).toHaveLength(1);
+    expect(kvGetCount).toBe(1);
+
+    // SSE stream in local mode does not start a background KV polling loop
+    const abortController = new AbortController();
+    const stream = notificationHub.createSseStream(localEnv, {
+      since: 2000,
+      signal: abortController.signal,
+    });
+    const reader = stream.getReader();
+    await reader.read(); // ': connected'
+    await reader.read(); // initial notification > 2000
+    expect(kvGetCount).toBe(1);
+
+    abortController.abort();
+    await reader.cancel();
+  });
 });

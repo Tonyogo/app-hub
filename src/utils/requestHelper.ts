@@ -66,13 +66,17 @@ export function scheduleBackgroundTask(c: any, task: Promise<any>): void {
   }
 }
 
+export function isLocalSingleProcessEnv(env?: Env): boolean {
+  return env?.CF_VERSION_METADATA?.id === 'local-node' || env?.CF_VERSION_METADATA?.tag === 'local';
+}
+
 export function shouldCaptureResponsePayload(env?: Env): boolean {
   if (env?.ENABLE_RESPONSE_LOGS !== undefined) {
     const val = env.ENABLE_RESPONSE_LOGS.trim().toLowerCase();
     return val === 'true' || val === '1' || val === 'yes';
   }
   // Local standalone node server default: true (unlimited CPU)
-  if (env?.CF_VERSION_METADATA?.id === 'local-node' || env?.CF_VERSION_METADATA?.tag === 'local') {
+  if (isLocalSingleProcessEnv(env)) {
     return true;
   }
   // Cloudflare Worker edge default: false (to avoid CPU time limits on free/standard workers)

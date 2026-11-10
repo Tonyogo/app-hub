@@ -53,7 +53,7 @@ Referring to the established deployment architecture in `gt-hub` and `gemini-pro
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ Target Deployment Host (Node.js + PM2 + gt agent)                        │
 │  1. Load shell profiles (~/.nvm/nvm.sh, ~/.bashrc, ~/.profile)           │
-│  2. Resolve DEPLOY_DIR (default ~/app-hub, with candidate path probing)  │
+│  2. Resolve DEPLOY_DIR (strict DEPLOY_PATH validation without heuristic probing) │
 │  3. Run: npm run deploy -> bash scripts/deploy.sh                        │
 │     ├── [1/5] git fetch origin main --tags -f && git reset --hard        │
 │     ├── [2/5] Incremental npm install (root & ui, keeping native scripts)│
@@ -84,16 +84,10 @@ Referring to the established deployment architecture in `gt-hub` and `gemini-pro
   1. Checkout repository (`actions/checkout@v4`) and set up Node.js 20 (`actions/setup-node@v4`).
   2. Validate `GT_SERVER`, `GT_KEY`, and `DEPLOY_PATH` are non-empty; fail fast with `::error::` annotation if missing.
   3. Download `gt` CLI to `./gt.js` from `${GT_SERVER%/}/gt` using `curl -fsSL`, verifying the file contains `gt (Gemini Terminal)`. If download or verification fails, fallback to `https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js`.
-  4. Invoke `node ./gt.js exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '...'`:
+  4. Invoke `node ./gt.cjs exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '...'`:
      - Source user environment profiles (`$HOME/.nvm/nvm.sh`, `$HOME/.bashrc`, `$HOME/.profile`).
      - Expand leading `~` in `DEPLOY_PATH`.
-     - If `$DEPLOY_DIR/scripts/deploy.sh` is not found at `DEPLOY_PATH`, probe candidate directories in order:
-       - `$HOME/app-hub`
-       - `/root/app-hub`
-       - `/home/ubuntu/app-hub`
-       - `/home/yogo/app-hub`
-       - `$(pwd)/app-hub`
-       - `$(pwd)`
+     - Strictly validate that `$DEPLOY_DIR` exists and `$DEPLOY_DIR/scripts/deploy.sh` is present; fail immediately with explicit error if either does not exist (no heuristic probing).
      - Verify `npm` is available in `PATH`, `cd "$DEPLOY_DIR"`, and execute `npm run deploy`.
 
 ---

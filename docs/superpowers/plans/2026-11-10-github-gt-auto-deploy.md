@@ -188,8 +188,8 @@ Create `.github/workflows/deploy.yml` per Spec §4.1:
 - Trigger on `push.branches: [main]` and `workflow_dispatch`.
 - Set `concurrency: { group: deploy, cancel-in-progress: false }`.
 - Validate `GT_SERVER`, `GT_KEY`, and `DEPLOY_PATH`.
-- Download `gt.js` from `${GT_SERVER%/}/gt` with `gt (Gemini Terminal)` signature check, falling back to `https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js`.
-- Run `node ./gt.js exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '...'` with shell profile loading, tilde expansion, candidate directory probing (`$HOME/app-hub`, `/root/app-hub`, `/home/ubuntu/app-hub`, `/home/yogo/app-hub`, `$(pwd)/app-hub`, `$(pwd)`), and `npm run deploy`.
+- Download `gt.cjs` from `${GT_SERVER%/}/gt` with `gt (Gemini Terminal)` signature check, falling back to `https://raw.githubusercontent.com/Tonyogo/gt-hub/main/dist/gt.js`.
+- Run `node ./gt.cjs exec --poll --verbose -e DEPLOY_PATH="$DEPLOY_PATH" "$TARGET_HOST" bash -c '...'` with shell profile loading, tilde expansion, strict DEPLOY_PATH existence validation (no guessing/candidate probing), and `npm run deploy`.
 
 - [x] **Step 4: Run full check suite (`npm run check`)**
 

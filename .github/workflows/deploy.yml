@@ -87,17 +87,13 @@ jobs:
               "~"*) DEPLOY_DIR="$HOME${DEPLOY_DIR#"~"}" ;;
             esac
 
-            if [ ! -f "$DEPLOY_DIR/scripts/deploy.sh" ]; then
-              for CANDIDATE in "$HOME/github/app-hub" "$HOME/app-hub" "/root/app-hub" "/home/ubuntu/app-hub" "/home/yogo/app-hub" "$(pwd)/app-hub" "$(pwd)"; do
-                if [ -f "$CANDIDATE/scripts/deploy.sh" ]; then
-                  DEPLOY_DIR="$CANDIDATE"
-                  break
-                fi
-              done
+            if [ ! -d "$DEPLOY_DIR" ]; then
+              echo "Error: DEPLOY_PATH directory does not exist: $DEPLOY_DIR" >&2
+              exit 1
             fi
 
             if [ ! -f "$DEPLOY_DIR/scripts/deploy.sh" ]; then
-              echo "Error: deploy.sh not found at DEPLOY_PATH: $DEPLOY_DIR" >&2
+              echo "Error: scripts/deploy.sh not found in DEPLOY_PATH: $DEPLOY_DIR" >&2
               exit 1
             fi
 

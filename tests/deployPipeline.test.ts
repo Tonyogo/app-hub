@@ -87,6 +87,8 @@ describe('Local Automated Deployment Pipeline', () => {
     expect(content).toContain('node ./gt.cjs exec');
     expect(content).toContain('--poll');
     expect(content).toContain('npm run deploy');
+    expect(content).not.toContain('CANDIDATE');
+    expect(content).toContain('DEPLOY_PATH directory does not exist');
 
     const remoteBlockMatch = content.match(/bash -c '([\s\S]*?)'/);
     expect(remoteBlockMatch).not.toBeNull();

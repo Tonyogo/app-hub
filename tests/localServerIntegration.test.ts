@@ -9,6 +9,10 @@ import { startScheduledLogCleanup } from '../src/node/server';
 import { configManager } from '../src/config/configManager';
 import { payloadLogger } from '../src/services/payloadLogger';
 import { shouldCaptureResponsePayload } from '../src/utils/requestHelper';
+import {
+  getTransactionRecorder,
+  localTransactionRecorder,
+} from '../src/services/transactionRecorder';
 
 describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
   let tmpDir: string;
@@ -158,6 +162,8 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
     // 1. Local environment defaults to true
     const localHandle = createLocalEnv({ dataDir, staticDir });
     expect(shouldCaptureResponsePayload(localHandle.env)).toBe(true);
+    expect(localHandle.env.TRANSACTION_RECORDER).toBeDefined();
+    expect(getTransactionRecorder(localHandle.env)).toBe(localTransactionRecorder);
 
     // 2. Local environment with ENABLE_RESPONSE_LOGS="false" overrides to false
     expect(

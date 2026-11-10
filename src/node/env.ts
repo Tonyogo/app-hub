@@ -6,6 +6,11 @@ import { LocalD1Database } from './adapters/localD1';
 import { LocalKVNamespace } from './adapters/localKV';
 import { LocalR2Bucket } from './adapters/localR2';
 import { LocalAssets } from './adapters/localAssets';
+import {
+  localTransactionRecorder,
+  workerTransactionRecorder,
+} from '../services/transactionRecorder';
+import { shouldCaptureResponsePayload } from '../utils/requestHelper';
 
 export interface LocalEnvOptions {
   dataDir?: string;
@@ -103,6 +108,11 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
     STORAGE_BUCKET: localR2.asR2Bucket(),
     CONFIG_KV: localKV.asKVNamespace(),
     ASSETS: localAssets.asAssetsBinding(),
+    TRANSACTION_RECORDER:
+      mergedEnv.ENABLE_RESPONSE_LOGS !== undefined &&
+      !shouldCaptureResponsePayload({ ENABLE_RESPONSE_LOGS: mergedEnv.ENABLE_RESPONSE_LOGS })
+        ? workerTransactionRecorder
+        : localTransactionRecorder,
     CF_VERSION_METADATA: {
       id: 'local-node',
       tag: 'local',

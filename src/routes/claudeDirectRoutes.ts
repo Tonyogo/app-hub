@@ -4,7 +4,7 @@ import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
 import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
-import { payloadLogger } from '../services/payloadLogger';
+import { payloadLogger, collectSseStreamJsonPayload } from '../services/payloadLogger';
 import {
   buildDirectClaudeHeaders,
   buildDirectGeminiHeaders,
@@ -16,6 +16,7 @@ import {
   maskApiKey,
   rewriteClaudeModelInRawJson,
   scheduleBackgroundTask,
+  shouldCaptureResponsePayload,
 } from '../utils/requestHelper';
 import {
   geminiProxyConverter,
@@ -275,8 +276,148 @@ claudeDirectRoutes.post('/messages', async (c) => {
         ? null
         : directRequest;
 
+    const captureResponse = shouldCaptureResponsePayload(c.env);
+
     if (isStreamResponse && upstreamRes.body) {
       if (config.enableTransactionLogs !== false) {
+        if (captureResponse) {
+          if (isProxyMode) {
+            const capturedEvents: unknown[] = [];
+            const transformStream = createGeminiToClaudeSseTransformStream(
+              originalModel || cleanModelName,
+              {
+                onEvent: (ev) => {
+                  if (capturedEvents.length < 2000) {
+                    capturedEvents.push(ev);
+                  }
+                },
+              }
+            );
+
+            const transformedStream = upstreamRes.body.pipeThrough(transformStream);
+            const reader = transformedStream.getReader();
+
+            let finishResolved = false;
+            let resolveFinished: () => void;
+            const streamFinishedPromise = new Promise<void>((resolve) => {
+              resolveFinished = () => {
+                if (!finishResolved) {
+                  finishResolved = true;
+                  resolve();
+                }
+              };
+            });
+
+            if (c.req.raw.signal) {
+              if (c.req.raw.signal.aborted) {
+                resolveFinished!();
+              } else {
+                c.req.raw.signal.addEventListener('abort', () => resolveFinished!(), {
+                  once: true,
+                });
+              }
+            }
+
+            const clientStream = new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                try {
+                  const { done, value } = await reader.read();
+                  if (done) {
+                    resolveFinished!();
+                    controller.close();
+                  } else {
+                    controller.enqueue(value);
+                  }
+                } catch (err) {
+                  resolveFinished!();
+                  controller.error(err);
+                }
+              },
+              async cancel(reason) {
+                resolveFinished!();
+                return reader.cancel(reason);
+              },
+            });
+
+            const logTask = (async () => {
+              try {
+                await streamFinishedPromise;
+                const duration = Date.now() - startTime;
+                await payloadLogger.saveTransaction(c.env, {
+                  transactionId,
+                  protocol: 'claude',
+                  originalModel,
+                  targetModel: cleanModelName,
+                  serverName: selection.server.name || null,
+                  clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+                  clientRequestSerialized: rawBodyText,
+                  upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
+                  upstreamRequestSerialized: requestBodyString,
+                  response: capturedEvents,
+                  durationMs: duration,
+                  reqPath: '/v1/messages',
+                  method: 'POST',
+                  status: upstreamRes.status,
+                  isStream: true,
+                  account,
+                  serverIndex: selection.serverIndex,
+                  timeZone: config.timeZone,
+                  retentionDays: config.logRetentionDays,
+                });
+              } catch (err) {
+                console.error('[PayloadLogger] error logging claude proxy stream:', err);
+              }
+            })();
+            scheduleBackgroundTask(c, logTask);
+
+            return new Response(clientStream, {
+              status: upstreamRes.status,
+              headers: resHeaders,
+            });
+          }
+
+          // Direct / passthrough stream with response capture
+          const [clientStream, logStream] = upstreamRes.body.tee();
+          const logTask = (async () => {
+            try {
+              const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+                signal: c.req.raw.signal,
+              });
+              const duration = Date.now() - startTime;
+              await payloadLogger.saveTransaction(c.env, {
+                transactionId,
+                protocol: 'claude',
+                originalModel,
+                targetModel: cleanModelName,
+                serverName: selection.server.name || null,
+                clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+                clientRequestSerialized: rawBodyText,
+                upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
+                upstreamRequestSerialized: requestBodyString,
+                responseSerialized,
+                durationMs: duration,
+                reqPath: '/v1/messages',
+                method: 'POST',
+                status: upstreamRes.status,
+                isStream: true,
+                account,
+                serverIndex: selection.serverIndex,
+                timeZone: config.timeZone,
+                retentionDays: config.logRetentionDays,
+              });
+            } catch (err) {
+              console.error('[PayloadLogger] error logging claude direct stream:', err);
+            }
+          })();
+          scheduleBackgroundTask(c, logTask);
+
+          return new Response(clientStream, {
+            status: upstreamRes.status,
+            headers: resHeaders,
+          });
+        }
+
+        // Lightweight logging without response capture
         const duration = Date.now() - startTime;
         scheduleBackgroundTask(
           c,
@@ -338,7 +479,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
             clientRequestSerialized: rawBodyText,
             upstreamRequest: effectiveUpstreamReq,
             upstreamRequestSerialized: requestBodyString,
-            response: null,
+            response: captureResponse ? claudeRes : null,
             durationMs: duration,
             reqPath: '/v1/messages',
             method: 'POST',
@@ -356,6 +497,16 @@ claudeDirectRoutes.post('/messages', async (c) => {
     }
 
     // Direct / passthrough mode non-streaming response
+    let directResBody: string | null = null;
+    if (config.enableTransactionLogs !== false && captureResponse && upstreamRes.body) {
+      try {
+        const resClone = upstreamRes.clone();
+        directResBody = await resClone.text();
+      } catch {
+        directResBody = null;
+      }
+    }
+
     if (config.enableTransactionLogs !== false) {
       const duration = Date.now() - startTime;
       scheduleBackgroundTask(
@@ -370,7 +521,8 @@ claudeDirectRoutes.post('/messages', async (c) => {
           clientRequestSerialized: rawBodyText,
           upstreamRequest: isPassthroughMode ? null : effectiveUpstreamReq,
           upstreamRequestSerialized: requestBodyString,
-          response: null,
+          responseSerialized: directResBody,
+          response: directResBody ? undefined : null,
           durationMs: duration,
           reqPath: '/v1/messages',
           method: 'POST',

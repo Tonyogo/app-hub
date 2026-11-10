@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -8,6 +8,7 @@ import { LocalExecutionContext } from '../src/node/context';
 import { startScheduledLogCleanup } from '../src/node/server';
 import { configManager } from '../src/config/configManager';
 import { payloadLogger } from '../src/services/payloadLogger';
+import { shouldCaptureResponsePayload } from '../src/utils/requestHelper';
 
 describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
   let tmpDir: string;
@@ -151,5 +152,161 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
     stopCleanup();
 
     handle.close();
+  });
+
+  it('determines response capture policy via shouldCaptureResponsePayload', () => {
+    // 1. Local environment defaults to true
+    const localHandle = createLocalEnv({ dataDir, staticDir });
+    expect(shouldCaptureResponsePayload(localHandle.env)).toBe(true);
+
+    // 2. Local environment with ENABLE_RESPONSE_LOGS="false" overrides to false
+    expect(
+      shouldCaptureResponsePayload({
+        ...localHandle.env,
+        ENABLE_RESPONSE_LOGS: 'false',
+      })
+    ).toBe(false);
+
+    // 3. Cloudflare Worker environment defaults to false
+    const workerEnv = { ...localHandle.env, CF_VERSION_METADATA: undefined };
+    expect(shouldCaptureResponsePayload(workerEnv)).toBe(false);
+
+    // 4. Cloudflare Worker environment with ENABLE_RESPONSE_LOGS="true" overrides to true
+    expect(
+      shouldCaptureResponsePayload({
+        ...workerEnv,
+        ENABLE_RESPONSE_LOGS: 'true',
+      })
+    ).toBe(true);
+
+    localHandle.close();
+  });
+
+  it('captures full response payload in local mode for streaming and non-streaming requests', async () => {
+    const handle = createLocalEnv({
+      dataDir,
+      staticDir,
+      envVars: {
+        ADMIN_SECRET_KEY: 'local-admin',
+        GEMINI_BASE_URL: 'https://local-upstream.example.com#type=proxy',
+      },
+    });
+    const ctx = new LocalExecutionContext();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const urlStr = String(input);
+      if (urlStr.includes(':streamGenerateContent')) {
+        const sseBody = [
+          'data: {"candidates":[{"content":{"parts":[{"text":"Local stream answer"}]}}],"usageMetadata":{"candidatesTokenCount":4}}\n\n',
+          'data: [DONE]\n\n',
+        ].join('');
+        return new Response(sseBody, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: 'Local non-stream answer' }],
+              },
+            },
+          ],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        }
+      );
+    });
+
+    try {
+      // 1. Streaming Claude request in local mode -> response must be captured
+      const streamRes = await app.fetch(
+        new Request('http://localhost/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            stream: true,
+            messages: [{ role: 'user', content: 'hello' }],
+          }),
+        }),
+        handle.env,
+        ctx
+      );
+      expect(streamRes.status).toBe(200);
+      const streamText = await streamRes.text();
+      expect(streamText).toContain('Local stream answer');
+
+      // 2. Non-streaming Claude request in local mode -> response must be captured
+      const nonStreamRes = await app.fetch(
+        new Request('http://localhost/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            stream: false,
+            messages: [{ role: 'user', content: 'hello again' }],
+          }),
+        }),
+        handle.env,
+        ctx
+      );
+      expect(nonStreamRes.status).toBe(200);
+
+      // 3. Streaming Gemini route in local mode -> response must be captured
+      const geminiStreamRes = await app.fetch(
+        new Request('http://localhost/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'ai-key' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'gemini stream test' }] }],
+          }),
+        }),
+        handle.env,
+        ctx
+      );
+      expect(geminiStreamRes.status).toBe(200);
+
+      // Drain all background log tasks
+      await ctx.drain(2000);
+
+      // Inspect logs in SQLite / R2
+      const logsRes = await app.fetch(
+        new Request('http://localhost/api/admin/logs?page=1&limit=10', {
+          headers: { 'x-admin-key': 'local-admin' },
+        }),
+        handle.env,
+        ctx
+      );
+      expect(logsRes.status).toBe(200);
+      const logsBody = (await logsRes.json()) as {
+        total: number;
+        logs: Array<{ date: string; hour: string; filename: string; isStream: boolean }>;
+      };
+      expect(logsBody.total).toBe(3);
+
+      for (const logItem of logsBody.logs) {
+        const detailRes = await app.fetch(
+          new Request(
+            `http://localhost/api/admin/logs/${logItem.date}/${logItem.hour}/${logItem.filename}`,
+            { headers: { 'x-admin-key': 'local-admin' } }
+          ),
+          handle.env,
+          ctx
+        );
+        expect(detailRes.status).toBe(200);
+        const detail = (await detailRes.json()) as { response: unknown };
+        expect(detail.response).not.toBeNull();
+      }
+    } finally {
+      fetchSpy.mockRestore();
+      handle.close();
+    }
   });
 });

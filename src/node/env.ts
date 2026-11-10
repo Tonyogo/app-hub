@@ -96,6 +96,7 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
     COUNT_TOKENS_MODEL: mergedEnv.COUNT_TOKENS_MODEL,
     TIME_ZONE: mergedEnv.TIME_ZONE,
     ENABLE_TRANSACTION_LOGS: mergedEnv.ENABLE_TRANSACTION_LOGS,
+    ENABLE_RESPONSE_LOGS: mergedEnv.ENABLE_RESPONSE_LOGS,
     LOG_RETENTION_DAYS: mergedEnv.LOG_RETENTION_DAYS,
     DB: localD1.asD1Database(),
     LOGS_DB: localD1.asD1Database(),

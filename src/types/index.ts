@@ -190,6 +190,7 @@ export interface Env {
   COUNT_TOKENS_MODEL?: string;
   TIME_ZONE?: string;
   ENABLE_TRANSACTION_LOGS?: string;
+  ENABLE_RESPONSE_LOGS?: string;
   LOG_RETENTION_DAYS?: string;
   DB?: D1Database;
   LOGS_DB?: D1Database;

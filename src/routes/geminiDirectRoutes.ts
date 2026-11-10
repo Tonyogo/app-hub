@@ -4,7 +4,7 @@ import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
 import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
-import { payloadLogger } from '../services/payloadLogger';
+import { payloadLogger, collectSseStreamJsonPayload } from '../services/payloadLogger';
 import {
   buildDirectGeminiHeaders,
   createCombinedAbortSignal,
@@ -13,6 +13,7 @@ import {
   extractTimeoutMs,
   maskApiKey,
   scheduleBackgroundTask,
+  shouldCaptureResponsePayload,
   stripKeyQueryParam,
 } from '../utils/requestHelper';
 
@@ -178,7 +179,96 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       Boolean(upstreamRes.body) &&
       (isSseContentType || (isStreamRequest && !isNonStreamErrorOrJson));
 
+    const captureResponse = shouldCaptureResponsePayload(c.env);
+
     if (config.enableTransactionLogs !== false) {
+      if (captureResponse) {
+        if (isStreamResponse && upstreamRes.body) {
+          const [clientStream, logStream] = upstreamRes.body.tee();
+
+          const logTask = (async () => {
+            try {
+              const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+                signal: c.req.raw.signal,
+              });
+              const duration = Date.now() - startTime;
+              await payloadLogger.saveTransaction(c.env, {
+                transactionId,
+                protocol: 'gemini',
+                originalModel: rawModel || finalModelName,
+                targetModel: finalModelName,
+                serverName: selection.server.name || null,
+                clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+                clientRequestSerialized: rawBodyText || null,
+                upstreamRequest: isPassthroughMode ? null : modifiedBody,
+                upstreamRequestSerialized: requestBodyString || null,
+                responseSerialized,
+                durationMs: duration,
+                reqPath: `${url.pathname}${cleanSearch}`,
+                method: c.req.method,
+                status: upstreamRes.status,
+                isStream: true,
+                account,
+                serverIndex: selection.serverIndex,
+                timeZone: config.timeZone,
+                retentionDays: config.logRetentionDays,
+              });
+            } catch (err) {
+              console.error('[PayloadLogger] error logging gemini stream:', err);
+            }
+          })();
+          scheduleBackgroundTask(c, logTask);
+
+          return new Response(clientStream, {
+            status: upstreamRes.status,
+            headers: resHeaders,
+          });
+        }
+
+        // Non-streaming with response capture
+        let rawResText: string | null = null;
+        if (upstreamRes.body) {
+          try {
+            const resClone = upstreamRes.clone();
+            rawResText = await resClone.text();
+          } catch {
+            rawResText = null;
+          }
+        }
+        const duration = Date.now() - startTime;
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
+            transactionId,
+            protocol: 'gemini',
+            originalModel: rawModel || finalModelName,
+            targetModel: finalModelName,
+            serverName: selection.server.name || null,
+            clientRequest: isPassthroughMode ? null : clientReqSnapshot,
+            clientRequestSerialized: rawBodyText || null,
+            upstreamRequest: isPassthroughMode ? null : modifiedBody,
+            upstreamRequestSerialized: requestBodyString || null,
+            responseSerialized: rawResText,
+            response: rawResText ? undefined : null,
+            durationMs: duration,
+            reqPath: `${url.pathname}${cleanSearch}`,
+            method: c.req.method,
+            status: upstreamRes.status,
+            isStream: false,
+            account,
+            serverIndex: selection.serverIndex,
+            timeZone: config.timeZone,
+            retentionDays: config.logRetentionDays,
+          })
+        );
+
+        return new Response(upstreamRes.body, {
+          status: upstreamRes.status,
+          headers: resHeaders,
+        });
+      }
+
+      // Lightweight logging without response capture
       const duration = Date.now() - startTime;
       scheduleBackgroundTask(
         c,

@@ -1,4 +1,4 @@
-import { NormalizedErrorResponse, SchedulingStrategy } from '../types';
+import { Env, NormalizedErrorResponse, SchedulingStrategy } from '../types';
 
 export function extractClientKey(req: Request, url?: URL): string | null {
   const reqUrl = url || new URL(req.url);
@@ -64,6 +64,19 @@ export function scheduleBackgroundTask(c: any, task: Promise<any>): void {
   } catch {
     task.catch(() => {});
   }
+}
+
+export function shouldCaptureResponsePayload(env?: Env): boolean {
+  if (env?.ENABLE_RESPONSE_LOGS !== undefined) {
+    const val = env.ENABLE_RESPONSE_LOGS.trim().toLowerCase();
+    return val === 'true' || val === '1' || val === 'yes';
+  }
+  // Local standalone node server default: true (unlimited CPU)
+  if (env?.CF_VERSION_METADATA?.id === 'local-node' || env?.CF_VERSION_METADATA?.tag === 'local') {
+    return true;
+  }
+  // Cloudflare Worker edge default: false (to avoid CPU time limits on free/standard workers)
+  return false;
 }
 
 export function createMonitoredClientStream(

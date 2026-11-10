@@ -179,6 +179,15 @@ export interface WorkerVersionMetadata {
   timestamp: string;
 }
 
+export interface RevisionAwareKVNamespace extends KVNamespace {
+  getRevision?(key: string): Promise<number | null>;
+}
+
+export interface DirectoryAwareR2Bucket extends R2Bucket {
+  deletePrefixDirectory?(prefix: string): Promise<number>;
+  deleteLogsBeforeDate?(cutoffDate: string): Promise<number>;
+}
+
 export interface Env {
   GEMINI_BASE_URL?: string;
   ADMIN_SECRET_KEY?: string;

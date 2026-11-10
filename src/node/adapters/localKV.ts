@@ -48,6 +48,19 @@ export class LocalKVNamespace {
     return { value, metadata: null };
   }
 
+  async getRevision(key: string): Promise<number> {
+    const filePath = this.resolveKeyPath(key);
+    try {
+      const stat = await fs.stat(filePath);
+      return stat.mtimeMs;
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 0;
+      }
+      throw err;
+    }
+  }
+
   async put(
     key: string,
     value: string | ArrayBuffer | ArrayBufferView | ReadableStream

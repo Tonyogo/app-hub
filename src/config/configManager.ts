@@ -7,6 +7,7 @@ import {
   EffortModelMappings,
   Env,
   ModelMappingsConfig,
+  RevisionAwareKVNamespace,
   RuntimeConfig,
   UpstreamServerConfig,
   UpstreamServerType,
@@ -320,18 +321,39 @@ export class ConfigManager {
   private cacheTimestamp: number = 0;
   private inMemoryOverrides: Partial<RuntimeConfig> = {};
   private inFlightConfig: Promise<RuntimeConfig> | null = null;
+  private lastConfigRevision: number | null = null;
+  private lastKvRef: unknown = null;
 
   public resetMemoryCache(): void {
     this.memoryCache = null;
     this.cacheTimestamp = 0;
     this.inMemoryOverrides = {};
     this.inFlightConfig = null;
+    this.lastConfigRevision = null;
+    this.lastKvRef = null;
   }
 
   public async getConfig(env?: Env): Promise<RuntimeConfig> {
     const now = Date.now();
-    if (this.memoryCache && now - this.cacheTimestamp < ConfigManager.CACHE_TTL_MS) {
+    const kvMatches = !env?.CONFIG_KV || this.lastKvRef === env.CONFIG_KV;
+
+    if (this.memoryCache && kvMatches && now - this.cacheTimestamp < ConfigManager.CACHE_TTL_MS) {
       return this.memoryCache;
+    }
+
+    if (this.memoryCache && kvMatches && env?.CONFIG_KV) {
+      const revKv = env.CONFIG_KV as RevisionAwareKVNamespace;
+      if (typeof revKv.getRevision === 'function' && this.lastConfigRevision !== null) {
+        try {
+          const currentRev = await revKv.getRevision(ConfigManager.KV_KEY);
+          if (currentRev !== null && currentRev === this.lastConfigRevision) {
+            this.cacheTimestamp = now;
+            return this.memoryCache;
+          }
+        } catch {
+          // Proceed to reload config on revision check failure
+        }
+      }
     }
 
     if (this.inFlightConfig) {
@@ -351,6 +373,18 @@ export class ConfigManager {
     let overrides: Partial<RuntimeConfig> = {};
 
     if (env?.CONFIG_KV) {
+      this.lastKvRef = env.CONFIG_KV;
+      const revKv = env.CONFIG_KV as RevisionAwareKVNamespace;
+      if (typeof revKv.getRevision === 'function') {
+        try {
+          this.lastConfigRevision = await revKv.getRevision(ConfigManager.KV_KEY);
+        } catch {
+          this.lastConfigRevision = null;
+        }
+      } else {
+        this.lastConfigRevision = null;
+      }
+
       try {
         const raw = await env.CONFIG_KV.get(ConfigManager.KV_KEY);
         if (raw) {
@@ -362,6 +396,8 @@ export class ConfigManager {
         overrides = {};
       }
     } else {
+      this.lastKvRef = null;
+      this.lastConfigRevision = null;
       overrides = this.inMemoryOverrides;
     }
 

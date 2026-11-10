@@ -94,4 +94,36 @@ describe('LocalKVNamespace & LocalExecutionContext', () => {
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
+
+  it('validates config cache via getRevision (mtimeMs) without re-reading file when unchanged, and reloads when edited on disk', async () => {
+    const env: Env = { CONFIG_KV: kv.asKVNamespace() };
+    const cm = new ConfigManager();
+
+    await cm.updateConfig(env, { effortLevel: 'low' });
+    const getSpy = vi.spyOn(kv, 'get');
+
+    // Force 5s TTL expiration by advancing Date.now
+    const baseNow = Date.now();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(baseNow + 10_000);
+
+    try {
+      // File on disk has not changed -> getConfig should verify getRevision() and skip kv.get()
+      const cachedCfg = await cm.getConfig(env);
+      expect(cachedCfg.effortLevel).toBe('low');
+      expect(getSpy).not.toHaveBeenCalled();
+
+      // Now simulate external edit to data/config.json on disk (e.g. user edited file or ran config:pull)
+      const configPath = path.join(tmpDir, 'config.json');
+      await new Promise((r) => setTimeout(r, 15));
+      await fs.writeFile(configPath, JSON.stringify({ effortLevel: 'high' }, null, 2), 'utf-8');
+
+      nowSpy.mockReturnValue(baseNow + 20_000);
+      const reloadedCfg = await cm.getConfig(env);
+      expect(reloadedCfg.effortLevel).toBe('high');
+      expect(getSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+      getSpy.mockRestore();
+    }
+  });
 });

@@ -146,8 +146,11 @@ npm run build
 # Start local Wrangler dev server
 npm run dev
 
-# Deploy to Cloudflare Workers
+# Local standalone deployment (build UI & start local server)
 npm run deploy
+
+# Deploy to Cloudflare Workers
+npm run deploy:cf
 ```
 
 For coding standards, PR requirements, and architecture specifications, please refer to:

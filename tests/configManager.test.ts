@@ -198,7 +198,6 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(cfg.stripSystemFingerprints).toBe(defaultConfigJson.stripSystemFingerprints);
     expect(cfg.enableGoogleSearchGrounding).toBe(defaultConfigJson.enableGoogleSearchGrounding);
     expect(cfg.ignoredTools).toEqual(defaultConfigJson.ignoredTools);
-    expect(cfg.ephemeralUserMessages).toEqual(defaultConfigJson.ephemeralUserMessages);
     expect(cfg.upstreamServers).toEqual(defaultConfigJson.upstreamServers);
     expect(cfg.discoverApps).toEqual(defaultConfigJson.discoverApps);
     expect(cfg.customWebApps).toEqual(defaultConfigJson.customWebApps);

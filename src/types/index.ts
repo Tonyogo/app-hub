@@ -138,8 +138,6 @@ export interface RuntimeConfig {
   stripSystemFingerprints: boolean;
   enableGoogleSearchGrounding: boolean;
   customSystemInstruction: string;
-  ephemeralUserMessages: string[];
-  ephemeralSystemMessages: string[];
   ignoredTools: string[];
   upstreamTimeoutMs: number;
   countTokensModel: string;
@@ -166,8 +164,6 @@ export interface DefaultConfigFile {
   modelMappings?: ModelMappingsConfig;
   effortModelMappings?: EffortModelMappings;
   ignoredTools?: string[];
-  ephemeralUserMessages?: string[];
-  ephemeralSystemMessages?: string[];
   playgroundModels?: string[];
   discoverApps?: DiscoverAppConfig[];
   customWebApps?: CustomWebAppConfig[];

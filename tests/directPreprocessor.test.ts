@@ -24,12 +24,6 @@ describe('DirectPreprocessor & RequestHelper', () => {
       STRIP_SYSTEM_FINGERPRINTS: 'true',
       IGNORED_TOOLS: 'Artifact,ArtifactCheck',
     });
-    const cfg = {
-      ...baseCfg,
-      ephemeralUserMessages: [
-        '[Your previous response had no visible output. Please continue and produce a user-visible response.]',
-      ],
-    };
 
     const body = {
       model: 'claude-sonnet',
@@ -49,11 +43,11 @@ describe('DirectPreprocessor & RequestHelper', () => {
       stream: true,
     };
 
-    const res = directPreprocessor.preprocessClaudeDirectRequest(body, cfg);
+    const res = directPreprocessor.preprocessClaudeDirectRequest(body, baseCfg);
     expect(res.directRequest.model).toBe('claude-sonnet-4-5');
     expect(res.directRequest.output_config).toEqual({ effort: 'high' });
     expect(res.directRequest.system).toBeUndefined();
-    expect(res.directRequest.messages).toEqual([{ role: 'user', content: 'Hello world' }]);
+    expect(res.directRequest.messages).toBe(body.messages);
     expect(res.directRequest.tools).toBe(body.tools);
     expect(res.strategy).toBe('weighted');
   });
@@ -105,23 +99,32 @@ describe('DirectPreprocessor & RequestHelper', () => {
     });
   });
 
-  it('preserves original array/object references when tools and messages need no modifications and matches array system patterns without JSON.stringify', () => {
-    const tools = [{ name: 'Bash', input_schema: { type: 'object', properties: {} } }];
-    expect(directPreprocessor.cleanClaudeTools(tools)).toBe(tools);
-
+  it('preserves Claude messages untouched by reference including historical thinking and tool_use blocks', async () => {
+    const cfg = await configManager.getConfig();
     const messages = [
-      { role: 'system', content: [{ type: 'text', text: 'ephemeral-sys-marker' }] },
-      { role: 'user', content: 'Keep me' },
+      { role: 'user', content: 'First question' },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'Unsigned long thought that should stay intact' },
+          { type: 'thinking', thinking: 'Signed thought text', signature: 'sig-123' },
+          { type: 'redacted_thinking', data: 'sig-redacted-456' },
+          { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
+        ],
+      },
+      {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'file.txt' }],
+      },
+      { role: 'user', content: 'Second human question' },
     ];
-    const filtered = directPreprocessor.filterEphemeralMessages(
-      messages as any,
-      [],
-      ['ephemeral-sys-marker']
+    const tools = [{ name: 'Bash', input_schema: { type: 'object', properties: {} } }];
+    const res = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-sonnet-4-5', messages, tools },
+      cfg
     );
-    expect(filtered).toEqual([{ role: 'user', content: 'Keep me' }]);
-
-    const cleanMessages = [{ role: 'user', content: 'No changes needed' }];
-    expect(directPreprocessor.slimHistoricalMessages(cleanMessages as any)).toBe(cleanMessages);
+    expect(res.directRequest.messages).toBe(messages);
+    expect(res.directRequest.tools).toBe(tools);
   });
 
   it('preprocesses Gemini direct requests with model mapping and -high thinkingConfig injection', async () => {
@@ -279,46 +282,13 @@ describe('DirectPreprocessor & RequestHelper', () => {
     randomSpy.mockRestore();
   });
 
-  it('preserves redacted_thinking and signed thinking signatures on historical assistant messages while slimming unsigned thinking text', () => {
-    const messages = [
-      { role: 'user', content: 'First question' },
-      {
-        role: 'assistant',
-        content: [
-          { type: 'thinking', thinking: 'Unsigned long thought that should be removed' },
-          { type: 'thinking', thinking: 'Signed thought text', signature: 'sig-123' },
-          { type: 'redacted_thinking', data: 'sig-redacted-456' },
-          { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
-        ],
-      },
-      {
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'file.txt' }],
-      },
-      { role: 'user', content: 'Second human question' },
-    ];
-
-    const slimmed = directPreprocessor.slimHistoricalMessages(messages);
-    expect(slimmed[1].content).toEqual([
-      { type: 'thinking', thinking: '', signature: 'sig-123' },
-      { type: 'redacted_thinking', data: 'sig-redacted-456' },
-      { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'ls' } },
-    ]);
-  });
-
-  it('applies full 7-step preprocessing to Gemini direct requests (systemInstruction, ephemeral filter, inline system reminder, thought slimming, tool filtering & schema sanitization)', async () => {
+  it('applies top-level preprocessing to Gemini direct requests (model mapping, -high thinkingConfig, systemInstruction fingerprint cleaning & customSystemInstruction) while preserving contents and tools by reference', async () => {
     const baseCfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro': 'gemini-2.5-pro-high' }),
       STRIP_SYSTEM_FINGERPRINTS: 'true',
       CUSTOM_SYSTEM_INSTRUCTION: 'Always reply in Chinese.',
       IGNORED_TOOLS: 'Artifact',
     });
-    const cfg = {
-      ...baseCfg,
-      ephemeralUserMessages: [
-        '[Your previous response had no visible output. Please continue and produce a user-visible response.]',
-      ],
-    };
 
     const rawGemBody = {
       systemInstruction: {
@@ -393,31 +363,18 @@ describe('DirectPreprocessor & RequestHelper', () => {
     const res = directPreprocessor.preprocessGeminiDirectRequest(
       '/v1beta/models/gemini-pro:generateContent',
       rawGemBody,
-      cfg
+      baseCfg
     );
 
     expect(res.modifiedBody.systemInstruction).toEqual({
       parts: [{ text: 'Keep code clean.\n\nAlways reply in Chinese.' }],
     });
-
-    // Ephemeral first user message removed; inline system merged into final user turn after functionResponse
-    expect(res.modifiedBody.contents).toHaveLength(3);
-    expect(res.modifiedBody.contents[0].parts).toEqual([{ text: 'First question' }]);
-    // Historical model turn: unsigned thought removed, functionCall with thoughtSignature preserved
-    expect(res.modifiedBody.contents[1].parts).toEqual([
-      {
-        functionCall: { name: 'Read', args: { file_path: '/tmp/a.txt' } },
-        thoughtSignature: 'sig-keep-1',
-      },
-    ]);
-    // Final user turn: functionResponse first, then <system-reminder>, then user text
-    expect(res.modifiedBody.contents[2].parts).toEqual([
-      { functionResponse: { name: 'Read', response: { result: 'file content' } } },
-      { text: '<system-reminder>\nSystem reminder note\n</system-reminder>' },
-      { text: 'Follow up question' },
-    ]);
-
-    // Tools: untouched by reference
+    expect(res.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
+    expect(res.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 24576,
+    });
+    expect(res.modifiedBody.contents).toBe(rawGemBody.contents);
     expect(res.modifiedBody.tools).toBe(rawGemBody.tools);
   });
 

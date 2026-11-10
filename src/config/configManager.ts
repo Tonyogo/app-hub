@@ -21,14 +21,6 @@ export const VALID_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high'];
 
 export const DEFAULT_IGNORED_TOOLS: string[] = [...(defaultFileConfig.ignoredTools || [])];
 
-export const DEFAULT_EPHEMERAL_USER_MESSAGES: string[] = [
-  ...(defaultFileConfig.ephemeralUserMessages || []),
-];
-
-export const DEFAULT_EPHEMERAL_SYSTEM_MESSAGES: string[] = [
-  ...(defaultFileConfig.ephemeralSystemMessages || []),
-];
-
 export function normalizeEffortLevel(
   raw?: unknown,
   fallback: EffortLevel = (defaultFileConfig.effortLevel as EffortLevel) || 'medium'
@@ -471,16 +463,6 @@ export class ConfigManager {
         ? String(overrides.customSystemInstruction)
         : (env?.CUSTOM_SYSTEM_INSTRUCTION ?? (defaultConfigJson.customSystemInstruction || ''));
 
-    const ephemeralUserMessages =
-      overrides.ephemeralUserMessages !== undefined
-        ? (overrides.ephemeralUserMessages as string[])
-        : [...DEFAULT_EPHEMERAL_USER_MESSAGES];
-
-    const ephemeralSystemMessages =
-      overrides.ephemeralSystemMessages !== undefined
-        ? (overrides.ephemeralSystemMessages as string[])
-        : [...DEFAULT_EPHEMERAL_SYSTEM_MESSAGES];
-
     const ignoredTools =
       overrides.ignoredTools !== undefined
         ? (overrides.ignoredTools as string[])
@@ -551,8 +533,6 @@ export class ConfigManager {
       stripSystemFingerprints,
       enableGoogleSearchGrounding,
       customSystemInstruction,
-      ephemeralUserMessages,
-      ephemeralSystemMessages,
       ignoredTools,
       upstreamTimeoutMs,
       countTokensModel,

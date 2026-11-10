@@ -112,7 +112,6 @@ interface ConfigModalProps {
 
 interface ConfigSnapshot {
   stripSystemFingerprints: boolean;
-  enableGoogleSearchGrounding: boolean;
   ignoredTools: string[];
   customSystemInstruction: string;
   upstreamServers: UpstreamServerConfig[];
@@ -174,7 +173,6 @@ export default function ConfigModal({
 
   // Instructions & Cleanroom State
   const [stripSystemFingerprints, setStripSystemFingerprints] = useState<boolean>(true);
-  const [enableGoogleSearchGrounding, setEnableGoogleSearchGrounding] = useState<boolean>(false);
   const [ignoredTools, setIgnoredTools] = useState<string[]>(DEFAULT_IGNORED_TOOLS);
   const [toolInputText, setToolInputText] = useState<string>('');
   const [customSystemInstruction, setCustomSystemInstruction] = useState<string>('');
@@ -302,7 +300,6 @@ export default function ConfigModal({
       .then((data) => {
         if (data?.config) {
           setStripSystemFingerprints(data.config.stripSystemFingerprints !== false);
-          setEnableGoogleSearchGrounding(Boolean(data.config.enableGoogleSearchGrounding));
           if (Array.isArray(data.config.ignoredTools)) {
             setIgnoredTools(data.config.ignoredTools);
           } else {
@@ -398,7 +395,6 @@ export default function ConfigModal({
           // Capture initial pristine snapshot for dirty checking
           initialConfigRef.current = {
             stripSystemFingerprints: data.config.stripSystemFingerprints !== false,
-            enableGoogleSearchGrounding: Boolean(data.config.enableGoogleSearchGrounding),
             ignoredTools: Array.isArray(data.config.ignoredTools)
               ? [...data.config.ignoredTools]
               : [...DEFAULT_IGNORED_TOOLS],
@@ -577,7 +573,6 @@ export default function ConfigModal({
         headers,
         body: JSON.stringify({
           stripSystemFingerprints,
-          enableGoogleSearchGrounding: Boolean(enableGoogleSearchGrounding),
           ignoredTools,
           customSystemInstruction,
           upstreamServers: normalizedServers,
@@ -601,7 +596,6 @@ export default function ConfigModal({
         setServerKeyInputs({});
         initialConfigRef.current = {
           stripSystemFingerprints,
-          enableGoogleSearchGrounding: Boolean(enableGoogleSearchGrounding),
           ignoredTools: [...ignoredTools],
           customSystemInstruction,
           upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
@@ -664,7 +658,6 @@ export default function ConfigModal({
     if (!snap) return;
     if (window.confirm(t('config.confirmRevert'))) {
       setStripSystemFingerprints(snap.stripSystemFingerprints);
-      setEnableGoogleSearchGrounding(Boolean(snap.enableGoogleSearchGrounding));
       setIgnoredTools([...snap.ignoredTools]);
       setCustomSystemInstruction(snap.customSystemInstruction);
       setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
@@ -769,10 +762,6 @@ export default function ConfigModal({
       count++;
       instructionsDirty = true;
     }
-    if (enableGoogleSearchGrounding !== snap.enableGoogleSearchGrounding) {
-      count++;
-      instructionsDirty = true;
-    }
     if (JSON.stringify(ignoredTools) !== JSON.stringify(snap.ignoredTools)) {
       count++;
       instructionsDirty = true;
@@ -813,7 +802,6 @@ export default function ConfigModal({
     serverKeyInputs,
     serverModelInputs,
     stripSystemFingerprints,
-    enableGoogleSearchGrounding,
     ignoredTools,
     customSystemInstruction,
     activeEffortLevel,
@@ -2324,37 +2312,6 @@ export default function ConfigModal({
                           <span
                             className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
                               stripSystemFingerprints ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
-                      </div>
-
-                      {/* Google Search Grounding switch row */}
-                      <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
-                        <div className="space-y-0.5">
-                          <span className="text-xs font-semibold text-[var(--text-primary)] block">
-                            {t('config.enableGoogleSearchTitle')}
-                          </span>
-                          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
-                            {t('config.enableGoogleSearchDesc')}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          data-testid="config-enable-google-search-switch"
-                          onClick={() =>
-                            setEnableGoogleSearchGrounding(!enableGoogleSearchGrounding)
-                          }
-                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            enableGoogleSearchGrounding
-                              ? 'bg-emerald-500'
-                              : 'bg-slate-300 dark:bg-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                              enableGoogleSearchGrounding ? 'translate-x-5' : 'translate-x-0'
                             }`}
                           />
                         </button>

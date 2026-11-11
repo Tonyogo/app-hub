@@ -124,8 +124,18 @@ export default function App() {
     }
     return 'hub';
   });
-  const [adminKey, setAdminKey] = useState(localStorage.getItem('adminKey') || '');
-  const [inputKey, setInputKey] = useState(localStorage.getItem('adminKey') || '');
+  const [adminKey, setAdminKey] = useState(() => {
+    const saved = localStorage.getItem('adminKey');
+    if (saved !== null) return saved;
+    const isLoggedOut = localStorage.getItem('admin_logged_out') === 'true';
+    return isLoggedOut ? '' : 'app-hub';
+  });
+  const [inputKey, setInputKey] = useState(() => {
+    const saved = localStorage.getItem('adminKey');
+    if (saved !== null) return saved;
+    const isLoggedOut = localStorage.getItem('admin_logged_out') === 'true';
+    return isLoggedOut ? '' : 'app-hub';
+  });
   const [probeSummary, setProbeSummary] = useState<UpstreamProbeSummary | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [authError, setAuthError] = useState<string>('');
@@ -531,6 +541,7 @@ export default function App() {
         setIsAuthenticated(true);
         setAdminKey(keyToTest);
         localStorage.setItem('adminKey', keyToTest);
+        localStorage.removeItem('admin_logged_out');
 
         if (keyToTest) {
           fetch('/api/admin/probe', { headers: { 'x-admin-key': keyToTest } })
@@ -542,6 +553,9 @@ export default function App() {
         }
       } else if (res.status === 401) {
         setIsAuthenticated(false);
+        if (keyToTest === 'app-hub') {
+          setInputKey('');
+        }
         setAuthError('Invalid Admin Secret Key. Access Denied (401).');
       } else {
         setIsAuthenticated(false);
@@ -585,6 +599,7 @@ export default function App() {
     setInputKey('');
     setProbeSummary(null);
     localStorage.removeItem('adminKey');
+    localStorage.setItem('admin_logged_out', 'true');
     setIsAuthenticated(false);
   };
 

@@ -4,7 +4,7 @@ export const en = {
     accounts: 'Accounts',
     logs: 'Request Logs',
     discover: 'Discover',
-    adminKeyPlaceholder: 'Admin Secret Key',
+    adminKeyPlaceholder: 'Admin Secret Key (default: app-hub)',
     login: 'Login',
     logout: 'Logout',
     configTitle: 'Configuration',
@@ -634,7 +634,7 @@ export const en = {
       'Fixed model override to use specifically for /v1/messages/count_tokens requests (leave blank to use request model).',
     adminSecretTitle: 'Admin Management Secret',
     adminSecretDesc:
-      'All live configuration updates are protected with the x-admin-key header. Changes are hot-reloaded dynamically into the runtime context.',
+      'All live configuration updates are protected with the x-admin-key header. Changes are hot-reloaded dynamically into the runtime context. If not configured in the environment, the default key is app-hub.',
     factoryResetTitle: 'Restore Default Configuration',
     factoryResetDesc:
       'Clear dynamic runtime overrides in Cloudflare KV and revert to baseline defaults (defaultConfig.json & Worker env).',

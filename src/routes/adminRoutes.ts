@@ -8,6 +8,7 @@ import {
   notificationHub,
   validateAndBuildNotification,
 } from '../services/notificationHub';
+import { getAdminSecretKey } from '../utils/requestHelper';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
 
@@ -35,21 +36,19 @@ const PROBE_CACHE_TTL_MS = 5000;
 
 // Authentication middleware
 adminRoutes.use('*', async (c, next) => {
-  const adminSecret = c.env.ADMIN_SECRET_KEY;
-  if (adminSecret && adminSecret.trim()) {
-    const xAdminKey = c.req.header('x-admin-key');
-    let bearerToken: string | undefined;
-    const authHeader = c.req.header('authorization');
-    if (authHeader) {
-      const match = authHeader.match(/^Bearer\s+(.+)$/i);
-      if (match) bearerToken = match[1];
-    }
-    const queryKey = new URL(c.req.url).searchParams.get('admin_key');
+  const adminSecret = getAdminSecretKey(c.env);
+  const xAdminKey = c.req.header('x-admin-key');
+  let bearerToken: string | undefined;
+  const authHeader = c.req.header('authorization');
+  if (authHeader) {
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (match) bearerToken = match[1];
+  }
+  const queryKey = new URL(c.req.url).searchParams.get('admin_key');
 
-    const effectiveKey = (xAdminKey || bearerToken || queryKey || '').trim();
-    if (effectiveKey !== adminSecret.trim()) {
-      return c.json({ error: 'Unauthorized: invalid admin key' }, 401);
-    }
+  const effectiveKey = (xAdminKey || bearerToken || queryKey || '').trim();
+  if (effectiveKey !== adminSecret) {
+    return c.json({ error: 'Unauthorized: invalid admin key' }, 401);
   }
   await next();
 });

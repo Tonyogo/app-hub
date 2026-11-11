@@ -1,5 +1,15 @@
 import { Env, NormalizedErrorResponse, SchedulingStrategy } from '../types';
 
+export const DEFAULT_ADMIN_SECRET_KEY = 'app-hub';
+
+export function getAdminSecretKey(env?: Env): string {
+  const secret = env?.ADMIN_SECRET_KEY;
+  if (typeof secret === 'string' && secret.trim()) {
+    return secret.trim();
+  }
+  return DEFAULT_ADMIN_SECRET_KEY;
+}
+
 export function extractClientKey(req: Request, url?: URL): string | null {
   const reqUrl = url || new URL(req.url);
 

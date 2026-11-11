@@ -10,7 +10,7 @@ import {
   localTransactionRecorder,
   workerTransactionRecorder,
 } from '../services/transactionRecorder';
-import { shouldCaptureResponsePayload } from '../utils/requestHelper';
+import { getAdminSecretKey, shouldCaptureResponsePayload } from '../utils/requestHelper';
 
 export interface LocalEnvOptions {
   dataDir?: string;
@@ -90,7 +90,7 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
 
   const env: Env = {
     GEMINI_BASE_URL: mergedEnv.GEMINI_BASE_URL,
-    ADMIN_SECRET_KEY: mergedEnv.ADMIN_SECRET_KEY,
+    ADMIN_SECRET_KEY: getAdminSecretKey({ ADMIN_SECRET_KEY: mergedEnv.ADMIN_SECRET_KEY } as Env),
     EFFORT_LEVEL: mergedEnv.EFFORT_LEVEL,
     MODEL_MAPPINGS: mergedEnv.MODEL_MAPPINGS,
     IGNORED_TOOLS: mergedEnv.IGNORED_TOOLS,

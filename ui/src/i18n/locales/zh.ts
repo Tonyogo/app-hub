@@ -6,7 +6,7 @@ export const zh: Translations = {
     accounts: '账号管理',
     logs: '请求日志',
     discover: '发现',
-    adminKeyPlaceholder: '管理员密钥',
+    adminKeyPlaceholder: '管理员密钥 (默认: app-hub)',
     login: '登录',
     logout: '退出登录',
     configTitle: '系统配置',
@@ -622,7 +622,7 @@ export const zh: Translations = {
     countTokensDesc: '固定模型覆盖，专门用于 /v1/messages/count_tokens 请求 (留空则沿用请求模型)。',
     adminSecretTitle: '管理员管理凭证与安全',
     adminSecretDesc:
-      '所有动态配置热更新均需通过 x-admin-key 请求头鉴权保护，保存后配置立即热重载到内存与运行时中。',
+      '所有动态配置热更新均需通过 x-admin-key 请求头鉴权保护，保存后配置立即热重载到内存与运行时中。未在环境变量中设置时，默认凭证为 app-hub。',
     factoryResetTitle: '恢复初始默认配置',
     factoryResetDesc:
       '清除 Cloudflare KV 中的动态热更新覆盖项，回滚至系统预设基准配置（defaultConfig.json 与环境变量）。',

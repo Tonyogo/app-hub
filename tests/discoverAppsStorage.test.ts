@@ -197,6 +197,29 @@ describe('discoverAppsStorage', () => {
     expect(list.map((a) => a.id)).toEqual(['playground', 'agentGroupChat']);
   });
 
+  it('preserves useGateway flag when creating, updating, and deriving custom web apps', () => {
+    let list = upsertCustomAppInList(DEFAULT_BUILTIN_APPS, {
+      id: 'app_sso_1',
+      name: 'SSO Sub App',
+      url: 'https://sso.example.com',
+      useGateway: true,
+    });
+    const created = list.find((a) => a.id === 'app_sso_1');
+    expect(created?.useGateway).toBe(true);
+
+    const derived = deriveCustomWebAppsFromDiscoverApps(list);
+    expect(derived[0].useGateway).toBe(true);
+
+    // Toggling useGateway to false updates the item
+    list = upsertCustomAppInList(list, {
+      id: 'app_sso_1',
+      name: 'SSO Sub App',
+      url: 'https://sso.example.com',
+      useGateway: false,
+    });
+    expect(list.find((a) => a.id === 'app_sso_1')?.useGateway).toBe(false);
+  });
+
   it('derives customWebApps from discoverApps and reconciles orphaned customWebApps into mergeBuiltinDiscoverApps', () => {
     const baseDiscover: DiscoverAppItem[] = [...DEFAULT_BUILTIN_APPS];
     const orphanedCustom = [

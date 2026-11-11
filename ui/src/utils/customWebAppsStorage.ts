@@ -114,6 +114,7 @@ export function saveCustomWebApp(
           app.description !== undefined
             ? app.description.trim() || undefined
             : existingList[index].description,
+        ...(app.useGateway !== undefined ? { useGateway: Boolean(app.useGateway) } : {}),
       };
       existingList[index] = updatedItem;
       targetItem = updatedItem;
@@ -125,6 +126,7 @@ export function saveCustomWebApp(
         description: app.description?.trim() || undefined,
         icon: app.icon || 'Globe',
         color: app.color || 'from-orange-500 to-amber-600',
+        ...(app.useGateway !== undefined ? { useGateway: Boolean(app.useGateway) } : {}),
         createdAt: app.createdAt || Date.now(),
       };
       existingList.push(targetItem);
@@ -137,6 +139,7 @@ export function saveCustomWebApp(
       description: app.description?.trim() || undefined,
       icon: app.icon || 'Globe',
       color: app.color || 'from-orange-500 to-amber-600',
+      ...(app.useGateway !== undefined ? { useGateway: Boolean(app.useGateway) } : {}),
       createdAt: app.createdAt || Date.now(),
     };
     existingList.push(targetItem);

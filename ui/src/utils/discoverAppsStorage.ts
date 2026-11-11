@@ -154,7 +154,7 @@ export function mergeBuiltinDiscoverApps(
           enabled: true,
           order: result.length,
           url: customNormUrl || custom.url || '',
-          useGateway: custom.useGateway,
+          ...(custom.useGateway !== undefined ? { useGateway: Boolean(custom.useGateway) } : {}),
           createdAt: custom.createdAt || Date.now(),
         });
       }
@@ -213,6 +213,7 @@ export function upsertCustomAppInList(
           app.description !== undefined ? app.description.trim() : list[index].description,
         url: app.url ? normalizeWebAppUrl(app.url) : list[index].url,
         badge: app.badge !== undefined ? app.badge : list[index].badge,
+        ...(app.useGateway !== undefined ? { useGateway: Boolean(app.useGateway) } : {}),
       };
       return reindexApps(list);
     }
@@ -229,6 +230,7 @@ export function upsertCustomAppInList(
     enabled: app.enabled !== undefined ? app.enabled : true,
     order: list.length,
     url: app.url ? normalizeWebAppUrl(app.url) : '',
+    ...(app.useGateway !== undefined ? { useGateway: Boolean(app.useGateway) } : {}),
     createdAt: app.createdAt || Date.now(),
   };
   list.push(newItem);

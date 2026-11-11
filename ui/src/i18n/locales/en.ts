@@ -775,6 +775,9 @@ export const en = {
     appDesc: 'Description',
     appDescPlaceholder: 'Brief description, defaults to hostname if empty',
     colorTheme: 'Color Theme',
+    useGatewayLabel: 'Pass System Auth Credentials (SSO)',
+    useGatewayDesc:
+      'Automatically sync admin secret key to this sub-app via URL Hash and origin-verified postMessage',
     confirmDeleteApp: 'Are you sure you want to delete this app?',
     backToDiscover: 'Back to Discover',
     refresh: 'Refresh',

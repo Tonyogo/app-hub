@@ -106,6 +106,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
           description: app.description,
           icon: app.icon,
           color: app.color,
+          useGateway: app.useGateway,
           createdAt: app.createdAt || Date.now(),
         });
       } else if (app.url) {
@@ -127,6 +128,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
       description: app.description,
       icon: app.icon,
       color: app.color,
+      useGateway: app.useGateway,
       createdAt: app.createdAt || Date.now(),
     });
     setIsCustomAppModalOpen(true);
@@ -143,6 +145,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
       color: savedApp.color || 'from-orange-500 to-amber-600',
       badge: undefined,
       enabled: true,
+      useGateway: savedApp.useGateway,
       createdAt: savedApp.createdAt,
     });
     await applyAndSaveApps(updated);

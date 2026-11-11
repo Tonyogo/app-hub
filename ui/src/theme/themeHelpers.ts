@@ -136,18 +136,13 @@ export function buildEmbeddedThemeUrl(
   }
 }
 
-export function resolveEmbeddedTargetOrigin(
-  rawUrl: string,
-  baseOrigin?: string
-): string | null {
+export function resolveEmbeddedTargetOrigin(rawUrl: string, baseOrigin?: string): string | null {
   if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
   try {
     const globalScope = globalThis as unknown as GlobalScopeWithDOM;
     const origin =
       baseOrigin ||
-      (globalScope.window?.location?.origin
-        ? globalScope.window.location.origin
-        : undefined);
+      (globalScope.window?.location?.origin ? globalScope.window.location.origin : undefined);
     const parsed = origin ? new URL(rawUrl, origin) : new URL(rawUrl);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
       return parsed.origin;

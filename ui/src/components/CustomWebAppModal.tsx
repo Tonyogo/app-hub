@@ -50,6 +50,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
   const [url, setUrl] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('from-orange-500 to-amber-600');
+  const [useGateway, setUseGateway] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,11 +60,13 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
         setUrl(appToEdit.url);
         setDescription(appToEdit.description || '');
         setColor(appToEdit.color || 'from-orange-500 to-amber-600');
+        setUseGateway(Boolean(appToEdit.useGateway));
       } else {
         setName('');
         setUrl('');
         setDescription('');
         setColor('from-orange-500 to-amber-600');
+        setUseGateway(false);
       }
       setError(null);
       document.body.style.overflow = 'hidden';
@@ -108,6 +111,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
           description: description.trim() || undefined,
           icon: appToEdit?.icon || 'Globe',
           color,
+          useGateway,
           createdAt: appToEdit?.createdAt,
         },
         effectiveKey,
@@ -261,6 +265,45 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
                 );
               })}
             </div>
+          </div>
+
+          {/* SSO Auth Pass-Through Toggle */}
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="app-sso-toggle"
+                className="text-xs font-medium text-[var(--text-primary)] block cursor-pointer"
+              >
+                {t('discover.useGatewayLabel', '透传系统认证凭证 (免登接入)')}
+              </label>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                {t(
+                  'discover.useGatewayDesc',
+                  '开启后通过 URL Hash 与安全 postMessage 自动向子应用同步当前管理员密钥'
+                )}
+              </p>
+            </div>
+            <button
+              id="app-sso-toggle"
+              type="button"
+              role="switch"
+              data-testid="app-sso-toggle"
+              aria-checked={useGateway}
+              onClick={() => setUseGateway((prev) => !prev)}
+              className="shrink-0 cursor-pointer focus:outline-none p-1"
+            >
+              <div
+                className={`w-9 h-5 rounded-full transition-colors relative ${
+                  useGateway ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full bg-white shadow-sm absolute top-0.5 transition-transform ${
+                    useGateway ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </div>
+            </button>
           </div>
 
           {/* Modal Actions */}

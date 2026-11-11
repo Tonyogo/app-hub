@@ -1,14 +1,21 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { CustomWebAppItem } from '../types/customWebApps';
 import { useTheme } from '../theme/ThemeContext';
-import { buildEmbeddedThemeUrl, createEmbeddedThemeMessage } from '../theme/themeHelpers';
+import {
+  buildEmbeddedThemeUrl,
+  createEmbeddedThemeMessage,
+  createEmbeddedAuthMessage,
+  resolveEmbeddedTargetOrigin,
+  isEmbeddedAuthRequest,
+} from '../theme/themeHelpers';
 
 export interface EmbeddedWebViewProps {
   app: CustomWebAppItem;
   reloadKey?: number;
   isFullscreen?: boolean;
+  adminKey?: string;
   onBack?: () => void;
   onEditApp?: (app: CustomWebAppItem) => void;
 }
@@ -17,6 +24,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   app,
   reloadKey = 0,
   isFullscreen = false,
+  adminKey,
 }) => {
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
@@ -27,31 +35,62 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     setIsLoading(true);
   }, [reloadKey, app.url]);
 
-  // Compute initial URL with theme query parameters on first load or reloadKey/url changes
+  // Compute initial URL with theme query parameters and SSO hash credential on first load or reloadKey/url changes
   const initialThemedUrl = useMemo(() => {
-    return buildEmbeddedThemeUrl(app.url, resolvedTheme);
+    return buildEmbeddedThemeUrl(app.url, resolvedTheme, undefined, {
+      adminKey,
+      useGateway: app.useGateway,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey, app.url]);
 
-  // Broadcast theme change via postMessage whenever resolvedTheme changes
-  useEffect(() => {
+  const targetOrigin = useMemo(() => resolveEmbeddedTargetOrigin(app.url), [app.url]);
+
+  const syncIframeState = useCallback(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
     try {
-      const message = createEmbeddedThemeMessage(resolvedTheme);
-      iframeRef.current?.contentWindow?.postMessage(message, '*');
+      const themeMessage = createEmbeddedThemeMessage(resolvedTheme);
+      win.postMessage(themeMessage, targetOrigin || '*');
     } catch {
       // Ignore cross-origin postMessage errors
     }
-  }, [resolvedTheme]);
+    if (app.useGateway && adminKey?.trim() && targetOrigin) {
+      try {
+        const authMessage = createEmbeddedAuthMessage(resolvedTheme, adminKey.trim());
+        win.postMessage(authMessage, targetOrigin);
+      } catch {
+        // Ignore cross-origin postMessage errors
+      }
+    }
+  }, [resolvedTheme, adminKey, app.useGateway, targetOrigin]);
+
+  // Synchronize theme and credentials whenever state updates
+  useEffect(() => {
+    syncIframeState();
+  }, [syncIframeState]);
 
   const handleIframeLoad = () => {
     setIsLoading(false);
-    try {
-      const message = createEmbeddedThemeMessage(resolvedTheme);
-      iframeRef.current?.contentWindow?.postMessage(message, '*');
-    } catch {
-      // Ignore cross-origin postMessage errors
-    }
+    syncIframeState();
   };
+
+  // Listen for handshake requests from embedded iframe
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (!app.useGateway || !targetOrigin) return;
+      if (event.origin !== targetOrigin) return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (isEmbeddedAuthRequest(event.data)) {
+        syncIframeState();
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+    };
+  }, [app.useGateway, targetOrigin, syncIframeState]);
 
   return (
     <div className="w-full flex-1 flex flex-col min-h-0 animate-fadeIn h-full">

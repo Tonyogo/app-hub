@@ -1494,6 +1494,7 @@ export default function App() {
                     app={activeEmbeddedApp}
                     reloadKey={embeddedReloadKey}
                     isFullscreen={isEmbeddedFullscreen}
+                    adminKey={adminKey}
                     onBack={() => {
                       setDiscoverSubView('hub');
                       setIsEmbeddedFullscreen(false);

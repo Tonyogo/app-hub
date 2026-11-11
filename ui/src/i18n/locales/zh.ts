@@ -756,6 +756,8 @@ export const zh: Translations = {
     appDesc: '应用说明',
     appDescPlaceholder: '简要介绍该应用，留空时卡片默认显示域名',
     colorTheme: '主题配色',
+    useGatewayLabel: '透传系统认证凭证 (免登接入)',
+    useGatewayDesc: '开启后通过 URL Hash 与安全 postMessage 自动向子应用同步当前管理员密钥',
     confirmDeleteApp: '确定要删除该应用吗？',
     backToDiscover: '返回发现',
     refresh: '刷新',

@@ -153,9 +153,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
         adminKey: 'app-hub',
         useGateway: true,
       })
-    ).toBe(
-      'https://gt.example.com/?theme=light&colorScheme=light#/setup?host=1&admin_key=app-hub'
-    );
+    ).toBe('https://gt.example.com/?theme=light&colorScheme=light#/setup?host=1&admin_key=app-hub');
 
     // 5. Target origin resolution
     expect(resolveEmbeddedTargetOrigin('https://gt.example.com/ui/index.html')).toBe(
@@ -197,6 +195,10 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       path.resolve(__dirname, '../ui/src/components/EmbeddedWebView.tsx'),
       'utf-8'
     );
+    const customAppModalCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/CustomWebAppModal.tsx'),
+      'utf-8'
+    );
     expect(themeContextCode).toContain('meta[name="theme-color"]');
     expect(themeContextCode).toContain('getBrowserChromeColor');
     expect(themeContextCode).toContain('root.style.backgroundColor');
@@ -204,5 +206,10 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(embeddedViewCode).toContain('buildEmbeddedThemeUrl');
     expect(embeddedViewCode).toContain('postMessage');
     expect(embeddedViewCode).not.toContain('bg-white');
+    expect(embeddedViewCode).toContain('createEmbeddedAuthMessage');
+    expect(embeddedViewCode).toContain('isEmbeddedAuthRequest');
+    expect(embeddedViewCode).toContain('resolveEmbeddedTargetOrigin');
+    expect(customAppModalCode).toContain('useGateway');
+    expect(customAppModalCode).toContain('app-sso-toggle');
   });
 });

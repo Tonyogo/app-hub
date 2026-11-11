@@ -8,6 +8,9 @@ import {
   getInitialTheme,
   buildEmbeddedThemeUrl,
   createEmbeddedThemeMessage,
+  resolveEmbeddedTargetOrigin,
+  createEmbeddedAuthMessage,
+  isEmbeddedAuthRequest,
 } from '../ui/src/theme/themeHelpers';
 
 describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
@@ -117,6 +120,64 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       colorMode: 'dark',
       isDark: true,
     });
+  });
+
+  it('injects #admin_key in buildEmbeddedThemeUrl only when useGateway is enabled and validates postMessage SSO helpers', () => {
+    // 1. Default (useGateway omitted or false) does not inject admin_key
+    expect(
+      buildEmbeddedThemeUrl('https://gt.example.com', 'dark', undefined, {
+        adminKey: 'app-hub',
+        useGateway: false,
+      })
+    ).toBe('https://gt.example.com/?theme=dark&colorScheme=dark');
+
+    // 2. Plain URL with useGateway=true injects #admin_key
+    expect(
+      buildEmbeddedThemeUrl('https://gt.example.com', 'dark', undefined, {
+        adminKey: 'my secret+key',
+        useGateway: true,
+      })
+    ).toBe('https://gt.example.com/?theme=dark&colorScheme=dark#admin_key=my+secret%2Bkey');
+
+    // 3. SPA hash route without query params (#/dashboard)
+    expect(
+      buildEmbeddedThemeUrl('https://gt.example.com/#/dashboard', 'light', undefined, {
+        adminKey: 'app-hub',
+        useGateway: true,
+      })
+    ).toBe('https://gt.example.com/?theme=light&colorScheme=light#/dashboard?admin_key=app-hub');
+
+    // 4. SPA hash route with existing query params (#/setup?host=1)
+    expect(
+      buildEmbeddedThemeUrl('https://gt.example.com/#/setup?host=1', 'light', undefined, {
+        adminKey: 'app-hub',
+        useGateway: true,
+      })
+    ).toBe(
+      'https://gt.example.com/?theme=light&colorScheme=light#/setup?host=1&admin_key=app-hub'
+    );
+
+    // 5. Target origin resolution
+    expect(resolveEmbeddedTargetOrigin('https://gt.example.com/ui/index.html')).toBe(
+      'https://gt.example.com'
+    );
+    expect(resolveEmbeddedTargetOrigin('/local-sub-app', 'https://hub.example.com')).toBe(
+      'https://hub.example.com'
+    );
+    expect(resolveEmbeddedTargetOrigin('')).toBeNull();
+
+    // 6. Auth message creation & request type guard
+    expect(createEmbeddedAuthMessage('dark', 'app-hub')).toEqual({
+      type: 'app-hub:auth-init',
+      adminKey: 'app-hub',
+      theme: 'dark',
+      colorScheme: 'dark',
+      colorMode: 'dark',
+      isDark: true,
+    });
+    expect(isEmbeddedAuthRequest({ type: 'app-hub:auth-request' })).toBe(true);
+    expect(isEmbeddedAuthRequest({ type: 'theme-change' })).toBe(false);
+    expect(isEmbeddedAuthRequest(null)).toBe(false);
   });
 
   it('declares color-scheme and theme-color meta tags in index.html and removes body transition-colors', () => {

@@ -29,6 +29,40 @@ export interface EmbeddedThemeMessage {
   isDark: boolean;
 }
 
+export interface EmbeddedUrlOptions {
+  adminKey?: string;
+  useGateway?: boolean;
+}
+
+export interface EmbeddedAuthMessage {
+  type: 'app-hub:auth-init';
+  adminKey: string;
+  theme: ResolvedTheme;
+  colorScheme: ResolvedTheme;
+  colorMode: ResolvedTheme;
+  isDark: boolean;
+}
+
+function appendHashParam(rawHash: string, key: string, value: string): string {
+  const content = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+  if (!content) {
+    const params = new URLSearchParams();
+    params.set(key, value);
+    return `#${params.toString()}`;
+  }
+  if (content.startsWith('/') || content.includes('?')) {
+    const qIdx = content.indexOf('?');
+    const routePart = qIdx !== -1 ? content.slice(0, qIdx) : content;
+    const queryPart = qIdx !== -1 ? content.slice(qIdx + 1) : '';
+    const params = new URLSearchParams(queryPart);
+    params.set(key, value);
+    return `#${routePart}?${params.toString()}`;
+  }
+  const params = new URLSearchParams(content);
+  params.set(key, value);
+  return `#${params.toString()}`;
+}
+
 export function getBrowserChromeColor(resolvedTheme: ResolvedTheme): string {
   return resolvedTheme === 'dark' ? DARK_CHROME_COLOR : LIGHT_CHROME_COLOR;
 }
@@ -75,7 +109,8 @@ export function getInitialTheme(
 export function buildEmbeddedThemeUrl(
   rawUrl: string,
   resolvedTheme: ResolvedTheme,
-  baseOrigin?: string
+  baseOrigin?: string,
+  options?: EmbeddedUrlOptions
 ): string {
   if (!rawUrl) return '';
   try {
@@ -89,6 +124,9 @@ export function buildEmbeddedThemeUrl(
     const parsed = new URL(rawUrl, origin);
     parsed.searchParams.set('theme', resolvedTheme);
     parsed.searchParams.set('colorScheme', resolvedTheme);
+    if (options?.useGateway && options?.adminKey?.trim()) {
+      parsed.hash = appendHashParam(parsed.hash, 'admin_key', options.adminKey.trim());
+    }
     if (isAbsolute) {
       return parsed.toString();
     }
@@ -96,6 +134,50 @@ export function buildEmbeddedThemeUrl(
   } catch {
     return rawUrl;
   }
+}
+
+export function resolveEmbeddedTargetOrigin(
+  rawUrl: string,
+  baseOrigin?: string
+): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+  try {
+    const globalScope = globalThis as unknown as GlobalScopeWithDOM;
+    const origin =
+      baseOrigin ||
+      (globalScope.window?.location?.origin
+        ? globalScope.window.location.origin
+        : undefined);
+    const parsed = origin ? new URL(rawUrl, origin) : new URL(rawUrl);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function createEmbeddedAuthMessage(
+  resolvedTheme: ResolvedTheme,
+  adminKey: string
+): EmbeddedAuthMessage {
+  return {
+    type: 'app-hub:auth-init',
+    adminKey,
+    theme: resolvedTheme,
+    colorScheme: resolvedTheme,
+    colorMode: resolvedTheme,
+    isDark: resolvedTheme === 'dark',
+  };
+}
+
+export function isEmbeddedAuthRequest(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as { type?: unknown }).type === 'app-hub:auth-request'
+  );
 }
 
 export function createEmbeddedThemeMessage(resolvedTheme: ResolvedTheme): EmbeddedThemeMessage {

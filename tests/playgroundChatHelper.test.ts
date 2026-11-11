@@ -226,6 +226,19 @@ describe('playgroundChatHelper', () => {
     expect(sseResult.groundingMetadata?.webSearchQueries).toEqual(['latest tech news 2026']);
     expect(sseResult.groundingMetadata?.groundingChunks?.[0]?.web?.title).toBe('TechCrunch News');
 
+    const sseThinkingChunk = JSON.stringify({
+      candidates: [
+        {
+          content: {
+            parts: [{ text: 'Analyzing the problem...', thought: true }, { text: 'Direct answer' }],
+          },
+        },
+      ],
+    });
+    const sseThinkingResult = extractSseDataDelta(sseThinkingChunk);
+    expect(sseThinkingResult.thinkingDelta).toBe('Analyzing the problem...');
+    expect(sseThinkingResult.textDelta).toBe('Direct answer');
+
     const nonStreamResult = extractNonStreamResult({
       candidates: [
         {
@@ -238,6 +251,33 @@ describe('playgroundChatHelper', () => {
     });
     expect(nonStreamResult.text).toBe('Full article text');
     expect(nonStreamResult.groundingMetadata?.webSearchQueries).toEqual(['gemini updates']);
+
+    const nonStreamThinkingResult = extractNonStreamResult({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { text: 'Step by step reasoning.', thought: true },
+              { text: 'Final response.' },
+            ],
+          },
+        },
+      ],
+    });
+    expect(nonStreamThinkingResult.thinking).toBe('Step by step reasoning.');
+    expect(nonStreamThinkingResult.text).toBe('Final response.');
+
+    const nonStreamStringThoughtResult = extractNonStreamResult({
+      candidates: [
+        {
+          content: {
+            parts: [{ thought: 'String thought format.' }, { text: 'Output text.' }],
+          },
+        },
+      ],
+    });
+    expect(nonStreamStringThoughtResult.thinking).toBe('String thought format.');
+    expect(nonStreamStringThoughtResult.text).toBe('Output text.');
   });
 
   it('isPlaygroundProtocolLocked always returns false as protocol is unified', () => {

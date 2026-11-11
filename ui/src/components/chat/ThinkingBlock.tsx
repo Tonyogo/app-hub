@@ -20,7 +20,7 @@ export default function ThinkingBlock({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [copied, setCopied] = useState(false);
 
-  if (!thinking || !thinking.trim()) return null;
+  if (!thinking || typeof thinking !== 'string' || !thinking.trim()) return null;
 
   const latestHeading = extractLatestThoughtHeading(thinking);
   const charCount = thinking.length;

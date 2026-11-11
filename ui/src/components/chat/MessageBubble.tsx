@@ -36,7 +36,11 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
     return message.blocks
       .map((b) => {
         if (b.type === 'text') return b.text;
-        if (b.type === 'thinking') return `[Thinking: ${b.thinking}]`;
+        if (b.type === 'thinking') {
+          return typeof b.thinking === 'string' && b.thinking.trim()
+            ? `[Thinking: ${b.thinking}]`
+            : '';
+        }
         if (b.type === 'tool_use')
           return `[Tool Use: ${b.toolName} - ${JSON.stringify(b.toolInput)}]`;
         if (b.type === 'tool_result')
@@ -111,7 +115,12 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           {message.blocks.map((block, idx) => {
             switch (block.type) {
               case 'thinking':
-                return <ThinkingBlock key={idx} thinking={block.thinking || ''} />;
+                return (
+                  <ThinkingBlock
+                    key={idx}
+                    thinking={typeof block.thinking === 'string' ? block.thinking : ''}
+                  />
+                );
 
               case 'text':
                 return <MarkdownContent key={idx} content={block.text || ''} />;

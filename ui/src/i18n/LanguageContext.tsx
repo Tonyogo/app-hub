@@ -68,7 +68,12 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 export const useTranslation = (): LanguageContextType => {
   const context = useContext(LanguageContext);
   if (!context) {
-    throw new Error('useTranslation must be used within a LanguageProvider');
+    return {
+      lang: 'en',
+      setLang: () => {},
+      t: (path: string, fallbackOrParams?: string | Record<string, any>) =>
+        typeof fallbackOrParams === 'string' ? fallbackOrParams : path,
+    };
   }
   return context;
 };

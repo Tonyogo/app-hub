@@ -200,7 +200,7 @@ export function extractSseDataDelta(
   if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
     for (const part of candidate.content.parts) {
       if (part.thought) {
-        thinkingDelta += part.text || '';
+        thinkingDelta += typeof part.thought === 'string' ? part.thought : part.text || '';
       } else if (part.text) {
         textDelta += part.text;
       }
@@ -245,7 +245,7 @@ export function extractNonStreamResult(
   if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
     for (const part of candidate.content.parts) {
       if (part.thought) {
-        thinking += part.text || '';
+        thinking += typeof part.thought === 'string' ? part.thought : part.text || '';
       } else if (part.text) {
         text += part.text;
       }
@@ -543,7 +543,7 @@ export function resolvePlaygroundSamplingPreset(temperature: number): Playground
  * Used by ThoughtChunk collapsed footer. Returns '' if no bold heading is found.
  */
 export function extractLatestThoughtHeading(thinkingText?: string | null): string {
-  if (!thinkingText || !thinkingText.trim()) return '';
+  if (!thinkingText || typeof thinkingText !== 'string' || !thinkingText.trim()) return '';
   const headings = thinkingText
     .split('\n')
     .map(

@@ -64,7 +64,7 @@
   - `GeminiGroupChatRequestSpec['body']` with `tools?: Array<{ googleSearch: Record<string, never> }>`
   - `PRESET_GROUP_TEMPLATES` containing `stock_risk` (`股票风险挖掘与排雷团`, icon `'ShieldAlert'`, 4 members with `searchEnabled: true`)
 
-- [ ] **Step 1: Update tests in `tests/discoverAppsStorage.test.ts` and `tests/agentGroupChat.test.ts`**
+- [x] **Step 1: Update tests in `tests/discoverAppsStorage.test.ts` and `tests/agentGroupChat.test.ts`**
 
 1. In `tests/discoverAppsStorage.test.ts`:
    - Change line 104 from `name: '多 Agent 圆桌群聊'` to `name: 'Agent 圆桌'`.
@@ -77,12 +77,12 @@
      - Verify that when `currentAgent.searchEnabled` is `true`, `reqSpec.body.tools` equals `[{ googleSearch: {} }]` and `reqSpec.body.systemInstruction?.parts[0].text` contains `'实时联网搜索'`; when `currentAgent.searchEnabled` is `false` or `undefined`, `reqSpec.body.tools` is `undefined`.
    - Update `'DiscoverHubView renders Users icon and localized agentGroupChat title/description'` and `'DiscoverConfigModal renders Users icon and localized agentGroupChat labels'` to expect `"t('discover.agentGroupChatTitle', 'Agent 圆桌')"`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx vitest run tests/discoverAppsStorage.test.ts tests/agentGroupChat.test.ts`
 Expected: FAIL on template length and title assertions.
 
-- [ ] **Step 3: Implement rename and `stock_risk` + `searchEnabled` in `agentGroupChatHelper.ts` and config/locale files**
+- [x] **Step 3: Implement rename and `stock_risk` + `searchEnabled` in `agentGroupChatHelper.ts` and config/locale files**
 
 1. In `config/defaultConfig.json`: change `"name": "多 Agent 圆桌群聊"` to `"name": "Agent 圆桌"`.
 2. In `ui/src/i18n/locales/zh.ts`:
@@ -183,7 +183,7 @@ Expected: FAIL on template length and title assertions.
      - Change default title fallback `'圆桌群聊'` to `'Agent 圆桌'`.
      - Add `searchEnabled: Boolean(m.searchEnabled),` to each restored member.
 
-- [ ] **Step 4: Commit Task 1 after Task 2 updates `AgentGroupChatView.tsx`**
+- [x] **Step 4: Commit Task 1 after Task 2 updates `AgentGroupChatView.tsx`**
 
 ---
 
@@ -197,13 +197,13 @@ Expected: FAIL on template length and title assertions.
 - Consumes: `GroupAgentMember`, `GroupChatMessage`, `PRESET_GROUP_TEMPLATES` from `ui/src/utils/agentGroupChatHelper.ts`; `extractSseDataDelta`, `GroundingMetadata` from `ui/src/utils/playgroundChatHelper.ts`
 - Produces: Updated `AgentGroupChatView.tsx` supporting `stock_risk` (`ShieldAlert` icon), per-member `searchEnabled` toggle, `Globe` badge, and collapsible `GroundingSourcesBlock` on agent messages.
 
-- [ ] **Step 1: Add UI contract test in `tests/agentGroupChat.test.ts`**
+- [x] **Step 1: Add UI contract test in `tests/agentGroupChat.test.ts`**
 
 In `tests/agentGroupChat.test.ts`, add a test verifying that `AgentGroupChatView.tsx`:
 - Imports and renders `ShieldAlert` for `tmpl.id === 'stock_risk'`.
 - Captures `delta.groundingMetadata` during SSE streaming and renders grounding sources and the `memberFormData.searchEnabled` toggle in the member modal.
 
-- [ ] **Step 2: Update `ui/src/components/AgentGroupChatView.tsx`**
+- [x] **Step 2: Update `ui/src/components/AgentGroupChatView.tsx`**
 
 1. Import `ShieldAlert`, `Globe`, `ExternalLink` from `'lucide-react'` and `type { GroundingMetadata }` from `'../utils/playgroundChatHelper'`.
 2. Update `'多 Agent 圆桌群聊'` fallback strings in `AgentGroupChatView.tsx` to `'Agent 圆桌'`.
@@ -259,12 +259,12 @@ In `tests/agentGroupChat.test.ts`, add a test verifying that `AgentGroupChatView
      </div>
      ```
 
-- [ ] **Step 3: Format and run full verification pipeline**
+- [x] **Step 3: Format and run full verification pipeline**
 
 Run: `npm run format && npm run check`
 Expected: `typecheck` (both worker and UI) passes with 0 errors, `format:check` passes, and all 27 test suites pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add config/defaultConfig.json ui/src/i18n/locales/zh.ts ui/src/i18n/locales/en.ts ui/src/App.tsx ui/src/components/DiscoverHubView.tsx ui/src/components/DiscoverConfigModal.tsx ui/src/utils/agentGroupChatHelper.ts ui/src/components/AgentGroupChatView.tsx tests/discoverAppsStorage.test.ts tests/agentGroupChat.test.ts

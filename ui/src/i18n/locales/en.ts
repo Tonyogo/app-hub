@@ -750,7 +750,7 @@ export const en = {
     systemLogsDesc: 'Real-time SSE console log stream with level filtering & search',
     playgroundTitle: 'AI Chat Workbench',
     playgroundDesc: 'Multi-turn chat workbench with dual protocols, thinking mode & streaming',
-    agentGroupChatTitle: 'Multi-Agent Roundtable',
+    agentGroupChatTitle: 'Agent Roundtable',
     agentGroupChatDesc:
       'Real-time multi-agent roundtable discussions, autonomous handoffs, and consensus summaries',
     translateTitle: 'Translate Studio',
@@ -898,7 +898,7 @@ export const en = {
     modelNodesLabel: 'Nodes',
   },
   groupChat: {
-    title: 'Multi-Agent Roundtable',
+    title: 'Agent Roundtable',
     subtitle: 'Collaborative real-time multi-role discussions & autonomous handoffs',
     newRoundtable: 'New Roundtable',
     fromTemplate: 'From Preset Template',
@@ -925,6 +925,10 @@ export const en = {
     customModel: 'Custom Model',
     customModelPlaceholder: 'e.g. gemini-2.5-pro',
     thinkingEnabled: 'Thinking Process',
+    searchEnabled: 'Google Web Search Grounding',
+    searchEnabledDesc:
+      'Automatically invoke Google Search during turns for live filings, news, and market intelligence',
+    webSearchBadge: 'Web Search',
     temperature: 'Temperature',
     systemPrompt: 'Persona & System Prompt',
     systemPromptPlaceholder: 'Define the perspective, tone, and focus for this agent...',

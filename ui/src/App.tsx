@@ -757,7 +757,7 @@ export default function App() {
       case 'playground':
         return t('discover.playgroundTitle', 'AI 对话工作台');
       case 'agentGroupChat':
-        return t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊');
+        return t('discover.agentGroupChatTitle', 'Agent 圆桌');
       case 'embeddedWeb':
         return activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用');
       default:
@@ -1030,7 +1030,7 @@ export default function App() {
                     {discoverSubView === 'playground' &&
                       t('discover.playgroundTitle', 'AI 对话工作台')}
                     {discoverSubView === 'agentGroupChat' &&
-                      t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')}
+                      t('discover.agentGroupChatTitle', 'Agent 圆桌')}
                     {discoverSubView === 'embeddedWeb' &&
                       (activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用'))}
                   </span>

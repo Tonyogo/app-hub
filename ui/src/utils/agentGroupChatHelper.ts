@@ -1,4 +1,4 @@
-import { PLAYGROUND_DEFAULT_MODELS } from './playgroundChatHelper';
+import { PLAYGROUND_DEFAULT_MODELS, type GroundingMetadata } from './playgroundChatHelper';
 
 export { PLAYGROUND_DEFAULT_MODELS };
 
@@ -11,6 +11,7 @@ export interface GroupAgentMember {
   model: string;
   isCustomModel?: boolean;
   thinkingEnabled: boolean;
+  searchEnabled?: boolean;
   temperature: number;
   enabled: boolean;
 }
@@ -27,6 +28,8 @@ export interface GroupChatMessage {
   model?: string;
   content: string;
   thinking?: string;
+  searchEnabled?: boolean;
+  groundingMetadata?: GroundingMetadata;
   nextAgentMention?: string;
   reachedConsensus?: boolean;
   isSummary?: boolean;
@@ -88,6 +91,7 @@ export interface GeminiGroupChatRequestSpec {
     systemInstruction?: {
       parts: Array<{ text: string }>;
     };
+    tools?: Array<{ googleSearch: Record<string, never> }>;
     generationConfig: {
       temperature: number;
       maxOutputTokens: number;
@@ -317,6 +321,69 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
     ],
   },
   {
+    id: 'stock_risk',
+    name: '股票风险挖掘与排雷团',
+    description:
+      '财务取证侦探、做空机构调查员、债务与质押风控官、合规与舆情情报员四维联动，结合实时联网搜索深挖标的财务造假、爆仓链条与黑天鹅隐患。',
+    icon: 'ShieldAlert',
+    defaultTopic:
+      '深度挖掘并排查目标股票（请直接发送股票代码或公司名称）的潜在暴雷风险：结合实时联网检索最新财报公告、监管问询函、大股东质押减持与负面舆情，全方位拆解财务粉饰、现金流断裂、治理缺陷与做空逻辑。',
+    members: [
+      {
+        id: 'forensic_accountant',
+        name: '财务取证侦探',
+        roleTitle: '财报排雷与造假识别',
+        avatarColor: 'from-rose-500 to-red-600',
+        systemPrompt:
+          '你是财务取证侦探。专门利用实时联网搜索最新财报数据与审计意见，深挖存贷双高、应收账款与存货异常飙升、毛利率背离同行、经营现金流长期低于净利润、研发费用资本化粉饰、关联方非公允交易及商誉减值黑洞，用具体财务指标揭露造假与粉饰迹象。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        searchEnabled: true,
+        temperature: 0.6,
+        enabled: true,
+      },
+      {
+        id: 'short_seller',
+        name: '做空机构调查员',
+        roleTitle: '商业证伪与空头狙击',
+        avatarColor: 'from-amber-500 to-orange-600',
+        systemPrompt:
+          '你是做空机构调查员（浑水/香橼风格）。站在坚定的空头视角，通过实时联网检索行业竞争实况、上下游供需与竞品动态，无情拆解公司增长故事泡沫、大客户集中度依赖、伪技术护城河、产能过剩内卷与估值回归下行空间。',
+        model: 'gemini-pro-latest',
+        thinkingEnabled: true,
+        searchEnabled: true,
+        temperature: 0.7,
+        enabled: true,
+      },
+      {
+        id: 'debt_risk_officer',
+        name: '债务与质押风控官',
+        roleTitle: '流动性危机与爆仓链条',
+        avatarColor: 'from-violet-500 to-purple-600',
+        systemPrompt:
+          '你是债务与质押风控官。重点通过联网搜索排查公司短债长投、有息负债率、受限货币资金占比、对外违规担保、控股股东高比例股权质押平仓风险、实控人及高管密集减持套现、可转债或债券违约兑付隐患，推演资金链断裂传导路径。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        searchEnabled: true,
+        temperature: 0.6,
+        enabled: true,
+      },
+      {
+        id: 'compliance_intel',
+        name: '合规与舆情情报员',
+        roleTitle: '监管问询与黑天鹅雷达',
+        avatarColor: 'from-cyan-500 to-blue-600',
+        systemPrompt:
+          '你是合规与舆情情报员。负责实时联网检索交易所问询函/监管工作函、证监会立案调查、重大未决诉讼仲裁、审计机构或核心高管异常辞职、环保安全处罚、地缘制裁及最新负面舆情，最后汇总各方发现给出综合风险等级（高危/中危/低危）与核心避雷清单。',
+        model: 'gemini-flash-latest',
+        thinkingEnabled: false,
+        searchEnabled: true,
+        temperature: 0.7,
+        enabled: true,
+      },
+    ],
+  },
+  {
     id: 'legal_counsel',
     name: '金牌律所与法务智囊团',
     description:
@@ -534,6 +601,9 @@ export function buildGeminiGroupChatRequest(
     `你的人设与职责：${currentAgent.systemPrompt}`,
     `当前圆桌在席成员包括：\n${activeMembersList}`,
     session.topic.trim() ? `当前圆桌议题背景：${session.topic.trim()}` : '',
+    currentAgent.searchEnabled
+      ? '【实时联网求证要求】：你已开启 Google 实时联网搜索能力，请主动检索最新财报数据、监管公告、新闻动态与市场舆情进行交叉验证，确保论据真实可查。'
+      : '',
     modeInstruction,
   ]
     .filter(Boolean)
@@ -610,17 +680,23 @@ export function buildGeminiGroupChatRequest(
     };
   }
 
+  const body: GeminiGroupChatRequestSpec['body'] = {
+    contents: mergedContents,
+    systemInstruction: {
+      parts: [{ text: systemText }],
+    },
+    generationConfig,
+  };
+
+  if (currentAgent.searchEnabled) {
+    body.tools = [{ googleSearch: {} }];
+  }
+
   return {
     url,
     method: 'POST',
     headers,
-    body: {
-      contents: mergedContents,
-      systemInstruction: {
-        parts: [{ text: systemText }],
-      },
-      generationConfig,
-    },
+    body,
   };
 }
 
@@ -803,7 +879,7 @@ export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupCh
 
       const restoredSession: GroupChatSession = {
         id: String(s.id),
-        title: typeof s.title === 'string' ? s.title : '圆桌群聊',
+        title: typeof s.title === 'string' ? s.title : 'Agent 圆桌',
         isCustomTitle: Boolean(s.isCustomTitle),
         templateId: String(s.templateId),
         topic: typeof s.topic === 'string' ? s.topic : '',
@@ -819,6 +895,7 @@ export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupCh
           model: m.model || 'gemini-flash-latest',
           isCustomModel: Boolean(m.isCustomModel),
           thinkingEnabled: Boolean(m.thinkingEnabled),
+          searchEnabled: Boolean(m.searchEnabled),
           temperature: typeof m.temperature === 'number' ? m.temperature : 0.8,
           enabled: m.enabled !== false,
         })),

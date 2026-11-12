@@ -101,7 +101,7 @@ describe('discoverAppsStorage', () => {
       {
         id: 'agentGroupChat',
         type: 'builtin',
-        name: '多 Agent 圆桌群聊',
+        name: 'Agent 圆桌',
         icon: 'Users',
         color: '',
         enabled: true,

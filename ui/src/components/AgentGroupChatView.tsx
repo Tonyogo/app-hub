@@ -22,6 +22,9 @@ import {
   Layers,
   TrendingUp,
   Scale,
+  ShieldAlert,
+  Globe,
+  ExternalLink,
   Search,
   Bot,
   User,
@@ -50,7 +53,7 @@ import {
   saveGroupChatSessionsToStorage,
   upsertGroupChatSession,
 } from '../utils/agentGroupChatHelper';
-import { extractSseDataDelta } from '../utils/playgroundChatHelper';
+import { extractSseDataDelta, type GroundingMetadata } from '../utils/playgroundChatHelper';
 import {
   isMobileScreenOrDevice,
   getInitialGroupChatDrawers,
@@ -59,6 +62,100 @@ import {
   resetMobileViewportScrollAndScale,
   syncChatContainerScrollToBottom,
 } from '../utils/mobileViewportHelper';
+
+interface GroupChatGroundingSourcesProps {
+  metadata: GroundingMetadata;
+}
+
+const GroupChatGroundingSources: React.FC<GroupChatGroundingSourcesProps> = ({ metadata }) => {
+  const [expanded, setExpanded] = useState<boolean>(false);
+  const { t } = useTranslation();
+  const chunks = metadata.groundingChunks || [];
+  const queries = metadata.webSearchQueries || [];
+  const count = chunks.length || queries.length;
+
+  if (count === 0) return null;
+
+  return (
+    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/60 text-xs overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer select-none"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Search className="w-3 h-3 text-blue-500 shrink-0" />
+          <span className="font-semibold">{t('playground.searchSources', 'Sources')}</span>
+          <span className="text-[10px] text-[var(--text-muted)] font-mono">({count})</span>
+        </div>
+        <ChevronRight
+          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
+            expanded ? 'rotate-90' : ''
+          }`}
+        />
+      </button>
+
+      {expanded && (
+        <div className="px-3 pb-2.5 pt-1 border-t border-[var(--border-subtle)]/70 space-y-2">
+          {queries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] text-[var(--text-muted)] font-medium">
+                {t('playground.searchQueries', 'Search Queries')}:
+              </span>
+              {queries.map((q, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20"
+                >
+                  <Search className="w-2.5 h-2.5 opacity-60" />
+                  <span>{q}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {chunks.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+              {chunks.map((chunk, idx) => {
+                const uri = chunk.web?.uri || '';
+                const title = chunk.web?.title?.trim() || uri || `Source #${idx + 1}`;
+                let hostname = '';
+                try {
+                  if (uri) hostname = new URL(uri).hostname.replace(/^www\./, '');
+                } catch {
+                  hostname = '';
+                }
+
+                return (
+                  <a
+                    key={idx}
+                    href={uri || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-start justify-between gap-2 p-2 rounded-lg bg-[var(--bg-surface)] hover:bg-blue-500/[0.06] border border-[var(--border-subtle)] hover:border-blue-500/30 transition-all text-[11px] group min-w-0"
+                    title={title}
+                  >
+                    <div className="flex flex-col min-w-0 flex-1">
+                      <span className="font-medium text-[var(--text-primary)] group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
+                        {title}
+                      </span>
+                      {hostname && (
+                        <span className="text-[10px] text-[var(--text-muted)] font-mono truncate mt-0.5">
+                          {hostname}
+                        </span>
+                      )}
+                    </div>
+                    <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-500 shrink-0 mt-0.5" />
+                  </a>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export interface AgentGroupChatViewProps {
   adminKey: string;
@@ -358,6 +455,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
           model: currentAgent.model,
           content: '',
           thinking: '',
+          searchEnabled: Boolean(currentAgent.searchEnabled),
           isSummary: isSummaryMode || currentQueueState.mode === 'summary',
           timestamp: Date.now(),
         };
@@ -377,6 +475,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
         const startTime = Date.now();
         let accumulatedText = '';
         let accumulatedThinking = '';
+        let latestGroundingMetadata: GroundingMetadata | undefined;
         let totalInputTokens: number | undefined;
         let totalOutputTokens: number | undefined;
         let sseBuffer = '';
@@ -426,6 +525,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                 accumulatedThinking += delta.thinkingDelta;
                 updated = true;
               }
+              if (delta.groundingMetadata) {
+                latestGroundingMetadata = delta.groundingMetadata;
+                updated = true;
+              }
               if (delta.inputTokens !== undefined) {
                 totalInputTokens = delta.inputTokens;
                 updated = true;
@@ -445,6 +548,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                         ...m,
                         content: accumulatedText,
                         thinking: accumulatedThinking || undefined,
+                        groundingMetadata: latestGroundingMetadata,
                         inputTokens: totalInputTokens,
                         outputTokens: totalOutputTokens,
                         latencyMs: Date.now() - startTime,
@@ -461,6 +565,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
             const delta = extractSseDataDelta(sseBuffer.trim(), 'gemini');
             if (delta.textDelta) accumulatedText += delta.textDelta;
             if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
+            if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
             if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
             if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
           }
@@ -481,6 +586,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                     ...m,
                     content: parsed.cleanContent,
                     thinking: accumulatedThinking || undefined,
+                    groundingMetadata: latestGroundingMetadata,
                     nextAgentMention: parsed.nextAgentName,
                     reachedConsensus: parsed.reachedConsensus,
                     inputTokens: totalInputTokens,
@@ -678,6 +784,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
       systemPrompt: '',
       model: 'gemini-flash-latest',
       thinkingEnabled: false,
+      searchEnabled: false,
       temperature: 0.8,
       enabled: true,
     });
@@ -689,7 +796,13 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
 
     if (editingMember) {
       const nextMembers = activeSession.members.map((m) =>
-        m.id === editingMember.id ? ({ ...m, ...memberFormData } as GroupAgentMember) : m
+        m.id === editingMember.id
+          ? ({
+              ...m,
+              ...memberFormData,
+              searchEnabled: Boolean(memberFormData.searchEnabled),
+            } as GroupAgentMember)
+          : m
       );
       updateSession({
         ...activeSession,
@@ -706,6 +819,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
         model: memberFormData.model || 'gemini-flash-latest',
         isCustomModel: memberFormData.isCustomModel,
         thinkingEnabled: Boolean(memberFormData.thinkingEnabled),
+        searchEnabled: Boolean(memberFormData.searchEnabled),
         temperature:
           typeof memberFormData.temperature === 'number' ? memberFormData.temperature : 0.8,
         enabled: true,
@@ -773,7 +887,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                   <Users className="w-4 h-4" />
                 </div>
                 <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                  {t('groupChat.title', '多 Agent 圆桌群聊')}
+                  {t('groupChat.title', 'Agent 圆桌')}
                 </span>
               </div>
               <button
@@ -803,6 +917,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                       {tmpl.id === 'brainstorm' && <Lightbulb className="w-3.5 h-3.5" />}
                       {tmpl.id === 'debate' && <Swords className="w-3.5 h-3.5" />}
                       {tmpl.id === 'stock_analysis' && <TrendingUp className="w-3.5 h-3.5" />}
+                      {tmpl.id === 'stock_risk' && <ShieldAlert className="w-3.5 h-3.5" />}
                       {tmpl.id === 'legal_counsel' && <Scale className="w-3.5 h-3.5" />}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -984,7 +1099,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  {t('groupChat.title', '多 Agent 圆桌群聊')}
+                  {t('groupChat.title', 'Agent 圆桌')}
                 </h3>
                 <p className="text-xs text-[var(--text-muted)]">
                   {t(
@@ -1084,6 +1199,12 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                           {t('groupChat.summaryBadge', '📝 总结')}
                         </span>
                       )}
+                      {(msg.searchEnabled || msg.groundingMetadata) && (
+                        <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
+                          <Globe className="w-2.5 h-2.5" />
+                          <span>{t('groupChat.webSearchBadge', '联网搜索')}</span>
+                        </span>
+                      )}
                       {msg.latencyMs !== undefined && (
                         <span className="text-[10px] text-slate-400 dark:text-slate-500">
                           {msg.latencyMs}ms
@@ -1095,6 +1216,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                     <div className="p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs space-y-2 min-w-0 break-words">
                       {msg.thinking && <ThinkingBlock thinking={msg.thinking} />}
                       <MarkdownContent content={msg.content} />
+                      {msg.groundingMetadata && (
+                        <GroupChatGroundingSources metadata={msg.groundingMetadata} />
+                      )}
 
                       {/* Directive Indicators */}
                       {(msg.nextAgentMention || msg.reachedConsensus) && (
@@ -1364,6 +1488,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                                 {m.thinkingEnabled && (
                                   <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
                                 )}
+                                {m.searchEnabled && (
+                                  <Globe className="w-3 h-3 text-blue-400 shrink-0" />
+                                )}
                               </div>
                               <div className="text-[10px] text-[var(--text-muted)] truncate">
                                 {m.roleTitle}
@@ -1544,6 +1671,31 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey
                       setMemberFormData({
                         ...memberFormData,
                         thinkingEnabled: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
+                  <div>
+                    <div className="font-medium text-[var(--text-primary)]">
+                      {t('groupChat.searchEnabled', 'Google 联网搜索 (Web Search)')}
+                    </div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      {t(
+                        'groupChat.searchEnabledDesc',
+                        '开启后发言时自动调用 Google 搜索检索最新财报、公告与实时新闻舆情'
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(memberFormData.searchEnabled)}
+                    onChange={(e) =>
+                      setMemberFormData({
+                        ...memberFormData,
+                        searchEnabled: e.target.checked,
                       })
                     }
                     className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"

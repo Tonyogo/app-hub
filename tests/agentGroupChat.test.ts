@@ -21,14 +21,15 @@ import {
 
 describe('agentGroupChatHelper', () => {
   describe('Preset Templates & Session Factory', () => {
-    it('defines the 5 core preset templates and avatar gradients', () => {
-      expect(PRESET_GROUP_TEMPLATES).toHaveLength(5);
+    it('defines the 6 core preset templates (including stock_risk) and avatar gradients', () => {
+      expect(PRESET_GROUP_TEMPLATES).toHaveLength(6);
       const templateIds = PRESET_GROUP_TEMPLATES.map((t) => t.id);
       expect(templateIds).toEqual([
         'tech_review',
         'brainstorm',
         'debate',
         'stock_analysis',
+        'stock_risk',
         'legal_counsel',
       ]);
       expect(AVATAR_GRADIENT_OPTIONS.length).toBeGreaterThanOrEqual(4);
@@ -45,6 +46,18 @@ describe('agentGroupChatHelper', () => {
       expect(stock.members.map((m) => m.id)).toEqual(['macro', 'fundamental', 'technical', 'risk']);
       expect(stock.members.filter((m) => m.thinkingEnabled)).toHaveLength(2);
 
+      const stockRisk = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'stock_risk')!;
+      expect(stockRisk.name).toBe('股票风险挖掘与排雷团');
+      expect(stockRisk.icon).toBe('ShieldAlert');
+      expect(stockRisk.members).toHaveLength(4);
+      expect(stockRisk.members.map((m) => m.id)).toEqual([
+        'forensic_accountant',
+        'short_seller',
+        'debt_risk_officer',
+        'compliance_intel',
+      ]);
+      expect(stockRisk.members.every((m) => m.searchEnabled === true)).toBe(true);
+
       const legal = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'legal_counsel')!;
       expect(legal.name).toBe('金牌律所与法务智囊团');
       expect(legal.icon).toBe('Scale');
@@ -56,6 +69,15 @@ describe('agentGroupChatHelper', () => {
         'judicial_advisor',
       ]);
       expect(legal.members.filter((m) => m.thinkingEnabled)).toHaveLength(2);
+    });
+
+    it('creates a fresh session with stock_risk template', () => {
+      const session = createGroupChatSessionFromTemplate('stock_risk');
+      expect(session.templateId).toBe('stock_risk');
+      expect(session.title).toBe('股票风险挖掘与排雷团');
+      expect(session.topic).toContain('深度挖掘并排查目标股票');
+      expect(session.members).toHaveLength(4);
+      expect(session.members.every((m) => m.searchEnabled === true)).toBe(true);
     });
 
     it('creates a fresh session with legal_counsel template', () => {
@@ -349,6 +371,49 @@ describe('agentGroupChatHelper', () => {
       });
       expect(req.body.systemInstruction?.parts[0].text).toContain('总结圆桌纪要');
     });
+
+    it('injects tools with googleSearch and search instruction when currentAgent.searchEnabled is true', () => {
+      const session: GroupChatSession = {
+        id: 'session_search',
+        title: '排雷测试',
+        templateId: 'stock_risk',
+        topic: '排查某股暴雷风险',
+        maxAutoRounds: 2,
+        maxTokens: 4096,
+        members: [
+          {
+            ...mockMembers[0],
+            searchEnabled: true,
+          },
+        ],
+        messages: [
+          {
+            id: 'm1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '请开始排雷分析。',
+            timestamp: 1000,
+          },
+        ],
+        createdAt: 1000,
+        updatedAt: 1000,
+      };
+
+      const searchReq = buildGeminiGroupChatRequest(session, {
+        ...mockMembers[0],
+        searchEnabled: true,
+      });
+
+      expect(searchReq.body.tools).toEqual([{ googleSearch: {} }]);
+      expect(searchReq.body.systemInstruction?.parts[0].text).toContain('实时联网搜索');
+
+      const nonSearchReq = buildGeminiGroupChatRequest(session, {
+        ...mockMembers[0],
+        searchEnabled: false,
+      });
+      expect(nonSearchReq.body.tools).toBeUndefined();
+      expect(nonSearchReq.body.systemInstruction?.parts[0].text).not.toContain('实时联网求证要求');
+    });
   });
 
   describe('parseAgentControlDirectives', () => {
@@ -626,7 +691,7 @@ describe('agentGroupChatHelper', () => {
         'utf-8'
       );
       expect(hubRaw).toContain("app.id === 'agentGroupChat' || app.icon === 'Users'");
-      expect(hubRaw).toContain("t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')");
+      expect(hubRaw).toContain("t('discover.agentGroupChatTitle', 'Agent 圆桌')");
       expect(hubRaw).toContain('discover.agentGroupChatDesc');
     });
 
@@ -636,7 +701,7 @@ describe('agentGroupChatHelper', () => {
         'utf-8'
       );
       expect(modalRaw).toContain("app.id === 'agentGroupChat' || app.icon === 'Users'");
-      expect(modalRaw).toContain("t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')");
+      expect(modalRaw).toContain("t('discover.agentGroupChatTitle', 'Agent 圆桌')");
     });
 
     it('App.tsx wires AgentGroupChatView lazy loading and subview navigation', () => {
@@ -686,6 +751,27 @@ describe('agentGroupChatHelper', () => {
       );
       expect(viewRaw).toContain('Scale');
       expect(viewRaw).toContain("tmpl.id === 'legal_counsel' && <Scale");
+    });
+
+    it('AgentGroupChatView imports and renders ShieldAlert for stock_risk template', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('ShieldAlert');
+      expect(viewRaw).toContain("tmpl.id === 'stock_risk' && <ShieldAlert");
+    });
+
+    it('AgentGroupChatView captures groundingMetadata during SSE streaming and provides search toggle in member modal', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('latestGroundingMetadata');
+      expect(viewRaw).toContain('delta.groundingMetadata');
+      expect(viewRaw).toContain('groundingMetadata: latestGroundingMetadata');
+      expect(viewRaw).toContain('memberFormData.searchEnabled');
+      expect(viewRaw).toContain('groupChat.searchEnabled');
     });
   });
 });

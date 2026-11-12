@@ -177,7 +177,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   const getAppTitle = (app: DiscoverAppItem) => {
     if (app.id === 'playground') return t('discover.playgroundTitle', 'AI 对话工作台');
-    if (app.id === 'agentGroupChat') return t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊');
+    if (app.id === 'agentGroupChat') return t('discover.agentGroupChatTitle', 'Agent 圆桌');
     return app.name;
   };
 

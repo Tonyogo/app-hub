@@ -253,7 +253,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                         {app.id === 'playground'
                           ? t('discover.playgroundTitle', 'AI 对话工作台')
                           : app.id === 'agentGroupChat'
-                            ? t('discover.agentGroupChatTitle', '多 Agent 圆桌群聊')
+                            ? t('discover.agentGroupChatTitle', 'Agent 圆桌')
                             : app.name}
                       </span>
                       <span

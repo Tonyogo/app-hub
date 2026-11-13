@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sparkles, ChevronDown, Copy, Check } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { extractLatestThoughtHeading } from '../../utils/playgroundChatHelper';
@@ -19,6 +19,12 @@ export default function ThinkingBlock({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (defaultExpanded) {
+      setExpanded(true);
+    }
+  }, [defaultExpanded]);
 
   if (!thinking || typeof thinking !== 'string' || !thinking.trim()) return null;
 

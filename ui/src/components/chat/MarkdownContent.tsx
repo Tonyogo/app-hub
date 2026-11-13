@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Copy, Check } from 'lucide-react';
 
@@ -8,86 +8,90 @@ interface MarkdownContentProps {
   className?: string;
 }
 
-export default function MarkdownContent({ content, className = '' }: MarkdownContentProps) {
+const REMARK_PLUGINS = [remarkGfm];
+
+const MARKDOWN_COMPONENTS: Components = {
+  p: ({ children }) => (
+    <p className="mb-2 last:mb-0 leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+      {children}
+    </p>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-indigo-600 dark:text-indigo-400 hover:underline underline-offset-2 break-all"
+    >
+      {children}
+    </a>
+  ),
+  ul: ({ children }) => (
+    <ul className="list-disc list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="list-decimal list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => (
+    <li className="leading-normal break-words [overflow-wrap:anywhere]">{children}</li>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="border-l-2 border-indigo-500/50 pl-3 my-2 text-[var(--text-secondary)] dark:text-slate-400 italic bg-indigo-500/5 dark:bg-indigo-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
+      {children}
+    </blockquote>
+  ),
+  table: ({ children }) => (
+    <div className="overflow-x-auto overscroll-x-contain my-2 rounded-lg border border-[var(--border-subtle)] w-full max-w-full">
+      <table className="w-full text-left text-xs border-collapse">{children}</table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="bg-[var(--bg-surface-sub)] px-3 py-1.5 font-semibold text-[var(--text-primary)] border-b border-[var(--border-subtle)]">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="px-3 py-1.5 border-b border-[var(--border-subtle)] text-[var(--text-secondary)] break-words">
+      {children}
+    </td>
+  ),
+  code: ({ node: _node, inline, className, children, ...props }: any) => {
+    const match = /language-(\w+)/.exec(className || '');
+    const lang = match ? match[1] : '';
+    const codeString = String(children).replace(/\n$/, '');
+
+    if (!inline && (lang || codeString.includes('\n'))) {
+      return <CodeBlock language={lang} code={codeString} />;
+    }
+    return (
+      <code
+        className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] text-indigo-600 dark:text-indigo-300 font-mono text-[11px] border border-[var(--border-subtle)] break-all"
+        {...props}
+      >
+        {children}
+      </code>
+    );
+  },
+};
+
+function MarkdownContentInner({ content, className = '' }: MarkdownContentProps) {
   return (
     <div
       className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] dark:text-slate-200 text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
     >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          p: ({ children }) => (
-            <p className="mb-2 last:mb-0 leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-              {children}
-            </p>
-          ),
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-indigo-600 dark:text-indigo-400 hover:underline underline-offset-2 break-all"
-            >
-              {children}
-            </a>
-          ),
-          ul: ({ children }) => (
-            <ul className="list-disc list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
-              {children}
-            </ul>
-          ),
-          ol: ({ children }) => (
-            <ol className="list-decimal list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
-              {children}
-            </ol>
-          ),
-          li: ({ children }) => (
-            <li className="leading-normal break-words [overflow-wrap:anywhere]">{children}</li>
-          ),
-          blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-indigo-500/50 pl-3 my-2 text-[var(--text-secondary)] dark:text-slate-400 italic bg-indigo-500/5 dark:bg-indigo-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
-              {children}
-            </blockquote>
-          ),
-          table: ({ children }) => (
-            <div className="overflow-x-auto overscroll-x-contain my-2 rounded-lg border border-[var(--border-subtle)] w-full max-w-full">
-              <table className="w-full text-left text-xs border-collapse">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => (
-            <th className="bg-[var(--bg-surface-sub)] px-3 py-1.5 font-semibold text-[var(--text-primary)] border-b border-[var(--border-subtle)]">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="px-3 py-1.5 border-b border-[var(--border-subtle)] text-[var(--text-secondary)] break-words">
-              {children}
-            </td>
-          ),
-          code: ({ node, inline, className, children, ...props }: any) => {
-            const match = /language-(\w+)/.exec(className || '');
-            const lang = match ? match[1] : '';
-            const codeString = String(children).replace(/\n$/, '');
-
-            if (!inline && (lang || codeString.includes('\n'))) {
-              return <CodeBlock language={lang} code={codeString} />;
-            }
-            return (
-              <code
-                className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] text-indigo-600 dark:text-indigo-300 font-mono text-[11px] border border-[var(--border-subtle)] break-all"
-                {...props}
-              >
-                {children}
-              </code>
-            );
-          },
-        }}
-      >
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
         {content}
       </ReactMarkdown>
     </div>
   );
 }
+
+const MarkdownContent = React.memo(MarkdownContentInner);
+export default MarkdownContent;
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [copied, setCopied] = useState(false);

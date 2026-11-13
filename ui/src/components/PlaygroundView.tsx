@@ -55,6 +55,7 @@ import {
   buildPlaygroundRequest,
   extractSseDataDelta,
   extractNonStreamResult,
+  parseStreamingFallbackPayload,
   buildPlaygroundCurlCommand,
   createPlaygroundSession,
   deriveSessionTitleFromTurns,
@@ -411,6 +412,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
   // Synchronize changes in active session into sessions array & localStorage
   useEffect(() => {
+    if (isStreaming) return;
+
     setSessions((prevSessions) => {
       const existing = prevSessions.find((s) => s.id === activeSessionId);
       if (!existing) return prevSessions;
@@ -461,6 +464,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       return nextList;
     });
   }, [
+    isStreaming,
     activeSessionId,
     searchEnabled,
     model,
@@ -477,32 +481,36 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     t,
   ]);
 
-  // Scroll chat container to bottom
+  const wasStreamingRef = useRef<boolean>(false);
+
+  // Scroll chat container to bottom without mobile viewport DOM thrashing
   const scrollChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const container = chatContainerRef.current;
+    if (!container) return;
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    if (behavior === 'smooth' && typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: maxScrollTop, behavior: 'smooth' });
+    } else {
+      container.scrollTop = maxScrollTop;
+    }
+  }, []);
+
+  const syncMobileKeyboardViewportAndScroll = useCallback(() => {
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       syncMobileVisualViewport(window, document);
     }
-    const normalizedBehavior: 'auto' | 'smooth' = behavior === 'smooth' ? 'smooth' : 'auto';
     if (chatContainerRef.current) {
-      syncChatContainerScrollToBottom(chatContainerRef.current, normalizedBehavior);
-    }
-    if (
-      normalizedBehavior === 'auto' &&
-      typeof window !== 'undefined' &&
-      typeof window.requestAnimationFrame === 'function'
-    ) {
-      window.requestAnimationFrame(() => {
-        if (chatContainerRef.current) {
-          syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
-        }
-      });
+      syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
     }
   }, []);
 
   // Scroll chat container to bottom during streaming or when new turns added
   useEffect(() => {
+    const justFinishedStreaming = wasStreamingRef.current && !isStreaming;
+    wasStreamingRef.current = isStreaming;
+
     if (isStreaming || turns.length > 0) {
-      scrollChatToBottom(isStreaming ? 'auto' : 'smooth');
+      scrollChatToBottom(isStreaming || justFinishedStreaming ? 'auto' : 'smooth');
     }
   }, [turns, isStreaming, scrollChatToBottom]);
 
@@ -512,27 +520,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
     const handleViewportResize = () => {
       if (turns.length > 0 || isStreaming) {
-        scrollChatToBottom('auto');
+        syncMobileKeyboardViewportAndScroll();
       }
     };
 
     window.visualViewport?.addEventListener('resize', handleViewportResize);
 
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && chatContainerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        if (turns.length > 0 || isStreaming) {
-          scrollChatToBottom('auto');
-        }
-      });
-      resizeObserver.observe(chatContainerRef.current);
-    }
-
     return () => {
       window.visualViewport?.removeEventListener('resize', handleViewportResize);
-      resizeObserver?.disconnect();
     };
-  }, [turns.length, isStreaming, scrollChatToBottom]);
+  }, [turns.length, isStreaming, syncMobileKeyboardViewportAndScroll]);
 
   // Clean up focus timers on unmount
   useEffect(() => {
@@ -544,12 +541,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
 
   // Handle prompt input focus to smoothly scroll chat along with software keyboard slide-up
   const handlePromptFocus = () => {
-    scrollChatToBottom('auto');
+    syncMobileKeyboardViewportAndScroll();
     promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
     promptFocusTimersRef.current = [
-      window.setTimeout(() => scrollChatToBottom('auto'), 60),
-      window.setTimeout(() => scrollChatToBottom('auto'), 180),
-      window.setTimeout(() => scrollChatToBottom('auto'), 320),
+      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 60),
+      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 180),
+      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 320),
     ];
   };
 
@@ -558,24 +555,24 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       resetMobileViewportScrollAndScale(window, document);
     }
-    scrollChatToBottom('auto');
+    syncMobileKeyboardViewportAndScroll();
     promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
     promptFocusTimersRef.current = [
       window.setTimeout(() => {
         resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
+        syncMobileKeyboardViewportAndScroll();
       }, 60),
       window.setTimeout(() => {
         resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
+        syncMobileKeyboardViewportAndScroll();
       }, 180),
       window.setTimeout(() => {
         resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
+        syncMobileKeyboardViewportAndScroll();
       }, 320),
       window.setTimeout(() => {
         resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
+        syncMobileKeyboardViewportAndScroll();
       }, 480),
     ];
   };
@@ -966,16 +963,26 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       if (!stream) {
         const json: unknown = await res.json();
         const extracted = extractNonStreamResult(json);
+        const hasError = Boolean(extracted.errorMessage && !extracted.text);
+        const resolvedContent = hasError
+          ? extracted.errorMessage!
+          : !extracted.text &&
+              !extracted.thinking &&
+              extracted.finishReason &&
+              extracted.finishReason !== 'STOP'
+            ? `[生成中断: ${extracted.finishReason}]`
+            : extracted.text;
         setTurns((prev) =>
           prev.map((turn) =>
             turn.id === assistantTurnId
               ? {
                   ...turn,
-                  content: extracted.text,
+                  content: resolvedContent,
                   thinking: extracted.thinking || undefined,
                   groundingMetadata: extracted.groundingMetadata,
                   inputTokens: extracted.inputTokens,
                   outputTokens: extracted.outputTokens,
+                  isError: hasError ? true : undefined,
                   latencyMs,
                   statusCode,
                 }
@@ -1012,82 +1019,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
       let latestGroundingMetadata: GroundingMetadata | undefined;
       let totalInputTokens: number | undefined;
       let totalOutputTokens: number | undefined;
+      let streamErrorMessage: string | undefined;
+      let latestFinishReason: string | undefined;
       let sseBuffer = '';
+      let rawResponseText = '';
+      let rafUpdateId: number | null = null;
 
-      while (true) {
-        if (abortController.signal.aborted) break;
-        const { done, value } = await reader.read();
-        if (done || abortController.signal.aborted) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        sseBuffer += chunk;
-
-        const lines = sseBuffer.split(/\r?\n/);
-        sseBuffer = lines.pop() ?? '';
-
-        let updated = false;
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(':')) continue;
-
-          const delta = extractSseDataDelta(trimmed);
-          if (delta.textDelta) {
-            accumulatedText += delta.textDelta;
-            updated = true;
-          }
-          if (delta.thinkingDelta) {
-            accumulatedThinking += delta.thinkingDelta;
-            updated = true;
-          }
-          if (delta.groundingMetadata) {
-            latestGroundingMetadata = delta.groundingMetadata;
-            updated = true;
-          }
-          if (delta.inputTokens !== undefined) {
-            totalInputTokens = delta.inputTokens;
-            updated = true;
-          }
-          if (delta.outputTokens !== undefined) {
-            totalOutputTokens = delta.outputTokens;
-            updated = true;
-          }
-        }
-
-        if (updated && !abortController.signal.aborted) {
-          setTurns((prev) =>
-            prev.map((turn) =>
-              turn.id === assistantTurnId
-                ? {
-                    ...turn,
-                    content: accumulatedText,
-                    thinking: accumulatedThinking || undefined,
-                    groundingMetadata: latestGroundingMetadata,
-                    inputTokens: totalInputTokens,
-                    outputTokens: totalOutputTokens,
-                    latencyMs: Date.now() - startTime,
-                    statusCode,
-                  }
-                : turn
-            )
-          );
-        }
-      }
-
-      // Final trailing chunk
-      if (
-        !abortController.signal.aborted &&
-        sseBuffer.trim() &&
-        !sseBuffer.trim().startsWith(':')
-      ) {
-        const delta = extractSseDataDelta(sseBuffer.trim());
-        if (delta.textDelta) accumulatedText += delta.textDelta;
-        if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
-        if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
-        if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
-        if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
-      }
-
-      if (!abortController.signal.aborted) {
+      const flushStreamingTurnState = () => {
+        rafUpdateId = null;
+        if (abortController.signal.aborted) return;
         setTurns((prev) =>
           prev.map((turn) =>
             turn.id === assistantTurnId
@@ -1098,6 +1038,137 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                   groundingMetadata: latestGroundingMetadata,
                   inputTokens: totalInputTokens,
                   outputTokens: totalOutputTokens,
+                  statusCode,
+                }
+              : turn
+          )
+        );
+      };
+
+      const scheduleStreamingTurnState = () => {
+        if (abortController.signal.aborted) return;
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          if (rafUpdateId === null) {
+            rafUpdateId = window.requestAnimationFrame(flushStreamingTurnState);
+          }
+        } else {
+          flushStreamingTurnState();
+        }
+      };
+
+      const consumeSseLine = (rawLine: string): boolean => {
+        const trimmed = rawLine.trim();
+        if (!trimmed || trimmed.startsWith(':')) return false;
+
+        const delta = extractSseDataDelta(trimmed);
+        let changed = false;
+        if (delta.textDelta) {
+          accumulatedText += delta.textDelta;
+          changed = true;
+        }
+        if (delta.thinkingDelta) {
+          accumulatedThinking += delta.thinkingDelta;
+          changed = true;
+        }
+        if (delta.groundingMetadata) {
+          latestGroundingMetadata = delta.groundingMetadata;
+          changed = true;
+        }
+        if (delta.inputTokens !== undefined) {
+          totalInputTokens = delta.inputTokens;
+          changed = true;
+        }
+        if (delta.outputTokens !== undefined) {
+          totalOutputTokens = delta.outputTokens;
+          changed = true;
+        }
+        if (delta.errorMessage) {
+          streamErrorMessage = delta.errorMessage;
+          changed = true;
+        }
+        if (delta.finishReason) {
+          latestFinishReason = delta.finishReason;
+        }
+        return changed;
+      };
+
+      while (true) {
+        if (abortController.signal.aborted) break;
+        const { done, value } = await reader.read();
+        if (done || abortController.signal.aborted) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        sseBuffer += chunk;
+        rawResponseText += chunk;
+
+        const lines = sseBuffer.split(/\r?\n/);
+        sseBuffer = lines.pop() ?? '';
+
+        let updated = false;
+        for (const line of lines) {
+          if (consumeSseLine(line)) {
+            updated = true;
+          }
+        }
+
+        if (updated && !abortController.signal.aborted) {
+          scheduleStreamingTurnState();
+        }
+      }
+
+      if (rafUpdateId !== null && typeof window !== 'undefined' && window.cancelAnimationFrame) {
+        window.cancelAnimationFrame(rafUpdateId);
+        rafUpdateId = null;
+      }
+
+      // Flush decoder and process remaining trailing lines
+      if (!abortController.signal.aborted) {
+        const tail = decoder.decode();
+        if (tail) {
+          sseBuffer += tail;
+          rawResponseText += tail;
+        }
+        if (sseBuffer.trim()) {
+          for (const line of sseBuffer.split(/\r?\n/)) {
+            consumeSseLine(line);
+          }
+        }
+
+        // Fallback if upstream returned a multi-line JSON object or JSON array instead of SSE
+        if (!accumulatedText && !accumulatedThinking && !streamErrorMessage && rawResponseText) {
+          const fallback = parseStreamingFallbackPayload(rawResponseText);
+          if (fallback) {
+            if (fallback.text) accumulatedText = fallback.text;
+            if (fallback.thinking) accumulatedThinking = fallback.thinking;
+            if (fallback.groundingMetadata) latestGroundingMetadata = fallback.groundingMetadata;
+            if (fallback.inputTokens !== undefined) totalInputTokens = fallback.inputTokens;
+            if (fallback.outputTokens !== undefined) totalOutputTokens = fallback.outputTokens;
+            if (fallback.errorMessage) streamErrorMessage = fallback.errorMessage;
+            if (fallback.finishReason) latestFinishReason = fallback.finishReason;
+          }
+        }
+
+        const hasError = Boolean(streamErrorMessage && !accumulatedText);
+        const finalContent = hasError
+          ? streamErrorMessage!
+          : !accumulatedText &&
+              !accumulatedThinking &&
+              latestFinishReason &&
+              latestFinishReason !== 'STOP'
+            ? `[生成中断: ${latestFinishReason}]`
+            : accumulatedText;
+
+        setTurns((prev) =>
+          prev.map((turn) =>
+            turn.id === assistantTurnId
+              ? {
+                  ...turn,
+                  content: finalContent,
+                  thinking: accumulatedThinking || undefined,
+                  groundingMetadata: latestGroundingMetadata,
+                  inputTokens: totalInputTokens,
+                  outputTokens: totalOutputTokens,
+                  isError: hasError ? true : undefined,
                   latencyMs: Date.now() - startTime,
                   statusCode,
                 }
@@ -1727,7 +1798,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                       <div className="mb-2">
                         <ThinkingBlock
                           thinking={turn.thinking}
-                          defaultExpanded={false}
+                          defaultExpanded={
+                            !turn.content && !(isStreaming && index === turns.length - 1)
+                          }
                           isStreaming={isStreaming && index === turns.length - 1}
                           durationMs={turn.latencyMs}
                         />
@@ -1777,7 +1850,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
                         <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
                         <span>{t('playground.sending', 'Generating response...')}</span>
                       </div>
-                    ) : turn.attachments && turn.attachments.length > 0 ? null : (
+                    ) : (turn.attachments && turn.attachments.length > 0) ||
+                      Boolean(turn.thinking) ? null : (
                       <span className="text-slate-400 italic text-xs">
                         {t('playground.noContent', 'No content')}
                       </span>

@@ -322,6 +322,34 @@ export class DirectPreprocessor {
           : {};
       modifiedBody.generationConfig = applyThinkingConfig(genConfig, thinkingInfo.effortLevel);
     }
+
+    if (
+      modifiedBody.generationConfig &&
+      typeof modifiedBody.generationConfig === 'object' &&
+      !Array.isArray(modifiedBody.generationConfig)
+    ) {
+      const genConfig = modifiedBody.generationConfig as Record<string, unknown>;
+      const thinkingCfg =
+        genConfig.thinkingConfig &&
+        typeof genConfig.thinkingConfig === 'object' &&
+        !Array.isArray(genConfig.thinkingConfig)
+          ? (genConfig.thinkingConfig as Record<string, unknown>)
+          : null;
+      const budget =
+        typeof thinkingCfg?.thinkingBudget === 'number' && thinkingCfg.thinkingBudget > 0
+          ? thinkingCfg.thinkingBudget
+          : 0;
+      const maxOut =
+        typeof genConfig.maxOutputTokens === 'number' && genConfig.maxOutputTokens > 0
+          ? genConfig.maxOutputTokens
+          : 0;
+      if (budget > 0 && maxOut > 0 && maxOut <= budget) {
+        modifiedBody.generationConfig = {
+          ...genConfig,
+          maxOutputTokens: budget + maxOut,
+        };
+      }
+    }
     if (modifiedBody.model) {
       modifiedBody.model = finalModelName;
     }

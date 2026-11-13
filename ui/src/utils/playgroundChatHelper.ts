@@ -165,6 +165,190 @@ export function buildPlaygroundCurlCommand(
   return `curl -X POST "${fullUrl}" \\\n${headerLines} \\\n  -d '${escapedBody}'`;
 }
 
+interface ExtractedPayloadFields {
+  text: string;
+  thinking: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  groundingMetadata?: GroundingMetadata;
+  errorMessage?: string;
+  finishReason?: string;
+}
+
+function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
+  let text = '';
+  let thinking = '';
+  let inputTokens: number | undefined;
+  let outputTokens: number | undefined;
+  let groundingMetadata: GroundingMetadata | undefined;
+  let errorMessage: string | undefined;
+  let finishReason: string | undefined;
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { text, thinking };
+  }
+
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      const sub = extractPayloadItemFields(item);
+      if (sub.text) text += sub.text;
+      if (sub.thinking) thinking += sub.thinking;
+      if (sub.groundingMetadata) groundingMetadata = sub.groundingMetadata;
+      if (sub.inputTokens !== undefined) inputTokens = sub.inputTokens;
+      if (sub.outputTokens !== undefined) outputTokens = sub.outputTokens;
+      if (sub.errorMessage) errorMessage = sub.errorMessage;
+      if (sub.finishReason) finishReason = sub.finishReason;
+    }
+    return {
+      text,
+      thinking,
+      inputTokens,
+      outputTokens,
+      groundingMetadata,
+      errorMessage,
+      finishReason,
+    };
+  }
+
+  const record = parsed as Record<string, any>;
+
+  // 1. Error object detection (Gemini { error: { message } } or Claude { type: 'error', error: { message } })
+  if (record.error) {
+    if (typeof record.error === 'string' && record.error.trim()) {
+      errorMessage = record.error.trim();
+    } else if (typeof record.error === 'object' && record.error !== null) {
+      const msg =
+        typeof record.error.message === 'string'
+          ? record.error.message
+          : JSON.stringify(record.error);
+      const code = record.error.code ? ` (${record.error.code})` : '';
+      errorMessage = `Error${code}: ${msg}`;
+    }
+  }
+
+  // 2. Gemini candidates[0]
+  const candidate = Array.isArray(record.candidates) ? record.candidates[0] : undefined;
+  if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
+    for (const part of candidate.content.parts) {
+      if (!part || typeof part !== 'object') continue;
+      if (part.thought) {
+        thinking +=
+          typeof part.thought === 'string'
+            ? part.thought
+            : typeof part.text === 'string'
+              ? part.text
+              : '';
+      } else if (typeof part.text === 'string' && part.text.length > 0) {
+        text += part.text;
+      }
+    }
+  }
+  if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
+    groundingMetadata = candidate.groundingMetadata;
+  }
+  if (typeof candidate?.finishReason === 'string' && candidate.finishReason) {
+    finishReason = candidate.finishReason;
+  } else if (
+    typeof record.promptFeedback?.blockReason === 'string' &&
+    record.promptFeedback.blockReason
+  ) {
+    finishReason = record.promptFeedback.blockReason;
+  }
+
+  // 3. Claude SSE / non-stream fallback
+  if (record.type === 'content_block_delta' && record.delta && typeof record.delta === 'object') {
+    if (record.delta.type === 'thinking_delta' && typeof record.delta.thinking === 'string') {
+      thinking += record.delta.thinking;
+    } else if (record.delta.type === 'text_delta' && typeof record.delta.text === 'string') {
+      text += record.delta.text;
+    }
+  } else if (
+    record.type === 'content_block_start' &&
+    record.content_block &&
+    typeof record.content_block === 'object'
+  ) {
+    if (
+      record.content_block.type === 'thinking' &&
+      typeof record.content_block.thinking === 'string'
+    ) {
+      thinking += record.content_block.thinking;
+    } else if (
+      record.content_block.type === 'text' &&
+      typeof record.content_block.text === 'string'
+    ) {
+      text += record.content_block.text;
+    }
+  } else if (Array.isArray(record.content)) {
+    for (const block of record.content) {
+      if (!block || typeof block !== 'object') continue;
+      if (block.type === 'thinking' && typeof block.thinking === 'string') {
+        thinking += block.thinking;
+      } else if (block.type === 'text' && typeof block.text === 'string') {
+        text += block.text;
+      }
+    }
+  }
+
+  // 4. OpenAI-compatible choices[0] fallback
+  const choice = Array.isArray(record.choices) ? record.choices[0] : undefined;
+  if (choice && typeof choice === 'object') {
+    const deltaOrMsg = choice.delta || choice.message;
+    if (deltaOrMsg && typeof deltaOrMsg === 'object') {
+      if (typeof deltaOrMsg.reasoning_content === 'string') {
+        thinking += deltaOrMsg.reasoning_content;
+      }
+      if (typeof deltaOrMsg.content === 'string') {
+        text += deltaOrMsg.content;
+      }
+    }
+  }
+
+  // 5. Usage metadata (Gemini / Claude / OpenAI)
+  if (record.usageMetadata && typeof record.usageMetadata === 'object') {
+    if (typeof record.usageMetadata.promptTokenCount === 'number') {
+      inputTokens = record.usageMetadata.promptTokenCount;
+    }
+    const candTokens =
+      typeof record.usageMetadata.candidatesTokenCount === 'number'
+        ? record.usageMetadata.candidatesTokenCount
+        : undefined;
+    const thoughtTokens =
+      typeof record.usageMetadata.thoughtsTokenCount === 'number'
+        ? record.usageMetadata.thoughtsTokenCount
+        : 0;
+    if (candTokens !== undefined || thoughtTokens > 0) {
+      outputTokens = (candTokens ?? 0) + thoughtTokens;
+    }
+  } else if (record.usage && typeof record.usage === 'object') {
+    if (typeof record.usage.input_tokens === 'number') {
+      inputTokens = record.usage.input_tokens;
+    } else if (typeof record.usage.prompt_tokens === 'number') {
+      inputTokens = record.usage.prompt_tokens;
+    }
+    if (typeof record.usage.output_tokens === 'number') {
+      outputTokens = record.usage.output_tokens;
+    } else if (typeof record.usage.completion_tokens === 'number') {
+      outputTokens = record.usage.completion_tokens;
+    }
+  } else if (
+    record.message?.usage &&
+    typeof record.message.usage === 'object' &&
+    typeof record.message.usage.input_tokens === 'number'
+  ) {
+    inputTokens = record.message.usage.input_tokens;
+  }
+
+  return {
+    text,
+    thinking,
+    inputTokens,
+    outputTokens,
+    groundingMetadata,
+    errorMessage,
+    finishReason,
+  };
+}
+
 export function extractSseDataDelta(
   dataStr: string,
   _protocol?: PlaygroundProtocol
@@ -174,55 +358,38 @@ export function extractSseDataDelta(
   inputTokens?: number;
   outputTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  errorMessage?: string;
+  finishReason?: string;
 } {
-  let textDelta = '';
-  let thinkingDelta = '';
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  let groundingMetadata: GroundingMetadata | undefined;
-
   let raw = dataStr.trim();
   if (raw.startsWith('data:')) {
     raw = raw.replace(/^data:\s*/, '').trim();
   }
   if (!raw || raw === '[DONE]') {
-    return { textDelta, thinkingDelta, inputTokens, outputTokens };
+    return { textDelta: '', thinkingDelta: '' };
   }
 
-  let parsed: any;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { textDelta, thinkingDelta, inputTokens, outputTokens };
+    return { textDelta: '', thinkingDelta: '' };
   }
 
-  const candidate = parsed.candidates?.[0];
-  if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
-    for (const part of candidate.content.parts) {
-      if (part.thought) {
-        thinkingDelta += typeof part.thought === 'string' ? part.thought : part.text || '';
-      } else if (part.text) {
-        textDelta += part.text;
-      }
-    }
-  }
-  if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
-    groundingMetadata = candidate.groundingMetadata;
-  }
-  if (parsed.usageMetadata) {
-    if (typeof parsed.usageMetadata.promptTokenCount === 'number') {
-      inputTokens = parsed.usageMetadata.promptTokenCount;
-    }
-    if (typeof parsed.usageMetadata.candidatesTokenCount === 'number') {
-      outputTokens = parsed.usageMetadata.candidatesTokenCount;
-    }
-  }
-
-  return { textDelta, thinkingDelta, inputTokens, outputTokens, groundingMetadata };
+  const extracted = extractPayloadItemFields(parsed);
+  return {
+    textDelta: extracted.text,
+    thinkingDelta: extracted.thinking,
+    inputTokens: extracted.inputTokens,
+    outputTokens: extracted.outputTokens,
+    groundingMetadata: extracted.groundingMetadata,
+    errorMessage: extracted.errorMessage,
+    finishReason: extracted.finishReason,
+  };
 }
 
 export function extractNonStreamResult(
-  json: any,
+  json: unknown,
   _protocol?: PlaygroundProtocol
 ): {
   text: string;
@@ -230,40 +397,35 @@ export function extractNonStreamResult(
   inputTokens?: number;
   outputTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  errorMessage?: string;
+  finishReason?: string;
 } {
-  let text = '';
-  let thinking = '';
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  let groundingMetadata: GroundingMetadata | undefined;
+  return extractPayloadItemFields(json);
+}
 
-  if (!json || typeof json !== 'object') {
-    return { text, thinking, inputTokens, outputTokens };
+/**
+ * Fallback parser when a streaming request receives a multi-line JSON object or
+ * JSON array (e.g., when an upstream node ignores `?alt=sse` on `:streamGenerateContent`).
+ */
+export function parseStreamingFallbackPayload(rawResponseText: string): {
+  text: string;
+  thinking: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  groundingMetadata?: GroundingMetadata;
+  errorMessage?: string;
+  finishReason?: string;
+} | null {
+  const trimmed = rawResponseText.trim();
+  if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) {
+    return null;
   }
-
-  const candidate = json.candidates?.[0];
-  if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
-    for (const part of candidate.content.parts) {
-      if (part.thought) {
-        thinking += typeof part.thought === 'string' ? part.thought : part.text || '';
-      } else if (part.text) {
-        text += part.text;
-      }
-    }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return extractPayloadItemFields(parsed);
+  } catch {
+    return null;
   }
-  if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
-    groundingMetadata = candidate.groundingMetadata;
-  }
-  if (json.usageMetadata) {
-    if (typeof json.usageMetadata.promptTokenCount === 'number') {
-      inputTokens = json.usageMetadata.promptTokenCount;
-    }
-    if (typeof json.usageMetadata.candidatesTokenCount === 'number') {
-      outputTokens = json.usageMetadata.candidatesTokenCount;
-    }
-  }
-
-  return { text, thinking, inputTokens, outputTokens, groundingMetadata };
 }
 
 export const PLAYGROUND_SESSIONS_STORAGE_KEY = 'app_hub_playground_sessions_v1';

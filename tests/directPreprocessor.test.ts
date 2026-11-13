@@ -142,6 +142,17 @@ describe('DirectPreprocessor & RequestHelper', () => {
       includeThoughts: true,
       thinkingBudget: 24576,
     });
+
+    // When maxOutputTokens <= thinkingBudget, expands maxOutputTokens so thinking never starves output text
+    const resWithSmallMax = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro:streamGenerateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        generationConfig: { temperature: 1, maxOutputTokens: 8192 },
+      },
+      cfg
+    );
+    expect(resWithSmallMax.modifiedBody.generationConfig.maxOutputTokens).toBe(24576 + 8192);
   });
 
   it('extracts API key from query and strips key from upstream query string', () => {

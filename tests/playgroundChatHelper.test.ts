@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   PLAYGROUND_DEFAULT_MODELS,
@@ -8,6 +10,7 @@ import {
   buildPlaygroundRequest,
   extractSseDataDelta,
   extractNonStreamResult,
+  parseStreamingFallbackPayload,
   buildPlaygroundCurlCommand,
   createPlaygroundSession,
   deriveSessionTitleFromTurns,
@@ -531,5 +534,104 @@ describe('playgroundChatHelper', () => {
     expect(pyRes.filename).toBe('request.py');
     expect(pyRes.code).toContain('import urllib.request');
     expect(pyRes.code).toContain('Hello from draft');
+  });
+
+  it('extracts multi-format SSE deltas, inline errors, finishReasons, and multi-line JSON array fallback', () => {
+    // 1. Array-wrapped SSE chunk
+    const arrayChunk = JSON.stringify([
+      {
+        candidates: [
+          {
+            content: {
+              parts: [{ text: 'Thought 1', thought: true }, { text: 'Answer 1' }],
+            },
+          },
+        ],
+      },
+    ]);
+    expect(extractSseDataDelta(arrayChunk)).toMatchObject({
+      thinkingDelta: 'Thought 1',
+      textDelta: 'Answer 1',
+    });
+
+    // 2. Claude SSE content_block_delta & OpenAI delta fallback
+    expect(
+      extractSseDataDelta(
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Claude chunk"}}'
+      )
+    ).toMatchObject({ textDelta: 'Claude chunk' });
+
+    expect(
+      extractSseDataDelta(
+        'data: {"choices":[{"delta":{"reasoning_content":"OpenAI thought","content":"OpenAI text"}}]}'
+      )
+    ).toMatchObject({
+      thinkingDelta: 'OpenAI thought',
+      textDelta: 'OpenAI text',
+    });
+
+    // 3. Inline error event in SSE stream
+    const errDelta = extractSseDataDelta(
+      'data: {"error":{"code":429,"message":"Resource has been exhausted","status":"RESOURCE_EXHAUSTED"}}'
+    );
+    expect(errDelta.errorMessage).toContain('Resource has been exhausted');
+
+    // 4. Finish reason / blockReason extraction
+    const blockedDelta = extractSseDataDelta(
+      'data: {"promptFeedback":{"blockReason":"SAFETY"},"candidates":[{"finishReason":"SAFETY"}]}'
+    );
+    expect(blockedDelta.finishReason).toBe('SAFETY');
+
+    // 5. Multi-line JSON array / object fallback when upstream ignores ?alt=sse
+    const multiLineJsonArray = JSON.stringify(
+      [
+        {
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Reasoning part...', thought: true }],
+              },
+            },
+          ],
+          usageMetadata: { promptTokenCount: 15 },
+        },
+        {
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Hello ' }, { text: 'world!' }],
+              },
+            },
+          ],
+          usageMetadata: { promptTokenCount: 15, candidatesTokenCount: 8, thoughtsTokenCount: 12 },
+        },
+      ],
+      null,
+      2
+    );
+
+    const fallback = parseStreamingFallbackPayload(multiLineJsonArray);
+    expect(fallback).not.toBeNull();
+    expect(fallback?.thinking).toBe('Reasoning part...');
+    expect(fallback?.text).toBe('Hello world!');
+    expect(fallback?.inputTokens).toBe(15);
+    expect(fallback?.outputTokens).toBe(20);
+  });
+
+  it('prevents MarkdownContent DOM remount flickering and PlaygroundView double-render during streaming', () => {
+    const markdownCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/chat/MarkdownContent.tsx'),
+      'utf-8'
+    );
+    expect(markdownCode).toContain('const REMARK_PLUGINS');
+    expect(markdownCode).toContain('const MARKDOWN_COMPONENTS');
+    expect(markdownCode).toContain('React.memo');
+
+    const playgroundCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),
+      'utf-8'
+    );
+    expect(playgroundCode).toContain('if (isStreaming) return;');
+    expect(playgroundCode).toContain('parseStreamingFallbackPayload');
   });
 });

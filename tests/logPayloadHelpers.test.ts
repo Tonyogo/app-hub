@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   formatBytes,
@@ -293,5 +295,35 @@ describe('logPayloadHelpers - resolveConversationMessageRole', () => {
     expect(resolveConversationMessageRole(undefined)).toBe('user');
     expect(resolveConversationMessageRole(null)).toBe('user');
     expect(resolveConversationMessageRole(123)).toBe('user');
+  });
+});
+
+describe('logPayloadHelpers - UI integration contract for bodyless GET and i18n keys', () => {
+  it('ensures LogsView, ConversationView, zh.ts, and en.ts implement bodyless GET requirements', () => {
+    const zhSrc = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'), 'utf-8');
+    const enSrc = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/en.ts'), 'utf-8');
+    const logsViewSrc = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/LogsView.tsx'),
+      'utf-8'
+    );
+    const conversationViewSrc = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/ConversationView.tsx'),
+      'utf-8'
+    );
+
+    // i18n locales must define all 4 keys
+    for (const key of ['noMessagesDesc', 'getNoBodyTitle', 'getNoBodyDesc', 'goToResponse']) {
+      expect(zhSrc).toContain(`${key}:`);
+      expect(enSrc).toContain(`${key}:`);
+    }
+
+    // ConversationView must use t('logs.noMessagesDesc', ...)
+    expect(conversationViewSrc).toContain('logs.noMessagesDesc');
+
+    // LogsView must import and use isBodylessLogEntry & resolveLogInspectorTabOnSelect
+    expect(logsViewSrc).toContain('isBodylessLogEntry');
+    expect(logsViewSrc).toContain('resolveLogInspectorTabOnSelect');
+    expect(logsViewSrc).toContain('logs.getNoBodyTitle');
+    expect(logsViewSrc).toContain('logs.goToResponse');
   });
 });

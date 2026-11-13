@@ -347,6 +347,12 @@ export const en = {
     singleUpstreamView: 'Upstream Only',
     gatewayResponse: 'Gateway Response Payload',
     mappedTo: 'Mapped to',
+    noMessagesDesc:
+      'This request might be a token count endpoint, models list, or did not supply standard conversation messages structure.',
+    getNoBodyTitle: 'No Request Body for GET Request',
+    getNoBodyDesc:
+      'This endpoint uses HTTP GET and carries no client or upstream JSON request body. Switch to the Response tab to inspect the returned payload.',
+    goToResponse: 'View Response',
   },
   terminal: {
     title: 'Terminal Logs',

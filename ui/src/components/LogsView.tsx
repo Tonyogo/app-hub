@@ -31,6 +31,8 @@ import {
   calculatePayloadSize,
   formatBytes,
   formatLogCardItem,
+  isBodylessLogEntry,
+  resolveLogInspectorTabOnSelect,
   isStreamPayload,
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
@@ -77,6 +79,18 @@ export default function LogsView({
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<'payload' | 'response' | 'chat'>('payload');
+  const activeTabRef = useRef<'payload' | 'response' | 'chat'>('payload');
+  const autoSwitchedFromPayloadRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const handleSelectTab = (tab: 'payload' | 'response' | 'chat') => {
+    autoSwitchedFromPayloadRef.current = false;
+    activeTabRef.current = tab;
+    setActiveTab(tab);
+  };
   const [desktopPayloadLayout, setDesktopPayloadLayout] = useState<'split' | 'client' | 'upstream'>(
     'split'
   );
@@ -279,10 +293,24 @@ export default function LogsView({
     setUpstreamExpandCmd({ action: 'expandAll', version: 0 });
     setResponseExpandCmd({ action: 'expandAll', version: 0 });
 
-    if (detailCacheRef.current.has(log.path)) {
-      setSelectedLog(detailCacheRef.current.get(log.path));
+    const applyLoadedLogDetail = (enriched: any) => {
+      const { nextTab, autoSwitchedFromPayload } = resolveLogInspectorTabOnSelect({
+        currentTab: activeTabRef.current,
+        autoSwitchedFromPayload: autoSwitchedFromPayloadRef.current,
+        log: enriched,
+      });
+      autoSwitchedFromPayloadRef.current = autoSwitchedFromPayload;
+      if (nextTab !== activeTabRef.current) {
+        activeTabRef.current = nextTab;
+        setActiveTab(nextTab);
+      }
+      setSelectedLog(enriched);
       setDetailError(null);
       setDetailLoading(false);
+    };
+
+    if (detailCacheRef.current.has(log.path)) {
+      applyLoadedLogDetail(detailCacheRef.current.get(log.path));
       return;
     }
 
@@ -317,8 +345,7 @@ export default function LogsView({
               : (log.durationMs ?? log.duration ?? null),
         };
         detailCacheRef.current.set(log.path, enriched);
-        setSelectedLog(enriched);
-        setDetailError(null);
+        applyLoadedLogDetail(enriched);
         const realReqBytes = calculatePayloadSize(enriched).reqBytes;
         if (realReqBytes > 0) {
           setLogs((prevLogs) =>
@@ -938,7 +965,8 @@ export default function LogsView({
             {/* Subtabs: Payload vs Response vs Chat */}
             <div className="ui-tab-container overflow-x-auto">
               <button
-                onClick={() => setActiveTab('payload')}
+                type="button"
+                onClick={() => handleSelectTab('payload')}
                 className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
                   activeTab === 'payload' ? 'ui-tab-pill-active font-semibold' : ''
                 }`}
@@ -947,7 +975,8 @@ export default function LogsView({
                 <span className="text-[11px] sm:text-xs">{t('logs.payloadRequest')}</span>
               </button>
               <button
-                onClick={() => setActiveTab('response')}
+                type="button"
+                onClick={() => handleSelectTab('response')}
                 className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
                   activeTab === 'response' ? 'ui-tab-pill-active font-semibold' : ''
                 }`}
@@ -956,7 +985,8 @@ export default function LogsView({
                 <span className="text-[11px] sm:text-xs">{t('logs.response')}</span>
               </button>
               <button
-                onClick={() => setActiveTab('chat')}
+                type="button"
+                onClick={() => handleSelectTab('chat')}
                 className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
                   activeTab === 'chat' ? 'ui-tab-pill-active font-semibold' : ''
                 }`}
@@ -1172,322 +1202,360 @@ export default function LogsView({
                 : 'overflow-hidden'
             }`}
           >
-            {activeTab === 'payload' && (
-              <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
-                {/* Dedicated Payload Sub-Toolbar */}
-                <div className="flex items-center justify-between mb-2 shrink-0">
-                  {/* Desktop 3-Way Layout Switcher */}
-                  <div className="hidden md:flex ui-tab-container p-0.5 text-[11px]">
+            {activeTab === 'payload' &&
+              (isBodylessLogEntry(selectedLog) ? (
+                <div className="flex-1 min-h-0 h-full flex flex-col items-center justify-center p-6 text-center select-none">
+                  <div className="max-w-md w-full ui-card-sub rounded-2xl border border-[var(--border-subtle)] p-6 sm:p-8 flex flex-col items-center space-y-4 shadow-xs">
+                    <div className="px-3 py-1 rounded-full text-xs font-mono font-medium bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                      <span className="font-semibold text-emerald-500 mr-1.5">
+                        {selectedLog?.method || 'GET'}
+                      </span>
+                      <span>{selectedLog?.reqPath || '/v1/models'}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <h4 className="text-sm sm:text-base font-semibold text-[var(--text-primary)]">
+                        {t('logs.getNoBodyTitle', '当前 GET 请求无 Body 请求载荷')}
+                      </h4>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        {t(
+                          'logs.getNoBodyDesc',
+                          '此类元数据查询接口通过 HTTP GET 发起调用，不包含客户端或上游 JSON 请求体，请在「响应结果」标签页中查看返回数据。'
+                        )}
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setDesktopPayloadLayout('split')}
-                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                        desktopPayloadLayout === 'split' ? 'ui-tab-pill-active font-semibold' : ''
-                      }`}
+                      onClick={() => handleSelectTab('response')}
+                      className="ui-btn-primary px-4 py-2 text-xs font-medium rounded-xl flex items-center space-x-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
                     >
-                      {t('logs.splitView', '双栏对比')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDesktopPayloadLayout('client')}
-                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                        desktopPayloadLayout === 'client' ? 'ui-tab-pill-active font-semibold' : ''
-                      }`}
-                    >
-                      {t('logs.singleClientView', t('logs.clientReqTab', '仅客户端'))}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDesktopPayloadLayout('upstream')}
-                      className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                        desktopPayloadLayout === 'upstream'
-                          ? 'ui-tab-pill-active font-semibold'
-                          : ''
-                      }`}
-                    >
-                      {t('logs.singleUpstreamView', t('logs.upstreamReqTab', '仅上游'))}
-                    </button>
-                  </div>
-
-                  {/* Mobile 2-Way Subtab Switcher */}
-                  <div className="flex md:hidden ui-tab-container p-0.5 text-[11px] w-full">
-                    <button
-                      type="button"
-                      onClick={() => setMobilePayloadSubtab('client')}
-                      className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                        mobilePayloadSubtab === 'client' ? 'ui-tab-pill-active font-semibold' : ''
-                      }`}
-                    >
-                      {t('logs.clientReqTab', '客户端请求')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMobilePayloadSubtab('upstream')}
-                      className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
-                        mobilePayloadSubtab === 'upstream' ? 'ui-tab-pill-active font-semibold' : ''
-                      }`}
-                    >
-                      {t('logs.upstreamReqTab', '上游请求')}
+                      <ArrowDownLeft className="w-4 h-4 text-emerald-300" />
+                      <span>{t('logs.goToResponse', '查看响应数据')}</span>
                     </button>
                   </div>
                 </div>
-
-                <div
-                  className={`flex-1 min-h-0 h-full overflow-hidden ${
-                    desktopPayloadLayout === 'split'
-                      ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
-                      : 'flex flex-col'
-                  }`}
-                >
-                  {/* Left Column / Full-Width: Claude Client Request */}
-                  <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
-                      mobilePayloadSubtab === 'client' ? 'flex' : 'hidden'
-                    } ${
-                      desktopPayloadLayout === 'split' || desktopPayloadLayout === 'client'
-                        ? 'md:flex'
-                        : 'md:hidden'
-                    }`}
-                  >
-                    {/* VS Code Style Header Bar */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-indigo-400 min-w-0 truncate pr-2">
-                        <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
-                        <span className="truncate">{t('logs.claudeClientReq')}</span>
-                      </div>
-                      <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
-                        {clientViewMode === 'preview' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setClientExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
-                            }
-                            className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
-                            title={
-                              clientExpandCmd.version > 0 && clientExpandCmd.action === 'expandAll'
-                                ? t('logs.collapseAll', '全部折叠')
-                                : t('logs.expandAll', '全部展开')
-                            }
-                          >
-                            <ChevronsUpDown className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPanelJson(selectedLog.clientRequest, 'client')}
-                          className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
-                          title={t('logs.copy', '复制 JSON')}
-                        >
-                          {copiedClientReqJson ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
-
-                        {/* View Mode Pill */}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setClientViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
-                              clientViewMode === 'preview' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
-                          >
-                            <Eye className="w-3 h-3 shrink-0" />
-                            <span>{t('logs.previewShort', '预览')}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setClientViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
-                              clientViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
-                          >
-                            <Code className="w-3 h-3 shrink-0" />
-                            <span>{t('logs.rawShort', 'JSON')}</span>
-                          </button>
-                        </div>
-
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
-
-                        {/* Action: Client cURL */}
-                        <button
-                          type="button"
-                          onClick={handleCopyClaudeCurl}
-                          className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
-                          title={t('logs.copyClaudeCurl', 'Client cURL')}
-                        >
-                          {copiedClaudeCurl ? (
-                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                          ) : (
-                            <Terminal className="w-3 h-3 text-indigo-400 shrink-0" />
-                          )}
-                          <span>cURL</span>
-                        </button>
-                      </div>
+              ) : (
+                <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
+                  {/* Dedicated Payload Sub-Toolbar */}
+                  <div className="flex items-center justify-between mb-2 shrink-0">
+                    {/* Desktop 3-Way Layout Switcher */}
+                    <div className="hidden md:flex ui-tab-container p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setDesktopPayloadLayout('split')}
+                        className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                          desktopPayloadLayout === 'split' ? 'ui-tab-pill-active font-semibold' : ''
+                        }`}
+                      >
+                        {t('logs.splitView', '双栏对比')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDesktopPayloadLayout('client')}
+                        className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                          desktopPayloadLayout === 'client'
+                            ? 'ui-tab-pill-active font-semibold'
+                            : ''
+                        }`}
+                      >
+                        {t('logs.singleClientView', t('logs.clientReqTab', '仅客户端'))}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDesktopPayloadLayout('upstream')}
+                        className={`ui-tab-pill px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                          desktopPayloadLayout === 'upstream'
+                            ? 'ui-tab-pill-active font-semibold'
+                            : ''
+                        }`}
+                      >
+                        {t('logs.singleUpstreamView', t('logs.upstreamReqTab', '仅上游'))}
+                      </button>
                     </div>
 
-                    {/* Body Viewport */}
-                    <div className="flex-1 min-h-0 overflow-hidden">
-                      {clientViewMode === 'preview' ? (
-                        <JsonTreeView
-                          data={selectedLog.clientRequest}
-                          hideHeader
-                          expandCommand={clientExpandCmd}
-                        />
-                      ) : (
-                        <Editor
-                          height="100%"
-                          language="json"
-                          theme={monacoTheme}
-                          beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(selectedLog.clientRequest, null, 2)}
-                          options={{
-                            readOnly: true,
-                            minimap: { enabled: false },
-                            fontSize: 12,
-                            scrollBeyondLastLine: false,
-                            lineNumbers: 'on',
-                            folding: true,
-                            automaticLayout: true,
-                          }}
-                        />
-                      )}
+                    {/* Mobile 2-Way Subtab Switcher */}
+                    <div className="flex md:hidden ui-tab-container p-0.5 text-[11px] w-full">
+                      <button
+                        type="button"
+                        onClick={() => setMobilePayloadSubtab('client')}
+                        className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                          mobilePayloadSubtab === 'client' ? 'ui-tab-pill-active font-semibold' : ''
+                        }`}
+                      >
+                        {t('logs.clientReqTab', '客户端请求')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMobilePayloadSubtab('upstream')}
+                        className={`ui-tab-pill flex-1 text-center py-0.5 text-[11px] font-medium transition-all whitespace-nowrap ${
+                          mobilePayloadSubtab === 'upstream'
+                            ? 'ui-tab-pill-active font-semibold'
+                            : ''
+                        }`}
+                      >
+                        {t('logs.upstreamReqTab', '上游请求')}
+                      </button>
                     </div>
                   </div>
 
-                  {/* Right Column / Full-Width: Gemini Upstream Request */}
                   <div
-                    className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
-                      mobilePayloadSubtab === 'upstream' ? 'flex' : 'hidden'
-                    } ${
-                      desktopPayloadLayout === 'split' || desktopPayloadLayout === 'upstream'
-                        ? 'md:flex'
-                        : 'md:hidden'
+                    className={`flex-1 min-h-0 h-full overflow-hidden ${
+                      desktopPayloadLayout === 'split'
+                        ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
+                        : 'flex flex-col'
                     }`}
                   >
-                    {/* VS Code Style Header Bar */}
-                    <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                      <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-400 min-w-0 truncate pr-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                        <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
-                      </div>
-                      <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
-                        {upstreamViewMode === 'preview' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setUpstreamExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
-                            }
-                            className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
-                            title={
-                              upstreamExpandCmd.version > 0 &&
-                              upstreamExpandCmd.action === 'expandAll'
-                                ? t('logs.collapseAll', '全部折叠')
-                                : t('logs.expandAll', '全部展开')
-                            }
-                          >
-                            <ChevronsUpDown className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyPanelJson(selectedLog.upstreamRequest, 'upstream')
-                          }
-                          className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
-                          title={t('logs.copy', '复制 JSON')}
-                        >
-                          {copiedUpstreamReqJson ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                    {/* Left Column / Full-Width: Claude Client Request */}
+                    <div
+                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                        mobilePayloadSubtab === 'client' ? 'flex' : 'hidden'
+                      } ${
+                        desktopPayloadLayout === 'split' || desktopPayloadLayout === 'client'
+                          ? 'md:flex'
+                          : 'md:hidden'
+                      }`}
+                    >
+                      {/* VS Code Style Header Bar */}
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-indigo-400 min-w-0 truncate pr-2">
+                          <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
+                          <span className="truncate">{t('logs.claudeClientReq')}</span>
+                        </div>
+                        <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
+                          {clientViewMode === 'preview' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setClientExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
+                              }
+                              className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
+                              title={
+                                clientExpandCmd.version > 0 &&
+                                clientExpandCmd.action === 'expandAll'
+                                  ? t('logs.collapseAll', '全部折叠')
+                                  : t('logs.expandAll', '全部展开')
+                              }
+                            >
+                              <ChevronsUpDown className="w-3.5 h-3.5" />
+                            </button>
                           )}
-                        </button>
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
-
-                        {/* View Mode Pill */}
-                        <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
                           <button
                             type="button"
-                            onClick={() => setUpstreamViewMode('preview')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
-                              upstreamViewMode === 'preview'
-                                ? 'ui-tab-pill-active font-semibold'
-                                : ''
-                            }`}
+                            onClick={() => handleCopyPanelJson(selectedLog.clientRequest, 'client')}
+                            className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
+                            title={t('logs.copy', '复制 JSON')}
                           >
-                            <Eye className="w-3 h-3 shrink-0" />
-                            <span>{t('logs.previewShort', '预览')}</span>
+                            {copiedClientReqJson ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </button>
+
+                          <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
+
+                          {/* View Mode Pill */}
+                          <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setClientViewMode('preview')}
+                              className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
+                                clientViewMode === 'preview'
+                                  ? 'ui-tab-pill-active font-semibold'
+                                  : ''
+                              }`}
+                            >
+                              <Eye className="w-3 h-3 shrink-0" />
+                              <span>{t('logs.previewShort', '预览')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setClientViewMode('raw')}
+                              className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
+                                clientViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
+                              }`}
+                            >
+                              <Code className="w-3 h-3 shrink-0" />
+                              <span>{t('logs.rawShort', 'JSON')}</span>
+                            </button>
+                          </div>
+
+                          <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
+
+                          {/* Action: Client cURL */}
                           <button
                             type="button"
-                            onClick={() => setUpstreamViewMode('raw')}
-                            className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
-                              upstreamViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
-                            }`}
+                            onClick={handleCopyClaudeCurl}
+                            className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
+                            title={t('logs.copyClaudeCurl', 'Client cURL')}
                           >
-                            <Code className="w-3 h-3 shrink-0" />
-                            <span>{t('logs.rawShort', 'JSON')}</span>
+                            {copiedClaudeCurl ? (
+                              <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                            ) : (
+                              <Terminal className="w-3 h-3 text-indigo-400 shrink-0" />
+                            )}
+                            <span>cURL</span>
                           </button>
                         </div>
+                      </div>
 
-                        <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
-
-                        {/* Action: Upstream cURL */}
-                        <button
-                          type="button"
-                          onClick={handleCopyGeminiCurl}
-                          className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
-                          title={t('logs.copyGeminiCurl', 'Upstream cURL')}
-                        >
-                          {copiedGeminiCurl ? (
-                            <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                          ) : (
-                            <Terminal className="w-3 h-3 text-emerald-400 shrink-0" />
-                          )}
-                          <span>cURL</span>
-                        </button>
+                      {/* Body Viewport */}
+                      <div className="flex-1 min-h-0 overflow-hidden">
+                        {clientViewMode === 'preview' ? (
+                          <JsonTreeView
+                            data={selectedLog.clientRequest}
+                            hideHeader
+                            expandCommand={clientExpandCmd}
+                          />
+                        ) : (
+                          <Editor
+                            height="100%"
+                            language="json"
+                            theme={monacoTheme}
+                            beforeMount={defineGeminiProxyTheme}
+                            value={JSON.stringify(selectedLog.clientRequest, null, 2)}
+                            options={{
+                              readOnly: true,
+                              minimap: { enabled: false },
+                              fontSize: 12,
+                              scrollBeyondLastLine: false,
+                              lineNumbers: 'on',
+                              folding: true,
+                              automaticLayout: true,
+                            }}
+                          />
+                        )}
                       </div>
                     </div>
 
-                    {/* Body Viewport */}
-                    <div className="flex-1 min-h-0 overflow-hidden">
-                      {upstreamViewMode === 'preview' ? (
-                        <JsonTreeView
-                          data={selectedLog.upstreamRequest}
-                          hideHeader
-                          expandCommand={upstreamExpandCmd}
-                        />
-                      ) : (
-                        <Editor
-                          height="100%"
-                          language="json"
-                          theme={monacoTheme}
-                          beforeMount={defineGeminiProxyTheme}
-                          value={JSON.stringify(selectedLog.upstreamRequest, null, 2)}
-                          options={{
-                            readOnly: true,
-                            minimap: { enabled: false },
-                            fontSize: 12,
-                            scrollBeyondLastLine: false,
-                            lineNumbers: 'on',
-                            folding: true,
-                            automaticLayout: true,
-                          }}
-                        />
-                      )}
+                    {/* Right Column / Full-Width: Gemini Upstream Request */}
+                    <div
+                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                        mobilePayloadSubtab === 'upstream' ? 'flex' : 'hidden'
+                      } ${
+                        desktopPayloadLayout === 'split' || desktopPayloadLayout === 'upstream'
+                          ? 'md:flex'
+                          : 'md:hidden'
+                      }`}
+                    >
+                      {/* VS Code Style Header Bar */}
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-400 min-w-0 truncate pr-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                          <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
+                        </div>
+                        <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
+                          {upstreamViewMode === 'preview' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUpstreamExpandCmd((prev) => nextJsonTreeExpandCommand(prev))
+                              }
+                              className="p-1 rounded-lg ui-btn-secondary text-[10px] transition-colors shrink-0"
+                              title={
+                                upstreamExpandCmd.version > 0 &&
+                                upstreamExpandCmd.action === 'expandAll'
+                                  ? t('logs.collapseAll', '全部折叠')
+                                  : t('logs.expandAll', '全部展开')
+                              }
+                            >
+                              <ChevronsUpDown className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyPanelJson(selectedLog.upstreamRequest, 'upstream')
+                            }
+                            className="p-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center justify-center shrink-0"
+                            title={t('logs.copy', '复制 JSON')}
+                          >
+                            {copiedUpstreamReqJson ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
+
+                          {/* View Mode Pill */}
+                          <div className="ui-tab-container text-[10px] font-medium p-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setUpstreamViewMode('preview')}
+                              className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
+                                upstreamViewMode === 'preview'
+                                  ? 'ui-tab-pill-active font-semibold'
+                                  : ''
+                              }`}
+                            >
+                              <Eye className="w-3 h-3 shrink-0" />
+                              <span>{t('logs.previewShort', '预览')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setUpstreamViewMode('raw')}
+                              className={`ui-tab-pill px-1.5 py-0.5 rounded-md flex items-center space-x-1 whitespace-nowrap ${
+                                upstreamViewMode === 'raw' ? 'ui-tab-pill-active font-semibold' : ''
+                              }`}
+                            >
+                              <Code className="w-3 h-3 shrink-0" />
+                              <span>{t('logs.rawShort', 'JSON')}</span>
+                            </button>
+                          </div>
+
+                          <div className="w-[1px] h-3 bg-[var(--border-subtle)] shrink-0" />
+
+                          {/* Action: Upstream cURL */}
+                          <button
+                            type="button"
+                            onClick={handleCopyGeminiCurl}
+                            className="px-1.5 py-1 rounded-lg ui-btn-secondary text-[10px] font-mono flex items-center space-x-1 shrink-0 whitespace-nowrap"
+                            title={t('logs.copyGeminiCurl', 'Upstream cURL')}
+                          >
+                            {copiedGeminiCurl ? (
+                              <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                            ) : (
+                              <Terminal className="w-3 h-3 text-emerald-400 shrink-0" />
+                            )}
+                            <span>cURL</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Body Viewport */}
+                      <div className="flex-1 min-h-0 overflow-hidden">
+                        {upstreamViewMode === 'preview' ? (
+                          <JsonTreeView
+                            data={selectedLog.upstreamRequest}
+                            hideHeader
+                            expandCommand={upstreamExpandCmd}
+                          />
+                        ) : (
+                          <Editor
+                            height="100%"
+                            language="json"
+                            theme={monacoTheme}
+                            beforeMount={defineGeminiProxyTheme}
+                            value={JSON.stringify(selectedLog.upstreamRequest, null, 2)}
+                            options={{
+                              readOnly: true,
+                              minimap: { enabled: false },
+                              fontSize: 12,
+                              scrollBeyondLastLine: false,
+                              lineNumbers: 'on',
+                              folding: true,
+                              automaticLayout: true,
+                            }}
+                          />
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
+              ))}
 
             {activeTab === 'response' && (
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">

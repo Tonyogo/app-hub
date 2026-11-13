@@ -343,6 +343,11 @@ export const zh: Translations = {
     singleUpstreamView: '仅上游',
     gatewayResponse: '网关响应载荷',
     mappedTo: '映射至',
+    noMessagesDesc: '该请求可能是 Token 计数接口、模型列表查询接口，或未包含标准对话消息结构。',
+    getNoBodyTitle: '当前 GET 请求无 Body 请求载荷',
+    getNoBodyDesc:
+      '此类元数据查询接口通过 HTTP GET 发起调用，不包含客户端或上游 JSON 请求体，请在「响应结果」标签页中查看返回数据。',
+    goToResponse: '查看响应数据',
   },
   terminal: {
     title: '终端日志',

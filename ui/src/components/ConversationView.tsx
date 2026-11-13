@@ -140,8 +140,10 @@ export default function ConversationView({ log }: ConversationViewProps) {
           {t('logs.noMessages', 'No conversation messages in this log.')}
         </span>
         <span className="text-[11px] text-[var(--text-secondary)] text-center max-w-sm">
-          This request might be a token count endpoint, models list, or did not supply standard
-          Claude Messages API structure.
+          {t(
+            'logs.noMessagesDesc',
+            'This request might be a token count endpoint, models list, or did not supply standard conversation messages structure.'
+          )}
         </span>
       </div>
     );

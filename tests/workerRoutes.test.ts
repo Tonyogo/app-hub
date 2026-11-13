@@ -1584,5 +1584,130 @@ describe('Worker Routes Integration', () => {
       saveTxSpy.mockRestore();
       fetchSpy.mockRestore();
     });
+
+    it('records response payload and resSize for GET /v1/models and GET /v1/models/:model_id in direct and proxy modes', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const urlStr = String(input);
+        if (urlStr.endsWith('/v1/models')) {
+          return new Response(
+            JSON.stringify({
+              object: 'list',
+              data: [{ id: 'claude-sonnet-4-5', type: 'model' }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (urlStr.endsWith('/v1/models/claude-sonnet-4-5')) {
+          return new Response(
+            JSON.stringify({
+              id: 'claude-sonnet-4-5',
+              display_name: 'Claude Sonnet 4.5',
+              type: 'model',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const waitUntilPromises: Promise<unknown>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const listRes = await app.request(
+        'http://localhost/v1/models',
+        { method: 'GET', headers: { 'x-api-key': 'sk-models-test' } },
+        env,
+        executionCtx
+      );
+      expect(listRes.status).toBe(200);
+      expect(((await listRes.json()) as any).data[0].id).toBe('claude-sonnet-4-5');
+
+      const detailModelRes = await app.request(
+        'http://localhost/v1/models/claude-sonnet-4-5',
+        { method: 'GET', headers: { 'x-api-key': 'sk-models-test' } },
+        env,
+        executionCtx
+      );
+      expect(detailModelRes.status).toBe(200);
+      expect(((await detailModelRes.json()) as any).id).toBe('claude-sonnet-4-5');
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        env
+      );
+      const logsData = (await logsRes.json()) as { logs: Array<any> };
+      expect(logsData.logs).toHaveLength(2);
+      for (const item of logsData.logs) {
+        expect(item.resSize).toBeGreaterThan(0);
+        const dRes = await app.request(
+          `http://localhost/api/admin/logs/${item.date}/${item.hour}/${item.filename}`,
+          { headers: { 'x-admin-key': 'secret-admin-key' } },
+          env
+        );
+        const detail = (await dRes.json()) as any;
+        expect(detail.response).not.toBeNull();
+      }
+    });
+
+    it('records response payload for POST /v1/messages/count_tokens in local mode', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Response(JSON.stringify({ input_tokens: 18 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const waitUntilPromises: Promise<unknown>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const localEnv: Env = {
+        ...env,
+        CF_VERSION_METADATA: { id: 'local-node', tag: 'local', timestamp: '' },
+      };
+
+      const res = await app.request(
+        'http://localhost/v1/messages/count_tokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-count-test' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Count test' }],
+          }),
+        },
+        localEnv,
+        executionCtx
+      );
+      expect(res.status).toBe(200);
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        localEnv
+      );
+      const logsData = (await logsRes.json()) as { logs: Array<any> };
+      expect(logsData.logs).toHaveLength(1);
+      const firstLog = logsData.logs[0];
+      expect(firstLog.resSize).toBeGreaterThan(0);
+
+      const dRes = await app.request(
+        `http://localhost/api/admin/logs/${firstLog.date}/${firstLog.hour}/${firstLog.filename}`,
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        localEnv
+      );
+      const detail = (await dRes.json()) as any;
+      expect(detail.response).toEqual({ input_tokens: 18 });
+    });
   });
 });

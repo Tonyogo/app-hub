@@ -17,6 +17,13 @@ export type {
   TransactionRecorder,
 } from '../types';
 
+function isMetadataModelsGetRequest(txCtx: TransactionBaseContext): boolean {
+  return (
+    txCtx.method?.toUpperCase() === 'GET' &&
+    Boolean(txCtx.reqPath && /^\/(?:v1|v1beta)\/models(?:\/[^:]+)?(?:\?|$)/.test(txCtx.reqPath))
+  );
+}
+
 export class WorkerTransactionRecorder implements TransactionRecorder {
   recordStreamResponse(
     c: Context<{ Bindings: Env }>,
@@ -63,11 +70,60 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
     txCtx: TransactionBaseContext,
     options: JsonRecordOptions
   ): void {
-    if (txCtx.enableTransactionLogs !== false) {
-      const duration = Date.now() - txCtx.startTime;
-      scheduleBackgroundTask(
-        c,
-        payloadLogger.saveTransaction(c.env, {
+    if (txCtx.enableTransactionLogs === false) {
+      return;
+    }
+
+    if (isMetadataModelsGetRequest(txCtx)) {
+      if (options.parsedResponse !== undefined) {
+        const duration = Date.now() - txCtx.startTime;
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
+            transactionId: txCtx.transactionId,
+            protocol: txCtx.protocol,
+            originalModel: txCtx.originalModel,
+            targetModel: txCtx.targetModel,
+            serverName: txCtx.serverName,
+            clientRequest: txCtx.clientRequest,
+            clientRequestSerialized: txCtx.clientRequestSerialized,
+            upstreamRequest: txCtx.upstreamRequest,
+            upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+            response: options.parsedResponse,
+            durationMs: duration,
+            reqPath: txCtx.reqPath,
+            method: txCtx.method,
+            status: txCtx.status,
+            isStream: Boolean(options.isStreamFlag),
+            account: txCtx.account,
+            serverIndex: txCtx.serverIndex,
+            timeZone: txCtx.timeZone,
+            retentionDays: txCtx.retentionDays,
+          })
+        );
+        return;
+      }
+
+      let resClone: Response | null = null;
+      if (options.upstreamRes.body) {
+        try {
+          resClone = options.upstreamRes.clone();
+        } catch {
+          resClone = null;
+        }
+      }
+
+      const logTask = (async () => {
+        let rawResText: string | null = null;
+        if (resClone) {
+          try {
+            rawResText = await resClone.text();
+          } catch {
+            rawResText = null;
+          }
+        }
+        const duration = Date.now() - txCtx.startTime;
+        await payloadLogger.saveTransaction(c.env, {
           transactionId: txCtx.transactionId,
           protocol: txCtx.protocol,
           originalModel: txCtx.originalModel,
@@ -77,7 +133,8 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
           clientRequestSerialized: txCtx.clientRequestSerialized,
           upstreamRequest: txCtx.upstreamRequest,
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
-          response: null,
+          responseSerialized: rawResText,
+          response: rawResText ? undefined : null,
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -87,9 +144,37 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
           serverIndex: txCtx.serverIndex,
           timeZone: txCtx.timeZone,
           retentionDays: txCtx.retentionDays,
-        })
-      );
+        });
+      })();
+      scheduleBackgroundTask(c, logTask);
+      return;
     }
+
+    const duration = Date.now() - txCtx.startTime;
+    scheduleBackgroundTask(
+      c,
+      payloadLogger.saveTransaction(c.env, {
+        transactionId: txCtx.transactionId,
+        protocol: txCtx.protocol,
+        originalModel: txCtx.originalModel,
+        targetModel: txCtx.targetModel,
+        serverName: txCtx.serverName,
+        clientRequest: txCtx.clientRequest,
+        clientRequestSerialized: txCtx.clientRequestSerialized,
+        upstreamRequest: txCtx.upstreamRequest,
+        upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+        response: null,
+        durationMs: duration,
+        reqPath: txCtx.reqPath,
+        method: txCtx.method,
+        status: txCtx.status,
+        isStream: Boolean(options.isStreamFlag),
+        account: txCtx.account,
+        serverIndex: txCtx.serverIndex,
+        timeZone: txCtx.timeZone,
+        retentionDays: txCtx.retentionDays,
+      })
+    );
   }
 }
 

@@ -127,6 +127,94 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
     }
   });
 
+  it('WorkerTransactionRecorder captures GET /v1/models and GET /v1beta/models responses while keeping POST /v1/messages response null', async () => {
+    const recorder = new WorkerTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+
+    // 1. GET /v1/models direct response (clones tiny metadata response)
+    const modelsRes = new Response(
+      JSON.stringify({ object: 'list', data: [{ id: 'claude-sonnet-4-5', type: 'model' }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-models-direct',
+        reqPath: '/v1/models',
+        method: 'GET',
+        originalModel: null,
+        targetModel: null,
+        clientRequest: null,
+        clientRequestSerialized: null,
+        upstreamRequest: null,
+        upstreamRequestSerialized: null,
+      }),
+      { upstreamRes: modelsRes, isStreamFlag: false }
+    );
+    expect(await modelsRes.text()).toContain('claude-sonnet-4-5');
+
+    // 2. GET /v1/models proxy response via parsedResponse (no clone needed)
+    const rawProxyRes = new Response('{"models":[]}', { status: 200 });
+    const proxyCloneSpy = vi.spyOn(rawProxyRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-models-proxy',
+        reqPath: '/v1/models',
+        method: 'GET',
+        originalModel: null,
+        targetModel: null,
+        clientRequest: null,
+        clientRequestSerialized: null,
+        upstreamRequest: null,
+        upstreamRequestSerialized: null,
+      }),
+      {
+        upstreamRes: rawProxyRes,
+        parsedResponse: { object: 'list', data: [{ id: 'gemini-2.5-flash', type: 'model' }] },
+        isStreamFlag: false,
+      }
+    );
+    expect(proxyCloneSpy).not.toHaveBeenCalled();
+
+    // 3. POST /v1/messages proxy response with parsedResponse still records response: null
+    const postMessagesRes = new Response('{}', { status: 200 });
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-post-proxy',
+        reqPath: '/v1/messages',
+        method: 'POST',
+      }),
+      {
+        upstreamRes: postMessagesRes,
+        parsedResponse: { id: 'msg_1', type: 'message' },
+        isStreamFlag: false,
+      }
+    );
+
+    await Promise.all(waitUntilPromises);
+    const logs = await payloadLogger.listLogs(c.env, 1, 10);
+    expect(logs.total).toBe(3);
+
+    const byId = new Map<string, any>();
+    for (const item of logs.logs) {
+      const detail = await payloadLogger.getLogDetail(c.env, item.date, item.hour, item.filename);
+      byId.set(detail!.id, detail);
+    }
+
+    expect(byId.get('w-models-direct')?.response).toEqual({
+      object: 'list',
+      data: [{ id: 'claude-sonnet-4-5', type: 'model' }],
+    });
+    expect(byId.get('w-models-direct')?.resSize).toBeGreaterThan(0);
+    expect(byId.get('w-models-proxy')?.response).toEqual({
+      object: 'list',
+      data: [{ id: 'gemini-2.5-flash', type: 'model' }],
+    });
+    expect(byId.get('w-post-proxy')?.response).toBeNull();
+  });
+
   it('LocalTransactionRecorder captures direct SSE stream, claude-proxy SSE stream, and JSON responses', async () => {
     const recorder = new LocalTransactionRecorder();
     const { c, waitUntilPromises } = createMockContext();

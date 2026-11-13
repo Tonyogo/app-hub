@@ -6,6 +6,8 @@ import {
   formatDurationCompact,
   extractShortPathBadge,
   formatLogCardItem,
+  isBodylessLogEntry,
+  resolveLogInspectorTabOnSelect,
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
   buildLogDateOptions,
@@ -95,6 +97,79 @@ describe('logPayloadHelpers - formatLogCardItem', () => {
     expect(item.durationText).toBeNull();
     expect(item.formattedTime).toBe('09:00');
     expect(item.sizeText).toBe('0 B');
+  });
+
+  it('formats GET /v1/models and GET /v1beta/models without model as method + path instead of unknown', () => {
+    const claudeModels = formatLogCardItem({
+      reqPath: '/v1/models?limit=20',
+      method: 'GET',
+      status: 200,
+      originalModel: null,
+      targetModel: null,
+      model: null,
+      resSize: 2150,
+    });
+    expect(claudeModels.primaryModel).toBe('GET /v1/models');
+    expect(claudeModels.hasModel).toBe(false);
+    expect(claudeModels.pathLabel).toBe('/models');
+    expect(claudeModels.sizeText).toBe('2.1 KB');
+
+    const geminiModels = formatLogCardItem({
+      reqPath: '/v1beta/models',
+      method: 'get',
+      status: 200,
+      model: null,
+    });
+    expect(geminiModels.primaryModel).toBe('GET /v1beta/models');
+    expect(geminiModels.hasModel).toBe(false);
+  });
+
+  it('detects bodyless GET logs and resolves inspector tab transitions cleanly', () => {
+    const getModelsLog = { method: 'GET', clientRequest: null, upstreamRequest: null };
+    const postChatLog = {
+      method: 'POST',
+      clientRequest: { model: 'claude-sonnet-4-5', messages: [] },
+      upstreamRequest: { model: 'claude-sonnet-4-5', messages: [] },
+    };
+
+    expect(isBodylessLogEntry(getModelsLog)).toBe(true);
+    expect(isBodylessLogEntry(postChatLog)).toBe(false);
+    expect(isBodylessLogEntry({ method: 'POST', clientRequest: null, upstreamRequest: null })).toBe(
+      false
+    );
+    expect(isBodylessLogEntry(null)).toBe(false);
+
+    // 1. Selecting bodyless GET while on payload auto-switches to response
+    const step1 = resolveLogInspectorTabOnSelect({
+      currentTab: 'payload',
+      autoSwitchedFromPayload: false,
+      log: getModelsLog,
+    });
+    expect(step1).toEqual({ nextTab: 'response', autoSwitchedFromPayload: true });
+
+    // 2. Selecting POST log afterward restores payload
+    const step2 = resolveLogInspectorTabOnSelect({
+      currentTab: step1.nextTab,
+      autoSwitchedFromPayload: step1.autoSwitchedFromPayload,
+      log: postChatLog,
+    });
+    expect(step2).toEqual({ nextTab: 'payload', autoSwitchedFromPayload: false });
+
+    // 3. Manual response tab selection on POST log is preserved across subsequent POST logs
+    const step3 = resolveLogInspectorTabOnSelect({
+      currentTab: 'response',
+      autoSwitchedFromPayload: false,
+      log: postChatLog,
+    });
+    expect(step3).toEqual({ nextTab: 'response', autoSwitchedFromPayload: false });
+
+    // 4. Chat tab stays on chat even when clicking GET log
+    const step4 = resolveLogInspectorTabOnSelect({
+      currentTab: 'chat',
+      autoSwitchedFromPayload: false,
+      log: getModelsLog,
+    });
+    expect(step4).toEqual({ nextTab: 'chat', autoSwitchedFromPayload: false });
   });
 });
 

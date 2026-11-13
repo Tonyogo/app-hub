@@ -26,6 +26,7 @@ export interface FormattedLogCardItem {
   statusCode: number | null;
   statusTone: LogStatusTone;
   primaryModel: string;
+  hasModel: boolean;
   originalModel: string | null;
   targetModel: string | null;
   isModelMapped: boolean;
@@ -170,10 +171,17 @@ export function formatLogCardItem(log: LogListItemInput): FormattedLogCardItem {
     else if (status >= 500) statusTone = '5xx';
   }
 
+  const cleanReqPath = (log.reqPath || log.path || '').split('?')[0].trim();
+  const methodLabel = log.method?.trim().toUpperCase() || '';
+
   const originalModel = log.originalModel?.trim() || null;
   const targetModel = log.targetModel?.trim() || null;
   const fallbackModel = log.model?.trim() || null;
-  const primaryModel = targetModel || originalModel || fallbackModel || 'unknown';
+  const resolvedModel = targetModel || originalModel || fallbackModel;
+  const hasModel = Boolean(resolvedModel);
+  const primaryModel =
+    resolvedModel ||
+    (cleanReqPath ? (methodLabel ? `${methodLabel} ${cleanReqPath}` : cleanReqPath) : 'unknown');
   const isModelMapped = Boolean(originalModel && targetModel && originalModel !== targetModel);
   const isStream = Boolean(log.isStream);
 
@@ -214,6 +222,7 @@ export function formatLogCardItem(log: LogListItemInput): FormattedLogCardItem {
     statusCode: status,
     statusTone,
     primaryModel,
+    hasModel,
     originalModel,
     targetModel,
     isModelMapped,
@@ -227,6 +236,45 @@ export function formatLogCardItem(log: LogListItemInput): FormattedLogCardItem {
     sizeText,
     shortId,
   };
+}
+
+export function isBodylessLogEntry(
+  log:
+    | { method?: string | null; clientRequest?: unknown; upstreamRequest?: unknown }
+    | null
+    | undefined
+): boolean {
+  if (!log) return false;
+  const isGet = log.method?.trim().toUpperCase() === 'GET';
+  const hasNoClientReq = log.clientRequest === null || log.clientRequest === undefined;
+  const hasNoUpstreamReq = log.upstreamRequest === null || log.upstreamRequest === undefined;
+  return isGet && hasNoClientReq && hasNoUpstreamReq;
+}
+
+export function resolveLogInspectorTabOnSelect(params: {
+  currentTab: 'payload' | 'response' | 'chat';
+  autoSwitchedFromPayload: boolean;
+  log:
+    | { method?: string | null; clientRequest?: unknown; upstreamRequest?: unknown }
+    | null
+    | undefined;
+}): { nextTab: 'payload' | 'response' | 'chat'; autoSwitchedFromPayload: boolean } {
+  const isBodyless = isBodylessLogEntry(params.log);
+  if (isBodyless) {
+    if (params.currentTab === 'payload') {
+      return { nextTab: 'response', autoSwitchedFromPayload: true };
+    }
+    return { nextTab: params.currentTab, autoSwitchedFromPayload: params.autoSwitchedFromPayload };
+  }
+
+  if (params.autoSwitchedFromPayload) {
+    if (params.currentTab === 'response') {
+      return { nextTab: 'payload', autoSwitchedFromPayload: false };
+    }
+    return { nextTab: params.currentTab, autoSwitchedFromPayload: false };
+  }
+
+  return { nextTab: params.currentTab, autoSwitchedFromPayload: false };
 }
 
 export function resolveResponsePanelMeta(log: {

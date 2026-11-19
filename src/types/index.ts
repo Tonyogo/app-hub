@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 
-export type EffortLevel = 'low' | 'medium' | 'high';
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
 export type UpstreamServerType = 'direct' | 'proxy' | 'passthrough';
 export type NotificationType = 'success' | 'error' | 'warning' | 'info';

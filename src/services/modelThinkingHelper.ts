@@ -1,4 +1,4 @@
-export type ThinkingEffortLevel = 'low' | 'medium' | 'high';
+export type ThinkingEffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
 export interface ModelThinkingInfo {
   baseModel: string;
@@ -15,15 +15,16 @@ export const THINKING_BUDGET_BY_EFFORT: Record<ThinkingEffortLevel, number> = {
   low: 1024,
   medium: 8192,
   high: 24576,
+  xhigh: 32768,
 };
 
 /**
- * Parses a model name and detects whether it has a `-low`, `-medium`, or `-high` suffix.
+ * Parses a model name and detects whether it has a `-low`, `-medium`, `-high`, or `-xhigh` suffix.
  * Returns the base model name, effort level, and whether thinking level is high.
  */
 export function parseModelEffortSuffix(model?: string): ModelEffortInfo {
   const trimmed = String(model || '').trim();
-  const match = trimmed.match(/^(.+)-(low|medium|high)$/i);
+  const match = trimmed.match(/^(.+)-(low|medium|xhigh|high)$/i);
   if (match && match[1].trim().length > 0) {
     const effortLevel = match[2].toLowerCase() as ThinkingEffortLevel;
     return {

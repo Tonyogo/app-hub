@@ -963,7 +963,12 @@ export function convertClaudeToGeminiRequest(
 
   let effortLevel: ThinkingEffortLevel | null = null;
   const rawEffort = claudeReq.output_config?.effort;
-  if (rawEffort === 'low' || rawEffort === 'medium' || rawEffort === 'high') {
+  if (
+    rawEffort === 'low' ||
+    rawEffort === 'medium' ||
+    rawEffort === 'high' ||
+    rawEffort === 'xhigh'
+  ) {
     effortLevel = rawEffort;
   } else if (options?.isHighEffort) {
     effortLevel = 'high';

@@ -17,7 +17,7 @@ export const defaultFileConfig: DefaultConfigFile =
   defaultConfigJson as unknown as DefaultConfigFile;
 export const DEFAULT_CONFIG = defaultConfigJson;
 
-export const VALID_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high'];
+export const VALID_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh'];
 
 export const DEFAULT_IGNORED_TOOLS: string[] = [...(defaultFileConfig.ignoredTools || [])];
 
@@ -28,7 +28,12 @@ export function normalizeEffortLevel(
   const normalized = String(raw || '')
     .trim()
     .toLowerCase();
-  if (normalized === 'low' || normalized === 'medium' || normalized === 'high') {
+  if (
+    normalized === 'low' ||
+    normalized === 'medium' ||
+    normalized === 'high' ||
+    normalized === 'xhigh'
+  ) {
     return normalized as EffortLevel;
   }
   return fallback;
@@ -250,6 +255,7 @@ export function normalizeEffortModelMappings(
     low: {},
     medium: {},
     high: {},
+    xhigh: {},
   };
   const rawObj =
     raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -586,6 +592,7 @@ export class ConfigManager {
           low: {},
           medium: {},
           high: {},
+          xhigh: {},
         }),
         ...(nextOverrides.effortModelMappings || {}),
       };

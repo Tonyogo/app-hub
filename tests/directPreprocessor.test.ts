@@ -52,13 +52,14 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.strategy).toBe('weighted');
   });
 
-  it('converts -low and -medium target model suffixes into Claude output_config.effort and Gemini thinkingBudget (1024 / 8192)', async () => {
+  it('converts -low, -medium, and -xhigh target model suffixes into Claude output_config.effort and Gemini thinkingBudget (1024 / 8192 / 32768)', async () => {
     const cfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({
         'claude-haiku': 'claude-haiku-4-5-low',
         'claude-sonnet': 'claude-sonnet-4-5-medium',
         'gemini-flash-low': 'gemini-2.5-flash-low',
         'gemini-pro-med': 'gemini-2.5-pro-medium',
+        'gemini-pro-xhigh': 'gemini-2.5-pro-xhigh',
       }),
     });
 
@@ -75,6 +76,13 @@ describe('DirectPreprocessor & RequestHelper', () => {
     );
     expect(claudeMed.directRequest.model).toBe('claude-sonnet-4-5');
     expect(claudeMed.directRequest.output_config).toEqual({ effort: 'medium' });
+
+    const claudeXhigh = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-sonnet-4-5-xhigh', messages: [{ role: 'user', content: 'hi' }] },
+      cfg
+    );
+    expect(claudeXhigh.directRequest.model).toBe('claude-sonnet-4-5');
+    expect(claudeXhigh.directRequest.output_config).toEqual({ effort: 'xhigh' });
 
     const gemLow = directPreprocessor.preprocessGeminiDirectRequest(
       '/v1beta/models/gemini-flash-low:generateContent',
@@ -96,6 +104,17 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(gemMed.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
       thinkingBudget: 8192,
+    });
+
+    const gemXhigh = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro-xhigh:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(gemXhigh.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
+    expect(gemXhigh.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 32768,
     });
   });
 

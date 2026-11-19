@@ -488,6 +488,16 @@ describe('geminiProxyConverter', () => {
         thinkingBudget: 8192,
       });
 
+      const xhighRes = convertClaudeToGeminiRequest({
+        model: 'claude-sonnet-4-5',
+        messages: [{ role: 'user', content: 'hi' }],
+        output_config: { effort: 'xhigh' },
+      });
+      expect(xhighRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 32768,
+      });
+
       const explicitOverrideRes = convertClaudeToGeminiRequest({
         model: 'gemini-2.5-flash',
         output_config: { effort: 'low' },

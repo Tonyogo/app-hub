@@ -40,6 +40,11 @@ describe('modelThinkingHelper & ConfigManager', () => {
       effortLevel: 'high',
       isHigh: true,
     });
+    expect(parseModelEffortSuffix('gemini-2.5-pro-XHIGH')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      effortLevel: 'xhigh',
+      isHigh: false,
+    });
     expect(parseModelEffortSuffix('gemini-2.5-pro')).toEqual({
       baseModel: 'gemini-2.5-pro',
       effortLevel: null,
@@ -50,8 +55,13 @@ describe('modelThinkingHelper & ConfigManager', () => {
       effortLevel: null,
       isHigh: false,
     });
+    expect(parseModelEffortSuffix('-xhigh')).toEqual({
+      baseModel: '-xhigh',
+      effortLevel: null,
+      isHigh: false,
+    });
 
-    // Backward-compatible parseModelThinkingSuffix strips all 3 suffixes for baseModel
+    // Backward-compatible parseModelThinkingSuffix strips all suffixes for baseModel
     expect(parseModelThinkingSuffix('gemini-2.5-pro-low')).toEqual({
       baseModel: 'gemini-2.5-pro',
       isHigh: false,
@@ -60,11 +70,16 @@ describe('modelThinkingHelper & ConfigManager', () => {
       baseModel: 'gemini-2.5-pro',
       isHigh: false,
     });
+    expect(parseModelThinkingSuffix('gemini-2.5-pro-xhigh')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      isHigh: false,
+    });
 
     expect(THINKING_BUDGET_BY_EFFORT).toEqual({
       low: 1024,
       medium: 8192,
       high: 24576,
+      xhigh: 32768,
     });
 
     expect(applyThinkingConfig({}, 'low').thinkingConfig).toEqual({
@@ -78,6 +93,49 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(applyThinkingConfig({}, 'high').thinkingConfig).toEqual({
       includeThoughts: true,
       thinkingBudget: 24576,
+    });
+    expect(applyThinkingConfig({}, 'xhigh').thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingBudget: 32768,
+    });
+  });
+
+  it('supports xhigh effortLevel updates and hydrates missing xhigh effortModelMappings from defaultConfigJson', async () => {
+    const kv = new Map<string, string>([
+      [
+        'runtime_config',
+        JSON.stringify({
+          effortLevel: 'xhigh',
+          effortModelMappings: {
+            low: { a: 'b-low' },
+            medium: { a: 'b-medium' },
+            high: { a: 'b-high' },
+          },
+        }),
+      ],
+    ]);
+    const mockEnv = {
+      CONFIG_KV: {
+        get: async (k: string) => kv.get(k) ?? null,
+        put: async (k: string, v: string) => {
+          kv.set(k, v);
+        },
+        delete: async (k: string) => {
+          kv.delete(k);
+        },
+      } as unknown as KVNamespace,
+    };
+
+    const cfg = await configManager.getConfig(mockEnv);
+    expect(cfg.effortLevel).toBe('xhigh');
+    expect(cfg.effortModelMappings.xhigh).toEqual(defaultConfigJson.effortModelMappings.xhigh);
+    expect(cfg.modelMappings).toEqual(defaultConfigJson.effortModelMappings.xhigh);
+
+    const updated = await configManager.updateConfig(mockEnv, {
+      modelMappings: { 'gemini-pro-latest': 'gemini-4-argon-xhigh' },
+    });
+    expect(updated.effortModelMappings.xhigh).toEqual({
+      'gemini-pro-latest': 'gemini-4-argon-xhigh',
     });
   });
 

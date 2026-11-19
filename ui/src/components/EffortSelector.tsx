@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ArrowRightLeft } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 
-export type EffortLevel = 'low' | 'medium' | 'high';
+export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
+export const EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh'];
 export type EffortModelMappings = Record<EffortLevel, Record<string, any>>;
 
 export interface EffortSelectorProps {
@@ -14,9 +15,15 @@ export interface EffortSelectorProps {
 }
 
 function SignalBars({ level, className }: { level: EffortLevel; className?: string }) {
-  const litCount = level === 'low' ? 1 : level === 'medium' ? 2 : 3;
+  const litCount = level === 'low' ? 1 : level === 'medium' ? 2 : level === 'high' ? 3 : 4;
   const barColor =
-    level === 'low' ? 'bg-emerald-500' : level === 'medium' ? 'bg-indigo-500' : 'bg-amber-500';
+    level === 'low'
+      ? 'bg-emerald-500'
+      : level === 'medium'
+        ? 'bg-indigo-500'
+        : level === 'high'
+          ? 'bg-amber-500'
+          : 'bg-purple-500';
   const dimColor = 'bg-slate-300 dark:bg-slate-700/60';
 
   return (
@@ -25,10 +32,13 @@ function SignalBars({ level, className }: { level: EffortLevel; className?: stri
         className={`w-[2.5px] h-1.5 rounded-full transition-colors ${litCount >= 1 ? barColor : dimColor}`}
       />
       <span
-        className={`w-[2.5px] h-2.5 rounded-full transition-colors ${litCount >= 2 ? barColor : dimColor}`}
+        className={`w-[2.5px] h-2 rounded-full transition-colors ${litCount >= 2 ? barColor : dimColor}`}
       />
       <span
-        className={`w-[2.5px] h-3.5 rounded-full transition-colors ${litCount >= 3 ? barColor : dimColor}`}
+        className={`w-[2.5px] h-2.5 rounded-full transition-colors ${litCount >= 3 ? barColor : dimColor}`}
+      />
+      <span
+        className={`w-[2.5px] h-3.5 rounded-full transition-colors ${litCount >= 4 ? barColor : dimColor}`}
       />
     </div>
   );
@@ -82,10 +92,15 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         'bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30',
       ring: 'focus:ring-amber-500/30',
     },
+    xhigh: {
+      badge:
+        'bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/30',
+      ring: 'focus:ring-purple-500/30',
+    },
   };
 
   const safeEffortLevel = (
-    ['low', 'medium', 'high'].includes(effortLevel) ? effortLevel : 'medium'
+    ['low', 'medium', 'high', 'xhigh'].includes(effortLevel) ? effortLevel : 'medium'
   ) as EffortLevel;
 
   return (
@@ -116,7 +131,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
             <span className="text-[9px] font-normal lowercase opacity-75">{t('effort.label')}</span>
           </div>
 
-          {(['low', 'medium', 'high'] as EffortLevel[]).map((lvl) => {
+          {(['low', 'medium', 'high', 'xhigh'] as EffortLevel[]).map((lvl) => {
             const isActive = safeEffortLevel === lvl;
             const ruleCount = Object.keys(effortModelMappings?.[lvl] || {}).length;
             return (

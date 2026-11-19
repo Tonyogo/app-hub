@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   detectTargetEffortSuffix,
   toggleTargetEffortSuffix,
@@ -57,5 +59,38 @@ describe('mappingHelpers', () => {
       'gemini-pro-latest': 'gemini-3.8-flash-high',
       'claude-sonnet': ['model-a-low', 'model-b-low'],
     });
+  });
+
+  it('EffortSelector, ConfigModal, App, and locales support all 4 effort levels including xhigh', () => {
+    const effortSelectorCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/EffortSelector.tsx'),
+      'utf-8'
+    );
+    expect(effortSelectorCode).toContain("'xhigh'");
+    expect(effortSelectorCode).toContain("['low', 'medium', 'high', 'xhigh']");
+
+    const configModalCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
+      'utf-8'
+    );
+    expect(configModalCode).toContain("['low', 'medium', 'high', 'xhigh']");
+    expect(configModalCode).toContain('config.effortXhighTooltip');
+    expect(configModalCode).toContain("'XH'");
+
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appCode).toContain("['low', 'medium', 'high', 'xhigh']");
+
+    const zhCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'),
+      'utf-8'
+    );
+    const enCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/i18n/locales/en.ts'),
+      'utf-8'
+    );
+    expect(zhCode).toContain('effortXhighTooltip:');
+    expect(zhCode).toContain("xhigh: 'XHigh'");
+    expect(enCode).toContain('effortXhighTooltip:');
+    expect(enCode).toContain("xhigh: 'XHigh'");
   });
 });

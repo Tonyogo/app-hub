@@ -187,11 +187,13 @@ export default function ConfigModal({
     low: [],
     medium: [],
     high: [],
+    xhigh: [],
   });
   const [effortMappingsRaw, setEffortMappingsRaw] = useState<Record<EffortLevel, string>>({
     low: '{}',
     medium: '{}',
     high: '{}',
+    xhigh: '{}',
   });
   const [showAdvancedJson, setShowAdvancedJson] = useState<boolean>(false);
   const [focusedTargetId, setFocusedTargetId] = useState<string | null>(null);
@@ -362,7 +364,8 @@ export default function ConfigModal({
           setPlaygroundModels(presetModels);
 
           const lvl: EffortLevel =
-            data.config.effortLevel && ['low', 'medium', 'high'].includes(data.config.effortLevel)
+            data.config.effortLevel &&
+            ['low', 'medium', 'high', 'xhigh'].includes(data.config.effortLevel)
               ? data.config.effortLevel
               : 'medium';
           setActiveEffortLevel(lvl);
@@ -375,14 +378,16 @@ export default function ConfigModal({
             low: [],
             medium: [],
             high: [],
+            xhigh: [],
           };
           const initialRaw: Record<EffortLevel, string> = {
             low: '{}',
             medium: '{}',
             high: '{}',
+            xhigh: '{}',
           };
 
-          for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
+          for (const el of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
             const m =
               rawEffortMappings[el] !== undefined ? rawEffortMappings[el] : fallbackMappings;
             initialRaw[el] = JSON.stringify(m || {}, null, 2);
@@ -528,9 +533,10 @@ export default function ConfigModal({
       low: {},
       medium: {},
       high: {},
+      xhigh: {},
     };
 
-    for (const lvl of ['low', 'medium', 'high'] as EffortLevel[]) {
+    for (const lvl of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
       try {
         parsedEffortMappings[lvl] = JSON.parse(effortMappingsRaw[lvl] || '{}');
       } catch (err: unknown) {
@@ -678,8 +684,9 @@ export default function ConfigModal({
         low: [],
         medium: [],
         high: [],
+        xhigh: [],
       };
-      for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
+      for (const el of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
         try {
           const parsed = JSON.parse(snap.effortMappingsRaw[el]);
           revertedEntries[el] = parseMappingsObjectToEntries(parsed);
@@ -777,7 +784,7 @@ export default function ConfigModal({
       count++;
       mappingsDirty = true;
     }
-    for (const lvl of ['low', 'medium', 'high'] as EffortLevel[]) {
+    for (const lvl of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
       if ((effortMappingsRaw[lvl] || '').trim() !== (snap.effortMappingsRaw[lvl] || '').trim()) {
         count++;
         mappingsDirty = true;
@@ -1975,18 +1982,21 @@ export default function ConfigModal({
                       {/* Effort Level Switcher Bar */}
                       <div className="p-2 sm:p-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
                         <div className="flex items-center justify-between gap-1 sm:gap-2">
-                          <div className="grid grid-cols-3 gap-1 sm:gap-1.5 flex-1">
-                            {(['low', 'medium', 'high'] as EffortLevel[]).map((lvl) => {
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 sm:gap-1.5 flex-1">
+                            {(['low', 'medium', 'high', 'xhigh'] as EffortLevel[]).map((lvl) => {
                               const isEditing = editingEffortTab === lvl;
                               const isActiveEffort = activeEffortLevel === lvl;
                               const ruleCount = (effortMappingEntries[lvl] || []).length;
-                              const litCount = lvl === 'low' ? 1 : lvl === 'medium' ? 2 : 3;
+                              const litCount =
+                                lvl === 'low' ? 1 : lvl === 'medium' ? 2 : lvl === 'high' ? 3 : 4;
                               const barColor =
                                 lvl === 'low'
                                   ? 'bg-emerald-500'
                                   : lvl === 'medium'
                                     ? 'bg-indigo-500'
-                                    : 'bg-amber-500';
+                                    : lvl === 'high'
+                                      ? 'bg-amber-500'
+                                      : 'bg-purple-500';
                               const dimColor = 'bg-slate-300 dark:bg-slate-700/60';
 
                               return (
@@ -2010,10 +2020,13 @@ export default function ConfigModal({
                                         className={`w-[2px] h-1.5 rounded-full ${litCount >= 1 ? barColor : dimColor}`}
                                       />
                                       <span
-                                        className={`w-[2px] h-2.2 rounded-full ${litCount >= 2 ? barColor : dimColor}`}
+                                        className={`w-[2px] h-2 rounded-full ${litCount >= 2 ? barColor : dimColor}`}
                                       />
                                       <span
-                                        className={`w-[2px] h-3 rounded-full ${litCount >= 3 ? barColor : dimColor}`}
+                                        className={`w-[2px] h-2.5 rounded-full ${litCount >= 3 ? barColor : dimColor}`}
+                                      />
+                                      <span
+                                        className={`w-[2px] h-3 rounded-full ${litCount >= 4 ? barColor : dimColor}`}
                                       />
                                     </div>
                                     <span className="truncate">{t(`effort.${lvl}`)}</span>
@@ -2058,7 +2071,7 @@ export default function ConfigModal({
                           {/* Quick Copy Buttons */}
                           <div className="flex items-center space-x-1 text-[11px] text-[var(--text-muted)]">
                             <span className="hidden sm:inline">{t('effort.copyFrom')}</span>
-                            {(['low', 'medium', 'high'] as EffortLevel[])
+                            {(['low', 'medium', 'high', 'xhigh'] as EffortLevel[])
                               .filter((lvl) => lvl !== editingEffortTab)
                               .map((sourceLvl) => (
                                 <button
@@ -2143,46 +2156,58 @@ export default function ConfigModal({
                                           role="group"
                                           aria-label="Thinking effort level"
                                         >
-                                          {(['low', 'medium', 'high'] as const).map((lvl) => {
-                                            const activeEffort = detectTargetEffortSuffix(
-                                              entry.target
-                                            );
-                                            const isSelected = activeEffort === lvl;
-                                            const shortText =
-                                              lvl === 'low' ? 'L' : lvl === 'medium' ? 'M' : 'H';
-                                            const tooltipKey =
-                                              lvl === 'low'
-                                                ? 'config.effortLowTooltip'
-                                                : lvl === 'medium'
-                                                  ? 'config.effortMediumTooltip'
-                                                  : 'config.effortHighTooltip';
-                                            const activeClass =
-                                              lvl === 'low'
-                                                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
-                                                : lvl === 'medium'
-                                                  ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 shadow-2xs'
-                                                  : 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 shadow-2xs';
+                                          {(['low', 'medium', 'high', 'xhigh'] as const).map(
+                                            (lvl) => {
+                                              const activeEffort = detectTargetEffortSuffix(
+                                                entry.target
+                                              );
+                                              const isSelected = activeEffort === lvl;
+                                              const shortText =
+                                                lvl === 'low'
+                                                  ? 'L'
+                                                  : lvl === 'medium'
+                                                    ? 'M'
+                                                    : lvl === 'high'
+                                                      ? 'H'
+                                                      : 'XH';
+                                              const tooltipKey =
+                                                lvl === 'low'
+                                                  ? 'config.effortLowTooltip'
+                                                  : lvl === 'medium'
+                                                    ? 'config.effortMediumTooltip'
+                                                    : lvl === 'high'
+                                                      ? 'config.effortHighTooltip'
+                                                      : 'config.effortXhighTooltip';
+                                              const activeClass =
+                                                lvl === 'low'
+                                                  ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
+                                                  : lvl === 'medium'
+                                                    ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 shadow-2xs'
+                                                    : lvl === 'high'
+                                                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 shadow-2xs'
+                                                      : 'bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/40 shadow-2xs';
 
-                                            return (
-                                              <button
-                                                key={lvl}
-                                                type="button"
-                                                data-testid={`mapping-effort-${lvl}-${index}`}
-                                                onClick={() =>
-                                                  handleToggleEffort(entry.id, entry.target, lvl)
-                                                }
-                                                disabled={!entry.target.trim()}
-                                                title={t(tooltipKey)}
-                                                className={`h-6 sm:h-7 w-6 sm:w-7 text-[10px] sm:text-[11px] font-mono font-bold rounded-md transition-all border flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                                  isSelected
-                                                    ? activeClass
-                                                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
-                                                }`}
-                                              >
-                                                {shortText}
-                                              </button>
-                                            );
-                                          })}
+                                              return (
+                                                <button
+                                                  key={lvl}
+                                                  type="button"
+                                                  data-testid={`mapping-effort-${lvl}-${index}`}
+                                                  onClick={() =>
+                                                    handleToggleEffort(entry.id, entry.target, lvl)
+                                                  }
+                                                  disabled={!entry.target.trim()}
+                                                  title={t(tooltipKey)}
+                                                  className={`h-6 sm:h-7 min-w-[1.5rem] sm:min-w-[1.75rem] px-1 text-[10px] sm:text-[11px] font-mono font-bold rounded-md transition-all border flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                                    isSelected
+                                                      ? activeClass
+                                                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
+                                                  }`}
+                                                >
+                                                  {shortText}
+                                                </button>
+                                              );
+                                            }
+                                          )}
                                         </div>
                                         <button
                                           type="button"

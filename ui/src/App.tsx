@@ -444,7 +444,7 @@ export default function App() {
 
   const syncEffortStateFromConfig = useCallback((cfg: any) => {
     if (!cfg) return;
-    if (cfg.effortLevel && ['low', 'medium', 'high'].includes(cfg.effortLevel)) {
+    if (cfg.effortLevel && ['low', 'medium', 'high', 'xhigh'].includes(cfg.effortLevel)) {
       setEffortLevel(cfg.effortLevel as EffortLevel);
     }
     if (cfg.effortModelMappings && typeof cfg.effortModelMappings === 'object') {

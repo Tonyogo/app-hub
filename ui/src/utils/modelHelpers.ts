@@ -1,4 +1,4 @@
-export type ModelEffortSuffix = 'low' | 'medium' | 'high';
+export type ModelEffortSuffix = 'low' | 'medium' | 'high' | 'xhigh';
 
 export interface NormalizedModelInfo {
   baseModel: string;
@@ -93,7 +93,7 @@ export function detectModelFamily(modelName: string): ModelFamilyConfig {
 }
 
 /**
- * Normalizes model names by stripping suffixes like '-low', '-medium', '-high'.
+ * Normalizes model names by stripping suffixes like '-low', '-medium', '-high', '-xhigh'.
  */
 export function normalizeModelName(rawModel: string): NormalizedModelInfo {
   const trimmed = typeof rawModel === 'string' ? rawModel.trim() : '';
@@ -104,7 +104,7 @@ export function normalizeModelName(rawModel: string): NormalizedModelInfo {
       effortLevel: null,
     };
   }
-  const match = trimmed.match(/^(.+)-(low|medium|high)$/i);
+  const match = trimmed.match(/^(.+)-(low|medium|xhigh|high)$/i);
   if (match && match[1].trim().length > 0) {
     const effortLevel = match[2].toLowerCase() as ModelEffortSuffix;
     return {

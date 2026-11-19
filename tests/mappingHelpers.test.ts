@@ -11,11 +11,16 @@ describe('mappingHelpers', () => {
     expect(detectTargetEffortSuffix('gemini-2.5-pro-low')).toBe('low');
     expect(detectTargetEffortSuffix('gemini-2.5-pro-medium')).toBe('medium');
     expect(detectTargetEffortSuffix('gemini-2.5-pro-HIGH')).toBe('high');
+    expect(detectTargetEffortSuffix('gemini-2.5-pro-xhigh')).toBe('xhigh');
+    expect(detectTargetEffortSuffix('gemini-2.5-pro-XHIGH')).toBe('xhigh');
     expect(detectTargetEffortSuffix('gemini-2.5-pro')).toBeNull();
     expect(detectTargetEffortSuffix('')).toBeNull();
     expect(detectTargetEffortSuffix('-high')).toBeNull();
+    expect(detectTargetEffortSuffix('-xhigh')).toBeNull();
     expect(detectTargetEffortSuffix('model-a-low, model-b-low')).toBe('low');
+    expect(detectTargetEffortSuffix('model-a-xhigh, model-b-xhigh')).toBe('xhigh');
     expect(detectTargetEffortSuffix('model-a-low, model-b-high')).toBeNull();
+    expect(detectTargetEffortSuffix('model-a-high, model-b-xhigh')).toBeNull();
   });
 
   it('toggleTargetEffortSuffix switches suffixes or strips when clicking active level on single and multi-target strings', () => {
@@ -27,6 +32,12 @@ describe('mappingHelpers', () => {
     expect(toggleTargetEffortSuffix('gemini-2.5-pro-medium', 'high')).toBe('gemini-2.5-pro-high');
     // Toggle off when clicking active level
     expect(toggleTargetEffortSuffix('gemini-2.5-pro-high', 'high')).toBe('gemini-2.5-pro');
+
+    // xhigh tests
+    expect(toggleTargetEffortSuffix('gemini-2.5-pro', 'xhigh')).toBe('gemini-2.5-pro-xhigh');
+    expect(toggleTargetEffortSuffix('gemini-2.5-pro-high', 'xhigh')).toBe('gemini-2.5-pro-xhigh');
+    expect(toggleTargetEffortSuffix('gemini-2.5-pro-xhigh', 'xhigh')).toBe('gemini-2.5-pro');
+    expect(toggleTargetEffortSuffix('gemini-2.5-pro-xhigh', 'low')).toBe('gemini-2.5-pro-low');
 
     // Multi-target batch switch and toggle off
     expect(toggleTargetEffortSuffix('model-a-high, model-b', 'low')).toBe(

@@ -1,4 +1,4 @@
-export type MappingEffortLevel = 'low' | 'medium' | 'high';
+export type MappingEffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
 export interface MappingEntry {
   id: string;
@@ -8,7 +8,7 @@ export interface MappingEntry {
 }
 
 /**
- * Detects whether the targets in a mapping target string uniformly have a -low, -medium, or -high suffix.
+ * Detects whether the targets in a mapping target string uniformly have a -low, -medium, -high, or -xhigh suffix.
  * Returns the detected level, or null if suffixes are absent, non-uniform, or target is empty.
  */
 export function detectTargetEffortSuffix(target: string): MappingEffortLevel | null {
@@ -24,7 +24,7 @@ export function detectTargetEffortSuffix(target: string): MappingEffortLevel | n
   let commonLevel: MappingEffortLevel | null = null;
 
   for (const part of parts) {
-    const match = part.match(/^(.+)-(low|medium|high)$/i);
+    const match = part.match(/^(.+)-(low|medium|xhigh|high)$/i);
     if (!match || match[1].trim().length === 0) {
       return null;
     }
@@ -40,7 +40,7 @@ export function detectTargetEffortSuffix(target: string): MappingEffortLevel | n
 }
 
 /**
- * Toggles a -low, -medium, or -high suffix on a single or comma-separated target string.
+ * Toggles a -low, -medium, -high, or -xhigh suffix on a single or comma-separated target string.
  * If the current detected uniform level equals the clicked level, strips the suffix (toggles off).
  * Otherwise, replaces or appends the suffix across all target models.
  */
@@ -58,7 +58,7 @@ export function toggleTargetEffortSuffix(target: string, level: MappingEffortLev
   const shouldToggleOff = activeLevel === level;
 
   const updatedParts = parts.map((part) => {
-    const match = part.match(/^(.+)-(low|medium|high)$/i);
+    const match = part.match(/^(.+)-(low|medium|xhigh|high)$/i);
     const base = match && match[1].trim().length > 0 ? match[1].trim() : part.trim();
     if (shouldToggleOff) {
       return base;

@@ -6,7 +6,28 @@ import {
   aggregateModelStats,
   formatCompactModelLabel,
   extractTopModelsUsage,
+  normalizeModelName,
 } from '../ui/src/utils/modelHelpers';
+
+describe('modelHelpers - normalizeModelName', () => {
+  it('normalizeModelName strips -low, -medium, -high, and -xhigh suffixes accurately', () => {
+    expect(normalizeModelName('gemini-4-argon-xhigh')).toEqual({
+      baseModel: 'gemini-4-argon',
+      isHigh: false,
+      effortLevel: 'xhigh',
+    });
+    expect(normalizeModelName('gemini-4-argon-XHIGH')).toEqual({
+      baseModel: 'gemini-4-argon',
+      isHigh: false,
+      effortLevel: 'xhigh',
+    });
+    expect(normalizeModelName('gemini-2.5-pro-high')).toEqual({
+      baseModel: 'gemini-2.5-pro',
+      isHigh: true,
+      effortLevel: 'high',
+    });
+  });
+});
 
 describe('modelHelpers - resolveNodeDisplayInfo', () => {
   const upstreamServers = [

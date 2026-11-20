@@ -13,6 +13,10 @@ import {
   thoughtSignatureStore,
 } from '../src/services/geminiProxyConverter';
 import { parseSseStreamToEvents } from '../src/services/payloadLogger';
+import {
+  ensureMaxOutputTokensForThinking,
+  MAX_AUTO_EXPANDED_OUTPUT_TOKENS,
+} from '../src/services/modelThinkingHelper';
 import { ClaudeRequest } from '../src/types';
 
 describe('geminiProxyConverter', () => {
@@ -433,7 +437,7 @@ describe('geminiProxyConverter', () => {
         },
       });
       expect(geminiReq.generationConfig).toEqual({
-        maxOutputTokens: 4096,
+        maxOutputTokens: 20096,
         temperature: 0.7,
         topP: 0.9,
         topK: 40,
@@ -443,6 +447,55 @@ describe('geminiProxyConverter', () => {
           thinkingBudget: 16000,
         },
       });
+    });
+
+    it('expands maxOutputTokens when maxOutputTokens <= thinkingBudget without starving output text', () => {
+      // output_config: { effort: 'high' } (budget: 24576) + max_tokens: 8192 -> maxOutputTokens === 32768
+      const highReq: ClaudeRequest = {
+        model: 'gemini-2.5-flash',
+        max_tokens: 8192,
+        output_config: { effort: 'high' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      };
+      const highRes = convertClaudeToGeminiRequest(highReq);
+      expect(highRes.generationConfig?.maxOutputTokens).toBe(32768);
+
+      // output_config: { effort: 'xhigh' } (budget: 32768) + max_tokens: 32768 -> maxOutputTokens === 65536
+      const xhighReq: ClaudeRequest = {
+        model: 'gemini-2.5-flash',
+        max_tokens: 32768,
+        output_config: { effort: 'xhigh' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      };
+      const xhighRes = convertClaudeToGeminiRequest(xhighReq);
+      expect(xhighRes.generationConfig?.maxOutputTokens).toBe(65536);
+
+      // Explicit thinking: { type: 'enabled', budget_tokens: 40000 } + max_tokens: 35000 -> maxOutputTokens === 65536 (capped at MAX_AUTO_EXPANDED_OUTPUT_TOKENS)
+      const explicitReq: ClaudeRequest = {
+        model: 'gemini-2.5-flash',
+        max_tokens: 35000,
+        thinking: { type: 'enabled', budget_tokens: 40000 },
+        messages: [{ role: 'user', content: 'Hi' }],
+      };
+      const explicitRes = convertClaudeToGeminiRequest(explicitReq);
+      expect(explicitRes.generationConfig?.maxOutputTokens).toBe(MAX_AUTO_EXPANDED_OUTPUT_TOKENS);
+
+      // output_config: { effort: 'medium' } (budget: 8192) + max_tokens: 16384 -> maxOutputTokens === 16384 (untouched when maxOut > budget)
+      const medReq: ClaudeRequest = {
+        model: 'gemini-2.5-flash',
+        max_tokens: 16384,
+        output_config: { effort: 'medium' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      };
+      const medRes = convertClaudeToGeminiRequest(medReq);
+      expect(medRes.generationConfig?.maxOutputTokens).toBe(16384);
+
+      // Direct call to ensureMaxOutputTokensForThinking(cfg) returns exact same reference when no expansion needed
+      const untouchedCfg = {
+        maxOutputTokens: 20000,
+        thinkingConfig: { thinkingBudget: 10000, includeThoughts: true },
+      };
+      expect(ensureMaxOutputTokensForThinking(untouchedCfg)).toBe(untouchedCfg);
     });
 
     it('injects thinkingConfig default budget 24576 when isHighEffort or output_config.effort is high', () => {

@@ -18,6 +18,7 @@ import {
 } from '../types';
 import {
   applyThinkingConfig,
+  ensureMaxOutputTokensForThinking,
   resolveThinkingBudget,
   ThinkingEffortLevel,
 } from './modelThinkingHelper';
@@ -944,7 +945,7 @@ export function convertClaudeToGeminiRequest(
   }
 
   // Generation & thinking config
-  const generationConfig: GeminiGenerationConfig = {};
+  let generationConfig: GeminiGenerationConfig = {};
   if (typeof claudeReq.max_tokens === 'number') {
     generationConfig.maxOutputTokens = claudeReq.max_tokens;
   }
@@ -994,6 +995,12 @@ export function convertClaudeToGeminiRequest(
           ? resolveThinkingBudget(effortLevel)
           : 24576;
     applyThinkingConfig(generationConfig as Record<string, unknown>, budgetTokens);
+  }
+
+  if (Object.keys(generationConfig).length > 0) {
+    generationConfig = ensureMaxOutputTokensForThinking(
+      generationConfig as Record<string, unknown>
+    ) as GeminiGenerationConfig;
   }
 
   const result: GeminiGenerateContentRequest = { contents };

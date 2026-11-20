@@ -92,3 +92,42 @@ export function applyThinkingConfigHigh(
 ): Record<string, unknown> {
   return applyThinkingConfig(generationConfig, budgetTokens);
 }
+
+export const MAX_AUTO_EXPANDED_OUTPUT_TOKENS = 65536;
+
+/**
+ * Ensures maxOutputTokens is large enough when thinkingConfig is active so thinking budget does not starve text generation.
+ * Copy-on-Write: returns the original generationConfig reference unchanged if no expansion is needed.
+ */
+export function ensureMaxOutputTokensForThinking(
+  generationConfig: Record<string, unknown>
+): Record<string, unknown> {
+  const thinkingCfg =
+    generationConfig.thinkingConfig &&
+    typeof generationConfig.thinkingConfig === 'object' &&
+    !Array.isArray(generationConfig.thinkingConfig)
+      ? (generationConfig.thinkingConfig as Record<string, unknown>)
+      : null;
+
+  const budget =
+    typeof thinkingCfg?.thinkingBudget === 'number' && thinkingCfg.thinkingBudget > 0
+      ? thinkingCfg.thinkingBudget
+      : 0;
+  const maxOut =
+    typeof generationConfig.maxOutputTokens === 'number' && generationConfig.maxOutputTokens > 0
+      ? generationConfig.maxOutputTokens
+      : 0;
+
+  if (budget > 0 && maxOut > 0 && maxOut <= budget) {
+    const expanded =
+      budget < MAX_AUTO_EXPANDED_OUTPUT_TOKENS
+        ? Math.min(budget + maxOut, MAX_AUTO_EXPANDED_OUTPUT_TOKENS)
+        : budget + maxOut;
+    return {
+      ...generationConfig,
+      maxOutputTokens: expanded,
+    };
+  }
+
+  return generationConfig;
+}

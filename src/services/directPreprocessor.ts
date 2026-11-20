@@ -4,7 +4,11 @@ import {
   RuntimeConfig,
   SchedulingStrategy,
 } from '../types';
-import { applyThinkingConfig, parseModelEffortSuffix } from './modelThinkingHelper';
+import {
+  applyThinkingConfig,
+  ensureMaxOutputTokensForThinking,
+  parseModelEffortSuffix,
+} from './modelThinkingHelper';
 import { normalizeError } from '../utils/requestHelper';
 
 const SYSTEM_FINGERPRINT_HINT_RE =
@@ -328,27 +332,9 @@ export class DirectPreprocessor {
       typeof modifiedBody.generationConfig === 'object' &&
       !Array.isArray(modifiedBody.generationConfig)
     ) {
-      const genConfig = modifiedBody.generationConfig as Record<string, unknown>;
-      const thinkingCfg =
-        genConfig.thinkingConfig &&
-        typeof genConfig.thinkingConfig === 'object' &&
-        !Array.isArray(genConfig.thinkingConfig)
-          ? (genConfig.thinkingConfig as Record<string, unknown>)
-          : null;
-      const budget =
-        typeof thinkingCfg?.thinkingBudget === 'number' && thinkingCfg.thinkingBudget > 0
-          ? thinkingCfg.thinkingBudget
-          : 0;
-      const maxOut =
-        typeof genConfig.maxOutputTokens === 'number' && genConfig.maxOutputTokens > 0
-          ? genConfig.maxOutputTokens
-          : 0;
-      if (budget > 0 && maxOut > 0 && maxOut <= budget) {
-        modifiedBody.generationConfig = {
-          ...genConfig,
-          maxOutputTokens: budget + maxOut,
-        };
-      }
+      modifiedBody.generationConfig = ensureMaxOutputTokensForThinking(
+        modifiedBody.generationConfig as Record<string, unknown>
+      );
     }
     if (modifiedBody.model) {
       modifiedBody.model = finalModelName;

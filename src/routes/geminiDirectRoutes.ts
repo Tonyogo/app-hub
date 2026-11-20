@@ -112,7 +112,8 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const upstreamHeaders = buildDirectGeminiHeaders(
     effectiveApiKey,
     c.env.ADMIN_SECRET_KEY,
-    clientStrategy
+    clientStrategy,
+    { upstreamUrl: selection.server.url, method: c.req.method }
   );
 
   const abortController = new AbortController();

@@ -1120,6 +1120,74 @@ describe('Worker Routes Integration', () => {
     expect(logDetail.response.models[0].name).toBe('models/gemini-2.5-pro');
   });
 
+  it('forwards multi-format auth headers (x-goog-api-key, Bearer, x-api-key) for non-official upstream on GET /v1beta/models while keeping official Google upstream x-goog-api-key only', async () => {
+    let capturedCustomHeaders: Record<string, string> = {};
+    let capturedOfficialHeaders: Record<string, string> = {};
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const urlStr = String(input);
+      const headers = (init?.headers || {}) as Record<string, string>;
+      if (urlStr.startsWith('https://generativelanguage.googleapis.com')) {
+        capturedOfficialHeaders = headers;
+      } else {
+        capturedCustomHeaders = headers;
+      }
+      return new Response(JSON.stringify({ models: [{ name: 'models/gemini-2.5-pro' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    // 1. Non-official upstream with server apiKeys configured (client sends no key)
+    const customEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct&keys=sk-upstream-secret',
+    };
+    const customRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET' },
+      customEnv
+    );
+    expect(customRes.status).toBe(200);
+    expect(capturedCustomHeaders['x-goog-api-key']).toBe('sk-upstream-secret');
+    expect(capturedCustomHeaders['authorization']).toBe('Bearer sk-upstream-secret');
+    expect(capturedCustomHeaders['x-api-key']).toBe('sk-upstream-secret');
+
+    // 2. Non-official upstream using client Bearer token when server has no apiKeys
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const passthroughKeyEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct',
+    };
+    const bearerRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { Authorization: 'Bearer sk-client-bearer' } },
+      passthroughKeyEnv
+    );
+    expect(bearerRes.status).toBe(200);
+    expect(capturedCustomHeaders['x-goog-api-key']).toBe('sk-client-bearer');
+    expect(capturedCustomHeaders['authorization']).toBe('Bearer sk-client-bearer');
+    expect(capturedCustomHeaders['x-api-key']).toBe('sk-client-bearer');
+
+    // 3. Official Google Gemini upstream only receives x-goog-api-key
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const officialEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'https://generativelanguage.googleapis.com#name=Official&type=direct',
+    };
+    const officialRes = await app.request(
+      'http://localhost/v1beta/models?key=AIzaOfficialClientKey',
+      { method: 'GET' },
+      officialEnv
+    );
+    expect(officialRes.status).toBe(200);
+    expect(capturedOfficialHeaders['x-goog-api-key']).toBe('AIzaOfficialClientKey');
+    expect(capturedOfficialHeaders['authorization']).toBeUndefined();
+    expect(capturedOfficialHeaders['x-api-key']).toBeUndefined();
+  });
+
   describe('Upstream Proxy Mode Integration', () => {
     const proxyEnv = {
       GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=GeminiProxy&type=proxy',

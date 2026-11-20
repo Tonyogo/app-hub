@@ -172,15 +172,37 @@ export function buildDirectClaudeHeaders(
   return headers;
 }
 
+export function isOfficialGoogleGeminiUrl(upstreamUrl?: string | null): boolean {
+  if (!upstreamUrl) return true;
+  try {
+    const parsed = new URL(upstreamUrl);
+    const host = parsed.hostname.toLowerCase();
+    return host === 'generativelanguage.googleapis.com' || host.endsWith('.googleapis.com');
+  } catch {
+    return false;
+  }
+}
+
 export function buildDirectGeminiHeaders(
   effectiveApiKey: string,
   _adminSecretKey?: string,
-  strategy?: string | null
+  strategy?: string | null,
+  options?: { upstreamUrl?: string | null; method?: string }
 ): Record<string, string> {
-  const headers: Record<string, string> = {
-    'content-type': 'application/json',
-    'x-goog-api-key': effectiveApiKey,
-  };
+  const headers: Record<string, string> = {};
+  const methodUpper = options?.method?.toUpperCase();
+  if (methodUpper !== 'GET' && methodUpper !== 'HEAD') {
+    headers['content-type'] = 'application/json';
+  }
+
+  const trimmedKey = effectiveApiKey.trim();
+  if (trimmedKey) {
+    headers['x-goog-api-key'] = trimmedKey;
+    if (options?.upstreamUrl && !isOfficialGoogleGeminiUrl(options.upstreamUrl)) {
+      headers['authorization'] = `Bearer ${trimmedKey}`;
+      headers['x-api-key'] = trimmedKey;
+    }
+  }
 
   if (strategy) {
     headers['x-scheduling-strategy'] = strategy;

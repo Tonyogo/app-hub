@@ -183,6 +183,37 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(stripKeyQueryParam(url.search)).toBe('?alt=sse');
     const headers = buildDirectGeminiHeaders('AIzaSecret');
     expect(headers['x-goog-api-key']).toBe('AIzaSecret');
+    expect(headers['authorization']).toBeUndefined();
+    expect(headers['x-api-key']).toBeUndefined();
+
+    // Non-official upstream attaches x-goog-api-key, Bearer authorization, and x-api-key
+    const customUpstreamHeaders = buildDirectGeminiHeaders('sk-custom-key', undefined, 'weighted', {
+      upstreamUrl: 'http://localhost:2048',
+      method: 'GET',
+    });
+    expect(customUpstreamHeaders['x-goog-api-key']).toBe('sk-custom-key');
+    expect(customUpstreamHeaders['authorization']).toBe('Bearer sk-custom-key');
+    expect(customUpstreamHeaders['x-api-key']).toBe('sk-custom-key');
+    expect(customUpstreamHeaders['x-scheduling-strategy']).toBe('weighted');
+    expect(customUpstreamHeaders['content-type']).toBeUndefined();
+
+    // Official Google Gemini upstream only attaches x-goog-api-key (never Bearer AIza...)
+    const officialHeaders = buildDirectGeminiHeaders('AIzaOfficialKey', undefined, null, {
+      upstreamUrl: 'https://generativelanguage.googleapis.com',
+      method: 'GET',
+    });
+    expect(officialHeaders['x-goog-api-key']).toBe('AIzaOfficialKey');
+    expect(officialHeaders['authorization']).toBeUndefined();
+    expect(officialHeaders['x-api-key']).toBeUndefined();
+
+    // Empty API key never produces malformed Bearer/x-api-key headers
+    const emptyKeyHeaders = buildDirectGeminiHeaders('', undefined, null, {
+      upstreamUrl: 'http://localhost:2048',
+      method: 'GET',
+    });
+    expect(emptyKeyHeaders['authorization']).toBeUndefined();
+    expect(emptyKeyHeaders['x-api-key']).toBeUndefined();
+    expect(emptyKeyHeaders['x-goog-api-key']).toBeUndefined();
   });
 
   it('filters matching ignoredTools in Claude and Gemini direct requests while preserving untouched tool schemas and references when no tool matches', async () => {

@@ -168,7 +168,8 @@ claudeDirectRoutes.post('/messages', async (c) => {
     upstreamHeaders = buildDirectGeminiHeaders(
       effectiveApiKey,
       c.env.ADMIN_SECRET_KEY,
-      clientStrategy
+      clientStrategy,
+      { upstreamUrl: selection.server.url, method: 'POST' }
     );
   } else {
     const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
@@ -510,7 +511,8 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     upstreamHeaders = buildDirectGeminiHeaders(
       effectiveApiKey,
       c.env.ADMIN_SECRET_KEY,
-      clientStrategy
+      clientStrategy,
+      { upstreamUrl: selection.server.url, method: 'POST' }
     );
   } else {
     const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
@@ -683,7 +685,10 @@ claudeDirectRoutes.get('/models', async (c) => {
   const baseUrl = selection.server.url.replace(/\/+$/, '');
   const targetUrl = isProxyMode ? `${baseUrl}/v1beta/models` : `${baseUrl}/v1/models`;
   const upstreamHeaders = isProxyMode
-    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY)
+    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, undefined, {
+        upstreamUrl: selection.server.url,
+        method: 'GET',
+      })
     : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
   const abortController = new AbortController();
@@ -833,7 +838,10 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
     ? `${baseUrl}/v1beta/models/${encodeURIComponent(modelId)}`
     : `${baseUrl}/v1/models/${encodeURIComponent(modelId)}`;
   const upstreamHeaders = isProxyMode
-    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY)
+    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, undefined, {
+        upstreamUrl: selection.server.url,
+        method: 'GET',
+      })
     : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
 
   const abortController = new AbortController();

@@ -1120,7 +1120,7 @@ describe('Worker Routes Integration', () => {
     expect(logDetail.response.models[0].name).toBe('models/gemini-2.5-pro');
   });
 
-  it('forwards multi-format auth headers (x-goog-api-key, Bearer, x-api-key) for non-official upstream on GET /v1beta/models while keeping official Google upstream x-goog-api-key only', async () => {
+  it('uniformly forwards x-goog-api-key on GET /v1beta/models for both custom and official Google upstreams', async () => {
     let capturedCustomHeaders: Record<string, string> = {};
     let capturedOfficialHeaders: Record<string, string> = {};
 
@@ -1138,7 +1138,7 @@ describe('Worker Routes Integration', () => {
       });
     });
 
-    // 1. Non-official upstream with server apiKeys configured (client sends no key)
+    // 1. Custom upstream with server apiKeys configured (client sends no key)
     const customEnv = {
       ...env,
       GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct&keys=sk-upstream-secret',
@@ -1150,10 +1150,10 @@ describe('Worker Routes Integration', () => {
     );
     expect(customRes.status).toBe(200);
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('sk-upstream-secret');
-    expect(capturedCustomHeaders['authorization']).toBe('Bearer sk-upstream-secret');
-    expect(capturedCustomHeaders['x-api-key']).toBe('sk-upstream-secret');
+    expect(capturedCustomHeaders['authorization']).toBeUndefined();
+    expect(capturedCustomHeaders['x-api-key']).toBeUndefined();
 
-    // 2. Non-official upstream using client Bearer token when server has no apiKeys
+    // 2. Custom upstream extracting client Bearer token into x-goog-api-key when server has no apiKeys
     configManager.resetMemoryCache();
     upstreamManager.reset();
     const passthroughKeyEnv = {
@@ -1167,10 +1167,10 @@ describe('Worker Routes Integration', () => {
     );
     expect(bearerRes.status).toBe(200);
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('sk-client-bearer');
-    expect(capturedCustomHeaders['authorization']).toBe('Bearer sk-client-bearer');
-    expect(capturedCustomHeaders['x-api-key']).toBe('sk-client-bearer');
+    expect(capturedCustomHeaders['authorization']).toBeUndefined();
+    expect(capturedCustomHeaders['x-api-key']).toBeUndefined();
 
-    // 3. Official Google Gemini upstream only receives x-goog-api-key
+    // 3. Official Google Gemini upstream also receives only x-goog-api-key
     configManager.resetMemoryCache();
     upstreamManager.reset();
     const officialEnv = {

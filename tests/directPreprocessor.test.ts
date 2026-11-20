@@ -186,29 +186,18 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(headers['authorization']).toBeUndefined();
     expect(headers['x-api-key']).toBeUndefined();
 
-    // Non-official upstream attaches x-goog-api-key, Bearer authorization, and x-api-key
-    const customUpstreamHeaders = buildDirectGeminiHeaders('sk-custom-key', undefined, 'weighted', {
-      upstreamUrl: 'http://localhost:2048',
+    // Uniformly attaches only x-goog-api-key regardless of upstream URL and omits content-type on GET
+    const getHeaders = buildDirectGeminiHeaders('sk-custom-key', undefined, 'weighted', {
       method: 'GET',
     });
-    expect(customUpstreamHeaders['x-goog-api-key']).toBe('sk-custom-key');
-    expect(customUpstreamHeaders['authorization']).toBe('Bearer sk-custom-key');
-    expect(customUpstreamHeaders['x-api-key']).toBe('sk-custom-key');
-    expect(customUpstreamHeaders['x-scheduling-strategy']).toBe('weighted');
-    expect(customUpstreamHeaders['content-type']).toBeUndefined();
+    expect(getHeaders['x-goog-api-key']).toBe('sk-custom-key');
+    expect(getHeaders['authorization']).toBeUndefined();
+    expect(getHeaders['x-api-key']).toBeUndefined();
+    expect(getHeaders['x-scheduling-strategy']).toBe('weighted');
+    expect(getHeaders['content-type']).toBeUndefined();
 
-    // Official Google Gemini upstream only attaches x-goog-api-key (never Bearer AIza...)
-    const officialHeaders = buildDirectGeminiHeaders('AIzaOfficialKey', undefined, null, {
-      upstreamUrl: 'https://generativelanguage.googleapis.com',
-      method: 'GET',
-    });
-    expect(officialHeaders['x-goog-api-key']).toBe('AIzaOfficialKey');
-    expect(officialHeaders['authorization']).toBeUndefined();
-    expect(officialHeaders['x-api-key']).toBeUndefined();
-
-    // Empty API key never produces malformed Bearer/x-api-key headers
+    // Empty API key never produces empty x-goog-api-key header
     const emptyKeyHeaders = buildDirectGeminiHeaders('', undefined, null, {
-      upstreamUrl: 'http://localhost:2048',
       method: 'GET',
     });
     expect(emptyKeyHeaders['authorization']).toBeUndefined();

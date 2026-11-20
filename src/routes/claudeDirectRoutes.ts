@@ -169,7 +169,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
       effectiveApiKey,
       c.env.ADMIN_SECRET_KEY,
       clientStrategy,
-      { upstreamUrl: selection.server.url, method: 'POST' }
+      { method: 'POST' }
     );
   } else {
     const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
@@ -512,7 +512,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       effectiveApiKey,
       c.env.ADMIN_SECRET_KEY,
       clientStrategy,
-      { upstreamUrl: selection.server.url, method: 'POST' }
+      { method: 'POST' }
     );
   } else {
     const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
@@ -686,7 +686,6 @@ claudeDirectRoutes.get('/models', async (c) => {
   const targetUrl = isProxyMode ? `${baseUrl}/v1beta/models` : `${baseUrl}/v1/models`;
   const upstreamHeaders = isProxyMode
     ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, undefined, {
-        upstreamUrl: selection.server.url,
         method: 'GET',
       })
     : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
@@ -839,7 +838,6 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
     : `${baseUrl}/v1/models/${encodeURIComponent(modelId)}`;
   const upstreamHeaders = isProxyMode
     ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, undefined, {
-        upstreamUrl: selection.server.url,
         method: 'GET',
       })
     : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);

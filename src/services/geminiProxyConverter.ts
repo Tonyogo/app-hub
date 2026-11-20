@@ -161,12 +161,134 @@ const MAX_SCHEMA_CACHE_STRING_LENGTH = 65536;
 const schemaObjectCache = new WeakMap<object, Record<string, unknown>>();
 const schemaStringCache = new Map<string, Record<string, unknown>>();
 
-export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, unknown> {
+function mergeAllOfSchema(raw: Record<string, unknown>): Record<string, unknown> {
+  const { allOf, ...rest } = raw;
+  if (!Array.isArray(allOf) || allOf.length === 0) {
+    return raw;
+  }
+
+  const merged: Record<string, unknown> = { ...rest };
+  let mergedProps: Record<string, unknown> =
+    rest.properties && typeof rest.properties === 'object' && !Array.isArray(rest.properties)
+      ? { ...(rest.properties as Record<string, unknown>) }
+      : {};
+  let hasProps = Boolean(
+    rest.properties && typeof rest.properties === 'object' && !Array.isArray(rest.properties)
+  );
+
+  const requiredSet = new Set<string>();
+  if (Array.isArray(rest.required)) {
+    for (const r of rest.required) {
+      if (typeof r === 'string') requiredSet.add(r);
+    }
+  }
+
+  const descriptions: string[] = [];
+  if (typeof rest.description === 'string' && rest.description.trim()) {
+    descriptions.push(rest.description.trim());
+  }
+
+  let mergedEnum: unknown[] | null = Array.isArray(rest.enum) ? [...rest.enum] : null;
+  let nullable = Boolean(rest.nullable);
+  if (rest.type === 'null' || (Array.isArray(rest.type) && rest.type.includes('null'))) {
+    nullable = true;
+  }
+  let firstType: string | undefined =
+    typeof rest.type === 'string' && rest.type !== 'null' ? rest.type : undefined;
+  if (!firstType && Array.isArray(rest.type)) {
+    const nonNull = rest.type.find((t) => typeof t === 'string' && t !== 'null');
+    if (nonNull) firstType = nonNull as string;
+  }
+
+  for (const branch of allOf) {
+    if (!branch || typeof branch !== 'object' || Array.isArray(branch)) continue;
+    const b = mergeAllOfSchema(branch as Record<string, unknown>);
+
+    if (b.properties && typeof b.properties === 'object' && !Array.isArray(b.properties)) {
+      hasProps = true;
+      mergedProps = { ...mergedProps, ...(b.properties as Record<string, unknown>) };
+    }
+
+    if (Array.isArray(b.required)) {
+      for (const r of b.required) {
+        if (typeof r === 'string') requiredSet.add(r);
+      }
+    }
+
+    if (typeof b.description === 'string' && b.description.trim()) {
+      const d = b.description.trim();
+      if (!descriptions.includes(d)) descriptions.push(d);
+    }
+
+    if (b.nullable || b.type === 'null' || (Array.isArray(b.type) && b.type.includes('null'))) {
+      nullable = true;
+    }
+
+    if (!firstType && typeof b.type === 'string' && b.type !== 'null') {
+      firstType = b.type;
+    } else if (!firstType && Array.isArray(b.type)) {
+      const nonNull = b.type.find((t) => typeof t === 'string' && t !== 'null');
+      if (nonNull) firstType = nonNull as string;
+    }
+
+    if (Array.isArray(b.enum)) {
+      if (mergedEnum === null) {
+        mergedEnum = [...b.enum];
+      } else {
+        mergedEnum = mergedEnum.filter((val) => (b.enum as unknown[]).includes(val));
+      }
+    }
+
+    for (const [k, v] of Object.entries(b)) {
+      if (
+        k === 'allOf' ||
+        k === 'properties' ||
+        k === 'required' ||
+        k === 'description' ||
+        k === 'nullable' ||
+        k === 'type' ||
+        k === 'enum'
+      ) {
+        continue;
+      }
+      if (merged[k] === undefined && v !== undefined) {
+        merged[k] = v;
+      }
+    }
+  }
+
+  if (hasProps) {
+    merged.properties = mergedProps;
+  }
+  if (requiredSet.size > 0) {
+    merged.required = Array.from(requiredSet);
+  }
+  if (descriptions.length > 0) {
+    merged.description = descriptions.join('\n');
+  }
+  if (nullable) {
+    merged.nullable = true;
+  }
+  if (firstType) {
+    merged.type = firstType;
+  }
+  if (mergedEnum !== null) {
+    merged.enum = mergedEnum;
+  }
+
+  return merged;
+}
+
+export function sanitizeInlinedGeminiSchema(
+  inlined: unknown,
+  isRoot = false
+): Record<string, unknown> {
   if (!inlined || typeof inlined !== 'object' || Array.isArray(inlined)) {
     return { type: 'object' };
   }
 
-  const raw = inlined as Record<string, unknown>;
+  const rawObj = inlined as Record<string, unknown>;
+  const raw = Array.isArray(rawObj.allOf) ? mergeAllOfSchema(rawObj) : rawObj;
   const result: Record<string, unknown> = {};
 
   if (raw.const !== undefined) {
@@ -186,6 +308,8 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
         typeof raw.description === 'string' ? `${raw.description} (${annotation})` : annotation;
     }
   }
+
+  let rawEnum: unknown[] | null = null;
 
   for (const [key, value] of Object.entries(raw)) {
     if (value === null || value === undefined) {
@@ -211,7 +335,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
     if (key === 'prefixItems' && Array.isArray(value) && !raw.items && !result.items) {
       const sanitizedPrefix = value
         .filter((v) => v && typeof v === 'object')
-        .map((v) => sanitizeInlinedGeminiSchema(v));
+        .map((v) => sanitizeInlinedGeminiSchema(v, false));
       if (sanitizedPrefix.length === 1) {
         result.items = sanitizedPrefix[0];
       } else if (sanitizedPrefix.length > 1) {
@@ -220,7 +344,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
       continue;
     }
 
-    if (key === 'anyOf' || key === 'oneOf' || key === 'allOf') {
+    if (key === 'anyOf' || key === 'oneOf') {
       if (Array.isArray(value)) {
         let hasNullVariant = false;
         const nonNullVariants: unknown[] = [];
@@ -241,7 +365,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
           result.nullable = true;
         }
         if (nonNullVariants.length === 1) {
-          const sanitizedSingle = sanitizeInlinedGeminiSchema(nonNullVariants[0]);
+          const sanitizedSingle = sanitizeInlinedGeminiSchema(nonNullVariants[0], false);
           for (const [k, v] of Object.entries(sanitizedSingle)) {
             if (k === 'nullable') {
               if (v) result.nullable = true;
@@ -250,7 +374,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
             }
           }
         } else if (nonNullVariants.length > 1) {
-          result.anyOf = nonNullVariants.map((v) => sanitizeInlinedGeminiSchema(v));
+          result.anyOf = nonNullVariants.map((v) => sanitizeInlinedGeminiSchema(v, false));
         }
       }
       continue;
@@ -264,9 +388,11 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
       const cleanProperties: Record<string, unknown> = {};
       for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
         if (propSchema === false) continue;
-        cleanProperties[propName] = sanitizeInlinedGeminiSchema(propSchema);
+        cleanProperties[propName] = sanitizeInlinedGeminiSchema(propSchema, false);
       }
-      result.properties = cleanProperties;
+      if (Object.keys(cleanProperties).length > 0) {
+        result.properties = cleanProperties;
+      }
       continue;
     }
 
@@ -274,7 +400,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
       if (Array.isArray(value)) {
         const sanitizedItems = value
           .filter((v) => v && typeof v === 'object')
-          .map((v) => sanitizeInlinedGeminiSchema(v));
+          .map((v) => sanitizeInlinedGeminiSchema(v, false));
         result.items =
           sanitizedItems.length === 1
             ? sanitizedItems[0]
@@ -282,7 +408,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
               ? { anyOf: sanitizedItems }
               : { type: 'string' };
       } else {
-        result.items = sanitizeInlinedGeminiSchema(value);
+        result.items = sanitizeInlinedGeminiSchema(value, false);
       }
       continue;
     }
@@ -310,7 +436,7 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
 
     if (key === 'enum') {
       if (Array.isArray(value) && value.length > 0) {
-        result.enum = value.filter((v) => v !== null && v !== undefined).map((v) => String(v));
+        rawEnum = value.filter((v) => v !== null && v !== undefined);
       }
       continue;
     }
@@ -335,7 +461,17 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
   }
 
   if (!result.type && !result.anyOf) {
-    if (
+    if (rawEnum && rawEnum.length > 0) {
+      if (rawEnum.every((v) => typeof v === 'number' && Number.isInteger(v))) {
+        result.type = 'integer';
+      } else if (rawEnum.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+        result.type = 'number';
+      } else if (rawEnum.every((v) => typeof v === 'boolean')) {
+        result.type = 'boolean';
+      } else {
+        result.type = 'string';
+      }
+    } else if (
       result.properties ||
       result.required ||
       result.minProperties !== undefined ||
@@ -356,6 +492,41 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
     }
   }
 
+  if (rawEnum && rawEnum.length > 0) {
+    if (result.type === 'string') {
+      result.enum = Array.from(new Set(rawEnum.map((v) => String(v))));
+    } else {
+      delete result.enum;
+      const allowedText = `Allowed values: ${Array.from(new Set(rawEnum.map((v) => String(v)))).join(', ')}`;
+      const existingDesc = typeof result.description === 'string' ? result.description.trim() : '';
+      if (!existingDesc) {
+        result.description = allowedText;
+      } else if (!existingDesc.includes(allowedText)) {
+        result.description = `${existingDesc} (${allowedText})`;
+      }
+    }
+  }
+
+  if (typeof result.format === 'string') {
+    const fmt = result.format;
+    const type = result.type;
+    const isAllowed =
+      (type === 'string' && (fmt === 'enum' || fmt === 'date-time')) ||
+      (type === 'integer' && (fmt === 'int32' || fmt === 'int64')) ||
+      (type === 'number' && (fmt === 'float' || fmt === 'double'));
+
+    if (!isAllowed) {
+      delete result.format;
+      const fmtHint = `Format: ${fmt}`;
+      const existingDesc = typeof result.description === 'string' ? result.description.trim() : '';
+      if (!existingDesc) {
+        result.description = fmtHint;
+      } else if (!existingDesc.includes(fmtHint)) {
+        result.description = `${existingDesc} (${fmtHint})`;
+      }
+    }
+  }
+
   if (result.type === 'array' && !result.items) {
     result.items = { type: 'string' };
   }
@@ -372,6 +543,21 @@ export function sanitizeInlinedGeminiSchema(inlined: unknown): Record<string, un
     }
     if (!result.type) {
       result.type = 'object';
+    }
+  }
+
+  if (!isRoot) {
+    if (
+      result.type === 'object' &&
+      !result.anyOf &&
+      (!result.properties || Object.keys(result.properties as Record<string, unknown>).length === 0)
+    ) {
+      result.properties = {
+        _placeholder: {
+          type: 'string',
+          description: 'Optional placeholder key',
+        },
+      };
     }
   }
 
@@ -406,7 +592,7 @@ export function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
   }
 
   const inlined = hasSchemaRefOrDefs(schema) ? inlineSchemaRefs(schema) : schema;
-  const result = sanitizeInlinedGeminiSchema(inlined);
+  const result = sanitizeInlinedGeminiSchema(inlined, true);
 
   schemaObjectCache.set(schema, result);
   if (serialized !== null) {
@@ -466,6 +652,20 @@ const CANONICAL_MEMORY_PARAMETERS: Record<string, unknown> = {
   },
   required: ['command'],
 };
+
+function buildFunctionParameters(inputSchema: unknown): Record<string, unknown> | undefined {
+  if (!inputSchema || typeof inputSchema !== 'object') return undefined;
+  const sanitized = sanitizeGeminiSchema(inputSchema);
+  if (
+    sanitized.type === 'object' &&
+    !sanitized.anyOf &&
+    (!sanitized.properties ||
+      Object.keys(sanitized.properties as Record<string, unknown>).length === 0)
+  ) {
+    return undefined;
+  }
+  return sanitized;
+}
 
 function canonicalizeJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -810,45 +1010,45 @@ export function convertClaudeToGeminiRequest(
       if (!t || typeof t !== 'object') continue;
       const toolType = typeof t.type === 'string' ? t.type.toLowerCase() : '';
       const toolName = typeof t.name === 'string' ? t.name.toLowerCase() : '';
+      const hasInputSchema = Boolean(t.input_schema && typeof t.input_schema === 'object');
+      const isCustomTool = toolType === 'custom' || hasInputSchema;
 
-      // Server-side tools
-      if (toolType.startsWith('code_execution') || toolName.startsWith('code_execution')) {
-        if (!serverTools.some((st) => st.codeExecution)) {
-          serverTools.push({ codeExecution: {} });
+      // Server-side tools (only for non-custom tools without input_schema)
+      if (!isCustomTool) {
+        if (toolType.startsWith('code_execution')) {
+          if (!serverTools.some((st) => st.codeExecution)) {
+            serverTools.push({ codeExecution: {} });
+          }
+          hasServerTools = true;
+          continue;
         }
-        hasServerTools = true;
-        continue;
-      }
 
-      if (
-        toolType.startsWith('web_fetch') ||
-        toolName.startsWith('web_fetch') ||
-        toolType === 'url_context' ||
-        toolName === 'url_context'
-      ) {
-        if (!serverTools.some((st) => st.urlContext)) {
-          serverTools.push({ urlContext: {} });
+        if (toolType.startsWith('web_fetch') || toolType === 'url_context') {
+          if (!serverTools.some((st) => st.urlContext)) {
+            serverTools.push({ urlContext: {} });
+          }
+          hasServerTools = true;
+          continue;
         }
-        hasServerTools = true;
-        continue;
-      }
 
-      if (toolType.startsWith('google_maps') || toolName.startsWith('google_maps')) {
-        if (!serverTools.some((st) => st.googleMaps)) {
-          serverTools.push({ googleMaps: {} });
+        if (toolType.startsWith('google_maps')) {
+          if (!serverTools.some((st) => st.googleMaps)) {
+            serverTools.push({ googleMaps: {} });
+          }
+          hasServerTools = true;
+          continue;
         }
-        hasServerTools = true;
-        continue;
       }
 
       // Built-in client tools
       if (toolType.startsWith('bash') || toolName === 'bash') {
+        const params = hasInputSchema
+          ? buildFunctionParameters(t.input_schema)
+          : CANONICAL_BASH_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'bash',
           ...(t.description ? { description: String(t.description) } : {}),
-          parameters: t.input_schema
-            ? sanitizeGeminiSchema(t.input_schema)
-            : CANONICAL_BASH_PARAMETERS,
+          ...(params ? { parameters: params } : {}),
         });
         continue;
       }
@@ -858,32 +1058,35 @@ export function convertClaudeToGeminiRequest(
         toolName.startsWith('text_editor') ||
         toolName === 'str_replace_editor'
       ) {
+        const params = hasInputSchema
+          ? buildFunctionParameters(t.input_schema)
+          : CANONICAL_TEXT_EDITOR_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'str_replace_editor',
           ...(t.description ? { description: String(t.description) } : {}),
-          parameters: t.input_schema
-            ? sanitizeGeminiSchema(t.input_schema)
-            : CANONICAL_TEXT_EDITOR_PARAMETERS,
+          ...(params ? { parameters: params } : {}),
         });
         continue;
       }
 
       if (toolType.startsWith('memory') || toolName === 'memory') {
+        const params = hasInputSchema
+          ? buildFunctionParameters(t.input_schema)
+          : CANONICAL_MEMORY_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'memory',
           ...(t.description ? { description: String(t.description) } : {}),
-          parameters: t.input_schema
-            ? sanitizeGeminiSchema(t.input_schema)
-            : CANONICAL_MEMORY_PARAMETERS,
+          ...(params ? { parameters: params } : {}),
         });
         continue;
       }
 
       // Custom tool
+      const params = hasInputSchema ? buildFunctionParameters(t.input_schema) : undefined;
       functionDeclarations.push({
         name: String(t.name),
         ...(t.description ? { description: String(t.description) } : {}),
-        ...(t.input_schema ? { parameters: sanitizeGeminiSchema(t.input_schema) } : {}),
+        ...(params ? { parameters: params } : {}),
       });
     }
   }

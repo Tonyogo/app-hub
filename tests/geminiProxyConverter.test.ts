@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   sanitizeGeminiSchema,
+  sanitizeInlinedGeminiSchema,
   convertClaudeToGeminiRequest,
   convertClaudeToGeminiCountTokensRequest,
   convertGeminiToClaudeResponse,
@@ -257,6 +258,166 @@ describe('geminiProxyConverter', () => {
       expect(props.unionField).not.toHaveProperty('oneOf');
       expect(props.unionField.anyOf).toEqual([{ type: 'string' }, { type: 'integer', minimum: 1 }]);
       expect(props.openField).toEqual({ type: 'string' });
+    });
+
+    it('flattens and merges allOf branches recursively without producing anyOf or premature types', () => {
+      const schemaWithAllOfRef = {
+        $defs: {
+          Base: {
+            type: 'object',
+            properties: { id: { type: 'string' } },
+            required: ['id'],
+          },
+        },
+        allOf: [
+          { $ref: '#/$defs/Base' },
+          {
+            description: 'Extra info',
+            properties: { tag: { type: 'integer' } },
+            required: ['tag'],
+          },
+        ],
+      };
+
+      const sanitized = sanitizeGeminiSchema(schemaWithAllOfRef);
+      expect(sanitized).toEqual({
+        type: 'object',
+        description: 'Extra info',
+        properties: {
+          id: { type: 'string' },
+          tag: { type: 'integer' },
+        },
+        required: ['id', 'tag'],
+      });
+      expect(sanitized).not.toHaveProperty('anyOf');
+      expect((sanitized.properties as Record<string, unknown>)._placeholder).toBeUndefined();
+
+      // allOf with nested allOf and nullable: true propagates nullable: true and intersects duplicate enum lists
+      const nestedAllOfSchema = {
+        allOf: [
+          {
+            allOf: [{ enum: ['a', 'b', 'c'], nullable: true }],
+            type: 'string',
+          },
+          { enum: ['b', 'c', 'd'] },
+        ],
+      };
+      const sanitizedNested = sanitizeGeminiSchema(nestedAllOfSchema);
+      expect(sanitizedNested).toEqual({
+        type: 'string',
+        nullable: true,
+        enum: ['b', 'c'],
+      });
+    });
+
+    it('enforces type-aware format allowlist and strips unsupported formats into description regardless of key order', () => {
+      // Valid formats preserved
+      expect(sanitizeGeminiSchema({ format: 'date-time', type: 'string' })).toEqual({
+        type: 'string',
+        format: 'date-time',
+      });
+      expect(sanitizeGeminiSchema({ format: 'int32', type: 'integer' })).toEqual({
+        type: 'integer',
+        format: 'int32',
+      });
+      expect(sanitizeGeminiSchema({ format: 'double', type: 'number' })).toEqual({
+        type: 'number',
+        format: 'double',
+      });
+
+      // Invalid formats stripped and appended to description
+      expect(
+        sanitizeGeminiSchema({ format: 'uuid', type: 'string', description: 'User ID' })
+      ).toEqual({
+        type: 'string',
+        description: 'User ID (Format: uuid)',
+      });
+      expect(sanitizeGeminiSchema({ format: 'uri', type: 'string' })).toEqual({
+        type: 'string',
+        description: 'Format: uri',
+      });
+      // Wrong type for format
+      expect(sanitizeGeminiSchema({ format: 'date-time', type: 'integer' })).toEqual({
+        type: 'integer',
+        description: 'Format: date-time',
+      });
+    });
+
+    it('handles non-string enums by inferring types and moving allowed values into description while preserving const and string enum', () => {
+      // Non-string integer enum
+      expect(sanitizeGeminiSchema({ enum: [1, 2, 3], type: 'integer' })).toEqual({
+        type: 'integer',
+        description: 'Allowed values: 1, 2, 3',
+      });
+
+      // Untyped boolean enum
+      expect(sanitizeGeminiSchema({ enum: [true, false] })).toEqual({
+        type: 'boolean',
+        description: 'Allowed values: true, false',
+      });
+
+      // Deduplicated string enum
+      expect(sanitizeGeminiSchema({ enum: ['a', 'b', 'a'], type: 'string' })).toEqual({
+        type: 'string',
+        enum: ['a', 'b'],
+      });
+
+      // const without enum key
+      expect(sanitizeGeminiSchema({ const: 'fast' })).toEqual({
+        type: 'string',
+        enum: ['fast'],
+      });
+    });
+
+    it('injects _placeholder for nested empty objects while omitting it for root tool schemas with cache isolation', () => {
+      // 1. Sanitize top-level parameterless tool schema first
+      const rootEmptySchema = { type: 'object', properties: {} };
+      const rootSanitized = sanitizeGeminiSchema(rootEmptySchema);
+      expect(rootSanitized.type).toBe('object');
+      expect(rootSanitized.properties).toBeUndefined();
+
+      const toolReq: ClaudeRequest = {
+        model: 'gemini-2.5-flash',
+        messages: [{ role: 'user', content: 'run' }],
+        tools: [{ name: 'paramless_tool', input_schema: rootEmptySchema }],
+      };
+      const converted = convertClaudeToGeminiRequest(toolReq);
+      expect(converted.tools?.[0].functionDeclarations?.[0]).toEqual({
+        name: 'paramless_tool',
+      });
+      expect(converted.tools?.[0].functionDeclarations?.[0].parameters).toBeUndefined();
+
+      // 2. Sanitize tool with nested empty properties
+      const toolWithNested = {
+        type: 'object',
+        properties: {
+          meta: { type: 'object', properties: {} },
+          headers: { type: 'object', additionalProperties: { type: 'string' } },
+        },
+      };
+      const nestedSanitized = sanitizeGeminiSchema(toolWithNested);
+      const props = nestedSanitized.properties as Record<string, Record<string, unknown>>;
+      expect(props.meta).toEqual({
+        type: 'object',
+        properties: {
+          _placeholder: {
+            type: 'string',
+            description: 'Optional placeholder key',
+          },
+        },
+      });
+      expect(props.meta.required).toBeUndefined();
+
+      expect(props.headers).toEqual({
+        type: 'object',
+        properties: {
+          _placeholder: {
+            type: 'string',
+            description: 'Optional placeholder key',
+          },
+        },
+      });
+      expect(props.headers.required).toBeUndefined();
     });
   });
 
@@ -587,6 +748,57 @@ describe('geminiProxyConverter', () => {
       expect(fnDecls?.[1].name).toBe('str_replace_editor');
       expect(gemReq.tools).toContainEqual({ codeExecution: {} });
       expect(gemReq.toolConfig?.includeServerSideToolInvocations).toBe(true);
+    });
+
+    it('isolates custom and MCP tools with input_schema from server tools even with matching names', () => {
+      const customReq: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'Run custom tools' }],
+        tools: [
+          {
+            name: 'web_fetch',
+            input_schema: {
+              type: 'object',
+              properties: { url: { type: 'string', format: 'uri' } },
+            },
+          },
+          {
+            name: 'code_execution_runner',
+            input_schema: { type: 'object', properties: {} },
+          },
+          {
+            type: 'custom',
+            name: 'google_maps_lookup',
+            input_schema: { type: 'object', properties: { q: { type: 'string' } } },
+          },
+        ],
+      };
+
+      const res = convertClaudeToGeminiRequest(customReq);
+      expect(res.tools).toHaveLength(1);
+      const fnDecls = res.tools?.[0]?.functionDeclarations;
+      expect(fnDecls).toHaveLength(3);
+      expect(fnDecls?.map((f) => f.name)).toEqual([
+        'web_fetch',
+        'code_execution_runner',
+        'google_maps_lookup',
+      ]);
+      expect(res.tools?.some((t) => t.urlContext || t.codeExecution || t.googleMaps)).toBe(false);
+      expect(res.toolConfig?.includeServerSideToolInvocations).toBeUndefined();
+
+      // Built-in Anthropic server tools without input_schema still map to server tools
+      const serverReq: ClaudeRequest = {
+        model: 'gemini-2.5-pro',
+        messages: [{ role: 'user', content: 'Run server tools' }],
+        tools: [
+          { type: 'code_execution_20250522', name: 'code_execution' },
+          { type: 'web_fetch_20250910', name: 'web_fetch' },
+        ],
+      };
+      const serverRes = convertClaudeToGeminiRequest(serverReq);
+      expect(serverRes.tools).toContainEqual({ codeExecution: {} });
+      expect(serverRes.tools).toContainEqual({ urlContext: {} });
+      expect(serverRes.toolConfig?.includeServerSideToolInvocations).toBe(true);
     });
 
     it('propagates thoughtSignature, pairs tool_result via queue, formats JSON/error responses, and extracts media from tool_result', () => {

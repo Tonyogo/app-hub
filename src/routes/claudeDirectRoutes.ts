@@ -12,6 +12,7 @@ import {
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
+  getAdminSecretKey,
   inspectClaudeRawJsonBody,
   maskApiKey,
   scheduleBackgroundTask,
@@ -123,7 +124,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,
-    clientKey || ''
+    clientKey || getAdminSecretKey(c.env)
   );
 
   const isPassthroughMode = selection.server.type === 'passthrough';
@@ -468,7 +469,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,
-    clientKey || ''
+    clientKey || getAdminSecretKey(c.env)
   );
 
   const isPassthroughMode = selection.server.type === 'passthrough';
@@ -678,7 +679,7 @@ claudeDirectRoutes.get('/models', async (c) => {
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,
-    clientKey || ''
+    clientKey || getAdminSecretKey(c.env)
   );
 
   const isProxyMode = selection.server.type === 'proxy';
@@ -828,7 +829,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,
-    clientKey || ''
+    clientKey || getAdminSecretKey(c.env)
   );
 
   const isProxyMode = selection.server.type === 'proxy';

@@ -11,6 +11,7 @@ import {
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
+  getAdminSecretKey,
   maskApiKey,
   scheduleBackgroundTask,
   stripKeyQueryParam,
@@ -101,7 +102,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,
-    clientKey
+    clientKey || getAdminSecretKey(c.env)
   );
 
   const isPassthroughMode = selection.server.type === 'passthrough';

@@ -196,7 +196,13 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(getHeaders['x-scheduling-strategy']).toBe('weighted');
     expect(getHeaders['content-type']).toBeUndefined();
 
-    // Empty API key never produces empty x-goog-api-key header
+    // Empty API key with adminSecretKey falls back to adminSecretKey
+    const adminFallbackHeaders = buildDirectGeminiHeaders('', 'fallback-admin-secret', null, {
+      method: 'GET',
+    });
+    expect(adminFallbackHeaders['x-goog-api-key']).toBe('fallback-admin-secret');
+
+    // Empty API key and no adminSecretKey never produces empty x-goog-api-key header
     const emptyKeyHeaders = buildDirectGeminiHeaders('', undefined, null, {
       method: 'GET',
     });

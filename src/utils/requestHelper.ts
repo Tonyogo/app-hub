@@ -145,12 +145,13 @@ export function createCombinedAbortSignal(
 export function buildDirectClaudeHeaders(
   reqHeaders: Headers,
   effectiveApiKey: string,
-  _adminSecretKey?: string,
+  adminSecretKey?: string,
   strategy?: string | null
 ): Record<string, string> {
+  const resolvedKey = effectiveApiKey.trim() || adminSecretKey?.trim() || '';
   const headers: Record<string, string> = {
     'content-type': reqHeaders.get('content-type') || 'application/json',
-    'x-api-key': effectiveApiKey,
+    'x-api-key': resolvedKey,
   };
 
   const anthropicVersion = reqHeaders.get('anthropic-version');
@@ -174,7 +175,7 @@ export function buildDirectClaudeHeaders(
 
 export function buildDirectGeminiHeaders(
   effectiveApiKey: string,
-  _adminSecretKey?: string,
+  adminSecretKey?: string,
   strategy?: string | null,
   options?: { method?: string }
 ): Record<string, string> {
@@ -184,9 +185,9 @@ export function buildDirectGeminiHeaders(
     headers['content-type'] = 'application/json';
   }
 
-  const trimmedKey = effectiveApiKey.trim();
-  if (trimmedKey) {
-    headers['x-goog-api-key'] = trimmedKey;
+  const resolvedKey = effectiveApiKey.trim() || adminSecretKey?.trim() || '';
+  if (resolvedKey) {
+    headers['x-goog-api-key'] = resolvedKey;
   }
 
   if (strategy) {

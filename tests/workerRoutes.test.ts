@@ -1186,6 +1186,35 @@ describe('Worker Routes Integration', () => {
     expect(capturedOfficialHeaders['x-goog-api-key']).toBe('AIzaOfficialClientKey');
     expect(capturedOfficialHeaders['authorization']).toBeUndefined();
     expect(capturedOfficialHeaders['x-api-key']).toBeUndefined();
+
+    // 4. Fallback to ADMIN_SECRET_KEY when neither node apiKeys nor client key is provided
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const noKeyEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct',
+    };
+    const fallbackRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET' },
+      noKeyEnv
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(capturedCustomHeaders['x-goog-api-key']).toBe('secret-admin-key');
+
+    // 5. Fallback to default "app-hub" when ADMIN_SECRET_KEY is not configured
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const defaultAdminEnv = {
+      GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct',
+    };
+    const defaultFallbackRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET' },
+      defaultAdminEnv
+    );
+    expect(defaultFallbackRes.status).toBe(200);
+    expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
   describe('Upstream Proxy Mode Integration', () => {

@@ -122,43 +122,48 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   );
   const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
-  const rawBodyText = ['POST', 'PUT', 'PATCH'].includes(c.req.method)
-    ? await c.req.text()
-    : undefined;
+  const methodUpper = c.req.method.toUpperCase();
+  const hasRequestBodyMethod = ['POST', 'PUT', 'PATCH'].includes(methodUpper);
+  const rawBodyText = hasRequestBodyMethod ? await c.req.text() : undefined;
 
   let modifiedBody: unknown = undefined;
   let requestBodyString: string | undefined;
   let clientReqSnapshot: unknown = null;
 
-  if (isPassthroughMode) {
-    requestBodyString = rawBodyText && rawBodyText.length > 0 ? rawBodyText : undefined;
-  } else {
-    let body: any = undefined;
-    if (rawBodyText) {
-      try {
-        body = JSON.parse(rawBodyText);
-      } catch {
-        body = undefined;
+  if (rawBodyText !== undefined) {
+    if (isPassthroughMode) {
+      requestBodyString = rawBodyText.length > 0 ? rawBodyText : undefined;
+    } else {
+      let body: any = undefined;
+      if (rawBodyText) {
+        try {
+          body = JSON.parse(rawBodyText);
+        } catch {
+          body = undefined;
+        }
       }
+      clientReqSnapshot = enableLogs && body !== undefined ? body : null;
+      const preprocessed = directPreprocessor.preprocessGeminiDirectRequest(
+        url.pathname,
+        body,
+        config,
+        mappingInfo
+      );
+      modifiedBody = preprocessed.modifiedBody;
+      requestBodyString = modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
     }
-    clientReqSnapshot = enableLogs && body !== undefined ? body : null;
-    const preprocessed = directPreprocessor.preprocessGeminiDirectRequest(
-      url.pathname,
-      body,
-      config,
-      mappingInfo
-    );
-    modifiedBody = preprocessed.modifiedBody;
-    requestBodyString = modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
   }
 
   try {
-    const upstreamRes = await fetch(targetUrl, {
+    const fetchOptions: RequestInit = {
       method: c.req.method,
       headers: upstreamHeaders,
-      body: requestBodyString,
       signal,
-    });
+    };
+    if (requestBodyString !== undefined && !['GET', 'HEAD'].includes(methodUpper)) {
+      fetchOptions.body = requestBodyString;
+    }
+    const upstreamRes = await fetch(targetUrl, fetchOptions);
     clearTimeout(timeoutId);
 
     const isSuccess = upstreamRes.status >= 200 && upstreamRes.status < 500;
@@ -197,7 +202,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       status: upstreamRes.status,
       clientRequest: isPassthroughMode ? null : clientReqSnapshot,
       clientRequestSerialized: rawBodyText || null,
-      upstreamRequest: isPassthroughMode ? null : modifiedBody,
+      upstreamRequest: isPassthroughMode ? null : (modifiedBody ?? null),
       upstreamRequestSerialized: requestBodyString || null,
       timeZone: config.timeZone,
       retentionDays: config.logRetentionDays,

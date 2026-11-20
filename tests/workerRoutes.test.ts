@@ -1029,6 +1029,97 @@ describe('Worker Routes Integration', () => {
     });
   });
 
+  it('forwards GET /v1beta/models and GET /v1beta/models/:model without attaching a body in direct mode', async () => {
+    const fetchCalls: Array<{ url: string; method: string; hasBody: boolean }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const urlStr = String(input);
+      fetchCalls.push({
+        url: urlStr,
+        method: init?.method || 'GET',
+        hasBody: init?.body !== undefined && init?.body !== null,
+      });
+      if (init?.method === 'GET' && init?.body !== undefined && init?.body !== null) {
+        throw new TypeError('Request with GET/HEAD method cannot have body.');
+      }
+      if (urlStr.endsWith('/v1beta/models/gemini-2.5-pro')) {
+        return new Response(JSON.stringify({ name: 'models/gemini-2.5-pro' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    const listRes = await app.request(
+      'http://localhost/v1beta/models?key=AIzaClientKey&pageSize=50',
+      { method: 'GET' },
+      env,
+      executionCtx
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { models: Array<{ name: string }> };
+    expect(listBody.models[0].name).toBe('models/gemini-2.5-pro');
+
+    const detailRes = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro-high',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      env,
+      executionCtx
+    );
+    expect(detailRes.status).toBe(200);
+    const detailBody = (await detailRes.json()) as { name: string };
+    expect(detailBody.name).toBe('models/gemini-2.5-pro');
+
+    expect(fetchCalls).toEqual([
+      {
+        url: 'https://upstream.example.com/v1beta/models?pageSize=50',
+        method: 'GET',
+        hasBody: false,
+      },
+      {
+        url: 'https://upstream.example.com/v1beta/models/gemini-2.5-pro',
+        method: 'GET',
+        hasBody: false,
+      },
+    ]);
+
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=10',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ date: string; hour: string; filename: string; resSize: number }>;
+    };
+    expect(logsData.logs).toHaveLength(2);
+    expect(logsData.logs[0].resSize).toBeGreaterThan(0);
+
+    const logDetailRes = await app.request(
+      `http://localhost/api/admin/logs/${logsData.logs[1].date}/${logsData.logs[1].hour}/${logsData.logs[1].filename}`,
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logDetail = (await logDetailRes.json()) as {
+      upstreamRequest: unknown;
+      response: { models: Array<{ name: string }> };
+    };
+    expect(logDetail.upstreamRequest).toBeNull();
+    expect(logDetail.response.models[0].name).toBe('models/gemini-2.5-pro');
+  });
+
   describe('Upstream Proxy Mode Integration', () => {
     const proxyEnv = {
       GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=GeminiProxy&type=proxy',

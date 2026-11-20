@@ -1555,6 +1555,95 @@ describe('Worker Routes Integration', () => {
       expect(data).toEqual({ input_tokens: 88 });
     });
 
+    it('handles non-JSON HTML 503 upstream error in proxy mode with truncation and overloaded_error', async () => {
+      const longHtml = '<html>' + 'E'.repeat(600) + '</html>';
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Response(longHtml, {
+          status: 503,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      });
+
+      const waitUntilPromises: Promise<any>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<any>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const htmlEnv = {
+        ...proxyEnv,
+        ENABLE_RESPONSE_LOGS: 'true',
+      };
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-html-err' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Trigger 503 html' }],
+          }),
+        },
+        htmlEnv,
+        executionCtx
+      );
+
+      expect(res.status).toBe(503);
+      const errData = (await res.json()) as any;
+      expect(errData.type).toBe('error');
+      expect(errData.error.type).toBe('overloaded_error');
+      expect(errData.error.message.startsWith('<html>EEE')).toBe(true);
+      expect(errData.error.message.endsWith('...')).toBe(true);
+      expect(errData.error.message.length).toBe(503);
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        htmlEnv
+      );
+      const logsData = (await logsRes.json()) as any;
+      const firstLog = logsData.logs[0];
+      const detailRes = await app.request(
+        `http://localhost/api/admin/logs/${firstLog.date}/${firstLog.hour}/${firstLog.filename}`,
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        htmlEnv
+      );
+      const detail = (await detailRes.json()) as any;
+      expect(detail.clientRequest).toBeDefined();
+      expect(detail.response).toEqual(errData);
+    });
+
+    it('handles empty-body 503 upstream error in proxy mode without throwing', async () => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        return new Response('', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain' },
+        });
+      });
+
+      const res = await app.request(
+        'http://localhost/v1/messages',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-empty-err' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            messages: [{ role: 'user', content: 'Trigger empty 503' }],
+          }),
+        },
+        proxyEnv
+      );
+
+      expect(res.status).toBe(503);
+      const errData = (await res.json()) as any;
+      expect(errData.type).toBe('error');
+      expect(errData.error.type).toBe('overloaded_error');
+      expect(errData.error.message).toBe('An error occurred with the Gemini upstream service.');
+    });
+
     it('translates /v1/messages/count_tokens and /v1/models for proxy nodes', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const urlStr = String(input);

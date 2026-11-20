@@ -1380,27 +1380,53 @@ export function convertGeminiErrorToClaudeError(
   geminiErr: unknown,
   status?: number
 ): NormalizedErrorResponse {
+  const target = Array.isArray(geminiErr) && geminiErr.length > 0 ? geminiErr[0] : geminiErr;
   let message = 'An error occurred with the Gemini upstream service.';
-  if (typeof geminiErr === 'string') {
-    message = geminiErr;
-  } else if (geminiErr && typeof geminiErr === 'object') {
-    const errObj = geminiErr as { error?: { message?: string }; message?: string };
-    if (typeof errObj.error?.message === 'string') {
-      message = errObj.error.message;
-    } else if (typeof errObj.message === 'string') {
-      message = errObj.message;
+  let errObj: Record<string, unknown> | null = null;
+
+  if (typeof target === 'string') {
+    const trimmed = target.trim();
+    if (trimmed.length > 0) {
+      message = trimmed.length > 500 ? `${trimmed.slice(0, 500)}...` : trimmed;
+    }
+  } else if (target && typeof target === 'object') {
+    errObj = target as Record<string, unknown>;
+    const errSub =
+      errObj.error && typeof errObj.error === 'object'
+        ? (errObj.error as Record<string, unknown>)
+        : null;
+    if (typeof errSub?.message === 'string' && errSub.message.trim().length > 0) {
+      message = errSub.message.trim();
+    } else if (typeof errObj.message === 'string' && errObj.message.trim().length > 0) {
+      message = errObj.message.trim();
+    } else if (typeof errObj.raw === 'string' && errObj.raw.trim().length > 0) {
+      const trimmed = errObj.raw.trim();
+      message = trimmed.length > 500 ? `${trimmed.slice(0, 500)}...` : trimmed;
     }
   }
 
+  const errSubObj =
+    errObj?.error && typeof errObj.error === 'object'
+      ? (errObj.error as Record<string, unknown>)
+      : null;
+  const effectiveStatus =
+    status ?? (typeof errSubObj?.code === 'number' ? errSubObj.code : undefined);
+
   let errorType = 'api_error';
-  if (status === 400) {
+  if (effectiveStatus === 400) {
     errorType = 'invalid_request_error';
-  } else if (status === 401 || status === 403) {
+  } else if (effectiveStatus === 401) {
+    errorType = 'authentication_error';
+  } else if (effectiveStatus === 403) {
     errorType = 'permission_error';
-  } else if (status === 404) {
+  } else if (effectiveStatus === 404) {
     errorType = 'not_found_error';
-  } else if (status === 429) {
+  } else if (effectiveStatus === 413) {
+    errorType = 'request_too_large';
+  } else if (effectiveStatus === 429) {
     errorType = 'rate_limit_error';
+  } else if (effectiveStatus === 503 || effectiveStatus === 529) {
+    errorType = 'overloaded_error';
   }
 
   return {

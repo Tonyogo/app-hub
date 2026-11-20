@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { Env, ClaudeRequest } from '../types';
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
@@ -22,14 +23,15 @@ import { getTransactionRecorder, TransactionBaseContext } from '../services/tran
 
 async function readUpstreamPayload(res: Response): Promise<unknown> {
   try {
-    return await res.json();
-  } catch {
+    const text = await res.text();
+    if (!text) return null;
     try {
-      const text = await res.text();
-      return text ? { raw: text } : null;
+      return JSON.parse(text);
     } catch {
-      return null;
+      return { raw: text };
     }
+  } catch {
+    return null;
   }
 }
 
@@ -215,59 +217,6 @@ claudeDirectRoutes.post('/messages', async (c) => {
       isSuccess ? undefined : upstreamRes.status
     );
 
-    if (isProxyMode) {
-      if (upstreamRes.status >= 400) {
-        const rawErr = await readUpstreamPayload(upstreamRes);
-        const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
-          rawErr,
-          upstreamRes.status
-        );
-        if (config.enableTransactionLogs !== false) {
-          const duration = Date.now() - startTime;
-          scheduleBackgroundTask(
-            c,
-            payloadLogger.saveTransaction(c.env, {
-              transactionId,
-              protocol: 'claude',
-              originalModel,
-              targetModel: cleanModelName,
-              serverName: selection.server.name || null,
-              clientRequest: clientReqSnapshot,
-              upstreamRequest: geminiRequest,
-              upstreamRequestSerialized: requestBodyString,
-              response: null,
-              durationMs: duration,
-              reqPath: '/v1/messages',
-              method: 'POST',
-              status: upstreamRes.status,
-              isStream: Boolean(isStream),
-              account,
-              serverIndex: selection.serverIndex,
-              timeZone: config.timeZone,
-              retentionDays: config.logRetentionDays,
-            })
-          );
-        }
-        return c.json(claudeError, upstreamRes.status as any);
-      }
-    }
-
-    const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
-    const isSseContentType = upstreamContentType.includes('text/event-stream');
-    const isNonStreamErrorOrJson =
-      !isSseContentType &&
-      (upstreamRes.status >= 400 || upstreamContentType.includes('application/json'));
-    const isStreamResponse =
-      Boolean(upstreamRes.body) && (isSseContentType || (isStream && !isNonStreamErrorOrJson));
-
-    const resHeaders = new Headers(isProxyMode ? undefined : upstreamRes.headers);
-    resHeaders.set('Access-Control-Allow-Origin', '*');
-    if (isStreamResponse || isProxyMode) {
-      resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
-      resHeaders.set('Cache-Control', 'no-cache');
-      resHeaders.set('X-Accel-Buffering', 'no');
-    }
-
     const effectiveUpstreamReq = isProxyMode
       ? geminiRequest
       : isPassthroughMode
@@ -295,6 +244,38 @@ claudeDirectRoutes.post('/messages', async (c) => {
       timeZone: config.timeZone,
       retentionDays: config.logRetentionDays,
     };
+
+    if (isProxyMode) {
+      if (upstreamRes.status >= 400) {
+        const rawErr = await readUpstreamPayload(upstreamRes);
+        const claudeError = geminiProxyConverter.convertGeminiErrorToClaudeError(
+          rawErr,
+          upstreamRes.status
+        );
+        recorder.recordJsonResponse(c, txCtx, {
+          upstreamRes,
+          parsedResponse: claudeError,
+          isStreamFlag: Boolean(isStream),
+        });
+        return c.json(claudeError, upstreamRes.status as ContentfulStatusCode);
+      }
+    }
+
+    const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+    const isSseContentType = upstreamContentType.includes('text/event-stream');
+    const isNonStreamErrorOrJson =
+      !isSseContentType &&
+      (upstreamRes.status >= 400 || upstreamContentType.includes('application/json'));
+    const isStreamResponse =
+      Boolean(upstreamRes.body) && (isSseContentType || (isStream && !isNonStreamErrorOrJson));
+
+    const resHeaders = new Headers(isProxyMode ? undefined : upstreamRes.headers);
+    resHeaders.set('Access-Control-Allow-Origin', '*');
+    if (isStreamResponse || isProxyMode) {
+      resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
+      resHeaders.set('Cache-Control', 'no-cache');
+      resHeaders.set('X-Accel-Buffering', 'no');
+    }
 
     if (isStreamResponse && upstreamRes.body) {
       const clientStream = recorder.recordStreamResponse(c, txCtx, {

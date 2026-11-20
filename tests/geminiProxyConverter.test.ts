@@ -1341,6 +1341,65 @@ describe('geminiProxyConverter', () => {
         },
       });
 
+      // Array-wrapped error
+      const arrayErr = convertGeminiErrorToClaudeError([
+        { error: { code: 400, message: 'Stream arg invalid', status: 'INVALID_ARGUMENT' } },
+      ]);
+      expect(arrayErr).toEqual({
+        type: 'error',
+        error: {
+          type: 'invalid_request_error',
+          message: 'Stream arg invalid',
+        },
+      });
+
+      // Raw HTML payload
+      const htmlErr = convertGeminiErrorToClaudeError({ raw: '<html>502 Bad Gateway</html>' }, 502);
+      expect(htmlErr).toEqual({
+        type: 'error',
+        error: {
+          type: 'api_error',
+          message: '<html>502 Bad Gateway</html>',
+        },
+      });
+
+      // Oversized raw payload truncated to 500 chars + ...
+      const longErr = convertGeminiErrorToClaudeError({ raw: 'x'.repeat(600) }, 503);
+      expect(longErr).toEqual({
+        type: 'error',
+        error: {
+          type: 'overloaded_error',
+          message: `${'x'.repeat(500)}...`,
+        },
+      });
+
+      // Status mappings
+      expect(
+        convertGeminiErrorToClaudeError({ error: { message: 'Auth failed' } }, 401).error.type
+      ).toBe('authentication_error');
+      expect(
+        convertGeminiErrorToClaudeError({ error: { message: 'Too large' } }, 413).error.type
+      ).toBe('request_too_large');
+      expect(
+        convertGeminiErrorToClaudeError({ error: { message: 'Overloaded' } }, 503).error.type
+      ).toBe('overloaded_error');
+      expect(
+        convertGeminiErrorToClaudeError({ error: { message: 'Overloaded' } }, 529).error.type
+      ).toBe('overloaded_error');
+      expect(
+        convertGeminiErrorToClaudeError({ error: { code: 401, message: 'Key invalid' } }).error.type
+      ).toBe('authentication_error');
+
+      // Null / empty payload with status 503
+      const nullErr = convertGeminiErrorToClaudeError(null, 503);
+      expect(nullErr).toEqual({
+        type: 'error',
+        error: {
+          type: 'overloaded_error',
+          message: 'An error occurred with the Gemini upstream service.',
+        },
+      });
+
       const err403 = convertGeminiErrorToClaudeError(
         { error: { code: 403, message: 'API key not valid', status: 'PERMISSION_DENIED' } },
         403

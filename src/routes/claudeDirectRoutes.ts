@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
-import { Env, ClaudeRequest } from '../types';
+import { Env, ClaudeRequest, NormalizedErrorResponse } from '../types';
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
@@ -804,10 +804,55 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   const startTime = Date.now();
   const transactionId = enableLogs ? crypto.randomUUID() : '';
   const account = enableLogs ? maskApiKey(clientKey) : null;
-  const modelId = c.req.param('model_id');
+  const rawModelId = c.req.param('model_id');
+
+  const mappingInfo = directPreprocessor.getModelMappingInfo(rawModelId, config, true);
+  const cleanModelName = mappingInfo.targetModel || rawModelId.replace(/^models\//, '');
+  const thinkingInfo = parseModelEffortSuffix(cleanModelName);
+  const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : cleanModelName;
+
+  if (!upstreamManager.hasUpstreamForModel(config.upstreamServers, rawModelId, cleanModelName)) {
+    const errPayload: NormalizedErrorResponse = {
+      type: 'error',
+      error: {
+        type: 'permission_error',
+        message: `Model '${rawModelId}' is not supported by any configured upstream server.`,
+      },
+    };
+    if (enableLogs) {
+      const duration = Date.now() - startTime;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId,
+          protocol: 'claude',
+          originalModel: rawModelId,
+          targetModel: cleanModelName,
+          serverName: null,
+          clientRequest: null,
+          clientRequestSerialized: null,
+          upstreamRequest: null,
+          upstreamRequestSerialized: null,
+          response: errPayload,
+          durationMs: duration,
+          reqPath: `/v1/models/${encodeURIComponent(rawModelId)}`,
+          method: 'GET',
+          status: 403,
+          isStream: false,
+          account,
+          serverIndex: null,
+          timeZone: config.timeZone,
+          retentionDays: config.logRetentionDays,
+        })
+      );
+    }
+    return c.json(errPayload, 403);
+  }
 
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
-    model: modelId,
+    model: finalModelName,
+    originalModel: rawModelId,
+    resolvedModel: cleanModelName,
   });
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
@@ -815,16 +860,26 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
     clientKey || getAdminSecretKey(c.env)
   );
 
+  const isPassthroughMode = selection.server.type === 'passthrough';
   const isProxyMode = selection.server.type === 'proxy';
+  const effectiveTargetModel = isPassthroughMode ? rawModelId : finalModelName;
+  const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
   const baseUrl = selection.server.url.replace(/\/+$/, '');
   const targetUrl = isProxyMode
-    ? `${baseUrl}/v1beta/models/${encodeURIComponent(modelId)}`
-    : `${baseUrl}/v1/models/${encodeURIComponent(modelId)}`;
+    ? `${baseUrl}/v1beta/models/${encodeURIComponent(finalModelName)}`
+    : isPassthroughMode
+      ? `${baseUrl}/v1/models/${encodeURIComponent(rawModelId)}`
+      : `${baseUrl}/v1/models/${encodeURIComponent(finalModelName)}`;
   const upstreamHeaders = isProxyMode
-    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, undefined, {
+    ? buildDirectGeminiHeaders(effectiveApiKey, c.env.ADMIN_SECRET_KEY, clientStrategy, {
         method: 'GET',
       })
-    : buildDirectClaudeHeaders(c.req.raw.headers, effectiveApiKey, c.env.ADMIN_SECRET_KEY);
+    : buildDirectClaudeHeaders(
+        c.req.raw.headers,
+        effectiveApiKey,
+        c.env.ADMIN_SECRET_KEY,
+        clientStrategy
+      );
 
   const abortController = new AbortController();
   const timeoutId = setTimeout(
@@ -855,12 +910,12 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       startTime,
       enableTransactionLogs: enableLogs,
       protocol: 'claude',
-      originalModel: modelId,
-      targetModel: modelId,
+      originalModel: rawModelId,
+      targetModel: effectiveTargetModel,
       serverName: selection.server.name || null,
       serverIndex: selection.serverIndex,
       account,
-      reqPath: `/v1/models/${modelId}`,
+      reqPath: `/v1/models/${encodeURIComponent(rawModelId)}`,
       method: 'GET',
       status: upstreamRes.status,
       clientRequest: null,
@@ -883,13 +938,13 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
           parsedResponse: claudeError,
           isStreamFlag: false,
         });
-        return c.json(claudeError, upstreamRes.status as any);
+        return c.json(claudeError, upstreamRes.status as ContentfulStatusCode);
       }
 
       const parsedRes = (await readUpstreamPayload(upstreamRes)) || {};
       const claudeModelDetail = geminiProxyConverter.convertGeminiToClaudeModelDetail(
         parsedRes,
-        modelId
+        finalModelName
       );
 
       recorder.recordJsonResponse(c, txCtx, {
@@ -898,7 +953,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
         isStreamFlag: false,
       });
 
-      return c.json(claudeModelDetail, upstreamRes.status as any);
+      return c.json(claudeModelDetail, upstreamRes.status as ContentfulStatusCode);
     }
 
     // Direct mode
@@ -911,13 +966,13 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       status: upstreamRes.status,
       headers: upstreamRes.headers,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     clearTimeout(timeoutId);
     upstreamManager.recordRequestResult(
       config.upstreamServers,
       selection.serverIndex,
       false,
-      err?.message || 'Network error'
+      err instanceof Error ? err.message : 'Network error'
     );
     const errorObj = directPreprocessor.normalizeError(err);
     if (config.enableTransactionLogs !== false) {
@@ -927,14 +982,14 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
         payloadLogger.saveTransaction(c.env, {
           transactionId,
           protocol: 'claude',
-          originalModel: modelId,
-          targetModel: modelId,
+          originalModel: rawModelId,
+          targetModel: effectiveTargetModel,
           serverName: selection?.server?.name || null,
           clientRequest: null,
           upstreamRequest: null,
           response: errorObj,
           durationMs: duration,
-          reqPath: `/v1/models/${modelId}`,
+          reqPath: `/v1/models/${encodeURIComponent(rawModelId)}`,
           method: 'GET',
           status: 502,
           isStream: false,

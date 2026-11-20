@@ -2041,5 +2041,225 @@ describe('Worker Routes Integration', () => {
       const detail = (await dRes.json()) as any;
       expect(detail.response).toEqual({ input_tokens: 18 });
     });
+
+    it('resolves model alias and effort suffix on GET /v1/models/:model_id in proxy, direct, and passthrough modes and rejects unsupported models', async () => {
+      // 1. Proxy mode with alias mapping, -xhigh suffix, and least-used strategy
+      let proxyCalledUrl = '';
+      let proxyCalledHeaders: Record<string, string> = {};
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const urlStr = String(input);
+        if (urlStr.includes('/v1beta/models/gemini-3.8-flash')) {
+          proxyCalledUrl = urlStr;
+          proxyCalledHeaders = (init?.headers || {}) as Record<string, string>;
+          return new Response(
+            JSON.stringify({
+              name: 'models/gemini-3.8-flash',
+              displayName: 'Gemini 3.8 Flash',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (urlStr.includes('/v1/models/claude-sonnet-4-5')) {
+          return new Response(
+            JSON.stringify({
+              id: 'claude-sonnet-4-5',
+              display_name: 'Claude Sonnet 4.5',
+              type: 'model',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        if (urlStr.includes('/v1/models/claude-alias')) {
+          return new Response(
+            JSON.stringify({
+              id: 'claude-alias',
+              display_name: 'Claude Alias',
+              type: 'model',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const proxyEnvWithMapping = {
+        GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=ProxyNode&type=proxy',
+        ADMIN_SECRET_KEY: 'secret-admin-key',
+        MODEL_MAPPINGS: JSON.stringify({
+          'claude-3-5-sonnet': { target: 'gemini-3.8-flash-xhigh', strategy: 'least-used' },
+        }),
+      };
+
+      const waitUntilPromises: Promise<unknown>[] = [];
+      const executionCtx = {
+        waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const proxyRes = await app.request(
+        'http://localhost/v1/models/claude-3-5-sonnet',
+        { method: 'GET', headers: { 'x-api-key': 'sk-test-model-key' } },
+        proxyEnvWithMapping,
+        executionCtx
+      );
+
+      expect(proxyRes.status).toBe(200);
+      expect(proxyCalledUrl).toBe(
+        'https://gemini-proxy.example.com/v1beta/models/gemini-3.8-flash'
+      );
+      expect(proxyCalledHeaders['x-scheduling-strategy']).toBe('least-used');
+      expect(proxyCalledHeaders['x-goog-api-key']).toBe('sk-test-model-key');
+      const proxyData = (await proxyRes.json()) as any;
+      expect(proxyData).toEqual({
+        id: 'gemini-3.8-flash',
+        type: 'model',
+        display_name: 'Gemini 3.8 Flash',
+        created_at: '2025-01-01T00:00:00Z',
+      });
+
+      await Promise.all(waitUntilPromises);
+
+      const logsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        proxyEnvWithMapping
+      );
+      const logsData = (await logsRes.json()) as { logs: Array<any> };
+      const proxyLog = logsData.logs[0];
+      expect(proxyLog.originalModel).toBe('claude-3-5-sonnet');
+      expect(proxyLog.targetModel).toBe('gemini-3.8-flash');
+
+      // 2. Direct mode with alias mapping and -high suffix stripped
+      payloadLogger.resetMemoryStore();
+      upstreamManager.reset();
+      configManager.resetMemoryCache();
+
+      const directEnvWithMapping = {
+        GEMINI_BASE_URL: 'https://upstream.example.com#name=DirectNode&type=direct',
+        ADMIN_SECRET_KEY: 'secret-admin-key',
+        MODEL_MAPPINGS: JSON.stringify({
+          'claude-3-5-sonnet': 'claude-sonnet-4-5-high',
+        }),
+      };
+
+      let directCalledUrl = '';
+      fetchSpy.mockImplementation(async (input) => {
+        directCalledUrl = String(input);
+        return new Response(
+          JSON.stringify({
+            id: 'claude-sonnet-4-5',
+            display_name: 'Claude Sonnet 4.5',
+            type: 'model',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      });
+
+      const directRes = await app.request(
+        'http://localhost/v1/models/claude-3-5-sonnet',
+        { method: 'GET', headers: { 'x-api-key': 'sk-direct-key' } },
+        directEnvWithMapping
+      );
+      expect(directRes.status).toBe(200);
+      expect(directCalledUrl).toBe('https://upstream.example.com/v1/models/claude-sonnet-4-5');
+
+      // 3. Passthrough mode preserves raw model_id
+      payloadLogger.resetMemoryStore();
+      upstreamManager.reset();
+      configManager.resetMemoryCache();
+
+      const passEnvWithMapping = {
+        GEMINI_BASE_URL: 'https://passthrough-upstream.example.com#name=PassNode&type=passthrough',
+        ADMIN_SECRET_KEY: 'secret-admin-key',
+        MODEL_MAPPINGS: JSON.stringify({
+          'claude-alias': 'claude-sonnet-4-5-high',
+        }),
+      };
+
+      let passCalledUrl = '';
+      fetchSpy.mockImplementation(async (input) => {
+        passCalledUrl = String(input);
+        return new Response(
+          JSON.stringify({
+            id: 'claude-alias',
+            display_name: 'Claude Alias',
+            type: 'model',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      });
+
+      const passWaitUntilPromises: Promise<unknown>[] = [];
+      const passCtx = {
+        waitUntil: (p: Promise<unknown>) => passWaitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const passRes = await app.request(
+        'http://localhost/v1/models/claude-alias',
+        { method: 'GET', headers: { 'x-api-key': 'sk-pass-key' } },
+        passEnvWithMapping,
+        passCtx
+      );
+      expect(passRes.status).toBe(200);
+      expect(passCalledUrl).toBe('https://passthrough-upstream.example.com/v1/models/claude-alias');
+
+      await Promise.all(passWaitUntilPromises);
+      const passLogsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        passEnvWithMapping
+      );
+      const passLogsData = (await passLogsRes.json()) as { logs: Array<any> };
+      expect(passLogsData.logs[0].targetModel).toBe('claude-alias');
+
+      // 4. Unsupported model rejected with 403 and logged without calling fetch
+      payloadLogger.resetMemoryStore();
+      upstreamManager.reset();
+      configManager.resetMemoryCache();
+
+      const restrictedEnv = {
+        GEMINI_BASE_URL:
+          'https://gemini-proxy.example.com#name=ProxyNode&type=proxy&allowedModels=gemini-flash-lite-latest',
+        ADMIN_SECRET_KEY: 'secret-admin-key',
+      };
+
+      fetchSpy.mockClear();
+
+      const rejectWaitUntilPromises: Promise<unknown>[] = [];
+      const rejectCtx = {
+        waitUntil: (p: Promise<unknown>) => rejectWaitUntilPromises.push(p),
+        passThroughOnException: () => {},
+      } as any;
+
+      const rejectRes = await app.request(
+        'http://localhost/v1/models/claude-opus-4-6',
+        { method: 'GET', headers: { 'x-api-key': 'sk-reject-key' } },
+        restrictedEnv,
+        rejectCtx
+      );
+
+      expect(rejectRes.status).toBe(403);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const rejectData = (await rejectRes.json()) as any;
+      expect(rejectData).toEqual({
+        type: 'error',
+        error: {
+          type: 'permission_error',
+          message: "Model 'claude-opus-4-6' is not supported by any configured upstream server.",
+        },
+      });
+
+      await Promise.all(rejectWaitUntilPromises);
+      const rejectLogsRes = await app.request(
+        'http://localhost/api/admin/logs?page=1&limit=10',
+        { headers: { 'x-admin-key': 'secret-admin-key' } },
+        restrictedEnv
+      );
+      const rejectLogsData = (await rejectLogsRes.json()) as { logs: Array<any> };
+      expect(rejectLogsData.logs).toHaveLength(1);
+      expect(rejectLogsData.logs[0].status).toBe(403);
+      expect(rejectLogsData.logs[0].originalModel).toBe('claude-opus-4-6');
+    });
   });
 });

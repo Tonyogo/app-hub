@@ -505,8 +505,10 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     );
     directRequest = preprocessed.directRequest;
     const upstreamModel = directRequest.model || cleanModelName;
-    effectiveUpstreamReq =
-      geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(directRequest);
+    effectiveUpstreamReq = geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(
+      directRequest,
+      upstreamModel
+    );
     requestBodyString = JSON.stringify(effectiveUpstreamReq);
     targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:countTokens`;
     upstreamHeaders = buildDirectGeminiHeaders(

@@ -486,9 +486,16 @@ export interface GeminiGenerateContentResponse {
   modelVersion?: string;
 }
 
-export interface GeminiCountTokensRequest {
+export interface GeminiCountTokensGenerateContentRequest {
+  model: string;
   contents: GeminiContent[];
-  generateContentRequest?: GeminiGenerateContentRequest;
+  systemInstruction?: GeminiGenerateContentRequest['systemInstruction'];
+  tools?: GeminiTool[];
+}
+
+export interface GeminiCountTokensRequest {
+  contents?: GeminiContent[];
+  generateContentRequest?: GeminiCountTokensGenerateContentRequest;
 }
 
 export interface GeminiCountTokensResponse {

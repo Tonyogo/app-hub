@@ -1010,7 +1010,8 @@ export function convertClaudeToGeminiRequest(
       if (!t || typeof t !== 'object') continue;
       const toolType = typeof t.type === 'string' ? t.type.toLowerCase() : '';
       const toolName = typeof t.name === 'string' ? t.name.toLowerCase() : '';
-      const hasInputSchema = Boolean(t.input_schema && typeof t.input_schema === 'object');
+      const rawSchema = t.input_schema;
+      const hasInputSchema = Boolean(rawSchema && typeof rawSchema === 'object');
       const isCustomTool = toolType === 'custom' || hasInputSchema;
 
       // Server-side tools (only for non-custom tools without input_schema)
@@ -1043,7 +1044,7 @@ export function convertClaudeToGeminiRequest(
       // Built-in client tools
       if (toolType.startsWith('bash') || toolName === 'bash') {
         const params = hasInputSchema
-          ? buildFunctionParameters(t.input_schema)
+          ? buildFunctionParameters(rawSchema)
           : CANONICAL_BASH_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'bash',
@@ -1059,7 +1060,7 @@ export function convertClaudeToGeminiRequest(
         toolName === 'str_replace_editor'
       ) {
         const params = hasInputSchema
-          ? buildFunctionParameters(t.input_schema)
+          ? buildFunctionParameters(rawSchema)
           : CANONICAL_TEXT_EDITOR_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'str_replace_editor',
@@ -1071,7 +1072,7 @@ export function convertClaudeToGeminiRequest(
 
       if (toolType.startsWith('memory') || toolName === 'memory') {
         const params = hasInputSchema
-          ? buildFunctionParameters(t.input_schema)
+          ? buildFunctionParameters(rawSchema)
           : CANONICAL_MEMORY_PARAMETERS;
         functionDeclarations.push({
           name: t.name || 'memory',
@@ -1082,7 +1083,7 @@ export function convertClaudeToGeminiRequest(
       }
 
       // Custom tool
-      const params = hasInputSchema ? buildFunctionParameters(t.input_schema) : undefined;
+      const params = hasInputSchema ? buildFunctionParameters(rawSchema) : undefined;
       functionDeclarations.push({
         name: String(t.name),
         ...(t.description ? { description: String(t.description) } : {}),
@@ -1216,9 +1217,26 @@ export function convertClaudeToGeminiRequest(
 }
 
 export function convertClaudeToGeminiCountTokensRequest(
-  claudeReq: ClaudeRequest
+  claudeReq: ClaudeRequest,
+  upstreamModel?: string
 ): GeminiCountTokensRequest {
-  const geminiReq = convertClaudeToGeminiRequest(claudeReq, { skipTools: true });
+  const geminiReq = convertClaudeToGeminiRequest(claudeReq);
+  const resolvedModel = (upstreamModel || claudeReq.model || '').trim().replace(/^models\//, '');
+  const hasExtendedContext = Boolean(
+    geminiReq.systemInstruction || (geminiReq.tools && geminiReq.tools.length > 0)
+  );
+
+  if (hasExtendedContext && resolvedModel) {
+    return {
+      generateContentRequest: {
+        model: `models/${resolvedModel}`,
+        contents: geminiReq.contents,
+        ...(geminiReq.systemInstruction ? { systemInstruction: geminiReq.systemInstruction } : {}),
+        ...(geminiReq.tools ? { tools: geminiReq.tools } : {}),
+      },
+    };
+  }
+
   return { contents: geminiReq.contents };
 }
 

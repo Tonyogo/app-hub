@@ -50,6 +50,7 @@ describe('geminiProxyConverter', () => {
       let schemaGetterCalls = 0;
       const countReq: ClaudeRequest = {
         model: 'gemini-2.5-pro',
+        system: 'You are a counter',
         messages: [{ role: 'user', content: 'Count only' }],
         tools: [
           {
@@ -60,11 +61,42 @@ describe('geminiProxyConverter', () => {
             },
           },
         ],
+        thinking: { type: 'enabled', budget_tokens: 16000 },
+        tool_choice: { type: 'auto' },
       };
 
-      const gemCountReq = convertClaudeToGeminiCountTokensRequest(countReq);
-      expect(gemCountReq.contents).toHaveLength(1);
-      expect(schemaGetterCalls).toBe(0);
+      const gemCountReq = convertClaudeToGeminiCountTokensRequest(
+        countReq,
+        'gemini-flash-lite-latest'
+      );
+      expect(gemCountReq.contents).toBeUndefined();
+      expect(gemCountReq.generateContentRequest).toEqual({
+        model: 'models/gemini-flash-lite-latest',
+        contents: [{ role: 'user', parts: [{ text: 'Count only' }] }],
+        systemInstruction: {
+          parts: [{ text: 'You are a counter' }],
+        },
+        tools: [
+          {
+            functionDeclarations: [
+              {
+                name: 'heavy_tool',
+                parameters: {
+                  type: 'object',
+                  properties: { a: { type: 'string' } },
+                },
+              },
+            ],
+          },
+        ],
+      });
+      expect(
+        (gemCountReq.generateContentRequest as unknown as Record<string, unknown>).generationConfig
+      ).toBeUndefined();
+      expect(
+        (gemCountReq.generateContentRequest as unknown as Record<string, unknown>).toolConfig
+      ).toBeUndefined();
+      expect(schemaGetterCalls).toBe(1);
     });
 
     it('strips unsupported JSON schema keywords while preserving property names like default and title', () => {

@@ -1500,6 +1500,61 @@ describe('Worker Routes Integration', () => {
       });
     });
 
+    it('sends generateContentRequest with countTokensModel in proxy mode when count_tokens has system and tools', async () => {
+      let calledUrl = '';
+      let calledBody: any = null;
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        calledUrl = String(input);
+        calledBody = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({ totalTokens: 88 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const countEnv = {
+        ...proxyEnv,
+        COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest',
+      };
+
+      const res = await app.request(
+        'http://localhost/v1/messages/count_tokens',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-test-count' },
+          body: JSON.stringify({
+            model: 'claude-3-5-sonnet',
+            system: 'Count tokens system prompt',
+            messages: [{ role: 'user', content: 'Count this' }],
+            tools: [
+              {
+                name: 'calc',
+                input_schema: { type: 'object', properties: { expr: { type: 'string' } } },
+              },
+            ],
+            thinking: { type: 'enabled', budget_tokens: 16000 },
+          }),
+        },
+        countEnv
+      );
+
+      expect(res.status).toBe(200);
+      expect(calledUrl).toBe(
+        'https://gemini-proxy.example.com/v1beta/models/gemini-flash-lite-latest:countTokens'
+      );
+      expect(calledBody.contents).toBeUndefined();
+      expect(calledBody.generateContentRequest).toBeDefined();
+      expect(calledBody.generateContentRequest.model).toBe('models/gemini-flash-lite-latest');
+      expect(calledBody.generateContentRequest.systemInstruction).toBeDefined();
+      expect(calledBody.generateContentRequest.tools).toBeDefined();
+      expect(calledBody.generateContentRequest.generationConfig).toBeUndefined();
+      expect(calledBody.generateContentRequest.toolConfig).toBeUndefined();
+
+      const data = (await res.json()) as any;
+      expect(data).toEqual({ input_tokens: 88 });
+    });
+
     it('translates /v1/messages/count_tokens and /v1/models for proxy nodes', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const urlStr = String(input);

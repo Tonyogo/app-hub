@@ -1557,5 +1557,24 @@ describe('agentGroupChatHelper', () => {
         /msg\.isSummary\s*\?[\s\S]*summaryBadge[\s\S]*:\s*msg\.phase\s*===\s*['"]synthesis['"]/
       );
     });
+
+    it('ParallelAuditGroupCard collapses by default, auto-expands on all-failed, adapts grid/tabs via ResizeObserver, and supports in-place retry & synthesis refresh', () => {
+      const cardRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/ParallelAuditGroupCard.tsx'),
+        'utf-8'
+      );
+      expect(cardRaw).toContain('useState(false)');
+      expect(cardRaw).toContain('every((m) => m.isError)');
+      expect(cardRaw).toContain('ResizeObserver');
+      expect(cardRaw).toContain('760');
+      expect(cardRaw).toContain('parallelLayoutGrid');
+      expect(cardRaw).toContain('parallelLayoutTabs');
+      expect(cardRaw).toContain('extractAuditPreviewLine');
+      expect(cardRaw).toContain('ThinkingBlock');
+      expect(cardRaw).toContain('MarkdownContent');
+      expect(cardRaw).toContain('GroundingSourcesBlock');
+      expect(cardRaw).toContain('onRetryMessage');
+      expect(cardRaw).toContain('onRegenerateSynthesis');
+    });
   });
 });

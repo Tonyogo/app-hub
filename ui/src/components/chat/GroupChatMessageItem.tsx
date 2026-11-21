@@ -119,9 +119,18 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
               {msg.model}
             </span>
           )}
-          {msg.isSummary && (
+          {msg.isSummary ? (
             <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
               {t('groupChat.summaryBadge', '📝 总结')}
+            </span>
+          ) : msg.phase === 'synthesis' ? (
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
+              {t('groupChat.synthesisBadge', '📝 终审收口')}
+            </span>
+          ) : null}
+          {msg.passed && (
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-500/10 text-slate-400 border border-slate-500/20 font-medium">
+              {t('groupChat.passedBadge', '⏭️ 无补充')}
             </span>
           )}
           {(msg.searchEnabled || msg.groundingMetadata) && (
@@ -140,7 +149,9 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
         {/* Card Body */}
         <div
           onClick={handleMessageClick}
-          className="p-3.5 sm:p-4 rounded-2xl rounded-tl-sm bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs space-y-2 min-w-0 break-words text-[15px] md:text-xs leading-relaxed"
+          className={`rounded-2xl rounded-tl-sm bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs space-y-2 min-w-0 break-words text-[15px] md:text-xs leading-relaxed ${
+            msg.passed ? 'opacity-80 py-2.5 px-3.5' : 'p-3.5 sm:p-4'
+          }`}
         >
           {msg.thinking && (
             <ThinkingBlock thinking={msg.thinking} isStreaming={isStreamingMessage} />
@@ -154,6 +165,10 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
               <span />
               <span />
             </div>
+          ) : msg.passed ? (
+            <span className="text-xs text-[var(--text-muted)]">
+              {t('groupChat.passedBadge', '⏭️ 无补充')}
+            </span>
           ) : null}
 
           {msg.groundingMetadata && <GroundingSourcesBlock metadata={msg.groundingMetadata} />}

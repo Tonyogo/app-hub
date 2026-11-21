@@ -52,6 +52,8 @@ import {
   loadGroupChatSessionsFromStorage,
   saveGroupChatSessionsToStorage,
   upsertGroupChatSession,
+  resolveSessionSynthesizer,
+  resolveTurnPhase,
 } from '../utils/agentGroupChatHelper';
 import { extractSseDataDelta, type GroundingMetadata } from '../utils/playgroundChatHelper';
 import {
@@ -133,6 +135,20 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     return sessions.find((s) => s.id === activeSessionId) || sessions[0];
   }, [sessions, activeSessionId]);
 
+  const activeSynthesizer = useMemo(
+    () => resolveSessionSynthesizer(activeSession),
+    [activeSession]
+  );
+
+  const activeOrchestrationMode = useMemo(
+    () =>
+      activeSession.orchestrationMode ??
+      PRESET_GROUP_TEMPLATES.find((tmpl) => tmpl.id === activeSession.templateId)
+        ?.orchestrationMode ??
+      'phased_debate',
+    [activeSession.orchestrationMode, activeSession.templateId]
+  );
+
   // Keep activeSessionId in sync if sessions change
   useEffect(() => {
     if (!sessions.some((s) => s.id === activeSessionId) && sessions.length > 0) {
@@ -213,7 +229,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     if (isStreaming) return;
     const initialQueue = createInitialSpeakerQueue(activeSession.members, {
       mode: 'discussion',
-      maxAutoRounds: 1,
+      isFollowUpRound: activeSession.messages.length > 0,
+      orchestrationMode: activeSession.orchestrationMode,
+      synthesizerAgentId: activeSynthesizer?.id,
     });
     void executeSpeakerQueue(initialQueue, activeSession);
   };
@@ -221,13 +239,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   // Quick Action: Summarize roundtable
   const handleSummarizeRoundtable = () => {
     if (isStreaming) return;
-    const enabledMembers = activeSession.members.filter((m) => m.enabled);
-    if (enabledMembers.length === 0) return;
+    const target = resolveSessionSynthesizer(activeSession);
+    if (!target) return;
 
-    const target = enabledMembers[0];
     const initialQueue = createInitialSpeakerQueue(activeSession.members, {
       mode: 'summary',
       targetAgentId: target.id,
+      orchestrationMode: activeSession.orchestrationMode,
+      synthesizerAgentId: target.id,
     });
     void executeSpeakerQueue(initialQueue, activeSession, true);
   };
@@ -412,6 +431,11 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
         setSpeakingAgentId(currentAgent.id);
 
+        const turnPhase = resolveTurnPhase(currentQueueState, currentAgent.id);
+        const isFinalTurn =
+          currentQueueState.queue.length === 1 &&
+          currentQueueState.currentRound === currentQueueState.maxRounds;
+
         // Build empty placeholder message for current speaker
         const agentTurnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         const initialTurn: GroupChatMessage = {
@@ -426,6 +450,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           thinking: '',
           searchEnabled: Boolean(currentAgent.searchEnabled),
           isSummary: isSummaryMode || currentQueueState.mode === 'summary',
+          phase: turnPhase,
           timestamp: Date.now(),
         };
 
@@ -439,6 +464,12 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         const reqSpec = buildGeminiGroupChatRequest(currentSession, currentAgent, {
           adminKey,
           isSummary: isSummaryMode || currentQueueState.mode === 'summary',
+          turnContext: {
+            phase: turnPhase,
+            currentRound: currentQueueState.currentRound,
+            maxRounds: currentQueueState.maxRounds,
+            isFinalTurn,
+          },
         });
 
         const startTime = Date.now();
@@ -560,6 +591,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     groundingMetadata: latestGroundingMetadata,
                     nextAgentMention: parsed.nextAgentName,
                     reachedConsensus: parsed.reachedConsensus,
+                    passed: parsed.passed,
+                    phase: turnPhase,
                     inputTokens: totalInputTokens,
                     outputTokens: totalOutputTokens,
                     latencyMs: Date.now() - startTime,
@@ -654,6 +687,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       mode: 'discussion',
       userText: userTurn.content,
       maxAutoRounds: nextSession.maxAutoRounds,
+      orchestrationMode: nextSession.orchestrationMode,
+      synthesizerAgentId: resolveSessionSynthesizer(nextSession)?.id,
     });
 
     void executeSpeakerQueue(initialQueue, nextSession);
@@ -1424,9 +1459,16 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
               {/* Auto Rounds Selector */}
               <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-[var(--text-primary)]">
-                  {t('groupChat.maxAutoRounds', '单次最大自动讨论轮数')}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-semibold text-[var(--text-primary)]">
+                    {t('groupChat.maxAutoRounds', '单次最大自动讨论轮数')}
+                  </label>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium shrink-0">
+                    {activeOrchestrationMode === 'audit_synthesis'
+                      ? t('groupChat.modeAuditSynthesis', '分工收口')
+                      : t('groupChat.modePhasedDebate', '阶段交锋')}
+                  </span>
+                </div>
                 <CustomSelect
                   value={String(activeSession.maxAutoRounds)}
                   options={roundsOptions}
@@ -1481,6 +1523,11 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                                 <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                   {m.name}
                                 </span>
+                                {m.id === activeSynthesizer?.id && (
+                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium shrink-0">
+                                    {t('groupChat.synthesizerRoleBadge', '收口')}
+                                  </span>
+                                )}
                                 {m.thinkingEnabled && (
                                   <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
                                 )}

@@ -1118,5 +1118,35 @@ describe('agentGroupChatHelper', () => {
       expect(viewRaw).toContain('memberFormData.searchEnabled');
       expect(viewRaw).toContain('groupChat.searchEnabled');
     });
+
+    it('AgentGroupChatView wires resolveSessionSynthesizer, resolveTurnPhase, turnContext, follow-up rebuttal mode, and non-duplicated phase/pass states', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('resolveSessionSynthesizer');
+      expect(viewRaw).toContain('resolveTurnPhase');
+      expect(viewRaw).toContain('turnContext:');
+      expect(viewRaw).toContain('isFollowUpRound:');
+      expect(viewRaw).toContain('orchestrationMode: activeSession.orchestrationMode');
+      expect(viewRaw).toContain('synthesizerAgentId:');
+      expect(viewRaw).toContain('passed: parsed.passed');
+      expect(viewRaw).toContain("isSummary: isSummaryMode || currentQueueState.mode === 'summary'");
+      expect(viewRaw).toContain('groupChat.modeAuditSynthesis');
+      expect(viewRaw).toContain('groupChat.synthesizerRoleBadge');
+    });
+
+    it('GroupChatMessageItem renders passedBadge and prevents duplicate summary/synthesis closing badges', () => {
+      const itemRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/GroupChatMessageItem.tsx'),
+        'utf-8'
+      );
+      expect(itemRaw).toContain('msg.passed');
+      expect(itemRaw).toContain('groupChat.passedBadge');
+      expect(itemRaw).toContain('groupChat.synthesisBadge');
+      expect(itemRaw).toMatch(
+        /msg\.isSummary\s*\?[\s\S]*summaryBadge[\s\S]*:\s*msg\.phase\s*===\s*['"]synthesis['"]/
+      );
+    });
   });
 });

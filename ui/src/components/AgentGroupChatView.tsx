@@ -62,100 +62,11 @@ import {
   resetMobileViewportScrollAndScale,
   syncChatContainerScrollToBottom,
 } from '../utils/mobileViewportHelper';
-
-interface GroupChatGroundingSourcesProps {
-  metadata: GroundingMetadata;
-}
-
-const GroupChatGroundingSources: React.FC<GroupChatGroundingSourcesProps> = ({ metadata }) => {
-  const [expanded, setExpanded] = useState<boolean>(false);
-  const { t } = useTranslation();
-  const chunks = metadata.groundingChunks || [];
-  const queries = metadata.webSearchQueries || [];
-  const count = chunks.length || queries.length;
-
-  if (count === 0) return null;
-
-  return (
-    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/60 text-xs overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer select-none"
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Search className="w-3 h-3 text-blue-500 shrink-0" />
-          <span className="font-semibold">{t('playground.searchSources', 'Sources')}</span>
-          <span className="text-[10px] text-[var(--text-muted)] font-mono">({count})</span>
-        </div>
-        <ChevronRight
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
-            expanded ? 'rotate-90' : ''
-          }`}
-        />
-      </button>
-
-      {expanded && (
-        <div className="px-3 pb-2.5 pt-1 border-t border-[var(--border-subtle)]/70 space-y-2">
-          {queries.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-[var(--text-muted)] font-medium">
-                {t('playground.searchQueries', 'Search Queries')}:
-              </span>
-              {queries.map((q, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20"
-                >
-                  <Search className="w-2.5 h-2.5 opacity-60" />
-                  <span>{q}</span>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {chunks.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-              {chunks.map((chunk, idx) => {
-                const uri = chunk.web?.uri || '';
-                const title = chunk.web?.title?.trim() || uri || `Source #${idx + 1}`;
-                let hostname = '';
-                try {
-                  if (uri) hostname = new URL(uri).hostname.replace(/^www\./, '');
-                } catch {
-                  hostname = '';
-                }
-
-                return (
-                  <a
-                    key={idx}
-                    href={uri || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-start justify-between gap-2 p-2 rounded-lg bg-[var(--bg-surface)] hover:bg-blue-500/[0.06] border border-[var(--border-subtle)] hover:border-blue-500/30 transition-all text-[11px] group min-w-0"
-                    title={title}
-                  >
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="font-medium text-[var(--text-primary)] group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
-                        {title}
-                      </span>
-                      {hostname && (
-                        <span className="text-[10px] text-[var(--text-muted)] font-mono truncate mt-0.5">
-                          {hostname}
-                        </span>
-                      )}
-                    </div>
-                    <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-500 shrink-0 mt-0.5" />
-                  </a>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+import { useChatScrollController } from '../hooks/useChatScrollController';
+import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
+import { ScrollToBottomPill } from './chat/ScrollToBottomPill';
+import { ChatPlusTray, type ChatPlusTrayItem } from './chat/ChatPlusTray';
+import { GroupChatMessageItem } from './chat/GroupChatMessageItem';
 
 export interface AgentGroupChatViewProps {
   adminKey: string;
@@ -201,6 +112,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   const [isStreaming, setIsStreaming] = useState(false);
   const [speakingAgentId, setSpeakingAgentId] = useState<string | null>(null);
   const [speakerQueueState, setSpeakerQueueState] = useState<SpeakerQueueState | null>(null);
+  const [isPlusTrayOpen, setIsPlusTrayOpen] = useState(false);
+  const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
 
   // Modals & form state
   const [editingMember, setEditingMember] = useState<GroupAgentMember | null>(null);
@@ -213,7 +126,6 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   // References
   const abortControllerRef = useRef<AbortController | null>(null);
   const chatContainerRef = useRef<HTMLDivElement | null>(null);
-  const promptFocusTimersRef = useRef<number[]>([]);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Active session accessor
@@ -228,17 +140,49 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     }
   }, [sessions, activeSessionId]);
 
-  // Scroll chat container to bottom
-  const scrollChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
+  // Scroll & Gestures Controller
+  const {
+    isPinnedToBottom,
+    hasUnreadBelow,
+    scrollToBottom,
+    handleScroll,
+    handleTouchStart,
+    handleTouchMove,
+    handleCanvasClick,
+  } = useChatScrollController({
+    containerRef: chatContainerRef,
+    textareaRef: inputRef,
+    isStreaming,
+    contentVersion: activeSession?.messages?.length ?? 0,
+    onDismissOverlay: () => {
+      setIsPlusTrayOpen(false);
+      setActiveMessageActionsId(null);
+    },
+  });
+
+  // Clamped auto-resize for prompt textarea
+  useAutoResizeTextarea(inputRef, inputPrompt, { minHeightPx: 40, maxHeightPx: 120 });
+
+  // Handle prompt input focus
+  const handlePromptFocus = () => {
+    setIsPlusTrayOpen(false);
+    setActiveMessageActionsId(null);
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       syncMobileVisualViewport(window, document);
     }
-    const normalizedBehavior: 'auto' | 'smooth' = behavior === 'smooth' ? 'smooth' : 'auto';
-    if (chatContainerRef.current) {
-      syncChatContainerScrollToBottom(chatContainerRef.current, normalizedBehavior);
+    if (isPinnedToBottom || (activeSession?.messages?.length ?? 0) > 0) {
+      scrollToBottom('auto');
+    }
+  };
+
+  // Handle prompt input blur
+  const handlePromptBlur = () => {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      resetMobileViewportScrollAndScale(window, document);
     }
     if (
-      normalizedBehavior === 'auto' &&
+      isPinnedToBottom &&
+      chatContainerRef.current &&
       typeof window !== 'undefined' &&
       typeof window.requestAnimationFrame === 'function'
     ) {
@@ -248,95 +192,90 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         }
       });
     }
+  };
+
+  // Update session in memory only (UI state) without touching localStorage
+  const setSessionInMemory = useCallback((updated: GroupChatSession) => {
+    setSessions((prev) => upsertGroupChatSession(prev, updated));
   }, []);
 
-  // Scroll chat container to bottom during streaming or when new messages are added
-  useEffect(() => {
-    if (isStreaming || (activeSession?.messages?.length ?? 0) > 0) {
-      scrollChatToBottom(isStreaming ? 'auto' : 'smooth');
-    }
-  }, [activeSession?.messages?.length, isStreaming, speakingAgentId, scrollChatToBottom]);
-
-  // Keep chat stream pinned to bottom when visual viewport shrinks (e.g. mobile keyboard opens)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleViewportResize = () => {
-      if ((activeSession?.messages?.length ?? 0) > 0 || isStreaming) {
-        scrollChatToBottom('auto');
-      }
-    };
-
-    window.visualViewport?.addEventListener('resize', handleViewportResize);
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && chatContainerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        if ((activeSession?.messages?.length ?? 0) > 0 || isStreaming) {
-          scrollChatToBottom('auto');
-        }
-      });
-      resizeObserver.observe(chatContainerRef.current);
-    }
-
-    return () => {
-      window.visualViewport?.removeEventListener('resize', handleViewportResize);
-      resizeObserver?.disconnect();
-    };
-  }, [activeSession?.messages?.length, isStreaming, scrollChatToBottom]);
-
-  // Clean up focus timers on unmount
-  useEffect(() => {
-    return () => {
-      promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-      promptFocusTimersRef.current = [];
-    };
+  // Update session state AND persist to storage using functional updater
+  const updateSession = useCallback((updated: GroupChatSession) => {
+    setSessions((prev) => {
+      const nextList = upsertGroupChatSession(prev, updated);
+      saveGroupChatSessionsToStorage(nextList);
+      return nextList;
+    });
   }, []);
 
-  // Handle prompt input focus to smoothly scroll chat along with software keyboard slide-up
-  const handlePromptFocus = () => {
-    scrollChatToBottom('auto');
-    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-    promptFocusTimersRef.current = [
-      window.setTimeout(() => scrollChatToBottom('auto'), 60),
-      window.setTimeout(() => scrollChatToBottom('auto'), 180),
-      window.setTimeout(() => scrollChatToBottom('auto'), 320),
-    ];
+  // Quick Action: Another round of discussion
+  const handleDiscussAgain = () => {
+    if (isStreaming) return;
+    const initialQueue = createInitialSpeakerQueue(activeSession.members, {
+      mode: 'discussion',
+      maxAutoRounds: 1,
+    });
+    void executeSpeakerQueue(initialQueue, activeSession);
   };
 
-  // Handle prompt input blur to reset scale/viewport and clamp chat scroll as software keyboard slides down
-  const handlePromptBlur = () => {
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      resetMobileViewportScrollAndScale(window, document);
-    }
-    scrollChatToBottom('auto');
-    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-    promptFocusTimersRef.current = [
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
-      }, 60),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
-      }, 180),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
-      }, 320),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        scrollChatToBottom('auto');
-      }, 480),
-    ];
+  // Quick Action: Summarize roundtable
+  const handleSummarizeRoundtable = () => {
+    if (isStreaming) return;
+    const enabledMembers = activeSession.members.filter((m) => m.enabled);
+    if (enabledMembers.length === 0) return;
+
+    const target = enabledMembers[0];
+    const initialQueue = createInitialSpeakerQueue(activeSession.members, {
+      mode: 'summary',
+      targetAgentId: target.id,
+    });
+    void executeSpeakerQueue(initialQueue, activeSession, true);
   };
 
-  // Save sessions helper
-  const updateSession = (updated: GroupChatSession) => {
-    const updatedList = upsertGroupChatSession(sessions, updated);
-    setSessions(updatedList);
-    saveGroupChatSessionsToStorage(updatedList);
-  };
+  // Plus tray items for mobile quick actions
+  const plusTrayItems: ChatPlusTrayItem[] = useMemo(
+    () => [
+      {
+        id: 'discussAgain',
+        label: t('groupChat.quickDiscussAgain', '再讨论一轮'),
+        icon: <RefreshCw className="w-5 h-5" />,
+        disabled: isStreaming,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleDiscussAgain();
+        },
+      },
+      {
+        id: 'summarize',
+        label: t('groupChat.quickSummarize', '总结圆桌纪要'),
+        icon: <Layers className="w-5 h-5" />,
+        disabled: isStreaming,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleSummarizeRoundtable();
+        },
+      },
+      {
+        id: 'roster',
+        label: t('groupChat.rosterAction', '成员阵容'),
+        icon: <Users className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleToggleDrawer('right');
+        },
+      },
+      {
+        id: 'templates',
+        label: t('groupChat.templatesAction', '切换模板'),
+        icon: <Compass className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleToggleDrawer('left');
+        },
+      },
+    ],
+    [t, isStreaming]
+  );
 
   // Switch session
   const handleSelectSession = (sessionId: string) => {
@@ -414,6 +353,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     setIsStreaming(false);
     setSpeakingAgentId(null);
     setSpeakerQueueState(null);
+    if (activeSession) {
+      updateSession(activeSession);
+    }
   };
 
   // Execute speaker turns sequentially through the queue state machine
@@ -430,6 +372,29 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
+
+    let rafUpdateId: number | null = null;
+    const cancelStreamingRaf = () => {
+      if (
+        rafUpdateId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(rafUpdateId);
+        rafUpdateId = null;
+      }
+    };
+    const scheduleStreamingAgentTurn = () => {
+      if (rafUpdateId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        rafUpdateId = window.requestAnimationFrame(() => {
+          rafUpdateId = null;
+          setSessionInMemory(currentSession);
+        });
+      } else {
+        setSessionInMemory(currentSession);
+      }
+    };
 
     try {
       while (currentQueueState.queue.length > 0 && !abortController.signal.aborted) {
@@ -468,7 +433,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           ...currentSession,
           messages: [...currentSession.messages, initialTurn],
         };
-        updateSession(currentSession);
+        setSessionInMemory(currentSession);
 
         // Prepare request
         const reqSpec = buildGeminiGroupChatRequest(currentSession, currentAgent, {
@@ -560,9 +525,11 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     : m
                 ),
               };
-              updateSession(currentSession);
+              scheduleStreamingAgentTurn();
             }
           }
+
+          cancelStreamingRaf();
 
           // Process remaining sseBuffer
           if (sseBuffer.trim() && !abortController.signal.aborted) {
@@ -610,6 +577,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           );
           setSpeakerQueueState(currentQueueState);
         } catch (turnErr: unknown) {
+          cancelStreamingRaf();
           if (abortController.signal.aborted) {
             break;
           }
@@ -636,6 +604,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         }
       }
     } finally {
+      cancelStreamingRaf();
       setIsStreaming(false);
       setSpeakingAgentId(null);
       setSpeakerQueueState(null);
@@ -643,9 +612,24 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     }
   };
 
+  // Keyboard shortcut in composer
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isMobileScreenOrDevice()) {
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      handleSendMessage();
+    }
+  };
+
   // Send user message and start discussion
   const handleSendMessage = () => {
     if (!inputPrompt.trim() || isStreaming) return;
+
+    scrollToBottom('auto');
+    setIsPlusTrayOpen(false);
+    setActiveMessageActionsId(null);
 
     const userTurn: GroupChatMessage = {
       id: `turn_user_${Date.now()}`,
@@ -662,6 +646,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     updateSession(nextSession);
     setInputPrompt('');
 
+    if (isMobileScreenOrDevice()) {
+      inputRef.current?.blur();
+    }
+
     const initialQueue = createInitialSpeakerQueue(nextSession.members, {
       mode: 'discussion',
       userText: userTurn.content,
@@ -669,30 +657,6 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     });
 
     void executeSpeakerQueue(initialQueue, nextSession);
-  };
-
-  // Quick Action: Another round of discussion
-  const handleDiscussAgain = () => {
-    if (isStreaming) return;
-    const initialQueue = createInitialSpeakerQueue(activeSession.members, {
-      mode: 'discussion',
-      maxAutoRounds: 1,
-    });
-    void executeSpeakerQueue(initialQueue, activeSession);
-  };
-
-  // Quick Action: Summarize roundtable
-  const handleSummarizeRoundtable = () => {
-    if (isStreaming) return;
-    const enabledMembers = activeSession.members.filter((m) => m.enabled);
-    if (enabledMembers.length === 0) return;
-
-    const target = enabledMembers[0];
-    const initialQueue = createInitialSpeakerQueue(activeSession.members, {
-      mode: 'summary',
-      targetAgentId: target.id,
-    });
-    void executeSpeakerQueue(initialQueue, activeSession, true);
   };
 
   // Single speak triggered on a member
@@ -880,10 +844,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {isLeftDrawerOpen && (
         <>
           <div
-            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsLeftDrawerOpen(false)}
           />
-          <div className="fixed left-0 top-12 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full">
+          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
@@ -1022,8 +986,87 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {/* 2. Center Stage: Chat Canvas & Controls                                  */}
       {/* ========================================================================= */}
       <div className="flex-1 flex flex-col min-w-0 h-full relative">
-        {/* Top Header Bar */}
-        <div className="h-12 sm:h-14 px-2.5 sm:px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0 z-10 gap-2">
+        {/* Mobile Single Header (< md) */}
+        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
+          {/* Left: Back + Sessions Drawer Toggle */}
+          <div className="flex items-center gap-1">
+            {onMobileBack && (
+              <button
+                type="button"
+                onClick={onMobileBack}
+                className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-[var(--text-primary)]"
+                title={t('nav.back', 'Back')}
+              >
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('left')}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                isLeftDrawerOpen
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'text-[var(--text-secondary)] border-transparent'
+              }`}
+              title={t('groupChat.sessions', '会话列表')}
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Center: Title + Dynamic Subtitle */}
+          <div className="flex flex-col items-center min-w-0 max-w-[55%]">
+            <span
+              onClick={() => handleToggleDrawer('left')}
+              className="text-[14px] font-semibold text-[var(--text-primary)] truncate max-w-full cursor-pointer"
+            >
+              {activeSession.title}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('right')}
+              className="flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] truncate max-w-full"
+            >
+              {isStreaming && speakingAgentId ? (
+                <span className="flex items-center gap-1 text-indigo-500 animate-pulse truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
+                  <span className="truncate">
+                    {activeSession.members.find((m) => m.id === speakingAgentId)?.name || ''}{' '}
+                    正在发言...
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  {t('groupChat.activeExpertsShort', '{count} 位专家在席', {
+                    count: activeSession.members.filter((m) => m.enabled).length,
+                  })}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Right: Roster Toggle with Active Count */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('right')}
+              className={`p-1.5 rounded-lg border transition-colors flex items-center gap-1 ${
+                isRightDrawerOpen
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'text-[var(--text-secondary)] border-transparent'
+              }`}
+              title={t('groupChat.rosterTitle', '在席成员阵容')}
+            >
+              <Users className="w-4 h-4" />
+              <span className="text-[10px] font-semibold px-1 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                {activeSession.members.filter((m) => m.enabled).length}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Desktop Header Bar (>= md) */}
+        <div className="hidden md:flex h-12 sm:h-14 px-2.5 sm:px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] items-center justify-between shrink-0 z-10 gap-2">
           <div className="flex items-center space-x-2.5 min-w-0">
             <button
               type="button"
@@ -1095,7 +1138,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         </div>
 
         {/* Message Canvas */}
-        <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 min-w-0">
+        <div
+          ref={chatContainerRef}
+          onScroll={handleScroll}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onClick={handleCanvasClick}
+          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-3 sm:space-y-4 min-w-0 bg-[var(--bg-canvas)] md:bg-[var(--bg-surface)]"
+        >
           {activeSession.messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full min-h-[300px] text-center max-w-md mx-auto space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shadow-inner">
@@ -1130,179 +1180,45 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               </div>
             </div>
           ) : (
-            activeSession.messages.map((msg) => {
-              const isUser = msg.senderType === 'user';
-
-              if (isUser) {
-                return (
-                  <div key={msg.id} className="flex justify-end group">
-                    <div className="max-w-[85%] sm:max-w-[70%] space-y-1">
-                      <div className="flex items-center justify-end space-x-2 text-[10px] text-slate-400 pr-1">
-                        <span className="font-semibold text-indigo-400">{msg.senderName}</span>
-                        <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
-                      </div>
-                      <div className="relative p-3.5 rounded-2xl bg-indigo-600 text-white text-xs leading-relaxed shadow-sm break-words">
-                        {msg.content}
-                      </div>
-                      <div className="flex justify-end opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pr-1 space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyMessage(msg.id, msg.content)}
-                          className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)]"
-                          title={t('common.copy', 'Copy')}
-                        >
-                          {copiedMessageId === msg.id ? (
-                            <Check className="w-3 h-3 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMessage(msg.id)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-400"
-                          title={t('common.delete', 'Delete')}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              // Agent message card
-              return (
-                <div key={msg.id} className="flex space-x-3 group max-w-full min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-xl bg-gradient-to-br ${
-                      msg.avatarColor || 'from-indigo-500 to-purple-600'
-                    } flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm mt-1`}
-                  >
-                    {msg.senderName.slice(0, 1)}
-                  </div>
-
-                  <div className="flex-1 min-w-0 space-y-1.5 max-w-[90%] sm:max-w-[85%]">
-                    {/* Header line: name, role, model, latency, tokens */}
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {msg.senderName}
-                      </span>
-                      {msg.senderRole && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-black/5 dark:bg-white/5 text-[var(--text-secondary)]">
-                          {msg.senderRole}
-                        </span>
-                      )}
-                      {msg.model && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                          {msg.model}
-                        </span>
-                      )}
-                      {msg.isSummary && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
-                          {t('groupChat.summaryBadge', '📝 总结')}
-                        </span>
-                      )}
-                      {(msg.searchEnabled || msg.groundingMetadata) && (
-                        <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
-                          <Globe className="w-2.5 h-2.5" />
-                          <span>{t('groupChat.webSearchBadge', '联网搜索')}</span>
-                        </span>
-                      )}
-                      {msg.latencyMs !== undefined && (
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                          {msg.latencyMs}ms
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Card Body */}
-                    <div className="p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs space-y-2 min-w-0 break-words">
-                      {msg.thinking && <ThinkingBlock thinking={msg.thinking} />}
-                      <MarkdownContent content={msg.content} />
-                      {msg.groundingMetadata && (
-                        <GroupChatGroundingSources metadata={msg.groundingMetadata} />
-                      )}
-
-                      {/* Directive Indicators */}
-                      {(msg.nextAgentMention || msg.reachedConsensus) && (
-                        <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 text-xs">
-                          {msg.nextAgentMention && (
-                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[11px] font-medium">
-                              <span>
-                                {t('groupChat.nextBadge', '🎯 点名邀请 @{name} 发言', {
-                                  name: msg.nextAgentMention,
-                                })}
-                              </span>
-                            </span>
-                          )}
-                          {msg.reachedConsensus && (
-                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-medium">
-                              <span>{t('groupChat.consensusBadge', '✅ 达成共识')}</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Action Bar */}
-                    <div className="flex items-center space-x-2 text-[10px] text-slate-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity pl-1">
-                      {msg.inputTokens !== undefined && msg.outputTokens !== undefined && (
-                        <span>
-                          {t('groupChat.tokensInfo', '{inTokens} 输入 / {outTokens} 输出 tokens', {
-                            inTokens: msg.inputTokens,
-                            outTokens: msg.outputTokens,
-                          })}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleCopyMessage(msg.id, msg.content)}
-                        className="p-1 rounded hover:text-[var(--text-primary)]"
-                        title={t('common.copy', 'Copy')}
-                      >
-                        {copiedMessageId === msg.id ? (
-                          <Check className="w-3 h-3 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
-                      {msg.agentId && (
-                        <button
-                          type="button"
-                          onClick={() => handleSingleSpeak(msg.agentId!)}
-                          className="p-1 rounded hover:text-indigo-400"
-                          title={t('groupChat.retryTurn', '重新发言')}
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMessage(msg.id)}
-                        className="p-1 rounded hover:text-rose-400"
-                        title={t('common.delete', 'Delete')}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
+            activeSession.messages.map((msg, index) => (
+              <GroupChatMessageItem
+                key={msg.id}
+                msg={msg}
+                isStreamingMessage={
+                  isStreaming &&
+                  speakingAgentId === msg.agentId &&
+                  index === activeSession.messages.length - 1
+                }
+                isCopied={copiedMessageId === msg.id}
+                isActionsExpanded={activeMessageActionsId === msg.id}
+                onToggleActions={(msgId) =>
+                  setActiveMessageActionsId((prev) => (prev === msgId ? null : msgId))
+                }
+                onCopy={(id, content) => handleCopyMessage(id, content)}
+                onDelete={(id) => handleDeleteMessage(id)}
+                onRetryAgent={(agentId) => handleSingleSpeak(agentId)}
+              />
+            ))
           )}
         </div>
 
         {/* Bottom Control Bar */}
-        <div className="p-2.5 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2 shrink-0 composer-safe-bottom">
-          {/* Quick Actions & Mentions Bar */}
-          <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 text-xs">
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 composer-safe-bottom relative">
+          <ScrollToBottomPill
+            visible={!isPinnedToBottom}
+            hasNewContent={hasUnreadBelow}
+            label={t('playground.newMessagesBelow', '有新消息')}
+            onClick={() => scrollToBottom('smooth')}
+          />
+
+          {/* Desktop Quick Actions & Mentions Bar */}
+          <div className="hidden md:flex items-center justify-between gap-2 overflow-x-auto pb-2 text-xs">
             <div className="flex items-center space-x-1.5 shrink-0">
               <button
                 type="button"
                 disabled={isStreaming}
                 onClick={handleDiscussAgain}
-                className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-black/5 dark:hover:bg-white/5 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors text-xs font-medium shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-black/5 dark:hover:bg-white/5 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors text-xs font-medium shrink-0 cursor-pointer"
               >
                 {t('groupChat.quickDiscussAgain', '🔄 再讨论一轮')}
               </button>
@@ -1310,7 +1226,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                 type="button"
                 disabled={isStreaming}
                 onClick={handleSummarizeRoundtable}
-                className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-black/5 dark:hover:bg-white/5 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors text-xs font-medium shrink-0"
+                className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-black/5 dark:hover:bg-white/5 border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors text-xs font-medium shrink-0 cursor-pointer"
               >
                 {t('groupChat.quickSummarize', '📝 总结圆桌纪要')}
               </button>
@@ -1318,7 +1234,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
             {/* Quick Mention Pills */}
             <div className="flex items-center space-x-1 shrink-0 overflow-x-auto">
-              <span className="text-[10px] text-slate-400 shrink-0">@:</span>
+              <span className="text-[10px] text-slate-400 shrink-0 font-medium">@:</span>
               {activeSession.members
                 .filter((m) => m.enabled)
                 .map((m) => (
@@ -1326,7 +1242,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => handleQuickMention(m.name)}
-                    className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-indigo-500/10 border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0"
+                    className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-indigo-500/10 border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0 cursor-pointer"
                   >
                     @{m.name}
                   </button>
@@ -1335,48 +1251,124 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           </div>
 
           {/* Input Box & Action Buttons */}
-          <div className="flex items-end space-x-2">
-            <textarea
-              ref={inputRef}
-              rows={2}
-              value={inputPrompt}
-              onChange={(e) => setInputPrompt(e.target.value)}
-              onFocus={handlePromptFocus}
-              onBlur={handlePromptBlur}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage();
-                }
-              }}
-              placeholder={t(
-                'groupChat.inputPlaceholder',
-                '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
-              )}
-              className="flex-1 p-2.5 text-base md:text-xs bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none min-h-[56px] max-h-32"
-            />
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] md:bg-transparent overflow-hidden flex flex-col">
+            <div className="flex items-end gap-1.5 p-1.5 md:p-0 md:block">
+              {/* Mobile [ + ] toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isPlusTrayOpen;
+                  setIsPlusTrayOpen(next);
+                  if (next) {
+                    inputRef.current?.blur();
+                  }
+                }}
+                className="md:hidden p-2 rounded-full text-slate-500 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] shrink-0 transition-colors"
+                title={t('playground.plusTrayLabel', '更多功能')}
+              >
+                <Plus
+                  className={`w-5 h-5 transition-transform duration-200 ${
+                    isPlusTrayOpen ? 'rotate-45' : ''
+                  }`}
+                />
+              </button>
 
-            {isStreaming ? (
-              <button
-                type="button"
-                onClick={handleStopDiscussion}
-                className="h-[56px] px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm transition-colors shrink-0"
-              >
-                <Square className="w-4 h-4 fill-white" />
-                <span>{t('groupChat.stopDiscussion', '停止讨论')}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={!inputPrompt.trim()}
-                onClick={handleSendMessage}
-                className="h-[56px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-40 transition-colors shrink-0"
-              >
-                <Send className="w-4 h-4" />
-                <span>{t('common.send', '发送')}</span>
-              </button>
-            )}
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={inputPrompt}
+                onChange={(e) => setInputPrompt(e.target.value)}
+                onFocus={handlePromptFocus}
+                onBlur={handlePromptBlur}
+                onKeyDown={handleKeyDown}
+                enterKeyHint={isMobileScreenOrDevice() ? 'enter' : 'send'}
+                placeholder={t(
+                  'groupChat.inputPlaceholder',
+                  '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
+                )}
+                className="flex-1 md:w-full p-2 md:p-2.5 text-base md:text-xs bg-transparent md:bg-[var(--bg-surface-sub)] border-0 md:border md:border-[var(--border-subtle)] md:rounded-xl text-[var(--text-primary)] placeholder-slate-400 focus:outline-none md:focus:ring-1 md:focus:ring-indigo-500 resize-none leading-relaxed"
+              />
+
+              {/* Mobile Circular Send / Stop */}
+              <div className="md:hidden shrink-0">
+                {isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStopDiscussion}
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-rose-600 text-white shadow-sm active:scale-95 cursor-pointer"
+                    title={t('groupChat.stopDiscussion', '停止讨论')}
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      if (isMobileScreenOrDevice()) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onClick={handleSendMessage}
+                    disabled={!inputPrompt.trim()}
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white disabled:text-slate-400 shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    title={t('common.send', '发送')}
+                  >
+                    <Send className="w-3.5 h-3.5 ml-0.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Desktop Send / Stop button */}
+              <div className="hidden md:flex justify-end pt-2">
+                {isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStopDiscussion}
+                    className="h-9 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-white" />
+                    <span>{t('groupChat.stopDiscussion', '停止讨论')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!inputPrompt.trim()}
+                    onClick={handleSendMessage}
+                    className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-40 transition-colors cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{t('common.send', '发送')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
+
+          {/* Mobile Plus Tray */}
+          <ChatPlusTray
+            open={isPlusTrayOpen}
+            topSlot={
+              <div className="flex items-center gap-1.5 overflow-x-auto py-1 px-1 scrollbar-thin">
+                <span className="text-[10px] text-slate-400 shrink-0 font-medium">@:</span>
+                {activeSession.members
+                  .filter((m) => m.enabled)
+                  .map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        handleQuickMention(m.name);
+                        setIsPlusTrayOpen(false);
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-indigo-500/10 border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0 cursor-pointer"
+                    >
+                      @{m.name}
+                    </button>
+                  ))}
+              </div>
+            }
+            items={plusTrayItems}
+          />
         </div>
       </div>
 
@@ -1386,10 +1378,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {isRightDrawerOpen && (
         <>
           <div
-            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsRightDrawerOpen(false)}
           />
-          <div className="fixed right-0 top-12 bottom-0 z-30 w-76 max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full">
+          <div className="fixed right-0 top-0 bottom-0 z-30 w-76 max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">

@@ -111,7 +111,10 @@ export function shouldDismissKeyboardOnDrag(
 export function hasActiveTextSelection(
   win?: { getSelection?: () => { toString: () => string } | null } | null
 ): boolean {
-  const targetWin = win === undefined ? (globalThis.window ?? null) : win;
+  const g = globalThis as unknown as {
+    window?: { getSelection?: () => { toString: () => string } | null };
+  };
+  const targetWin = win === undefined ? (g.window ?? null) : win;
   if (!targetWin || typeof targetWin.getSelection !== 'function') {
     return false;
   }

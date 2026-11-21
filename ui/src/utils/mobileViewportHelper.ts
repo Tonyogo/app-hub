@@ -336,15 +336,17 @@ export function createViewportRafScheduler(
   let rafId: number | null = null;
 
   const defaultRaf = (cb: () => void): number => {
-    if (typeof requestAnimationFrame === 'function') {
-      return requestAnimationFrame(cb);
+    const g = globalThis as unknown as { requestAnimationFrame?: (cb: () => void) => number };
+    if (typeof g.requestAnimationFrame === 'function') {
+      return g.requestAnimationFrame(cb);
     }
     return setTimeout(cb, 16) as unknown as number;
   };
 
   const defaultCancel = (id: number): void => {
-    if (typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(id);
+    const g = globalThis as unknown as { cancelAnimationFrame?: (id: number) => void };
+    if (typeof g.cancelAnimationFrame === 'function') {
+      g.cancelAnimationFrame(id);
     } else {
       clearTimeout(id);
     }

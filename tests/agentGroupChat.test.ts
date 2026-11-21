@@ -727,14 +727,35 @@ describe('agentGroupChatHelper', () => {
       );
       expect(viewRaw).toContain('getInitialGroupChatDrawers()');
       expect(viewRaw).toContain('resolveGroupChatDrawerToggle(');
-      expect(viewRaw).toContain('fixed left-0 top-12 bottom-0 z-30');
-      expect(viewRaw).toContain('fixed right-0 top-12 bottom-0 z-30');
+      expect(viewRaw).toContain('fixed left-0 top-0 bottom-0 z-30');
+      expect(viewRaw).toContain('fixed right-0 top-0 bottom-0 z-30');
       expect(viewRaw).toContain('composer-safe-bottom');
       expect(viewRaw).toContain('text-base md:text-xs');
       expect(viewRaw).toContain('grid-cols-1 sm:grid-cols-2');
       expect(viewRaw).toContain('onFocus={handlePromptFocus}');
       expect(viewRaw).toContain('onBlur={handlePromptBlur}');
       expect(viewRaw).not.toContain('scrollIntoView');
+    });
+
+    it('AgentGroupChatView implements WeChat-style mobile chat, smart scroll controller, and defers localStorage writes during streaming', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('useChatScrollController');
+      expect(viewRaw).toContain('useAutoResizeTextarea');
+      expect(viewRaw).toContain('ScrollToBottomPill');
+      expect(viewRaw).toContain('ChatPlusTray');
+      expect(viewRaw).toContain('GroupChatMessageItem');
+      expect(viewRaw).toContain('onMobileBack');
+      expect(viewRaw).toMatch(/onPointerDown=\{[^}]*preventDefault/);
+      expect(viewRaw).toContain('setSessionInMemory');
+      // Verify no saveGroupChatSessionsToStorage inside the while (true) SSE streaming loop
+      const whileChunkLoop = viewRaw.match(
+        /while\s*\(\s*true\s*\)\s*\{[\s\S]*?reader\.read\(\)[\s\S]*?if\s*\([^)]*done[^)]*\)\s*break;[\s\S]*?\n\s*\}/
+      );
+      expect(whileChunkLoop).not.toBeNull();
+      expect(whileChunkLoop?.[0]).not.toContain('saveGroupChatSessionsToStorage');
     });
 
     it('AgentGroupChatView imports and renders TrendingUp for stock_analysis template', () => {

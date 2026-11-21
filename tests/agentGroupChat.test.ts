@@ -524,6 +524,43 @@ describe('agentGroupChatHelper', () => {
       expect(compliance.systemPrompt).toContain('反证');
       expect(compliance.systemPrompt).toContain('缓释');
       expect(compliance.systemPrompt).toContain('高危/中危/低危');
+      expect(compliance.systemPrompt).toContain('高危-高');
+      expect(compliance.systemPrompt).not.toContain('防全员看空误杀');
+      expect(compliance.model).toBe('gemini-pro-latest');
+      expect(compliance.thinkingEnabled).toBe(true);
+    });
+
+    it('enforces 9-tier risk grading (high/mid/low sub-levels) and one-vote high-risk redline without forced medium hedging on stock_risk', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const forensic = riskSession.members[0];
+      const compliance = riskSession.members[3];
+
+      const auditReq = buildGeminiGroupChatRequest(riskSession, forensic, {
+        blindBatchId: 'batch_9tier',
+        turnContext: { phase: 'audit', currentRound: 1, maxRounds: 1, isFinalTurn: false },
+      });
+      const auditSys = auditReq.body.systemInstruction?.parts[0].text || '';
+      expect(auditSys).toContain('高危-高/高危-中/高危-低');
+      expect(auditSys).toContain('中危-高/中危-中/中危-低');
+      expect(auditSys).toContain('低危-高/低危-中/低危-低');
+      expect(auditSys).toContain('本维度评级');
+
+      const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const synthSys = synthReq.body.systemInstruction?.parts[0].text || '';
+      const synthTail = synthReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+
+      expect(synthSys).toContain('高危-高 / 高危-中 / 高危-低');
+      expect(synthSys).toContain('中危-高 / 中危-中 / 中危-低');
+      expect(synthSys).toContain('低危-高 / 低危-中 / 低危-低');
+      expect(synthSys).toContain('一票触发高危');
+      expect(synthSys).toContain('无有效缓释');
+      expect(synthSys).toContain('严禁借此将高危降级为中危');
+      expect(synthTail).toContain('9 档红线标尺');
+      expect(synthTail).toContain('命中致命红线必须判高危');
     });
 
     it('injects stage-aware budgets, anti-repetition rules, and generalized search verification by turnContext phase', () => {

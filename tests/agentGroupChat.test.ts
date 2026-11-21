@@ -530,7 +530,7 @@ describe('agentGroupChatHelper', () => {
       expect(compliance.thinkingEnabled).toBe(true);
     });
 
-    it('enforces 9-tier risk grading (high/mid/low sub-levels) and one-vote high-risk redline without forced medium hedging on stock_risk', () => {
+    it('enforces balanced 9-tier risk grading by risk nature (survival/fraud=high, operational/structural=mid, healthy=low) without anti-medium scare bias on stock_risk', () => {
       const riskSession = createGroupChatSessionFromTemplate('stock_risk');
       const forensic = riskSession.members[0];
       const compliance = riskSession.members[3];
@@ -544,6 +544,8 @@ describe('agentGroupChatHelper', () => {
       expect(auditSys).toContain('中危-高/中危-中/中危-低');
       expect(auditSys).toContain('低危-高/低危-中/低危-低');
       expect(auditSys).toContain('本维度评级');
+      expect(auditSys).toContain('生存/造假/违约级定高危，经营/结构/估值隐患定中危');
+      expect(auditSys).not.toContain('严禁习惯性折中');
 
       const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
         turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
@@ -556,11 +558,13 @@ describe('agentGroupChatHelper', () => {
       expect(synthSys).toContain('高危-高 / 高危-中 / 高危-低');
       expect(synthSys).toContain('中危-高 / 中危-中 / 中危-低');
       expect(synthSys).toContain('低危-高 / 低危-中 / 低危-低');
-      expect(synthSys).toContain('一票触发高危');
-      expect(synthSys).toContain('无有效缓释');
-      expect(synthSys).toContain('严禁借此将高危降级为中危');
-      expect(synthTail).toContain('9 档红线标尺');
-      expect(synthTail).toContain('命中致命红线必须判高危');
+      expect(synthSys).toContain('质押率 >70%');
+      expect(synthSys).toContain('不含常规小额业务罚单');
+      expect(synthSys).toContain('严禁把常规行业周期下行、单季业绩波动');
+      expect(synthSys).toContain('可量化的硬核安全垫');
+      expect(synthSys).not.toContain('严禁机械折中为「中危」');
+      expect(synthTail).toContain('9 档风险性质标尺');
+      expect(synthTail).not.toContain('严禁强行折中');
     });
 
     it('injects stage-aware budgets, anti-repetition rules, and generalized search verification by turnContext phase', () => {

@@ -13,6 +13,8 @@ import {
   loadGroupChatSessionsFromStorage,
   saveGroupChatSessionsToStorage,
   upsertGroupChatSession,
+  resolveSessionSynthesizer,
+  resolveTurnPhase,
   type GroupAgentMember,
   type GroupChatMessage,
   type GroupChatSession,
@@ -101,7 +103,9 @@ describe('agentGroupChatHelper', () => {
       expect(session.id).toBeDefined();
       expect(session.templateId).toBe('tech_review');
       expect(session.messages).toEqual([]);
-      expect(session.maxAutoRounds).toBe(2);
+      expect(session.maxAutoRounds).toBe(1);
+      expect(session.orchestrationMode).toBe('audit_synthesis');
+      expect(session.synthesizerAgentId).toBe('arch');
       expect(session.members.length).toBeGreaterThanOrEqual(3);
 
       const customSession = createGroupChatSessionFromTemplate('debate', {
@@ -109,8 +113,78 @@ describe('agentGroupChatHelper', () => {
         topic: 'AI 能否产生真正的自我意识？',
       });
       expect(customSession.templateId).toBe('debate');
+      expect(customSession.maxAutoRounds).toBe(2);
+      expect(customSession.orchestrationMode).toBe('phased_debate');
+      expect(customSession.synthesizerAgentId).toBe('judge');
       expect(customSession.title).toBe('辩论专属场');
       expect(customSession.topic).toBe('AI 能否产生真正的自我意识？');
+    });
+
+    it('defines orchestrationMode, defaultAutoRounds, and valid synthesizerAgentId on all 6 preset templates', () => {
+      const expectedByTemplate: Record<
+        string,
+        {
+          orchestrationMode: 'audit_synthesis' | 'phased_debate';
+          defaultAutoRounds: number;
+          synthesizerAgentId: string;
+        }
+      > = {
+        stock_risk: {
+          orchestrationMode: 'audit_synthesis',
+          defaultAutoRounds: 1,
+          synthesizerAgentId: 'compliance_intel',
+        },
+        stock_analysis: {
+          orchestrationMode: 'audit_synthesis',
+          defaultAutoRounds: 1,
+          synthesizerAgentId: 'risk',
+        },
+        legal_counsel: {
+          orchestrationMode: 'audit_synthesis',
+          defaultAutoRounds: 1,
+          synthesizerAgentId: 'judicial_advisor',
+        },
+        tech_review: {
+          orchestrationMode: 'audit_synthesis',
+          defaultAutoRounds: 1,
+          synthesizerAgentId: 'arch',
+        },
+        debate: {
+          orchestrationMode: 'phased_debate',
+          defaultAutoRounds: 2,
+          synthesizerAgentId: 'judge',
+        },
+        brainstorm: {
+          orchestrationMode: 'phased_debate',
+          defaultAutoRounds: 2,
+          synthesizerAgentId: 'business',
+        },
+      };
+
+      for (const tmpl of PRESET_GROUP_TEMPLATES) {
+        const expected = expectedByTemplate[tmpl.id];
+        expect(expected).toBeDefined();
+        expect(tmpl.orchestrationMode).toBe(expected.orchestrationMode);
+        expect(tmpl.defaultAutoRounds).toBe(expected.defaultAutoRounds);
+        expect(tmpl.synthesizerAgentId).toBe(expected.synthesizerAgentId);
+        expect(tmpl.members.some((m) => m.id === tmpl.synthesizerAgentId && m.enabled)).toBe(true);
+      }
+    });
+
+    it('resolves dedicated synthesizer and falls back to last enabled member when disabled', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      expect(resolveSessionSynthesizer(riskSession)?.id).toBe('compliance_intel');
+
+      const debateSession = createGroupChatSessionFromTemplate('debate');
+      expect(resolveSessionSynthesizer(debateSession)?.id).toBe('judge');
+
+      const disabledSynthSession: GroupChatSession = {
+        ...riskSession,
+        members: riskSession.members.map((m) =>
+          m.id === 'compliance_intel' ? { ...m, enabled: false } : m
+        ),
+      };
+      expect(resolveSessionSynthesizer(disabledSynthSession)?.id).toBe('debt_risk_officer');
     });
 
     it('falls back safely to default template when unknown templateId is passed', () => {
@@ -532,7 +606,7 @@ describe('agentGroupChatHelper', () => {
       expect(ids).toEqual(['agent_dev', 'agent_arch']);
     });
 
-    it('creates initial queue prioritizing mentioned agents in round 1', () => {
+    it('creates initial queue locking single round when user explicitly @mentions agents', () => {
       const queueState = createInitialSpeakerQueue(mockMembers, {
         mode: 'discussion',
         userText: '有请 @首席架构师 先说两句',
@@ -540,7 +614,8 @@ describe('agentGroupChatHelper', () => {
       });
       expect(queueState.queue).toEqual(['agent_arch']);
       expect(queueState.currentRound).toBe(1);
-      expect(queueState.maxRounds).toBe(2);
+      expect(queueState.maxRounds).toBe(1);
+      expect(queueState.maxTotalSpoken).toBe(1);
       expect(queueState.spokenCount).toBe(0);
     });
 
@@ -624,6 +699,155 @@ describe('agentGroupChatHelper', () => {
       expect(state.spokenCount).toBe(6);
       expect(state.queue).toEqual([]); // Hit safety ceiling!
     });
+
+    it('runs stock_risk in a 1-round audit -> synthesis lifecycle and stops without Round 2', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      let state = createInitialSpeakerQueue(riskSession.members, {
+        mode: 'discussion',
+        userText: '排查贵州茅台风险',
+        maxAutoRounds: riskSession.maxAutoRounds,
+        orchestrationMode: riskSession.orchestrationMode,
+        synthesizerAgentId: riskSession.synthesizerAgentId,
+      });
+
+      expect(state.queue).toEqual([
+        'forensic_accountant',
+        'short_seller',
+        'debt_risk_officer',
+        'compliance_intel',
+      ]);
+      expect(resolveTurnPhase(state, state.queue[0])).toBe('audit');
+      state = advanceSpeakerQueue(state, riskSession.members, {});
+      expect(resolveTurnPhase(state, state.queue[0])).toBe('audit');
+      state = advanceSpeakerQueue(state, riskSession.members, {});
+      expect(resolveTurnPhase(state, state.queue[0])).toBe('audit');
+      state = advanceSpeakerQueue(state, riskSession.members, {});
+      expect(state.queue).toEqual(['compliance_intel']);
+      expect(resolveTurnPhase(state, state.queue[0])).toBe('synthesis');
+
+      state = advanceSpeakerQueue(state, riskSession.members, {});
+      expect(state.queue).toEqual([]);
+      expect(state.spokenCount).toBe(4);
+    });
+
+    it('orders designated synthesizer last in tech_review Round 1', () => {
+      const techSession = createGroupChatSessionFromTemplate('tech_review');
+      const state = createInitialSpeakerQueue(techSession.members, {
+        mode: 'discussion',
+        maxAutoRounds: techSession.maxAutoRounds,
+        orchestrationMode: techSession.orchestrationMode,
+        synthesizerAgentId: techSession.synthesizerAgentId,
+      });
+      expect(state.queue).toEqual(['pm', 'dev', 'qa', 'arch']);
+    });
+
+    it('prevents same-round ping-pong loops on [NEXT: @alreadySpoken] and ignores [NEXT] in audit_synthesis Round 1', () => {
+      // Phased debate: pm speaks -> arch speaks and tries to pass back to already-spoken pm
+      let debateState = createInitialSpeakerQueue(mockMembers, {
+        mode: 'discussion',
+        maxAutoRounds: 2,
+        orchestrationMode: 'phased_debate',
+      });
+      debateState = advanceSpeakerQueue(debateState, mockMembers, {}); // pm spoke
+      expect(debateState.queue).toEqual(['agent_arch', 'agent_dev']);
+      debateState = advanceSpeakerQueue(debateState, mockMembers, { nextAgentId: 'agent_pm' }); // arch -> [NEXT: @pm]
+      expect(debateState.queue).toEqual(['agent_dev']); // pm NOT re-inserted into Round 1!
+
+      // Audit synthesis Round 1: ignores [NEXT] to preserve domain order
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      let auditState = createInitialSpeakerQueue(riskSession.members, {
+        mode: 'discussion',
+        maxAutoRounds: 1,
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'compliance_intel',
+      });
+      auditState = advanceSpeakerQueue(auditState, riskSession.members, {
+        nextAgentId: 'debt_risk_officer',
+      });
+      expect(auditState.queue).toEqual(['short_seller', 'debt_risk_officer', 'compliance_intel']);
+    });
+
+    it('enforces [CONSENSUS] immediately in Round 2 and blocks Round 2 when signaled mid-Round 1', () => {
+      let round2State: SpeakerQueueState = {
+        queue: ['agent_pm', 'agent_arch', 'agent_dev'],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 2,
+        spokenCount: 3,
+        maxTotalSpoken: 6,
+        mode: 'discussion',
+        orchestrationMode: 'phased_debate',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      };
+      round2State = advanceSpeakerQueue(round2State, mockMembers, { reachedConsensus: true });
+      expect(round2State.queue).toEqual([]);
+
+      let round1State = createInitialSpeakerQueue(mockMembers, {
+        mode: 'discussion',
+        maxAutoRounds: 2,
+        orchestrationMode: 'phased_debate',
+      });
+      round1State = advanceSpeakerQueue(round1State, mockMembers, { reachedConsensus: true });
+      expect(round1State.queue).toEqual(['agent_arch', 'agent_dev']);
+      expect(round1State.consensusSignaled).toBe(true);
+      round1State = advanceSpeakerQueue(round1State, mockMembers, {});
+      round1State = advanceSpeakerQueue(round1State, mockMembers, {});
+      expect(round1State.queue).toEqual([]); // Round 2 blocked!
+    });
+
+    it('parses and strips [PASS] and short-circuits redundant re-synthesis when all follow-up specialists pass', () => {
+      const parsed = parseAgentControlDirectives('赞同前序观点。\n[PASS]', mockMembers, 'agent_pm');
+      expect(parsed).toEqual({
+        cleanContent: '赞同前序观点。',
+        nextAgentId: undefined,
+        nextAgentName: undefined,
+        reachedConsensus: false,
+        passed: true,
+      });
+
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      let followUpState = createInitialSpeakerQueue(riskSession.members, {
+        mode: 'discussion',
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'compliance_intel',
+        isFollowUpRound: true,
+      });
+      expect(followUpState.currentRound).toBe(2);
+      expect(followUpState.maxRounds).toBe(2);
+      expect(resolveTurnPhase(followUpState, followUpState.queue[0])).toBe('rebuttal');
+
+      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
+      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
+      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
+      expect(followUpState.queue).toEqual([]);
+    });
+
+    it('still finishes cleanly when designated synthesizer is disabled', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const customMembers = riskSession.members.map((m) =>
+        m.id === 'compliance_intel' ? { ...m, enabled: false } : m
+      );
+      const fallbackSynth = resolveSessionSynthesizer({
+        members: customMembers,
+        templateId: 'stock_risk',
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(fallbackSynth?.id).toBe('debt_risk_officer');
+
+      let state = createInitialSpeakerQueue(customMembers, {
+        mode: 'discussion',
+        maxAutoRounds: 1,
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: fallbackSynth?.id,
+      });
+      expect(state.queue).toEqual(['forensic_accountant', 'short_seller', 'debt_risk_officer']);
+      state = advanceSpeakerQueue(state, customMembers, {});
+      state = advanceSpeakerQueue(state, customMembers, {});
+      expect(resolveTurnPhase(state, state.queue[0])).toBe('synthesis');
+      state = advanceSpeakerQueue(state, customMembers, {});
+      expect(state.queue).toEqual([]);
+    });
   });
 
   describe('Storage Persistence & Resilience', () => {
@@ -681,6 +905,32 @@ describe('agentGroupChatHelper', () => {
       list = upsertGroupChatSession(list, updatedS1);
       expect(list).toHaveLength(2);
       expect(list.find((s) => s.id === 's1')?.title).toBe('Updated Session 1');
+    });
+
+    it('backfills orchestrationMode and synthesizerAgentId for legacy localStorage sessions while preserving saved maxAutoRounds', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const legacyPayload = JSON.stringify([
+        {
+          id: 'legacy_risk_1',
+          title: '老版本排雷',
+          templateId: 'stock_risk',
+          topic: '排查老会话',
+          maxAutoRounds: 3,
+          maxTokens: 4096,
+          members: riskSession.members,
+          messages: [],
+        },
+      ]);
+      const legacyStorage = {
+        getItem: () => legacyPayload,
+        setItem: vi.fn(),
+      };
+
+      const loaded = loadGroupChatSessionsFromStorage(legacyStorage);
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0].orchestrationMode).toBe('audit_synthesis');
+      expect(loaded[0].synthesizerAgentId).toBe('compliance_intel');
+      expect(loaded[0].maxAutoRounds).toBe(3);
     });
   });
 

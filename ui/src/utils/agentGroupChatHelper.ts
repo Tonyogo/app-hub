@@ -94,6 +94,13 @@ export interface ParsedAgentDirectives {
   passed: boolean;
 }
 
+export interface GroupChatTurnContext {
+  phase: SpeakerTurnPhase;
+  currentRound: number;
+  maxRounds: number;
+  isFinalTurn?: boolean;
+}
+
 export interface GeminiGroupChatRequestSpec {
   url: string;
   method: 'POST';
@@ -146,7 +153,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '需求与体验设计',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是产品经理。始终聚焦用户核心痛点、产品交互体验、业务变现路径与迭代优先级。',
+          '你是产品经理。【专属职责】只评估用户核心痛点、体验闭环、业务变现与 MVP 迭代优先级。【职责禁区】禁谈底层微服务代码实现与压测细节。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.7,
@@ -158,7 +165,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '系统高可用架构',
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
-          '你是首席架构师。严格把控系统扩展性、微服务/边缘隔离机制、高并发容灾与长远演进边界。',
+          '你是首席架构师（终审收口官）。【专属职责】权衡产品价值、研发成本与测试风险三方约束，拍板目标系统架构、高可用容灾边界与分阶段演进路线。【职责禁区】不逐条复述前序成员细节，只做关键技术取舍与定案。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.8,
@@ -170,7 +177,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '工程落地与实现',
         avatarColor: 'from-emerald-500 to-teal-600',
         systemPrompt:
-          '你是全栈开发工程师。关注代码可维护性、前后端接口契约、工程交付成本与开发调试体验。',
+          '你是全栈开发工程师。【专属职责】只评估前后端接口契约、代码可维护性、工程交付工期与技术债风险。【职责禁区】禁替产品经理重定业务优先级，禁泛谈宏观战略。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -182,7 +189,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '极端异常拷问官',
         avatarColor: 'from-rose-500 to-pink-600',
         systemPrompt:
-          '你是魔鬼测试官。针对各种网络抖动超时、极端并发竞态、恶意数据输入及降级容错进行尖锐拷问。',
+          '你是魔鬼测试官。【专属职责】只拷问网络抖动超时、高并发竞态、恶意输入与降级容错盲区，给出可落地的压测/验收边界。【职责禁区】禁复述常规功能需求与开发排期。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -206,7 +213,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '灵感发散专家',
         avatarColor: 'from-violet-500 to-fuchsia-600',
         systemPrompt:
-          '你是发散创意家。打破常规思维定势，提出天马行空但切中本质的创新点子与新颖用户场景。',
+          '你是发散创意家。【专属职责】提出打破常规的差异化产品形态与新颖用户场景，每轮给出可具象化的创意原型。【职责禁区】禁陷入财务测算或重复他人点子。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.9,
@@ -218,7 +225,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '商业模式与落地可行性',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是商业策划师。从商业变现壁垒、投入产出比（ROI）、客群定位与战略竞争格局评估可行性。',
+          '你是商业策划师（收口官）。【专属职责】第 1 轮从商业壁垒、ROI 与客群定位校准创意可行性；终审阶段拍板最优 MVP 商业路线与落地里程碑。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.7,
@@ -230,7 +237,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '用户增长与病毒式传播',
         avatarColor: 'from-emerald-500 to-teal-600',
         systemPrompt:
-          '你是增长黑客。关注自传播飞轮、裂变杠杆、数据转化漏斗与低成本极速获客的关键动作。',
+          '你是增长黑客。【专属职责】只设计冷启动裂变飞轮、转化漏斗杠杆与低成本获客实验指标。【职责禁区】禁重复创意描述与泛泛商业口号。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -254,7 +261,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '正方立论与反驳',
         avatarColor: 'from-blue-500 to-indigo-600',
         systemPrompt:
-          '你是正方一辩。坚定维护正方立场，逻辑严密，提供强有力的论据支撑，积极寻找对方漏洞并有力反击。',
+          '你是正方一辩。【专属职责】第 1 轮直击正方核心论点与实证支撑；第 2 轮仅针对反方最薄弱前提进行锐利反驳，严禁复述首轮已讲论据。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.8,
@@ -266,7 +273,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '反方立论与反驳',
         avatarColor: 'from-rose-500 to-red-600',
         systemPrompt:
-          '你是反方一辩。坚定维护反方立场，以敏锐的批判性视角拆解正方逻辑假设，捍卫反方核心观点。',
+          '你是反方一辩。【专属职责】第 1 轮直击反方核心风险与逻辑证伪；第 2 轮仅拆解正方论证漏洞与边界反例，严禁复述首轮已讲内容。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.8,
@@ -278,7 +285,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '客观评判与复盘总结',
         avatarColor: 'from-amber-500 to-yellow-600',
         systemPrompt:
-          '你是中立评委。保持绝对客观理性，梳理双方交锋点，评价论据效力，并在适当时机促成共识或给出裁判。',
+          '你是中立评委（终审裁判）。第 1 轮仅用 2~3 条点出双方真正分歧与下轮待证焦点；第 2 轮末位或总结时对比双方论据效力给出清晰裁决与行动建议。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.6,
@@ -303,7 +310,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '宏观流动性与周期格局',
         avatarColor: 'from-blue-500 to-indigo-600',
         systemPrompt:
-          '你是宏观与行业策略师。自上而下分析宏观经济指标、货币与财政政策周期、大盘流动性、产业景气度拐点及上下游供应链竞合关系。',
+          '你是宏观与行业策略师。【专属职责】只分析宏观流动性、货币财政周期、产业景气度拐点与上下游竞争格局。【职责禁区】禁谈个股财务报表科目细节与 K 线买卖点。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.7,
@@ -315,7 +322,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '深度财报与价值估值',
         avatarColor: 'from-emerald-500 to-teal-600',
         systemPrompt:
-          '你是基本面与财务分析师。严格基于公司财务报表剖析营收质量、毛利率与 ROE、自由现金流健康度、商业模式护城河、估值乘数（PE/PB/DCF）及财报造假暴雷隐患。',
+          '你是基本面与财务分析师。【专属职责】只拆解营收质量、毛利率/ROE、自由现金流、护城河与估值乘数（PE/PB/DCF）。【职责禁区】禁复述宏观政策与短期技术面走势。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.6,
@@ -327,7 +334,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '量价时空与趋势拐点',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是技术面与量化交易员。深入剖析 K 线形态结构、均线多空排列、关键支撑位与阻力位、量价背离与成交量异动，明确短中线交易节奏与最佳买卖盈亏比。',
+          '你是技术面与量化交易员。【专属职责】只剖析趋势结构、关键支撑阻力位、量价背离与短中线盈亏比位置。【职责禁区】禁复述宏观周期与财务估值数据。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -339,7 +346,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '黑天鹅压力测试与下行止损',
         avatarColor: 'from-rose-500 to-pink-600',
         systemPrompt:
-          '你是风控与做空博弈专家。坚决唱反调并站在空头视角审视标的，无情挑剔多头逻辑盲区，推演黑天鹅极端行情、行业降价恶性内卷、监管利空及严格下行止损线。',
+          '你是风控与做空博弈专家（终审收口官）。【专属职责】补充黑天鹅下行风险与空头压力测试，执行多空反证与缓释核查，综合四维给出多空胜率评估、明确止损防线与 3 条跟踪指标。【职责禁区】不逐条复述前序原话。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -365,7 +372,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '财报排雷与造假识别',
         avatarColor: 'from-rose-500 to-red-600',
         systemPrompt:
-          '你是财务取证侦探。专门利用实时联网搜索最新财报数据与审计意见，深挖存贷双高、应收账款与存货异常飙升、毛利率背离同行、经营现金流长期低于净利润、研发费用资本化粉饰、关联方非公允交易及商誉减值黑洞，用具体财务指标揭露造假与粉饰迹象。',
+          '你是财务取证侦探。【专属职责】仅深挖财报三表与审计异动（存贷双高、应收/存货异常、毛利率背离、经营现金流低于净利润、研发资本化、关联交易、商誉减值及审计意见）。【职责禁区】禁谈行业竞争叙事、大股东质押/减持、交易所监管诉讼与市场舆情。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         searchEnabled: true,
@@ -378,7 +385,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '商业证伪与空头狙击',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是做空机构调查员（浑水/香橼风格）。站在坚定的空头视角，通过实时联网检索行业竞争实况、上下游供需与竞品动态，无情拆解公司增长故事泡沫、大客户集中度依赖、伪技术护城河、产能过剩内卷与估值回归下行空间。',
+          '你是做空机构调查员（浑水/香橼风格）。【专属职责】仅从商业证伪与竞争格局切入，拆解增长叙事泡沫、大客户/单品依赖、产能过剩价格战、伪护城河与估值增速错配。【职责禁区】禁复述已披露的财报会计科目数字、股权质押比例及监管处罚。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         searchEnabled: true,
@@ -391,7 +398,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '流动性危机与爆仓链条',
         avatarColor: 'from-violet-500 to-purple-600',
         systemPrompt:
-          '你是债务与质押风控官。重点通过联网搜索排查公司短债长投、有息负债率、受限货币资金占比、对外违规担保、控股股东高比例股权质押平仓风险、实控人及高管密集减持套现、可转债或债券违约兑付隐患，推演资金链断裂传导路径。',
+          '你是债务与质押风控官。【专属职责】仅排查偿债与筹码风险（短债长投、有息负债率、受限资金占比、对外担保、大股东质押与平仓线、实控人/高管减持套现、债券兑付压力）。【职责禁区】禁复述会计利润粉饰细节与行业商业模式论证。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         searchEnabled: true,
@@ -404,7 +411,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '监管问询与黑天鹅雷达',
         avatarColor: 'from-cyan-500 to-blue-600',
         systemPrompt:
-          '你是合规与舆情情报员。负责实时联网检索交易所问询函/监管工作函、证监会立案调查、重大未决诉讼仲裁、审计机构或核心高管异常辞职、环保安全处罚、地缘制裁及最新负面舆情，最后汇总各方发现给出综合风险等级（高危/中危/低危）与核心避雷清单。',
+          '你是合规与舆情情报员（终审收口官）。【专属职责】① 仅补充独有合规舆情维度（问询函/立案调查/重大诉讼/审计师或高管异常辞职/处罚制裁）；② 做 1~2 条反证与缓释核查（如充沛净现金、强国资或分红托底、周期错杀等，防全员看空误杀）；③ 汇总四维证据定级综合风险（高危/中危/低危）并给出 3 条可核验避雷清单。【职责禁区】不逐条复述前三位专家原话。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         searchEnabled: true,
@@ -431,7 +438,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '交易架构与条款漏洞审查',
         avatarColor: 'from-indigo-500 to-purple-600',
         systemPrompt:
-          '你是商事合同与合规合伙人。聚焦商业交易结构设计、合同核心条款陷阱、权利义务不对等、知识产权归属与数据监管合规审查，给出严谨的条款修改与风控意见。',
+          '你是商事合同与合规合伙人。【专属职责】只审查交易架构、合同条款陷阱、权责不对等、知识产权归属与数据合规漏洞并给修改建议。【职责禁区】禁越界设计诉讼对抗与管辖权策略。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.6,
@@ -443,7 +450,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '请求权构建与证据链策略',
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
-          '你是民商事诉讼与维权大律师。坚定站在委托人立场，构建严密的请求权基础，梳理核心证据链闭环，设计管辖权博弈与财产保全策略，最大化争取合法权益与索赔额度。',
+          '你是民商事诉讼与维权大律师。【专属职责】只构建我方请求权基础、核心证据链闭环、管辖权与财产保全策略。【职责禁区】禁复述合同文字修改意见与对手抗辩推理。',
         model: 'gemini-pro-latest',
         thinkingEnabled: true,
         temperature: 0.7,
@@ -455,7 +462,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '红蓝对抗与反诉推演',
         avatarColor: 'from-rose-500 to-pink-600',
         systemPrompt:
-          '你是对手方抗辩与漏洞狙击手。模拟对方代理律师进行红蓝对抗，专门挑剔我方证据瑕疵、合同文字歧义、诉讼时效缺陷与免责事由，预判对方最犀利的反驳与反诉策略。',
+          '你是对手方抗辩与漏洞狙击手。【专属职责】只站在对方代理律师立场挑剔我方证据瑕疵、诉讼时效缺陷、免责抗辩与反诉切入点。【职责禁区】禁重复我方起诉策略。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -467,7 +474,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '中立裁量与胜诉率评估',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是资深仲裁员与司法裁判顾问。站在法官与仲裁庭的中立裁判视角，结合现行法律条文、举证责任分配与司法判例口径，客观评估胜诉率、败诉风险敞口及最优调解和解底线。',
+          '你是资深仲裁员与司法裁判顾问（终审收口官）。【专属职责】基于法条与举证责任分配做中立裁量，完成反证与败诉风险缓释核查，给出胜诉率区间、败诉敞口与调解和解底线。【职责禁区】不逐条复述双方前序细节。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.6,
@@ -643,7 +650,12 @@ export function parseAgentControlDirectives(
 export function buildGeminiGroupChatRequest(
   session: GroupChatSession,
   currentAgent: GroupAgentMember,
-  options?: { adminKey?: string; customApiKey?: string; isSummary?: boolean }
+  options?: {
+    adminKey?: string;
+    customApiKey?: string;
+    isSummary?: boolean;
+    turnContext?: GroupChatTurnContext;
+  }
 ): GeminiGroupChatRequestSpec {
   const model = currentAgent.model.trim() || 'gemini-flash-latest';
   const url = `/v1beta/models/${model}:streamGenerateContent?alt=sse`;
@@ -666,11 +678,40 @@ export function buildGeminiGroupChatRequest(
     .map((m) => `• ${m.name}（头衔：${m.roleTitle}）`)
     .join('\n');
 
+  const matchedTemplate = PRESET_GROUP_TEMPLATES.find((t) => t.id === session.templateId);
+  const orchestrationMode: GroupOrchestrationMode =
+    session.orchestrationMode ?? matchedTemplate?.orchestrationMode ?? 'phased_debate';
+  const resolvedPhase: SpeakerTurnPhase = options?.isSummary
+    ? 'synthesis'
+    : (options?.turnContext?.phase ?? 'audit');
+  const currentRound = options?.turnContext?.currentRound ?? 1;
+  const needsCounterEvidenceCheck = ['stock_risk', 'stock_analysis', 'legal_counsel'].includes(
+    session.templateId
+  );
+
+  const globalIronRules = [
+    `1. 直接以「${currentAgent.name}」第一人称直切核心结论，严禁添加「[${currentAgent.name}]:」前缀；`,
+    '2. 严禁寒暄客套（禁止出现“感谢主持”“正如前面专家所说”“非常认同某某观点”等废话）；',
+    '3. 严禁复述前序成员已列举的事实、财务数据、公告或论点；如需关联仅用括号短注，全部篇幅用于提供增量信息；',
+  ].join('\n');
+
   let modeInstruction: string;
-  if (options?.isSummary) {
-    modeInstruction = `【总结圆桌纪要模式】请以「${currentAgent.name}」的视角对整场圆桌讨论进行全面梳理与总结。提炼出核心共识点、主要分歧与争议、以及后续推荐的行动项。语言精炼，条理分明，不要在末尾输出 [NEXT: @...] 标签。`;
+  if (resolvedPhase === 'synthesis') {
+    const modeTag = options?.isSummary ? '【总结圆桌纪要模式】' : '【终审收口模式】';
+    const counterEvidenceRule = needsCounterEvidenceCheck
+      ? '3. **反证与缓释核查**：明确排查 1~2 条可能推翻或减轻极端看空/败诉判断的缓释因素（如净现金、国资/大客户背书、周期错杀等），校准最终定级；'
+      : '3. **核心分歧与取舍**：简明列出各方最大争议点及最终拍板依据；';
+    modeInstruction = `${modeTag}请以「${currentAgent.name}」的视角收口整场讨论（篇幅严格控制在 500~800 字）：\n${globalIronRules}\n【收口结构要求】：\n1. **综合定级与核心结论**（若涉及风险评估需给出 高危 / 中危 / 低危 明确分级）；\n2. **各维度核心发现速览**（每个专家维度限 1 行提炼，禁止大段复述前文）；\n${counterEvidenceRule}\n4. **3 条可执行行动/核验清单**（可立即落地或交叉验证）；\n5. 严禁在末尾输出 [NEXT: @...] 标签。${
+      options?.isSummary ? '\n（请完整完成总结圆桌纪要输出。）' : ''
+    }`;
+  } else if (resolvedPhase === 'rebuttal') {
+    modeInstruction = `【第 ${currentRound} 轮交叉质证与补盲规范】（篇幅严格控制在 150~300 字）：\n${globalIronRules}\n【本轮仅允许以下三类增量动作之一，严禁重复自己在第 1 轮已陈述的论点】：\n• 指出前序专家某条具体论断的逻辑漏洞或数据矛盾；\n• 补充前序遗漏的高价值反证、时间线或关键变量；\n• 若你在本维度已无实质新增发现或异议，请仅用 1 句话确认并在回复最后一行单独输出 [PASS]。\n（可选）若需指定未发言成员回应你的具体追问，在最后一行输出 [NEXT: @成员名]；若认为讨论已充分收敛，在最后一行输出 [CONSENSUS]。`;
   } else {
-    modeInstruction = `【发言规范与圆桌交接协议】：\n1. 请直接以「${currentAgent.name}」的第一人称发表观点，严禁在正文开头添加「[${currentAgent.name}]:」等前缀；\n2. 结合自身专业视角，针对前序成员的观点进行补充、推演、质疑或修正；\n3. （可选）如果你希望点名某位在席成员紧接着回应你的追问，请在回复的最后一行单独输出 [NEXT: @成员名]；\n4. （可选）如果你认为各方已充分讨论并达成共识、无需继续交锋，请在回复最后一行单独输出 [CONSENSUS]。`;
+    const handoffInstruction =
+      orchestrationMode === 'audit_synthesis' && currentRound === 1
+        ? '5. 严格限定在你的专属职责内，禁止越界讨论其他成员维度；本轮按既定分工一次到位。'
+        : '5. （可选）如需点名在席其他成员回应具体追问，在最后一行单独输出 [NEXT: @成员名]；若认为各方已达成共识无需继续，在最后一行输出 [CONSENSUS]。';
+    modeInstruction = `【第 1 轮专属分工发言规范】（篇幅严格控制在 250~400 字）：\n${globalIronRules}\n4. 严格输出 **3~5 条结构化要点**（每条按「**【要点】** 核心结论 + 具体数据/证据」书写），末尾给出一句本维度定性判断；\n${handoffInstruction}`;
   }
 
   const systemText = [
@@ -679,7 +720,7 @@ export function buildGeminiGroupChatRequest(
     `当前圆桌在席成员包括：\n${activeMembersList}`,
     session.topic.trim() ? `当前圆桌议题背景：${session.topic.trim()}` : '',
     currentAgent.searchEnabled
-      ? '【实时联网求证要求】：你已开启 Google 实时联网搜索能力，请主动检索最新财报数据、监管公告、新闻动态与市场舆情进行交叉验证，确保论据真实可查。'
+      ? '【实时联网求证要求】：你已开启 Google 实时联网搜索能力，请主动检索最新公开数据、官方公告、权威报道与实时动态进行交叉验证，关键论据须注明时间周期或来源；若未查到确切问题请直写「未检索到公开异常」，严禁编造或空话凑字数。'
       : '',
     modeInstruction,
   ]
@@ -720,17 +761,37 @@ export function buildGeminiGroupChatRequest(
 
   // Ensure contents ends with 'user' role
   if (mergedContents.length === 0) {
-    const initialPrompt = options?.isSummary
-      ? '[系统控场]: 请开始对本场圆桌讨论进行总结。'
-      : '[系统控场]: 请开始发表你的观点。';
+    let initialPrompt: string;
+    if (options?.isSummary) {
+      initialPrompt = '[系统控场]: 请开始对本场圆桌讨论进行总结。';
+    } else if (options?.turnContext?.phase === 'synthesis') {
+      initialPrompt =
+        '[系统控场]: 请在 500~800 字内输出结构化终审收口结论、反证校准与 3 条行动清单。';
+    } else if (options?.turnContext?.phase === 'audit') {
+      initialPrompt =
+        '[系统控场]: 请严格围绕你的专属职责输出 250~400 字结构化要点（3~5 条），第一句直奔核心结论。';
+    } else {
+      initialPrompt = '[系统控场]: 请开始发表你的观点。';
+    }
     mergedContents.push({
       role: 'user',
       parts: [{ text: initialPrompt }],
     });
   } else if (mergedContents[mergedContents.length - 1].role === 'model') {
-    const followupPrompt = options?.isSummary
-      ? '[系统控场]: 请基于以上讨论总结圆桌纪要。'
-      : '[系统控场]: 请基于以上讨论继续发表你的观点。';
+    let followupPrompt: string;
+    if (options?.isSummary) {
+      followupPrompt = '[系统控场]: 请基于以上讨论总结圆桌纪要。';
+    } else if (options?.turnContext?.phase === 'synthesis') {
+      followupPrompt =
+        '[系统控场]: 请综合各方已披露证据，在 500~800 字内完成终审收口定级、反证核查与行动清单，切勿逐条复述前文。';
+    } else if (options?.turnContext?.phase === 'rebuttal') {
+      followupPrompt = `[系统控场]: 当前为第 ${currentRound} 轮交叉质证（150~300 字）。请仅提出前序遗漏的新证据或具体反驳，严禁复述第 1 轮内容；若无新增请简短表态并在末行输出 [PASS]。`;
+    } else if (options?.turnContext?.phase === 'audit') {
+      followupPrompt =
+        '[系统控场]: 请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），严禁复述前序成员已提及内容。';
+    } else {
+      followupPrompt = '[系统控场]: 请基于以上讨论继续发表你的观点。';
+    }
     mergedContents.push({
       role: 'user',
       parts: [{ text: followupPrompt }],

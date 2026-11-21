@@ -488,6 +488,78 @@ describe('agentGroupChatHelper', () => {
       expect(nonSearchReq.body.tools).toBeUndefined();
       expect(nonSearchReq.body.systemInstruction?.parts[0].text).not.toContain('实时联网求证要求');
     });
+
+    it('enforces exclusive-turf boundaries and counter-evidence calibration across stock_risk members', () => {
+      const stockRisk = PRESET_GROUP_TEMPLATES.find((t) => t.id === 'stock_risk')!;
+      const forensic = stockRisk.members.find((m) => m.id === 'forensic_accountant')!;
+      const shortSeller = stockRisk.members.find((m) => m.id === 'short_seller')!;
+      const debtOfficer = stockRisk.members.find((m) => m.id === 'debt_risk_officer')!;
+      const compliance = stockRisk.members.find((m) => m.id === 'compliance_intel')!;
+
+      expect(forensic.systemPrompt).toContain('禁谈');
+      expect(forensic.systemPrompt).toContain('质押');
+      expect(shortSeller.systemPrompt).toContain('禁复述');
+      expect(shortSeller.systemPrompt).toContain('财报');
+      expect(debtOfficer.systemPrompt).toContain('禁复述');
+      expect(debtOfficer.systemPrompt).toContain('利润粉饰');
+      expect(compliance.systemPrompt).toContain('反证');
+      expect(compliance.systemPrompt).toContain('缓释');
+      expect(compliance.systemPrompt).toContain('高危/中危/低危');
+    });
+
+    it('injects stage-aware budgets, anti-repetition rules, and generalized search verification by turnContext phase', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const forensic = riskSession.members[0];
+      const compliance = riskSession.members[3];
+
+      // 1. audit phase on audit_synthesis Round 1: 250~400 budget, no [NEXT: solicitation
+      const auditReq = buildGeminiGroupChatRequest(riskSession, forensic, {
+        turnContext: { phase: 'audit', currentRound: 1, maxRounds: 1, isFinalTurn: false },
+      });
+      const auditSys = auditReq.body.systemInstruction?.parts[0].text || '';
+      expect(auditSys).toContain('250~400');
+      expect(auditSys).toContain('严禁复述');
+      expect(auditSys).toContain('严禁寒暄');
+      expect(auditSys).not.toContain('[NEXT:');
+
+      // 2. audit phase on phased_debate Round 1: allows [NEXT: @
+      const debateSession = createGroupChatSessionFromTemplate('debate');
+      const debateAuditReq = buildGeminiGroupChatRequest(debateSession, debateSession.members[0], {
+        turnContext: { phase: 'audit', currentRound: 1, maxRounds: 2, isFinalTurn: false },
+      });
+      const debateAuditSys = debateAuditReq.body.systemInstruction?.parts[0].text || '';
+      expect(debateAuditSys).toContain('250~400');
+      expect(debateAuditSys).toContain('[NEXT: @');
+
+      // 3. rebuttal phase (Round 2): 150~300 budget, forbids Round 1 repetition, documents [PASS] & [CONSENSUS]
+      const rebuttalReq = buildGeminiGroupChatRequest(riskSession, forensic, {
+        turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
+      });
+      const rebuttalSys = rebuttalReq.body.systemInstruction?.parts[0].text || '';
+      expect(rebuttalSys).toContain('150~300');
+      expect(rebuttalSys).toContain('[PASS]');
+      expect(rebuttalSys).toContain('[CONSENSUS]');
+
+      // 4. synthesis phase on stock_risk: 500~800 budget, counter-evidence check, forbids [NEXT
+      const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const synthSys = synthReq.body.systemInstruction?.parts[0].text || '';
+      expect(synthSys).toContain('500~800');
+      expect(synthSys).toContain('反证与缓释');
+      expect(synthSys).toMatch(/严禁在末尾输出\s*\[NEXT|不要在末尾输出\s*\[NEXT|严禁输出\s*\[NEXT/);
+
+      // 5. generalized search verification for non-stock templates
+      const techSession = createGroupChatSessionFromTemplate('tech_review');
+      const techSearchReq = buildGeminiGroupChatRequest(techSession, {
+        ...techSession.members[0],
+        searchEnabled: true,
+      });
+      const techSys = techSearchReq.body.systemInstruction?.parts[0].text || '';
+      expect(techSys).toContain('实时联网搜索');
+      expect(techSys).toContain('未检索到公开异常');
+      expect(techSys).not.toContain('最新财报数据');
+    });
   });
 
   describe('parseAgentControlDirectives', () => {

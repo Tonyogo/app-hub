@@ -1496,3 +1496,75 @@ export function extractAuditPreviewLine(content: string, thinking?: string): str
 
   return '';
 }
+
+export interface RegenerateSynthesisContext {
+  batchEndIdx: number;
+  staleVerdictId?: string;
+  preSynthesisMessages: GroupChatMessage[];
+}
+
+export function buildRegenerateSynthesisContext(
+  messages: ReadonlyArray<GroupChatMessage>,
+  batchId: string
+): RegenerateSynthesisContext | null {
+  const batchStartIdx = messages.findIndex(
+    (m) => m.senderType === 'agent' && m.batchId === batchId
+  );
+  if (batchStartIdx === -1) return null;
+
+  let batchEndIdx = batchStartIdx + 1;
+  while (
+    batchEndIdx < messages.length &&
+    messages[batchEndIdx].senderType === 'agent' &&
+    messages[batchEndIdx].batchId === batchId
+  ) {
+    batchEndIdx++;
+  }
+
+  let turnWindowEnd = batchEndIdx;
+  while (turnWindowEnd < messages.length && messages[turnWindowEnd].senderType !== 'user') {
+    turnWindowEnd++;
+  }
+
+  const staleVerdict = messages
+    .slice(batchEndIdx, turnWindowEnd)
+    .find((m) => m.phase === 'synthesis' || Boolean(m.isSummary));
+
+  return {
+    batchEndIdx,
+    staleVerdictId: staleVerdict?.id,
+    preSynthesisMessages: messages.slice(0, batchEndIdx),
+  };
+}
+
+export function patchSessionMessagesIfPresent(
+  sessions: ReadonlyArray<GroupChatSession>,
+  sessionId: string,
+  patches: ReadonlyMap<string, Partial<GroupChatMessage>>
+): GroupChatSession[] {
+  const idx = sessions.findIndex((s) => s.id === sessionId);
+  if (idx === -1) {
+    return [...sessions];
+  }
+
+  const target = sessions[idx];
+  let changed = false;
+  const nextMessages = target.messages.map((m) => {
+    const patch = patches.get(m.id);
+    if (!patch) return m;
+    changed = true;
+    return { ...m, ...patch };
+  });
+
+  if (!changed) {
+    return [...sessions];
+  }
+
+  const nextSessions = [...sessions];
+  nextSessions[idx] = {
+    ...target,
+    messages: nextMessages,
+    updatedAt: Date.now(),
+  };
+  return nextSessions;
+}

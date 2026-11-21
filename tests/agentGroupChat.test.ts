@@ -18,6 +18,8 @@ import {
   resolveAuditExecutionPlan,
   groupMessagesForDisplay,
   extractAuditPreviewLine,
+  buildRegenerateSynthesisContext,
+  patchSessionMessagesIfPresent,
   type GroupAgentMember,
   type GroupChatMessage,
   type GroupChatSession,
@@ -1598,6 +1600,97 @@ describe('agentGroupChatHelper', () => {
       );
       expect(whileChunkLoop).not.toBeNull();
       expect(whileChunkLoop?.[0]).not.toContain('saveGroupChatSessionsToStorage');
+    });
+
+    it('isolates batch streaming by message ID via streamingMessageIds across multi-turn sessions', () => {
+      const cardRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/ParallelAuditGroupCard.tsx'),
+        'utf-8'
+      );
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('streamingMessageIds');
+      expect(cardRaw).toContain('streamingMessageIds');
+      expect(cardRaw).toContain('streamingMessageIds.includes(msg.id)');
+    });
+
+    it('builds scoped pre-synthesis context excluding stale verdict and later turns on regenerate, and patches sessions without resurrecting deleted ones', () => {
+      const makeMsg = (overrides: Partial<GroupChatMessage>): GroupChatMessage => ({
+        id: 'm',
+        senderType: 'agent',
+        senderName: '专家',
+        content: '内容',
+        timestamp: 1,
+        ...overrides,
+      });
+
+      // Multi-turn session with batch_1 + stale verdict + batch_2 + later verdict
+      const messages: GroupChatMessage[] = [
+        makeMsg({ id: 'u1', senderType: 'user', senderName: '主持人', content: '查 A' }),
+        makeMsg({ id: 'b1_1', agentId: 'f', batchId: 'batch_1', content: '财务报告 A' }),
+        makeMsg({ id: 'b1_2', agentId: 's', batchId: 'batch_1', content: '重试后的做空报告 A' }),
+        makeMsg({
+          id: 'v1_stale',
+          agentId: 'c',
+          phase: 'synthesis',
+          content: '旧版存在缺口的收口结论',
+        }),
+        makeMsg({ id: 'u2', senderType: 'user', senderName: '主持人', content: '再查 B' }),
+        makeMsg({ id: 'b2_1', agentId: 'f', batchId: 'batch_2', content: '财务报告 B' }),
+        makeMsg({ id: 'v2', agentId: 'c', phase: 'synthesis', content: 'B 收口结论' }),
+      ];
+
+      const ctx = buildRegenerateSynthesisContext(messages, 'batch_1');
+      expect(ctx).not.toBeNull();
+      expect(ctx?.batchEndIdx).toBe(3);
+      expect(ctx?.staleVerdictId).toBe('v1_stale');
+      expect(ctx?.preSynthesisMessages.map((m) => m.id)).toEqual(['u1', 'b1_1', 'b1_2']);
+
+      // patchSessionMessagesIfPresent preserves concurrent topic edits and never resurrects deleted sessions
+      const s1 = createGroupChatSessionFromTemplate('stock_risk', {
+        id: 'sess_1',
+        topic: '用户编辑后的新议题',
+        messages: [makeMsg({ id: 'b1_1', content: '' })],
+      });
+      const patchMap = new Map<string, Partial<GroupChatMessage>>([
+        ['b1_1', { content: '更新后的报告', latencyMs: 1200 }],
+      ]);
+
+      const patched = patchSessionMessagesIfPresent([s1], 'sess_1', patchMap);
+      expect(patched[0].topic).toBe('用户编辑后的新议题');
+      expect(patched[0].messages[0].content).toBe('更新后的报告');
+
+      // Deleted session must not be resurrected
+      const afterDelete = patchSessionMessagesIfPresent([], 'sess_1', patchMap);
+      expect(afterDelete).toEqual([]);
+
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('handleRegenerateBatchSynthesis');
+      expect(viewRaw).toContain('buildRegenerateSynthesisContext');
+    });
+
+    it('guards concurrent runs with runIdRef, aborts streams on delete/unmount, and handles in-stream SSE errorMessage', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('runIdRef');
+      expect(viewRaw).toContain('activeStreamingSessionIdRef');
+      expect(viewRaw).toContain('delta.errorMessage');
+      expect(viewRaw).toContain('decoder.decode()');
+      // Verify unmount cleanup aborts active controller
+      expect(viewRaw).toMatch(
+        /useEffect\(\s*\(\)\s*=>\s*\{\s*return\s*\(\)\s*=>\s*\{[\s\S]*?abortControllerRef\.current\?\.abort\(\)/
+      );
+      // Verify handleDeleteSession aborts when deleting streaming session
+      expect(viewRaw).toMatch(
+        /handleDeleteSession[\s\S]*?activeStreamingSessionIdRef\.current === sessionId[\s\S]*?abortControllerRef\.current\?\.abort\(\)/
+      );
     });
   });
 });

@@ -23,6 +23,7 @@ export interface ParallelAuditGroupCardProps {
   batchId: string;
   messages: GroupChatMessage[];
   speakingAgentIds: string[];
+  streamingMessageIds?: string[];
   isStreaming: boolean;
   copiedMessageId: string | null;
   hasSubsequentVerdict: boolean;
@@ -36,6 +37,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
   ({
     messages,
     speakingAgentIds,
+    streamingMessageIds,
     isStreaming,
     copiedMessageId,
     hasSubsequentVerdict,
@@ -81,12 +83,25 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
       }
     }, [messages, activeTabId]);
 
+    const isMessageStreaming = (msg: GroupChatMessage): boolean => {
+      if (!isStreaming) return false;
+      if (streamingMessageIds) {
+        return streamingMessageIds.includes(msg.id);
+      }
+      return Boolean(msg.agentId && speakingAgentIds.includes(msg.agentId));
+    };
+
     const anyMemberStreaming = useMemo(
       () =>
         Boolean(
-          isStreaming && messages.some((m) => m.agentId && speakingAgentIds.includes(m.agentId))
+          isStreaming &&
+          messages.some((m) =>
+            streamingMessageIds
+              ? streamingMessageIds.includes(m.id)
+              : Boolean(m.agentId && speakingAgentIds.includes(m.agentId))
+          )
         ),
-      [isStreaming, messages, speakingAgentIds]
+      [isStreaming, messages, speakingAgentIds, streamingMessageIds]
     );
 
     // Auto-expand once if every parallel specialist failed so errors & retry buttons are immediately actionable
@@ -104,7 +119,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
     const completedMessages = messages.filter(
       (m) =>
         !m.isError &&
-        !(anyMemberStreaming && m.agentId && speakingAgentIds.includes(m.agentId)) &&
+        !isMessageStreaming(m) &&
         (Boolean(m.content.trim()) || typeof m.latencyMs === 'number')
     );
     const okCount = completedMessages.length;
@@ -120,17 +135,21 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
 
     const livePreviewText = useMemo(() => {
       if (anyMemberStreaming) {
+        let activeStreamingCount = 0;
         for (let idx = messages.length - 1; idx >= 0; idx--) {
           const msg = messages[idx];
-          const isMsgStreaming = Boolean(msg.agentId && speakingAgentIds.includes(msg.agentId));
-          if (!isMsgStreaming) continue;
+          const msgActive = streamingMessageIds
+            ? streamingMessageIds.includes(msg.id)
+            : Boolean(msg.agentId && speakingAgentIds.includes(msg.agentId));
+          if (!msgActive) continue;
+          activeStreamingCount++;
           const preview = extractAuditPreviewLine(msg.content, msg.thinking);
           if (preview) {
             return `${msg.senderName} — ${preview}`;
           }
         }
         return t('groupChat.parallelSpeakingStatus', '🎙️ {count} 位专家并行盲审中...', {
-          count: speakingAgentIds.length || messages.length,
+          count: activeStreamingCount || messages.length,
         });
       }
 
@@ -143,7 +162,15 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
       return t('groupChat.parallelExpandHint', '点击展开查看 {count} 位专家独立分析与来源', {
         count: messages.length,
       });
-    }, [anyMemberStreaming, failedCount, messages, okCount, speakingAgentIds, t]);
+    }, [
+      anyMemberStreaming,
+      failedCount,
+      messages,
+      okCount,
+      speakingAgentIds,
+      streamingMessageIds,
+      t,
+    ]);
 
     const handleTriggerRetry = (msgId: string) => {
       setHasRetried(true);
@@ -151,9 +178,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
     };
 
     const renderSpecialistPanel = (msg: GroupChatMessage, inGrid: boolean) => {
-      const isMsgStreaming = Boolean(
-        isStreaming && msg.agentId && speakingAgentIds.includes(msg.agentId)
-      );
+      const isMsgStreaming = isMessageStreaming(msg);
       const isCopied = copiedMessageId === msg.id;
 
       return (
@@ -402,9 +427,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             {/* Specialist Status Pills Row */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {messages.map((msg) => {
-                const isMsgStreaming = Boolean(
-                  isStreaming && msg.agentId && speakingAgentIds.includes(msg.agentId)
-                );
+                const isMsgStreaming = isMessageStreaming(msg);
                 const isSelected = expanded && effectiveLayout === 'tabs' && msg.id === activeTabId;
 
                 let statusLabel: string;

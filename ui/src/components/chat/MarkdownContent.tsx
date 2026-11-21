@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import ReactMarkdown, { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Copy, Check } from 'lucide-react';
+import { splitStableMarkdownBlocks } from '../../utils/markdownStreamHelper';
 
-interface MarkdownContentProps {
+export interface MarkdownContentProps {
   content: string;
   className?: string;
+  isStreaming?: boolean;
 }
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -78,14 +80,44 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
-function MarkdownContentInner({ content, className = '' }: MarkdownContentProps) {
+const MemoizedMarkdownBlock = React.memo<{ block: string }>(({ block }) => (
+  <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+    {block}
+  </ReactMarkdown>
+));
+
+function MarkdownContentInner({
+  content,
+  className = '',
+  isStreaming = false,
+}: MarkdownContentProps) {
+  if (!isStreaming) {
+    return (
+      <div
+        className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] dark:text-slate-200 text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
+      >
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+          {content}
+        </ReactMarkdown>
+      </div>
+    );
+  }
+
+  const { stableBlocks, activeBlock } = splitStableMarkdownBlocks(content);
+
   return (
     <div
       className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] dark:text-slate-200 text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
     >
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
-        {content}
-      </ReactMarkdown>
+      {stableBlocks.map((block, idx) => (
+        <MemoizedMarkdownBlock key={idx} block={block} />
+      ))}
+      {activeBlock && (
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+          {activeBlock}
+        </ReactMarkdown>
+      )}
+      <span className="streaming-cursor" aria-hidden="true" />
     </div>
   );
 }

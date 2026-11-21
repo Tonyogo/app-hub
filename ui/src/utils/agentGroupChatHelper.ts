@@ -84,6 +84,7 @@ export interface SpeakerQueueState {
   synthesizerAgentId?: string;
   consensusSignaled?: boolean;
   roundSubstantiveCount?: number;
+  isTargetedMention?: boolean;
 }
 
 export interface ParsedAgentDirectives {
@@ -902,6 +903,7 @@ export function createInitialSpeakerQueue(
       synthesizerAgentId: validSynthId,
       consensusSignaled: false,
       roundSubstantiveCount: 0,
+      isTargetedMention: true,
     };
   }
 
@@ -913,7 +915,7 @@ export function createInitialSpeakerQueue(
       currentRound: 2,
       maxRounds: 2,
       spokenCount: 0,
-      maxTotalSpoken: Math.min(10, Math.max(1, enabledCount)),
+      maxTotalSpoken: Math.min(16, Math.max(1, enabledCount)),
       mode: 'discussion',
       orchestrationMode,
       synthesizerAgentId: validSynthId,
@@ -924,7 +926,7 @@ export function createInitialSpeakerQueue(
 
   const defaultRounds = orchestrationMode === 'audit_synthesis' ? 1 : 2;
   const maxRounds = Math.max(1, Math.min(4, options.maxAutoRounds ?? defaultRounds));
-  const maxTotalSpoken = Math.min(10, Math.max(1, enabledCount * maxRounds));
+  const maxTotalSpoken = Math.min(16, Math.max(1, enabledCount * maxRounds));
 
   const shouldTailSynthesizer =
     Boolean(validSynthId) && (orchestrationMode === 'audit_synthesis' || maxRounds === 1);
@@ -1019,18 +1021,25 @@ export function advanceSpeakerQueue(
     const nextId = lastResult.nextAgentId;
 
     if (remQueue.includes(nextId)) {
-      const keepSynthTail =
-        state.currentRound === state.maxRounds &&
-        Boolean(synthesizerId) &&
-        nextId !== synthesizerId &&
-        remQueue.includes(synthesizerId!);
-      const nextQueue = keepSynthTail
-        ? [
-            nextId,
-            ...remQueue.filter((id) => id !== nextId && id !== synthesizerId),
-            synthesizerId!,
-          ]
-        : [nextId, ...remQueue.filter((id) => id !== nextId)];
+      const isFinalRound = state.currentRound === state.maxRounds;
+      let nextQueue: string[];
+      if (isFinalRound && synthesizerId && nextId === synthesizerId && remQueue.length > 1) {
+        // Keep designated synthesizer at tail so remaining speakers finish before final synthesis
+        nextQueue = [...remQueue.filter((id) => id !== synthesizerId), synthesizerId];
+      } else {
+        const keepSynthTail =
+          isFinalRound &&
+          Boolean(synthesizerId) &&
+          nextId !== synthesizerId &&
+          remQueue.includes(synthesizerId!);
+        nextQueue = keepSynthTail
+          ? [
+              nextId,
+              ...remQueue.filter((id) => id !== nextId && id !== synthesizerId),
+              synthesizerId!,
+            ]
+          : [nextId, ...remQueue.filter((id) => id !== nextId)];
+      }
       return {
         ...state,
         queue: nextQueue,
@@ -1054,14 +1063,31 @@ export function advanceSpeakerQueue(
     }
 
     if (remQueue.length > 0) {
-      const keepSynthTail =
-        state.currentRound === state.maxRounds &&
-        Boolean(synthesizerId) &&
-        nextId !== synthesizerId &&
-        remQueue.includes(synthesizerId!);
-      const nextQueue = keepSynthTail
-        ? [nextId, ...remQueue.filter((id) => id !== synthesizerId), synthesizerId!]
-        : [nextId, ...remQueue];
+      // Do not allow [NEXT: @other] to evict remaining user-targeted @mention speakers or exceed maxTotalSpoken
+      if (state.isTargetedMention || newSpokenCount + remQueue.length >= state.maxTotalSpoken) {
+        return {
+          ...state,
+          queue: remQueue,
+          spokenInRound: nextSpokenInRound,
+          spokenCount: newSpokenCount,
+          consensusSignaled: nextConsensusSignaled,
+          roundSubstantiveCount: nextSubstantiveCount,
+        };
+      }
+      const isFinalRound = state.currentRound === state.maxRounds;
+      let nextQueue: string[];
+      if (isFinalRound && synthesizerId && nextId === synthesizerId) {
+        nextQueue = [...remQueue.filter((id) => id !== synthesizerId), synthesizerId];
+      } else {
+        const keepSynthTail =
+          isFinalRound &&
+          Boolean(synthesizerId) &&
+          nextId !== synthesizerId &&
+          remQueue.includes(synthesizerId!);
+        nextQueue = keepSynthTail
+          ? [nextId, ...remQueue.filter((id) => id !== synthesizerId), synthesizerId!]
+          : [nextId, ...remQueue];
+      }
       return {
         ...state,
         queue: nextQueue,
@@ -1075,13 +1101,17 @@ export function advanceSpeakerQueue(
     if (canStartNextRound) {
       const nextRound = state.currentRound + 1;
       const others = enabledIds.filter((id) => id !== nextId);
-      const nextRoundQueue =
-        nextRound === state.maxRounds &&
-        synthesizerId &&
-        nextId !== synthesizerId &&
-        others.includes(synthesizerId)
-          ? [nextId, ...others.filter((id) => id !== synthesizerId), synthesizerId]
-          : [nextId, ...others];
+      let nextRoundQueue: string[];
+      if (nextRound === state.maxRounds && synthesizerId && enabledIds.includes(synthesizerId)) {
+        nextRoundQueue =
+          nextId === synthesizerId && others.length > 0
+            ? orderQueueWithSynthesizerTail(enabledIds, synthesizerId)
+            : others.includes(synthesizerId)
+              ? [nextId, ...others.filter((id) => id !== synthesizerId), synthesizerId]
+              : [nextId, ...others];
+      } else {
+        nextRoundQueue = [nextId, ...others];
+      }
       return {
         ...state,
         currentRound: nextRound,

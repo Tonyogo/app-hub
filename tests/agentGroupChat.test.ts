@@ -920,6 +920,93 @@ describe('agentGroupChatHelper', () => {
       state = advanceSpeakerQueue(state, customMembers, {});
       expect(state.queue).toEqual([]);
     });
+
+    it('keeps synthesizer at the tail slot when [NEXT: @synthesizer] occurs in or entering the final round', () => {
+      const debateSession = createGroupChatSessionFromTemplate('debate');
+      // Round 2 (final round): pro speaks and outputs [NEXT: @judge]
+      let round2State: SpeakerQueueState = {
+        queue: ['pro', 'con', 'judge'],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 2,
+        spokenCount: 3,
+        maxTotalSpoken: 6,
+        mode: 'discussion',
+        orchestrationMode: 'phased_debate',
+        synthesizerAgentId: 'judge',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      };
+      round2State = advanceSpeakerQueue(round2State, debateSession.members, {
+        nextAgentId: 'judge',
+      });
+      // judge must stay at the tail behind unspoken con so con finishes before synthesis
+      expect(round2State.queue).toEqual(['con', 'judge']);
+      round2State = advanceSpeakerQueue(round2State, debateSession.members, {});
+      expect(round2State.queue).toEqual(['judge']);
+      expect(resolveTurnPhase(round2State, 'judge')).toBe('synthesis');
+
+      // End of Round 1 (con speaks last) outputs [NEXT: @judge] entering Round 2 (final round)
+      let round1EndState: SpeakerQueueState = {
+        queue: ['con'],
+        spokenInRound: ['pro', 'judge'],
+        currentRound: 1,
+        maxRounds: 2,
+        spokenCount: 2,
+        maxTotalSpoken: 6,
+        mode: 'discussion',
+        orchestrationMode: 'phased_debate',
+        synthesizerAgentId: 'judge',
+        consensusSignaled: false,
+        roundSubstantiveCount: 2,
+      };
+      round1EndState = advanceSpeakerQueue(round1EndState, debateSession.members, {
+        nextAgentId: 'judge',
+      });
+      expect(round1EndState.currentRound).toBe(2);
+      expect(round1EndState.queue[round1EndState.queue.length - 1]).toBe('judge');
+    });
+
+    it('does not allow [NEXT: @other] to evict remaining targeted @mention speakers', () => {
+      const debateSession = createGroupChatSessionFromTemplate('debate');
+      let state = createInitialSpeakerQueue(debateSession.members, {
+        mode: 'discussion',
+        userText: '请 @正方一辩 和 @反方一辩 各自陈述核心论点',
+        orchestrationMode: 'phased_debate',
+        synthesizerAgentId: 'judge',
+      });
+      expect(state.queue).toEqual(['pro', 'con']);
+      expect(state.maxTotalSpoken).toBe(2);
+
+      // pro calls [NEXT: @judge] — judge was NOT mentioned by user and must NOT evict con
+      state = advanceSpeakerQueue(state, debateSession.members, { nextAgentId: 'judge' });
+      expect(state.queue).toEqual(['con']);
+      state = advanceSpeakerQueue(state, debateSession.members, {});
+      expect(state.queue).toEqual([]);
+    });
+
+    it('allows 4-member templates configured to 4 rounds to reach Round 4 final synthesis without truncation', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk', {
+        maxAutoRounds: 4,
+      });
+      let state = createInitialSpeakerQueue(riskSession.members, {
+        mode: 'discussion',
+        maxAutoRounds: 4,
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(state.maxTotalSpoken).toBe(16);
+
+      for (let i = 0; i < 15; i++) {
+        state = advanceSpeakerQueue(state, riskSession.members, {});
+      }
+      expect(state.currentRound).toBe(4);
+      expect(state.queue).toEqual(['compliance_intel']);
+      expect(resolveTurnPhase(state, 'compliance_intel')).toBe('synthesis');
+      state = advanceSpeakerQueue(state, riskSession.members, {});
+      expect(state.queue).toEqual([]);
+      expect(state.spokenCount).toBe(16);
+    });
   });
 
   describe('Storage Persistence & Resilience', () => {
@@ -1134,6 +1221,11 @@ describe('agentGroupChatHelper', () => {
       expect(viewRaw).toContain("isSummary: isSummaryMode || currentQueueState.mode === 'summary'");
       expect(viewRaw).toContain('groupChat.modeAuditSynthesis');
       expect(viewRaw).toContain('groupChat.synthesizerRoleBadge');
+      expect(viewRaw).toMatch(/const handleDiscussAgain = useCallback\(/);
+      expect(viewRaw).toMatch(/const handleSummarizeRoundtable = useCallback\(/);
+      expect(viewRaw).toMatch(
+        /plusTrayItems[\s\S]*?\[t,\s*isStreaming,\s*handleDiscussAgain,\s*handleSummarizeRoundtable,\s*handleToggleDrawer\]/
+      );
     });
 
     it('GroupChatMessageItem renders passedBadge and prevents duplicate summary/synthesis closing badges', () => {

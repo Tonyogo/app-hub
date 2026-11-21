@@ -99,15 +99,18 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   );
   const [searchSessionQuery, setSearchSessionQuery] = useState('');
 
-  const handleToggleDrawer = (target: 'left' | 'right') => {
-    const next = resolveGroupChatDrawerToggle(
-      target,
-      { isLeftDrawerOpen, isRightDrawerOpen },
-      isMobileScreenOrDevice()
-    );
-    setIsLeftDrawerOpen(next.isLeftDrawerOpen);
-    setIsRightDrawerOpen(next.isRightDrawerOpen);
-  };
+  const handleToggleDrawer = useCallback(
+    (target: 'left' | 'right') => {
+      const next = resolveGroupChatDrawerToggle(
+        target,
+        { isLeftDrawerOpen, isRightDrawerOpen },
+        isMobileScreenOrDevice()
+      );
+      setIsLeftDrawerOpen(next.isLeftDrawerOpen);
+      setIsRightDrawerOpen(next.isRightDrawerOpen);
+    },
+    [isLeftDrawerOpen, isRightDrawerOpen]
+  );
 
   // Chat interaction state
   const [inputPrompt, setInputPrompt] = useState('');
@@ -224,8 +227,279 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     });
   }, []);
 
+  // Execute speaker turns sequentially through the queue state machine
+  const executeSpeakerQueue = useCallback(
+    async (
+      initialQueue: SpeakerQueueState,
+      sessionState: GroupChatSession,
+      isSummaryMode = false
+    ) => {
+      setIsStreaming(true);
+      setSpeakerQueueState(initialQueue);
+
+      let currentQueueState = { ...initialQueue };
+      let currentSession = { ...sessionState };
+
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+
+      let rafUpdateId: number | null = null;
+      const cancelStreamingRaf = () => {
+        if (
+          rafUpdateId !== null &&
+          typeof window !== 'undefined' &&
+          typeof window.cancelAnimationFrame === 'function'
+        ) {
+          window.cancelAnimationFrame(rafUpdateId);
+          rafUpdateId = null;
+        }
+      };
+      const scheduleStreamingAgentTurn = () => {
+        if (rafUpdateId !== null) return;
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          rafUpdateId = window.requestAnimationFrame(() => {
+            rafUpdateId = null;
+            setSessionInMemory(currentSession);
+          });
+        } else {
+          setSessionInMemory(currentSession);
+        }
+      };
+
+      try {
+        while (currentQueueState.queue.length > 0 && !abortController.signal.aborted) {
+          const currentAgentId = currentQueueState.queue[0];
+          const currentAgent = currentSession.members.find(
+            (m) => m.id === currentAgentId && m.enabled
+          );
+
+          if (!currentAgent) {
+            // If agent is invalid or disabled, skip
+            currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
+            setSpeakerQueueState(currentQueueState);
+            continue;
+          }
+
+          setSpeakingAgentId(currentAgent.id);
+
+          const turnPhase = resolveTurnPhase(currentQueueState, currentAgent.id);
+          const isFinalTurn =
+            currentQueueState.queue.length === 1 &&
+            currentQueueState.currentRound === currentQueueState.maxRounds;
+
+          // Build empty placeholder message for current speaker
+          const agentTurnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const initialTurn: GroupChatMessage = {
+            id: agentTurnId,
+            senderType: 'agent',
+            agentId: currentAgent.id,
+            senderName: currentAgent.name,
+            senderRole: currentAgent.roleTitle,
+            avatarColor: currentAgent.avatarColor,
+            model: currentAgent.model,
+            content: '',
+            thinking: '',
+            searchEnabled: Boolean(currentAgent.searchEnabled),
+            isSummary: isSummaryMode || currentQueueState.mode === 'summary',
+            phase: turnPhase,
+            timestamp: Date.now(),
+          };
+
+          currentSession = {
+            ...currentSession,
+            messages: [...currentSession.messages, initialTurn],
+          };
+          setSessionInMemory(currentSession);
+
+          // Prepare request
+          const reqSpec = buildGeminiGroupChatRequest(currentSession, currentAgent, {
+            adminKey,
+            isSummary: isSummaryMode || currentQueueState.mode === 'summary',
+            turnContext: {
+              phase: turnPhase,
+              currentRound: currentQueueState.currentRound,
+              maxRounds: currentQueueState.maxRounds,
+              isFinalTurn,
+            },
+          });
+
+          const startTime = Date.now();
+          let accumulatedText = '';
+          let accumulatedThinking = '';
+          let latestGroundingMetadata: GroundingMetadata | undefined;
+          let totalInputTokens: number | undefined;
+          let totalOutputTokens: number | undefined;
+          let sseBuffer = '';
+
+          try {
+            const res = await fetch(reqSpec.url, {
+              method: reqSpec.method,
+              headers: reqSpec.headers,
+              body: JSON.stringify(reqSpec.body),
+              signal: abortController.signal,
+            });
+
+            if (!res.ok) {
+              const errText = await res.text().catch(() => res.statusText);
+              throw new Error(`HTTP ${res.status}: ${errText}`);
+            }
+
+            if (!res.body) {
+              throw new Error('Response body is null');
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+
+            while (true) {
+              if (abortController.signal.aborted) break;
+              const { done, value } = await reader.read();
+              if (done || abortController.signal.aborted) break;
+
+              const chunk = decoder.decode(value, { stream: true });
+              sseBuffer += chunk;
+
+              const lines = sseBuffer.split(/\r?\n/);
+              sseBuffer = lines.pop() ?? '';
+
+              let updated = false;
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith(':')) continue;
+
+                const delta = extractSseDataDelta(trimmed, 'gemini');
+                if (delta.textDelta) {
+                  accumulatedText += delta.textDelta;
+                  updated = true;
+                }
+                if (delta.thinkingDelta) {
+                  accumulatedThinking += delta.thinkingDelta;
+                  updated = true;
+                }
+                if (delta.groundingMetadata) {
+                  latestGroundingMetadata = delta.groundingMetadata;
+                  updated = true;
+                }
+                if (delta.inputTokens !== undefined) {
+                  totalInputTokens = delta.inputTokens;
+                  updated = true;
+                }
+                if (delta.outputTokens !== undefined) {
+                  totalOutputTokens = delta.outputTokens;
+                  updated = true;
+                }
+              }
+
+              if (updated && !abortController.signal.aborted) {
+                currentSession = {
+                  ...currentSession,
+                  messages: currentSession.messages.map((m) =>
+                    m.id === agentTurnId
+                      ? {
+                          ...m,
+                          content: accumulatedText,
+                          thinking: accumulatedThinking || undefined,
+                          groundingMetadata: latestGroundingMetadata,
+                          inputTokens: totalInputTokens,
+                          outputTokens: totalOutputTokens,
+                          latencyMs: Date.now() - startTime,
+                        }
+                      : m
+                  ),
+                };
+                scheduleStreamingAgentTurn();
+              }
+            }
+
+            cancelStreamingRaf();
+
+            // Process remaining sseBuffer
+            if (sseBuffer.trim() && !abortController.signal.aborted) {
+              const delta = extractSseDataDelta(sseBuffer.trim(), 'gemini');
+              if (delta.textDelta) accumulatedText += delta.textDelta;
+              if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
+              if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
+              if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
+              if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
+            }
+
+            // Parse control directives from output
+            const parsed = parseAgentControlDirectives(
+              accumulatedText,
+              currentSession.members,
+              currentAgent.id
+            );
+
+            // Finalize agent turn
+            currentSession = {
+              ...currentSession,
+              messages: currentSession.messages.map((m) =>
+                m.id === agentTurnId
+                  ? {
+                      ...m,
+                      content: parsed.cleanContent,
+                      thinking: accumulatedThinking || undefined,
+                      groundingMetadata: latestGroundingMetadata,
+                      nextAgentMention: parsed.nextAgentName,
+                      reachedConsensus: parsed.reachedConsensus,
+                      passed: parsed.passed,
+                      phase: turnPhase,
+                      inputTokens: totalInputTokens,
+                      outputTokens: totalOutputTokens,
+                      latencyMs: Date.now() - startTime,
+                    }
+                  : m
+              ),
+            };
+            updateSession(currentSession);
+
+            // Advance queue state machine
+            currentQueueState = advanceSpeakerQueue(
+              currentQueueState,
+              currentSession.members,
+              parsed
+            );
+            setSpeakerQueueState(currentQueueState);
+          } catch (turnErr: unknown) {
+            cancelStreamingRaf();
+            if (abortController.signal.aborted) {
+              break;
+            }
+            const errorMessage = turnErr instanceof Error ? turnErr.message : String(turnErr);
+
+            currentSession = {
+              ...currentSession,
+              messages: currentSession.messages.map((m) =>
+                m.id === agentTurnId
+                  ? {
+                      ...m,
+                      content: `[${t('common.error', 'Error')}]: ${errorMessage}`,
+                      isError: true,
+                      latencyMs: Date.now() - startTime,
+                    }
+                  : m
+              ),
+            };
+            updateSession(currentSession);
+
+            // Advance queue on error
+            currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
+            setSpeakerQueueState(currentQueueState);
+          }
+        }
+      } finally {
+        cancelStreamingRaf();
+        setIsStreaming(false);
+        setSpeakingAgentId(null);
+        setSpeakerQueueState(null);
+        abortControllerRef.current = null;
+      }
+    },
+    [adminKey, setSessionInMemory, t, updateSession]
+  );
+
   // Quick Action: Another round of discussion
-  const handleDiscussAgain = () => {
+  const handleDiscussAgain = useCallback(() => {
     if (isStreaming) return;
     const initialQueue = createInitialSpeakerQueue(activeSession.members, {
       mode: 'discussion',
@@ -234,10 +508,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       synthesizerAgentId: activeSynthesizer?.id,
     });
     void executeSpeakerQueue(initialQueue, activeSession);
-  };
+  }, [activeSession, activeSynthesizer, executeSpeakerQueue, isStreaming]);
 
   // Quick Action: Summarize roundtable
-  const handleSummarizeRoundtable = () => {
+  const handleSummarizeRoundtable = useCallback(() => {
     if (isStreaming) return;
     const target = resolveSessionSynthesizer(activeSession);
     if (!target) return;
@@ -249,7 +523,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       synthesizerAgentId: target.id,
     });
     void executeSpeakerQueue(initialQueue, activeSession, true);
-  };
+  }, [activeSession, executeSpeakerQueue, isStreaming]);
 
   // Plus tray items for mobile quick actions
   const plusTrayItems: ChatPlusTrayItem[] = useMemo(
@@ -293,7 +567,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         },
       },
     ],
-    [t, isStreaming]
+    [t, isStreaming, handleDiscussAgain, handleSummarizeRoundtable, handleToggleDrawer]
   );
 
   // Switch session
@@ -374,274 +648,6 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     setSpeakerQueueState(null);
     if (activeSession) {
       updateSession(activeSession);
-    }
-  };
-
-  // Execute speaker turns sequentially through the queue state machine
-  const executeSpeakerQueue = async (
-    initialQueue: SpeakerQueueState,
-    sessionState: GroupChatSession,
-    isSummaryMode = false
-  ) => {
-    setIsStreaming(true);
-    setSpeakerQueueState(initialQueue);
-
-    let currentQueueState = { ...initialQueue };
-    let currentSession = { ...sessionState };
-
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
-    let rafUpdateId: number | null = null;
-    const cancelStreamingRaf = () => {
-      if (
-        rafUpdateId !== null &&
-        typeof window !== 'undefined' &&
-        typeof window.cancelAnimationFrame === 'function'
-      ) {
-        window.cancelAnimationFrame(rafUpdateId);
-        rafUpdateId = null;
-      }
-    };
-    const scheduleStreamingAgentTurn = () => {
-      if (rafUpdateId !== null) return;
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        rafUpdateId = window.requestAnimationFrame(() => {
-          rafUpdateId = null;
-          setSessionInMemory(currentSession);
-        });
-      } else {
-        setSessionInMemory(currentSession);
-      }
-    };
-
-    try {
-      while (currentQueueState.queue.length > 0 && !abortController.signal.aborted) {
-        const currentAgentId = currentQueueState.queue[0];
-        const currentAgent = currentSession.members.find(
-          (m) => m.id === currentAgentId && m.enabled
-        );
-
-        if (!currentAgent) {
-          // If agent is invalid or disabled, skip
-          currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
-          setSpeakerQueueState(currentQueueState);
-          continue;
-        }
-
-        setSpeakingAgentId(currentAgent.id);
-
-        const turnPhase = resolveTurnPhase(currentQueueState, currentAgent.id);
-        const isFinalTurn =
-          currentQueueState.queue.length === 1 &&
-          currentQueueState.currentRound === currentQueueState.maxRounds;
-
-        // Build empty placeholder message for current speaker
-        const agentTurnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const initialTurn: GroupChatMessage = {
-          id: agentTurnId,
-          senderType: 'agent',
-          agentId: currentAgent.id,
-          senderName: currentAgent.name,
-          senderRole: currentAgent.roleTitle,
-          avatarColor: currentAgent.avatarColor,
-          model: currentAgent.model,
-          content: '',
-          thinking: '',
-          searchEnabled: Boolean(currentAgent.searchEnabled),
-          isSummary: isSummaryMode || currentQueueState.mode === 'summary',
-          phase: turnPhase,
-          timestamp: Date.now(),
-        };
-
-        currentSession = {
-          ...currentSession,
-          messages: [...currentSession.messages, initialTurn],
-        };
-        setSessionInMemory(currentSession);
-
-        // Prepare request
-        const reqSpec = buildGeminiGroupChatRequest(currentSession, currentAgent, {
-          adminKey,
-          isSummary: isSummaryMode || currentQueueState.mode === 'summary',
-          turnContext: {
-            phase: turnPhase,
-            currentRound: currentQueueState.currentRound,
-            maxRounds: currentQueueState.maxRounds,
-            isFinalTurn,
-          },
-        });
-
-        const startTime = Date.now();
-        let accumulatedText = '';
-        let accumulatedThinking = '';
-        let latestGroundingMetadata: GroundingMetadata | undefined;
-        let totalInputTokens: number | undefined;
-        let totalOutputTokens: number | undefined;
-        let sseBuffer = '';
-
-        try {
-          const res = await fetch(reqSpec.url, {
-            method: reqSpec.method,
-            headers: reqSpec.headers,
-            body: JSON.stringify(reqSpec.body),
-            signal: abortController.signal,
-          });
-
-          if (!res.ok) {
-            const errText = await res.text().catch(() => res.statusText);
-            throw new Error(`HTTP ${res.status}: ${errText}`);
-          }
-
-          if (!res.body) {
-            throw new Error('Response body is null');
-          }
-
-          const reader = res.body.getReader();
-          const decoder = new TextDecoder();
-
-          while (true) {
-            if (abortController.signal.aborted) break;
-            const { done, value } = await reader.read();
-            if (done || abortController.signal.aborted) break;
-
-            const chunk = decoder.decode(value, { stream: true });
-            sseBuffer += chunk;
-
-            const lines = sseBuffer.split(/\r?\n/);
-            sseBuffer = lines.pop() ?? '';
-
-            let updated = false;
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed || trimmed.startsWith(':')) continue;
-
-              const delta = extractSseDataDelta(trimmed, 'gemini');
-              if (delta.textDelta) {
-                accumulatedText += delta.textDelta;
-                updated = true;
-              }
-              if (delta.thinkingDelta) {
-                accumulatedThinking += delta.thinkingDelta;
-                updated = true;
-              }
-              if (delta.groundingMetadata) {
-                latestGroundingMetadata = delta.groundingMetadata;
-                updated = true;
-              }
-              if (delta.inputTokens !== undefined) {
-                totalInputTokens = delta.inputTokens;
-                updated = true;
-              }
-              if (delta.outputTokens !== undefined) {
-                totalOutputTokens = delta.outputTokens;
-                updated = true;
-              }
-            }
-
-            if (updated && !abortController.signal.aborted) {
-              currentSession = {
-                ...currentSession,
-                messages: currentSession.messages.map((m) =>
-                  m.id === agentTurnId
-                    ? {
-                        ...m,
-                        content: accumulatedText,
-                        thinking: accumulatedThinking || undefined,
-                        groundingMetadata: latestGroundingMetadata,
-                        inputTokens: totalInputTokens,
-                        outputTokens: totalOutputTokens,
-                        latencyMs: Date.now() - startTime,
-                      }
-                    : m
-                ),
-              };
-              scheduleStreamingAgentTurn();
-            }
-          }
-
-          cancelStreamingRaf();
-
-          // Process remaining sseBuffer
-          if (sseBuffer.trim() && !abortController.signal.aborted) {
-            const delta = extractSseDataDelta(sseBuffer.trim(), 'gemini');
-            if (delta.textDelta) accumulatedText += delta.textDelta;
-            if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
-            if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
-            if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
-            if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
-          }
-
-          // Parse control directives from output
-          const parsed = parseAgentControlDirectives(
-            accumulatedText,
-            currentSession.members,
-            currentAgent.id
-          );
-
-          // Finalize agent turn
-          currentSession = {
-            ...currentSession,
-            messages: currentSession.messages.map((m) =>
-              m.id === agentTurnId
-                ? {
-                    ...m,
-                    content: parsed.cleanContent,
-                    thinking: accumulatedThinking || undefined,
-                    groundingMetadata: latestGroundingMetadata,
-                    nextAgentMention: parsed.nextAgentName,
-                    reachedConsensus: parsed.reachedConsensus,
-                    passed: parsed.passed,
-                    phase: turnPhase,
-                    inputTokens: totalInputTokens,
-                    outputTokens: totalOutputTokens,
-                    latencyMs: Date.now() - startTime,
-                  }
-                : m
-            ),
-          };
-          updateSession(currentSession);
-
-          // Advance queue state machine
-          currentQueueState = advanceSpeakerQueue(
-            currentQueueState,
-            currentSession.members,
-            parsed
-          );
-          setSpeakerQueueState(currentQueueState);
-        } catch (turnErr: unknown) {
-          cancelStreamingRaf();
-          if (abortController.signal.aborted) {
-            break;
-          }
-          const errorMessage = turnErr instanceof Error ? turnErr.message : String(turnErr);
-
-          currentSession = {
-            ...currentSession,
-            messages: currentSession.messages.map((m) =>
-              m.id === agentTurnId
-                ? {
-                    ...m,
-                    content: `[${t('common.error', 'Error')}]: ${errorMessage}`,
-                    isError: true,
-                    latencyMs: Date.now() - startTime,
-                  }
-                : m
-            ),
-          };
-          updateSession(currentSession);
-
-          // Advance queue on error
-          currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
-          setSpeakerQueueState(currentQueueState);
-        }
-      }
-    } finally {
-      cancelStreamingRaf();
-      setIsStreaming(false);
-      setSpeakingAgentId(null);
-      setSpeakerQueueState(null);
-      abortControllerRef.current = null;
     }
   };
 

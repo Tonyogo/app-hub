@@ -15,6 +15,9 @@ import {
   upsertGroupChatSession,
   resolveSessionSynthesizer,
   resolveTurnPhase,
+  resolveAuditExecutionPlan,
+  groupMessagesForDisplay,
+  extractAuditPreviewLine,
   type GroupAgentMember,
   type GroupChatMessage,
   type GroupChatSession,
@@ -282,21 +285,29 @@ describe('agentGroupChatHelper', () => {
       expect(devReq.body.systemInstruction?.parts[0].text).toContain('你是「全栈开发」');
       expect(devReq.body.systemInstruction?.parts[0].text).toContain('重构网关架构设计');
 
-      // For agent_dev: m1 (user), m2 (pm), m3 (arch) are all non-self, so they must be merged into 1 user turn!
+      // For agent_dev: m1 (user), m2 (pm), m3 (arch) are all non-self, merged into 1 user turn with 3 separate XML parts
       expect(devReq.body.contents).toHaveLength(1);
       expect(devReq.body.contents[0].role).toBe('user');
+      expect(devReq.body.contents[0].parts).toHaveLength(3);
+      expect(devReq.body.contents[0].parts[0].text).toContain('<host_request>');
       expect(devReq.body.contents[0].parts[0].text).toContain(
-        '[主持人/用户]: 大家讨论一下新版边缘网关的技术选型。'
+        '大家讨论一下新版边缘网关的技术选型。'
       );
-      expect(devReq.body.contents[0].parts[0].text).toContain(
-        '[产品经理 (需求与体验设计)]: 我认为第一优先级是响应速度和用户无感加载。'
+      expect(devReq.body.contents[0].parts[1].text).toContain(
+        '<peer_report speaker="产品经理" role="需求与体验设计" status="ok">'
       );
-      expect(devReq.body.contents[0].parts[0].text).toContain(
-        '[首席架构师 (系统高可用架构)]: 我们应该考虑 Cloudflare Workers 的 V8 isolate 资源隔离。'
+      expect(devReq.body.contents[0].parts[1].text).toContain(
+        '我认为第一优先级是响应速度和用户无感加载。'
+      );
+      expect(devReq.body.contents[0].parts[2].text).toContain(
+        '<peer_report speaker="首席架构师" role="系统高可用架构" status="ok">'
+      );
+      expect(devReq.body.contents[0].parts[2].text).toContain(
+        '我们应该考虑 Cloudflare Workers 的 V8 isolate 资源隔离。'
       );
     });
 
-    it('merges adjacent user turns and adjacent model turns to enforce strict alternation', () => {
+    it('merges adjacent user turns and adjacent model turns using separate parts[] to enforce strict alternation', () => {
       const session: GroupChatSession = {
         id: 'session_2',
         title: '测试交替',
@@ -350,19 +361,25 @@ describe('agentGroupChatHelper', () => {
       };
 
       // Perspective for agent_arch:
-      // m1 (user) -> role: user
-      // m2 (arch) + m3 (arch) -> adjacent self -> merged into 1 role: model
-      // m4 (user) + m5 (pm) -> adjacent non-self -> merged into 1 role: user
+      // m1 (user) -> role: user (1 part)
+      // m2 (arch) + m3 (arch) -> adjacent self -> merged into 1 role: model (2 parts)
+      // m4 (user) + m5 (pm) -> adjacent non-self -> merged into 1 role: user (2 parts)
       const archReq = buildGeminiGroupChatRequest(session, mockMembers[1]);
       expect(archReq.body.contents).toHaveLength(3);
       expect(archReq.body.contents[0].role).toBe('user');
+      expect(archReq.body.contents[0].parts[0].text).toContain('<host_request>');
       expect(archReq.body.contents[1].role).toBe('model');
-      expect(archReq.body.contents[1].parts[0].text).toBe(
-        '我的观点A。\n\n我的观点B（紧接着补充）。'
-      );
+      expect(archReq.body.contents[1].parts).toHaveLength(2);
+      expect(archReq.body.contents[1].parts[0].text).toBe('我的观点A。');
+      expect(archReq.body.contents[1].parts[1].text).toBe('我的观点B（紧接着补充）。');
       expect(archReq.body.contents[2].role).toBe('user');
-      expect(archReq.body.contents[2].parts[0].text).toContain('[主持人/用户]: 第二个问题。');
-      expect(archReq.body.contents[2].parts[0].text).toContain('[产品经理]: 产品视角。');
+      expect(archReq.body.contents[2].parts).toHaveLength(2);
+      expect(archReq.body.contents[2].parts[0].text).toContain('<host_request>');
+      expect(archReq.body.contents[2].parts[0].text).toContain('第二个问题。');
+      expect(archReq.body.contents[2].parts[1].text).toContain(
+        '<peer_report speaker="产品经理" status="ok">'
+      );
+      expect(archReq.body.contents[2].parts[1].text).toContain('产品视角。');
     });
 
     it('appends a synthetic user prompt when history ends with model or is empty', () => {
@@ -559,6 +576,181 @@ describe('agentGroupChatHelper', () => {
       expect(techSys).toContain('实时联网搜索');
       expect(techSys).toContain('未检索到公开异常');
       expect(techSys).not.toContain('最新财报数据');
+    });
+
+    it('escapes XML attributes, wraps <final_verdict> and failed batch reports, and always appends <turn_directive> when turnContext is provided', () => {
+      const session: GroupChatSession = {
+        id: 'session_xml_escape',
+        title: 'XML 转义与失败传递',
+        templateId: 'stock_risk',
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'agent_arch',
+        topic: '风险排查',
+        maxAutoRounds: 1,
+        maxTokens: 4096,
+        members: mockMembers,
+        messages: [
+          {
+            id: 'u1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '排查 A 公司',
+            timestamp: 1000,
+          },
+          {
+            id: 'a1',
+            senderType: 'agent',
+            agentId: 'custom_1',
+            senderName: 'A&B "Lead"',
+            senderRole: 'Risk <1>',
+            batchId: 'batch_1',
+            content: '发现关联交易异常。',
+            timestamp: 2000,
+          },
+          {
+            id: 'a2',
+            senderType: 'agent',
+            agentId: 'custom_2',
+            senderName: '债务风控',
+            senderRole: '流动性',
+            batchId: 'batch_1',
+            isError: true,
+            content: '[Error]: HTTP 429 Too Many Requests',
+            timestamp: 2100,
+          },
+          {
+            id: 'a3',
+            senderType: 'agent',
+            agentId: 'non_batch_err',
+            senderName: '普通错误',
+            isError: true,
+            content: '[Error]: ignored non-batch error',
+            timestamp: 2200,
+          },
+          {
+            id: 'v1',
+            senderType: 'agent',
+            agentId: 'agent_pm',
+            senderName: '总评官',
+            senderRole: '综合裁判',
+            phase: 'synthesis',
+            content: '第一轮综合结论：中危。',
+            timestamp: 2500,
+          },
+        ],
+        createdAt: 1000,
+        updatedAt: 2500,
+      };
+
+      const req = buildGeminiGroupChatRequest(session, mockMembers[1], {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+
+      expect(req.body.contents).toHaveLength(1);
+      expect(req.body.contents[0].role).toBe('user');
+      const parts = req.body.contents[0].parts.map((p) => p.text);
+      expect(parts).toHaveLength(5); // host_request + escaped peer_report(ok) + peer_report(failed) + final_verdict + turn_directive
+      expect(parts[1]).toContain('speaker="A&amp;B &quot;Lead&quot;"');
+      expect(parts[1]).toContain('role="Risk &lt;1&gt;"');
+      expect(parts[1]).toContain('status="ok"');
+      expect(parts[2]).toContain('speaker="债务风控"');
+      expect(parts[2]).toContain('status="failed"');
+      expect(parts[2]).toContain('HTTP 429');
+      expect(parts.join('\n')).not.toContain('ignored non-batch error');
+      expect(parts[3]).toContain('<final_verdict speaker="总评官" role="综合裁判">');
+      expect(parts[4]).toMatch(/^<turn_directive phase="synthesis" round="1\/1"/);
+    });
+
+    it('enforces physical blind isolation via blindBatchId across multi-turn follow-up while exposing batch reports to Reduce synthesizer', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const [forensic, shortSeller, debtOfficer, compliance] = riskSession.members;
+
+      const multiTurnSession: GroupChatSession = {
+        ...riskSession,
+        messages: [
+          {
+            id: 'u1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '排查标的 A',
+            timestamp: 1000,
+          },
+          {
+            id: 'b1_f',
+            senderType: 'agent',
+            agentId: forensic.id,
+            senderName: forensic.name,
+            senderRole: forensic.roleTitle,
+            batchId: 'batch_1',
+            content: '第一批财务报告',
+            timestamp: 1100,
+          },
+          {
+            id: 'b1_v',
+            senderType: 'agent',
+            agentId: compliance.id,
+            senderName: compliance.name,
+            senderRole: compliance.roleTitle,
+            phase: 'synthesis',
+            content: '第一批终审收口',
+            timestamp: 1200,
+          },
+          {
+            id: 'u2',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '再对比竞品 B 的风险',
+            timestamp: 2000,
+          },
+          {
+            id: 'b2_f',
+            senderType: 'agent',
+            agentId: forensic.id,
+            senderName: forensic.name,
+            senderRole: forensic.roleTitle,
+            batchId: 'batch_2',
+            content: '第二批财务盲审：应收账款激增。',
+            timestamp: 2100,
+          },
+          {
+            id: 'b2_d',
+            senderType: 'agent',
+            agentId: debtOfficer.id,
+            senderName: debtOfficer.name,
+            senderRole: debtOfficer.roleTitle,
+            batchId: 'batch_2',
+            isError: true,
+            content: '[Error]: HTTP 503 Timeout',
+            timestamp: 2150,
+          },
+        ],
+      };
+
+      // Map specialist (shortSeller) with blindBatchId='batch_2': must NOT see batch_2 siblings, MUST keep batch_1 + final_verdict + u2
+      const mapReq = buildGeminiGroupChatRequest(multiTurnSession, shortSeller, {
+        blindBatchId: 'batch_2',
+        turnContext: { phase: 'audit', currentRound: 1, maxRounds: 1, isFinalTurn: false },
+      });
+      const mapCombined = mapReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(mapCombined).toContain('第一批财务报告');
+      expect(mapCombined).toContain('<final_verdict');
+      expect(mapCombined).toContain('再对比竞品 B 的风险');
+      expect(mapCombined).not.toContain('第二批财务盲审：应收账款激增。');
+      expect(mapCombined).not.toContain('HTTP 503 Timeout');
+      expect(mapCombined).toContain('blind="true"');
+
+      // Reduce synthesizer (compliance) without blindBatchId: receives batch_2 ok + failed reports
+      const reduceReq = buildGeminiGroupChatRequest(multiTurnSession, compliance, {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const reduceCombined = reduceReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(reduceCombined).toContain('第二批财务盲审：应收账款激增。');
+      expect(reduceCombined).toContain('status="failed"');
+      expect(reduceCombined).toContain('HTTP 503 Timeout');
     });
   });
 
@@ -1006,6 +1198,131 @@ describe('agentGroupChatHelper', () => {
       state = advanceSpeakerQueue(state, riskSession.members, {});
       expect(state.queue).toEqual([]);
       expect(state.spokenCount).toBe(16);
+    });
+  });
+
+  describe('Map-Reduce Execution Plan, Batch Display Grouping & Preview Helpers', () => {
+    it('resolves parallel_map_reduce for audit_synthesis templates and sequential for debate/@mention/follow-up/singleton', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      expect(
+        resolveAuditExecutionPlan(riskSession, { mode: 'discussion', userText: '排查贵州茅台' })
+      ).toEqual({
+        kind: 'parallel_map_reduce',
+        parallelAgentIds: ['forensic_accountant', 'short_seller', 'debt_risk_officer'],
+        synthesizerAgentId: 'compliance_intel',
+        followUpRounds: 0,
+      });
+
+      const risk3Rounds = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 3 });
+      expect(
+        resolveAuditExecutionPlan(risk3Rounds, { mode: 'discussion', userText: '深挖风险' })
+      ).toEqual({
+        kind: 'parallel_map_reduce',
+        parallelAgentIds: ['forensic_accountant', 'short_seller', 'debt_risk_officer'],
+        synthesizerAgentId: 'compliance_intel',
+        followUpRounds: 2,
+      });
+
+      const techSession = createGroupChatSessionFromTemplate('tech_review');
+      expect(
+        resolveAuditExecutionPlan(techSession, { mode: 'discussion', userText: '评审网关架构' })
+      ).toEqual({
+        kind: 'parallel_map_reduce',
+        parallelAgentIds: ['pm', 'dev', 'qa'],
+        synthesizerAgentId: 'arch',
+        followUpRounds: 0,
+      });
+
+      // Sequential fallbacks
+      const debateSession = createGroupChatSessionFromTemplate('debate');
+      expect(
+        resolveAuditExecutionPlan(debateSession, { mode: 'discussion', userText: '开始辩论' })
+      ).toEqual({ kind: 'sequential' });
+
+      expect(
+        resolveAuditExecutionPlan(riskSession, {
+          mode: 'discussion',
+          userText: '请 @财务取证侦探 重点看一下存货',
+        })
+      ).toEqual({ kind: 'sequential' });
+
+      expect(
+        resolveAuditExecutionPlan(riskSession, { mode: 'discussion', isFollowUpRound: true })
+      ).toEqual({ kind: 'sequential' });
+
+      expect(resolveAuditExecutionPlan(riskSession, { mode: 'summary' })).toEqual({
+        kind: 'sequential',
+      });
+
+      // Only 1 non-synthesizer enabled -> sequential
+      const minimalRisk: GroupChatSession = {
+        ...riskSession,
+        members: riskSession.members.map((m) =>
+          m.id === 'short_seller' || m.id === 'debt_risk_officer' ? { ...m, enabled: false } : m
+        ),
+      };
+      expect(
+        resolveAuditExecutionPlan(minimalRisk, { mode: 'discussion', userText: '排查标的' })
+      ).toEqual({ kind: 'sequential' });
+    });
+
+    it('groups consecutive parallel_batch messages and degrades 1-item batch to single', () => {
+      const makeMsg = (overrides: Partial<GroupChatMessage>): GroupChatMessage => ({
+        id: 'm',
+        senderType: 'agent',
+        senderName: '专家',
+        content: '内容',
+        timestamp: 1,
+        ...overrides,
+      });
+
+      const messages: GroupChatMessage[] = [
+        makeMsg({ id: 'u1', senderType: 'user', senderName: '主持人' }),
+        makeMsg({ id: 'a1', agentId: 'f', batchId: 'b1' }),
+        makeMsg({ id: 'a2', agentId: 's', batchId: 'b1' }),
+        makeMsg({ id: 'a3', agentId: 'd', batchId: 'b1' }),
+        makeMsg({ id: 'v1', agentId: 'c', phase: 'synthesis' }),
+        makeMsg({ id: 'u2', senderType: 'user', senderName: '主持人' }),
+        makeMsg({ id: 's1', agentId: 'f', batchId: 'b2_singleton' }),
+      ];
+
+      const grouped = groupMessagesForDisplay(messages);
+      expect(grouped).toHaveLength(5);
+      expect(grouped[0]).toMatchObject({ kind: 'single', index: 0 });
+      expect(grouped[1]).toMatchObject({
+        kind: 'parallel_batch',
+        batchId: 'b1',
+        startIndex: 1,
+      });
+      if (grouped[1].kind === 'parallel_batch') {
+        expect(grouped[1].messages.map((m) => m.id)).toEqual(['a1', 'a2', 'a3']);
+      }
+      expect(grouped[2]).toMatchObject({ kind: 'single', index: 4 });
+      expect(grouped[3]).toMatchObject({ kind: 'single', index: 5 });
+      expect(grouped[4]).toMatchObject({ kind: 'single', index: 6 }); // singleton batch degrades to single
+    });
+
+    it('extracts concise audit preview line from bold headings, bullet markers, plain text, or thinking fallback', () => {
+      expect(
+        extractAuditPreviewLine(
+          '**【应收账款异动】** 2025年三季报应收占营收升至 42%。\n**【存货减值】** 库龄超 1 年占比上升。'
+        )
+      ).toBe('存货减值');
+
+      expect(extractAuditPreviewLine('**毛利率背离同行**\n同行均值 28%，该公司 45%。')).toBe(
+        '毛利率背离同行'
+      );
+
+      const longLine =
+        '这是一个超过六十个字符的纯文本风险分析段落开篇内容用来测试截断边界是否准确无误';
+      const plainPreview = extractAuditPreviewLine(longLine);
+      expect(plainPreview.length).toBeLessThanOrEqual(63);
+      expect(plainPreview).toContain('这是一个超过六十个字符');
+
+      expect(extractAuditPreviewLine('', '**检索三季报应收科目**\n正在分析...')).toBe(
+        '检索三季报应收科目'
+      );
+      expect(extractAuditPreviewLine('', '')).toBe('');
     });
   });
 

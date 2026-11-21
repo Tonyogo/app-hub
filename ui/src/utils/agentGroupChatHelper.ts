@@ -1,4 +1,8 @@
-import { PLAYGROUND_DEFAULT_MODELS, type GroundingMetadata } from './playgroundChatHelper';
+import {
+  PLAYGROUND_DEFAULT_MODELS,
+  extractLatestThoughtHeading,
+  type GroundingMetadata,
+} from './playgroundChatHelper';
 
 export { PLAYGROUND_DEFAULT_MODELS };
 
@@ -37,6 +41,7 @@ export interface GroupChatMessage {
   isSummary?: boolean;
   phase?: SpeakerTurnPhase;
   passed?: boolean;
+  batchId?: string;
   latencyMs?: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -648,6 +653,14 @@ export function parseAgentControlDirectives(
   };
 }
 
+function escapeXmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function buildGeminiGroupChatRequest(
   session: GroupChatSession,
   currentAgent: GroupAgentMember,
@@ -656,6 +669,7 @@ export function buildGeminiGroupChatRequest(
     customApiKey?: string;
     isSummary?: boolean;
     turnContext?: GroupChatTurnContext;
+    blindBatchId?: string;
   }
 ): GeminiGroupChatRequestSpec {
   const model = currentAgent.model.trim() || 'gemini-flash-latest';
@@ -686,6 +700,7 @@ export function buildGeminiGroupChatRequest(
     ? 'synthesis'
     : (options?.turnContext?.phase ?? 'audit');
   const currentRound = options?.turnContext?.currentRound ?? 1;
+  const maxRounds = options?.turnContext?.maxRounds ?? 1;
   const needsCounterEvidenceCheck = ['stock_risk', 'stock_analysis', 'legal_counsel'].includes(
     session.templateId
   );
@@ -728,30 +743,61 @@ export function buildGeminiGroupChatRequest(
     .filter(Boolean)
     .join('\n\n');
 
-  // Map messages to Gemini contents (perspective mapping)
-  const validMessages = session.messages.filter(
-    (msg) => !msg.isError && typeof msg.content === 'string' && msg.content.trim().length > 0
-  );
+  // Filter messages with physical blind-audit batch exclusion & failed-batch visibility for synthesizer
+  const validMessages = session.messages.filter((msg) => {
+    if (options?.blindBatchId && msg.batchId === options.blindBatchId) {
+      return false;
+    }
+    if (msg.isError) {
+      return (
+        msg.senderType === 'agent' && Boolean(msg.batchId) && msg.batchId !== options?.blindBatchId
+      );
+    }
+    return typeof msg.content === 'string' && msg.content.trim().length > 0;
+  });
 
   const rawTurns: Array<{ role: 'user' | 'model'; text: string }> = [];
 
   for (const msg of validMessages) {
-    if (msg.senderType === 'agent' && msg.agentId === currentAgent.id) {
+    if (msg.senderType === 'agent' && msg.agentId === currentAgent.id && !msg.isError) {
       rawTurns.push({ role: 'model', text: msg.content.trim() });
     } else if (msg.senderType === 'user') {
-      rawTurns.push({ role: 'user', text: `[主持人/用户]: ${msg.content.trim()}` });
+      rawTurns.push({
+        role: 'user',
+        text: `<host_request>\n${msg.content.trim()}\n</host_request>`,
+      });
     } else {
-      const roleStr = msg.senderRole ? ` (${msg.senderRole})` : '';
-      rawTurns.push({ role: 'user', text: `[${msg.senderName}${roleStr}]: ${msg.content.trim()}` });
+      const escapedSpeaker = escapeXmlAttr(msg.senderName || '专家');
+      const roleAttr = msg.senderRole ? ` role="${escapeXmlAttr(msg.senderRole)}"` : '';
+      if (msg.isError) {
+        const errBrief = (msg.content || '请求失败')
+          .replace(/^\[[^\]]+\]:\s*/, '')
+          .trim()
+          .slice(0, 160);
+        rawTurns.push({
+          role: 'user',
+          text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="failed">\n该专家本次检索/生成失败（${errBrief}），此维度数据缺失，请在终审结论中明确提示该维度未完成核验，严禁假设无风险。\n</peer_report>`,
+        });
+      } else if (msg.phase === 'synthesis' || msg.isSummary) {
+        rawTurns.push({
+          role: 'user',
+          text: `<final_verdict speaker="${escapedSpeaker}"${roleAttr}>\n${msg.content.trim()}\n</final_verdict>`,
+        });
+      } else {
+        rawTurns.push({
+          role: 'user',
+          text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="ok">\n${msg.content.trim()}\n</peer_report>`,
+        });
+      }
     }
   }
 
-  // Merge adjacent identical roles to enforce strict alternation
+  // Merge adjacent identical roles using separate Gemini parts[] entries
   const mergedContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
 
   for (const turn of rawTurns) {
     if (mergedContents.length > 0 && mergedContents[mergedContents.length - 1].role === turn.role) {
-      mergedContents[mergedContents.length - 1].parts[0].text += `\n\n${turn.text}`;
+      mergedContents[mergedContents.length - 1].parts.push({ text: turn.text });
     } else {
       mergedContents.push({
         role: turn.role,
@@ -760,39 +806,48 @@ export function buildGeminiGroupChatRequest(
     }
   }
 
-  // Ensure contents ends with 'user' role
-  if (mergedContents.length === 0) {
-    let initialPrompt: string;
-    if (options?.isSummary) {
-      initialPrompt = '[系统控场]: 请开始对本场圆桌讨论进行总结。';
-    } else if (options?.turnContext?.phase === 'synthesis') {
-      initialPrompt =
-        '[系统控场]: 请在 500~800 字内输出结构化终审收口结论、反证校准与 3 条行动清单。';
-    } else if (options?.turnContext?.phase === 'audit') {
-      initialPrompt =
-        '[系统控场]: 请严格围绕你的专属职责输出 250~400 字结构化要点（3~5 条），第一句直奔核心结论。';
+  // Append guaranteed trailing <turn_directive> when turnContext is provided, or preserve legacy fallback
+  if (options?.turnContext) {
+    let directiveBody: string;
+    if (options.isSummary) {
+      directiveBody = '请综合各方已披露的独立报告与核验结果，在 500~800 字内完成总结圆桌纪要。';
+    } else if (resolvedPhase === 'synthesis') {
+      directiveBody =
+        '请综合以上各维度独立报告（含任何 status="failed" 缺口声明），在 500~800 字内完成终审收口定级、反证核查与 3 条可执行清单，切勿逐条复述前文。';
+    } else if (resolvedPhase === 'rebuttal') {
+      directiveBody = `当前为第 ${currentRound} 轮交叉质证（150~300 字）。请仅提出前序遗漏的新证据或具体反驳，严禁复述第 1 轮内容；若无新增请简短表态并在末行输出 [PASS]。`;
+    } else if (options.blindBatchId) {
+      directiveBody =
+        '当前为独立盲审阶段（仅你能看到自己的分析进程）。请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），第一句直奔结论，严禁越界或寒暄。';
     } else {
-      initialPrompt = '[系统控场]: 请开始发表你的观点。';
+      directiveBody =
+        '请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），第一句直奔结论，严禁复述前序成员已提及内容。';
     }
+
+    const directiveText = `<turn_directive phase="${resolvedPhase}" round="${currentRound}/${maxRounds}" blind="${Boolean(
+      options.blindBatchId
+    )}">\n${directiveBody}\n</turn_directive>`;
+
+    if (mergedContents.length > 0 && mergedContents[mergedContents.length - 1].role === 'user') {
+      mergedContents[mergedContents.length - 1].parts.push({ text: directiveText });
+    } else {
+      mergedContents.push({
+        role: 'user',
+        parts: [{ text: directiveText }],
+      });
+    }
+  } else if (mergedContents.length === 0) {
+    const initialPrompt = options?.isSummary
+      ? '[系统控场]: 请开始对本场圆桌讨论进行总结。'
+      : '[系统控场]: 请开始发表你的观点。';
     mergedContents.push({
       role: 'user',
       parts: [{ text: initialPrompt }],
     });
   } else if (mergedContents[mergedContents.length - 1].role === 'model') {
-    let followupPrompt: string;
-    if (options?.isSummary) {
-      followupPrompt = '[系统控场]: 请基于以上讨论总结圆桌纪要。';
-    } else if (options?.turnContext?.phase === 'synthesis') {
-      followupPrompt =
-        '[系统控场]: 请综合各方已披露证据，在 500~800 字内完成终审收口定级、反证核查与行动清单，切勿逐条复述前文。';
-    } else if (options?.turnContext?.phase === 'rebuttal') {
-      followupPrompt = `[系统控场]: 当前为第 ${currentRound} 轮交叉质证（150~300 字）。请仅提出前序遗漏的新证据或具体反驳，严禁复述第 1 轮内容；若无新增请简短表态并在末行输出 [PASS]。`;
-    } else if (options?.turnContext?.phase === 'audit') {
-      followupPrompt =
-        '[系统控场]: 请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），严禁复述前序成员已提及内容。';
-    } else {
-      followupPrompt = '[系统控场]: 请基于以上讨论继续发表你的观点。';
-    }
+    const followupPrompt = options?.isSummary
+      ? '[系统控场]: 请基于以上讨论总结圆桌纪要。'
+      : '[系统控场]: 请基于以上讨论继续发表你的观点。';
     mergedContents.push({
       role: 'user',
       parts: [{ text: followupPrompt }],
@@ -1282,4 +1337,162 @@ export function upsertGroupChatSession(
   }
 
   return list;
+}
+
+export type AuditExecutionPlan =
+  | {
+      kind: 'parallel_map_reduce';
+      parallelAgentIds: string[];
+      synthesizerAgentId: string;
+      followUpRounds: number;
+    }
+  | { kind: 'sequential' };
+
+export function resolveAuditExecutionPlan(
+  session: Pick<
+    GroupChatSession,
+    'members' | 'templateId' | 'orchestrationMode' | 'synthesizerAgentId' | 'maxAutoRounds'
+  >,
+  options?: {
+    mode?: 'discussion' | 'single' | 'summary';
+    userText?: string;
+    isFollowUpRound?: boolean;
+  }
+): AuditExecutionPlan {
+  const mode = options?.mode ?? 'discussion';
+  if (mode !== 'discussion' || options?.isFollowUpRound) {
+    return { kind: 'sequential' };
+  }
+
+  const matchedTemplate = PRESET_GROUP_TEMPLATES.find((t) => t.id === session.templateId);
+  const orchestrationMode: GroupOrchestrationMode =
+    session.orchestrationMode ?? matchedTemplate?.orchestrationMode ?? 'phased_debate';
+  if (orchestrationMode !== 'audit_synthesis') {
+    return { kind: 'sequential' };
+  }
+
+  const enabledMembers = session.members.filter((m) => m.enabled);
+  const mentions = extractMentionedAgentIds(options?.userText || '', enabledMembers);
+  if (mentions.length > 0) {
+    return { kind: 'sequential' };
+  }
+
+  const synthesizer = resolveSessionSynthesizer(session);
+  if (!synthesizer) {
+    return { kind: 'sequential' };
+  }
+
+  const parallelAgentIds = enabledMembers.filter((m) => m.id !== synthesizer.id).map((m) => m.id);
+  if (parallelAgentIds.length < 2) {
+    return { kind: 'sequential' };
+  }
+
+  const maxRounds = Math.max(1, Math.min(4, session.maxAutoRounds ?? 1));
+  return {
+    kind: 'parallel_map_reduce',
+    parallelAgentIds,
+    synthesizerAgentId: synthesizer.id,
+    followUpRounds: Math.max(0, maxRounds - 1),
+  };
+}
+
+export type GroupedDisplayItem =
+  | { kind: 'single'; message: GroupChatMessage; index: number }
+  | {
+      kind: 'parallel_batch';
+      batchId: string;
+      messages: GroupChatMessage[];
+      startIndex: number;
+    };
+
+export function groupMessagesForDisplay(
+  messages: ReadonlyArray<GroupChatMessage>
+): GroupedDisplayItem[] {
+  const result: GroupedDisplayItem[] = [];
+  let i = 0;
+
+  while (i < messages.length) {
+    const current = messages[i];
+    if (current.senderType === 'agent' && current.batchId) {
+      const batchId = current.batchId;
+      const startIndex = i;
+      const group: GroupChatMessage[] = [current];
+      let j = i + 1;
+      while (
+        j < messages.length &&
+        messages[j].senderType === 'agent' &&
+        messages[j].batchId === batchId
+      ) {
+        group.push(messages[j]);
+        j++;
+      }
+
+      if (group.length >= 2) {
+        result.push({
+          kind: 'parallel_batch',
+          batchId,
+          messages: group,
+          startIndex,
+        });
+      } else {
+        result.push({ kind: 'single', message: current, index: i });
+      }
+      i = j;
+    } else {
+      result.push({ kind: 'single', message: current, index: i });
+      i++;
+    }
+  }
+
+  return result;
+}
+
+export function extractAuditPreviewLine(content: string, thinking?: string): string {
+  if (content && content.trim()) {
+    const lines = content.split(/\r?\n/);
+    let latestHeading = '';
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const bracketBoldMatch = trimmed.match(/^(?:[-*+]\s+|\d+\.\s+)?\*\*【([^】]+)】\*\*/);
+      if (bracketBoldMatch && bracketBoldMatch[1]) {
+        latestHeading = bracketBoldMatch[1].trim();
+        continue;
+      }
+
+      const boldLineMatch = trimmed.match(/^(?:[-*+]\s+|\d+\.\s+|#+\s+)?\*\*([^*\n]{2,40})\*\*/);
+      if (boldLineMatch && boldLineMatch[1]) {
+        latestHeading = boldLineMatch[1].replace(/^【|】$/g, '').trim();
+        continue;
+      }
+
+      const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+      if (headingMatch && headingMatch[1]) {
+        latestHeading = headingMatch[1].replace(/\*\*/g, '').trim();
+      }
+    }
+
+    if (latestHeading) {
+      return latestHeading.length > 60 ? `${latestHeading.slice(0, 60)}...` : latestHeading;
+    }
+
+    for (const rawLine of lines) {
+      const cleaned = rawLine
+        .trim()
+        .replace(/^(?:[-*+]\s+|\d+\.\s+|#+\s+|>\s+)/, '')
+        .replace(/\*\*/g, '')
+        .trim();
+      if (cleaned) {
+        return cleaned.length > 60 ? `${cleaned.slice(0, 60)}...` : cleaned;
+      }
+    }
+  }
+
+  if (thinking && thinking.trim()) {
+    return extractLatestThoughtHeading(thinking);
+  }
+
+  return '';
 }

@@ -6,6 +6,7 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
   Copy,
   Check,
   Trash2,
@@ -77,100 +78,12 @@ import {
 import MarkdownContent from './chat/MarkdownContent';
 import ThinkingBlock from './chat/ThinkingBlock';
 import CustomSelect from './CustomSelect';
-
-interface GroundingSourcesBlockProps {
-  metadata: GroundingMetadata;
-}
-
-const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ metadata }) => {
-  const [expanded, setExpanded] = useState<boolean>(false);
-  const { t } = useTranslation();
-  const chunks = metadata.groundingChunks || [];
-  const queries = metadata.webSearchQueries || [];
-  const count = chunks.length || queries.length;
-
-  if (count === 0) return null;
-
-  return (
-    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/60 text-xs overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer select-none"
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Search className="w-3 h-3 text-blue-500 shrink-0" />
-          <span className="font-semibold">{t('playground.searchSources', 'Sources')}</span>
-          <span className="text-[10px] text-[var(--text-muted)] font-mono">({count})</span>
-        </div>
-        <ChevronRight
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
-            expanded ? 'rotate-90' : ''
-          }`}
-        />
-      </button>
-
-      {expanded && (
-        <div className="px-3 pb-2.5 pt-1 border-t border-[var(--border-subtle)]/70 space-y-2">
-          {queries.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] text-[var(--text-muted)] font-medium">
-                {t('playground.searchQueries', 'Search Queries')}:
-              </span>
-              {queries.map((q, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20"
-                >
-                  <Search className="w-2.5 h-2.5 opacity-60" />
-                  <span>{q}</span>
-                </span>
-              ))}
-            </div>
-          )}
-
-          {chunks.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-              {chunks.map((chunk, idx) => {
-                const uri = chunk.web?.uri || '';
-                const title = chunk.web?.title?.trim() || uri || `Source #${idx + 1}`;
-                let hostname = '';
-                try {
-                  if (uri) hostname = new URL(uri).hostname.replace(/^www\./, '');
-                } catch {
-                  hostname = '';
-                }
-
-                return (
-                  <a
-                    key={idx}
-                    href={uri || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-start justify-between gap-2 p-2 rounded-lg bg-[var(--bg-surface)] hover:bg-blue-500/[0.06] border border-[var(--border-subtle)] hover:border-blue-500/30 transition-all text-[11px] group min-w-0"
-                    title={title}
-                  >
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="font-medium text-[var(--text-primary)] group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
-                        {title}
-                      </span>
-                      {hostname && (
-                        <span className="text-[10px] text-[var(--text-muted)] font-mono truncate mt-0.5">
-                          {hostname}
-                        </span>
-                      )}
-                    </div>
-                    <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-500 shrink-0 mt-0.5" />
-                  </a>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+import { useChatScrollController } from '../hooks/useChatScrollController';
+import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
+import { ScrollToBottomPill } from './chat/ScrollToBottomPill';
+import { ChatPlusTray, type ChatPlusTrayItem } from './chat/ChatPlusTray';
+import { PlaygroundTurnItem } from './chat/PlaygroundTurnItem';
+import { GroundingSourcesBlock } from './chat/GroundingSourcesBlock';
 
 export interface PlaygroundViewProps {
   adminKey?: string;
@@ -482,73 +395,47 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
     t,
   ]);
 
-  const wasStreamingRef = useRef<boolean>(false);
+  const contentVersion = useMemo(
+    () =>
+      `${turns.length}_${turns[turns.length - 1]?.content?.length ?? 0}_${
+        turns[turns.length - 1]?.thinking?.length ?? 0
+      }`,
+    [turns]
+  );
 
-  // Scroll chat container to bottom without mobile viewport DOM thrashing
-  const scrollChatToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
-    const container = chatContainerRef.current;
-    if (!container) return;
-    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-    if (behavior === 'smooth' && typeof container.scrollTo === 'function') {
-      container.scrollTo({ top: maxScrollTop, behavior: 'smooth' });
-    } else {
-      container.scrollTop = maxScrollTop;
-    }
-  }, []);
+  const [isPlusTrayOpen, setIsPlusTrayOpen] = useState<boolean>(false);
+  const [activeTurnActionsId, setActiveTurnActionsId] = useState<string | null>(null);
 
-  const syncMobileKeyboardViewportAndScroll = useCallback(() => {
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      syncMobileVisualViewport(window, document);
-    }
-    if (chatContainerRef.current) {
-      syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
-    }
-  }, []);
+  const {
+    isPinnedToBottom,
+    hasUnreadBelow,
+    scrollToBottom,
+    handleScroll,
+    handleTouchStart,
+    handleTouchMove,
+    handleCanvasClick,
+  } = useChatScrollController({
+    containerRef: chatContainerRef,
+    textareaRef,
+    isStreaming,
+    contentVersion,
+    onDismissOverlay: () => {
+      setIsPlusTrayOpen(false);
+      setActiveTurnActionsId(null);
+    },
+  });
 
-  // Scroll chat container to bottom during streaming or when new turns added
-  useEffect(() => {
-    const justFinishedStreaming = wasStreamingRef.current && !isStreaming;
-    wasStreamingRef.current = isStreaming;
-
-    if (isStreaming || turns.length > 0) {
-      scrollChatToBottom(isStreaming || justFinishedStreaming ? 'auto' : 'smooth');
-    }
-  }, [turns, isStreaming, scrollChatToBottom]);
-
-  // Keep chat stream pinned to bottom when visual viewport shrinks (e.g. mobile keyboard opens)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleViewportResize = () => {
-      if (turns.length > 0 || isStreaming) {
-        syncMobileKeyboardViewportAndScroll();
-      }
-    };
-
-    window.visualViewport?.addEventListener('resize', handleViewportResize);
-
-    return () => {
-      window.visualViewport?.removeEventListener('resize', handleViewportResize);
-    };
-  }, [turns.length, isStreaming, syncMobileKeyboardViewportAndScroll]);
-
-  // Clean up focus timers on unmount
-  useEffect(() => {
-    return () => {
-      promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-      promptFocusTimersRef.current = [];
-    };
-  }, []);
+  useAutoResizeTextarea(textareaRef, inputPrompt, { minHeightPx: 40, maxHeightPx: 120 });
 
   // Handle prompt input focus to smoothly scroll chat along with software keyboard slide-up
   const handlePromptFocus = () => {
-    syncMobileKeyboardViewportAndScroll();
-    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-    promptFocusTimersRef.current = [
-      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 60),
-      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 180),
-      window.setTimeout(() => syncMobileKeyboardViewportAndScroll(), 320),
-    ];
+    setIsPlusTrayOpen(false);
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      syncMobileVisualViewport(window, document);
+    }
+    if (isPinnedToBottom || turns.length > 0) {
+      scrollToBottom('auto');
+    }
   };
 
   // Handle prompt input blur to reset scale/viewport and clamp chat scroll as software keyboard slides down
@@ -556,26 +443,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       resetMobileViewportScrollAndScale(window, document);
     }
-    syncMobileKeyboardViewportAndScroll();
-    promptFocusTimersRef.current.forEach((id) => clearTimeout(id));
-    promptFocusTimersRef.current = [
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        syncMobileKeyboardViewportAndScroll();
-      }, 60),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        syncMobileKeyboardViewportAndScroll();
-      }, 180),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        syncMobileKeyboardViewportAndScroll();
-      }, 320),
-      window.setTimeout(() => {
-        resetMobileViewportScrollAndScale(window, document);
-        syncMobileKeyboardViewportAndScroll();
-      }, 480),
-    ];
+    if (isPinnedToBottom && chatContainerRef.current) {
+      requestAnimationFrame(() => {
+        if (chatContainerRef.current) {
+          syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
+        }
+      });
+    }
   };
 
   // Stop active generation
@@ -817,6 +691,82 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
     setStream(true);
   };
 
+  const plusTrayItems: ChatPlusTrayItem[] = useMemo(
+    () => [
+      {
+        id: 'attach',
+        label: t('playground.attachFiles', '图片/文件'),
+        icon: <Paperclip className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          fileInputRef.current?.click();
+        },
+      },
+      {
+        id: 'thinking',
+        label: t('playground.thinkingMode', '深度思考'),
+        icon: <Sparkles className="w-5 h-5" />,
+        active: thinkingEnabled,
+        activeTone: 'amber',
+        onClick: () => setThinkingEnabled(!thinkingEnabled),
+      },
+      {
+        id: 'search',
+        label: t('playground.searchSources', '联网搜索'),
+        icon: <Globe className="w-5 h-5" />,
+        active: searchEnabled,
+        activeTone: 'blue',
+        onClick: () => setSearchEnabled(!searchEnabled),
+      },
+      {
+        id: 'settings',
+        label: t('playground.runSettings', '模型设置'),
+        icon: <SlidersHorizontal className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleToggleDrawer('settings');
+        },
+      },
+      {
+        id: 'copy',
+        label: t('playground.makeCopy', '复制会话'),
+        icon: <Copy className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleMakeCopy();
+        },
+      },
+      {
+        id: 'clear',
+        label: t('playground.clearChat', '清空消息'),
+        icon: <Trash2 className="w-5 h-5 text-rose-500" />,
+        disabled: turns.length === 0,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          handleClearChat();
+        },
+      },
+      {
+        id: 'raw',
+        label: t('playground.rawMode', '原始模式'),
+        icon: <Code2 className="w-5 h-5" />,
+        active: isRawMode,
+        activeTone: 'indigo',
+        onClick: () => setIsRawMode(!isRawMode),
+      },
+      {
+        id: 'code',
+        label: t('playground.getCode', '导出代码'),
+        icon: <FileCode className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          setIsCodeModalOpen(true);
+        },
+      },
+    ],
+    [t, thinkingEnabled, searchEnabled, turns.length, isRawMode, handleMakeCopy, handleClearChat]
+  );
+
   // Filter sessions in history sidebar
   const filteredSessions = useMemo(() => {
     const q = historySearch.trim().toLowerCase();
@@ -892,6 +842,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
   // Execute or send prompt
   const handleSend = async (overrideBaseTurns?: PlaygroundChatTurn[]) => {
     if (isStreaming) return;
+
+    scrollToBottom('auto');
+    setIsPlusTrayOpen(false);
+    setActiveTurnActionsId(null);
+    if (isMobileScreenOrDevice() && typeof window !== 'undefined') {
+      textareaRef.current?.blur();
+    }
 
     let baseTurns = overrideBaseTurns ?? turns;
 
@@ -1233,6 +1190,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
 
   // Keyboard shortcut in composer
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isMobileScreenOrDevice()) {
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (inputPrompt.trim() || stagedAttachments.length > 0) {
@@ -1270,11 +1230,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
         <>
           {/* Mobile backdrop */}
           <div
-            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsHistoryOpen(false)}
           />
 
-          <div className="fixed left-0 top-12 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none">
+          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
             {/* History Header */}
             <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]/60">
               <div className="flex items-center justify-between">
@@ -1427,8 +1387,83 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
           </div>
         )}
 
+        {/* Mobile Single Header (< md) */}
+        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
+          {/* Left: Back + History Drawer Toggle */}
+          <div className="flex items-center gap-1">
+            {onMobileBack && (
+              <button
+                type="button"
+                onClick={onMobileBack}
+                className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-[var(--text-primary)]"
+                title={t('nav.back', 'Back')}
+              >
+                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('history')}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                isHistoryOpen
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'text-[var(--text-secondary)] border-transparent'
+              }`}
+              title={t('playground.toggleHistory', 'Toggle history sidebar')}
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Center: Title + Model subtitle */}
+          <div className="flex flex-col items-center min-w-0 max-w-[55%]">
+            <span
+              onClick={handleStartRename}
+              className="text-[14px] font-semibold text-[var(--text-primary)] truncate max-w-full cursor-pointer"
+            >
+              {displayTitle}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('settings')}
+              className="flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] truncate max-w-full"
+            >
+              {thinkingEnabled && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+              )}
+              {searchEnabled && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />}
+              <span className="truncate">{effectiveModel}</span>
+            </button>
+          </div>
+
+          {/* Right: New Chat (+) + Settings */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleNewChat}
+              disabled={turns.length === 0 && !inputPrompt && stagedAttachments.length === 0}
+              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              title={t('playground.newChat', 'New Chat')}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleDrawer('settings')}
+              className={`p-1.5 rounded-lg border transition-colors ${
+                isSettingsOpen
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  : 'text-[var(--text-secondary)] border-transparent'
+              }`}
+              title={t('playground.runSettings', 'Run Settings')}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
         {/* Top Header Bar (AI Studio v3 PlaygroundToolbar style) */}
-        <div className="flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
+        <div className="hidden md:flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
           {/* Left: History Toggle + Editable Title + Total Tokens Badge */}
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button
@@ -1575,7 +1610,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
         {/* Center Chat Area with Right ItemsScrollbar */}
         <div
           ref={chatContainerRef}
-          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-4 min-h-0"
+          onScroll={handleScroll}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onClick={handleCanvasClick}
+          className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-4 min-h-0 bg-[var(--bg-canvas)] md:bg-[var(--bg-surface)]"
         >
           {turns.length === 0 ? (
             /* Empty State Canvas (ZeroState.vue style) */
@@ -1646,244 +1685,41 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
             /* Multi-turn Chat Conversation (ChatTurn.vue style) */
             <div className="min-h-full flex flex-col justify-end space-y-3">
               {turns.map((turn, index) => {
-                const isUser = turn.role === 'user';
-                const isLastAssistant =
-                  !isUser &&
-                  (index === turns.length - 1 ||
-                    (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
                 const prevTurn = index > 0 ? turns[index - 1] : null;
                 const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;
-                const dateObj = new Date(turn.timestamp || Date.now());
-                const timeFormatted = `${String(dateObj.getHours()).padStart(2, '0')}:${String(
-                  dateObj.getMinutes()
-                ).padStart(2, '0')}`;
-                const speedTokPerSec =
-                  turn.outputTokens && turn.latencyMs && turn.latencyMs > 0
-                    ? Math.round((turn.outputTokens / (turn.latencyMs / 1000)) * 10) / 10
-                    : null;
+                const isLatestAssistant =
+                  turn.role === 'assistant' &&
+                  (index === turns.length - 1 ||
+                    (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
 
                 return (
-                  <div
+                  <PlaygroundTurnItem
                     key={turn.id}
-                    id={`turn-${turn.id}`}
-                    data-turn-id={turn.id}
-                    className="rounded-lg border border-transparent hover:border-[var(--border-subtle)] px-3 py-2.5 transition-colors group/turn relative"
-                  >
-                    {/* Top-right floating action pill */}
-                    <div className="absolute top-2 right-2 opacity-0 group-hover/turn:opacity-100 transition-opacity bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs rounded-lg p-0.5 flex items-center gap-0.5 z-10">
-                      {/* Inline Edit Toggle */}
-                      {editingTurnId === turn.id ? (
-                        <button
-                          type="button"
-                          onClick={() => handleSaveTurnEdit(turn.id)}
-                          className="p-1 rounded text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
-                          title="Save edit"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingTurnId(turn.id);
-                            setEditingTurnText(turn.content);
-                          }}
-                          className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
-                          title="Edit turn"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      {/* Rerun */}
-                      <button
-                        type="button"
-                        onClick={() => handleRegenerate(index)}
-                        className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
-                        title="Rerun from here"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-
-                      {/* Copy */}
-                      <button
-                        type="button"
-                        onClick={() => handleCopyTurn(turn.id, turn.content)}
-                        className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
-                        title={t('playground.copyTurn', 'Copy')}
-                      >
-                        {copiedTurnId === turn.id ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-
-                      {/* Delete */}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTurn(turn.id)}
-                        className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                        title={t('playground.deleteTurn', 'Delete')}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Author Header */}
-                    {showAuthorHeader && (
-                      <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-medium mb-1.5 select-none">
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          {isUser
-                            ? t('playground.userRole', 'User')
-                            : t('playground.modelRole', 'Model')}
-                        </span>
-                        <span>•</span>
-                        <span className="font-mono text-[10px]">{timeFormatted}</span>
-                      </div>
-                    )}
-
-                    {/* Attachments */}
-                    {turn.attachments && turn.attachments.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mb-2">
-                        {turn.attachments.map((att) => {
-                          if (att.category === 'image' && (att.dataUrl || att.base64Data)) {
-                            const imgSrc =
-                              att.dataUrl ||
-                              `data:${att.type || 'image/png'};base64,${att.base64Data}`;
-                            return (
-                              <div
-                                key={att.id}
-                                onClick={() => setPreviewImageUrl(imgSrc)}
-                                className="group relative rounded-lg border border-[var(--border-subtle)] overflow-hidden bg-black/5 dark:bg-white/5 cursor-pointer max-w-[200px]"
-                                title={t('playground.viewOriginalImage', 'View original image')}
-                              >
-                                <img
-                                  src={imgSrc}
-                                  alt={att.name}
-                                  className="max-h-40 w-auto object-contain rounded-lg transition-transform group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                  <Maximize2 className="w-4 h-4 text-white drop-shadow" />
-                                </div>
-                                <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)]/90 border-t border-[var(--border-subtle)]/50">
-                                  {att.name} ({formatFileSize(att.size)})
-                                </div>
-                              </div>
-                            );
-                          }
-                          return (
-                            <div
-                              key={att.id}
-                              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
-                            >
-                              {att.category === 'document' ? (
-                                <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                              ) : (
-                                <FileCode className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                              )}
-                              <span className="font-medium text-[11px] truncate max-w-[150px]">
-                                {att.name}
-                              </span>
-                              <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                                {formatFileSize(att.size)}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Thinking process card */}
-                    {turn.thinking && (
-                      <div className="mb-2">
-                        <ThinkingBlock
-                          thinking={turn.thinking}
-                          defaultExpanded={
-                            !turn.content && !(isStreaming && index === turns.length - 1)
-                          }
-                          isStreaming={isStreaming && index === turns.length - 1}
-                          durationMs={turn.latencyMs}
-                        />
-                      </div>
-                    )}
-
-                    {/* Turn Body (Inline editor / Raw Mode / Markdown) */}
-                    {editingTurnId === turn.id ? (
-                      <div className="space-y-2 mt-1">
-                        <textarea
-                          value={editingTurnText}
-                          onChange={(e) => setEditingTurnText(e.target.value)}
-                          rows={3}
-                          className="w-full text-xs font-mono rounded-lg border border-indigo-500/50 bg-[var(--bg-surface)] p-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                          autoFocus
-                        />
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleSaveTurnEdit(turn.id)}
-                            className="px-2.5 py-1 rounded-md text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
-                          >
-                            {t('common.save', 'Save')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingTurnId(null)}
-                            className="px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
-                          >
-                            {t('common.cancel', 'Cancel')}
-                          </button>
-                        </div>
-                      </div>
-                    ) : turn.isError ? (
-                      <div className="flex items-start space-x-2 text-rose-600 dark:text-rose-400 font-mono text-xs p-2 rounded bg-rose-500/10 border border-rose-500/20 whitespace-pre-wrap break-all">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>{turn.content}</span>
-                      </div>
-                    ) : isRawMode ? (
-                      <pre className="font-mono text-xs whitespace-pre-wrap break-words text-[var(--text-primary)] bg-[var(--bg-surface-sub)]/50 p-2.5 rounded-lg border border-[var(--border-subtle)]">
-                        {turn.content}
-                      </pre>
-                    ) : turn.content ? (
-                      <MarkdownContent content={turn.content} />
-                    ) : isStreaming && index === turns.length - 1 ? (
-                      <div className="flex items-center space-x-2 py-2 text-slate-400 text-xs font-mono">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
-                        <span>{t('playground.sending', 'Generating response...')}</span>
-                      </div>
-                    ) : (turn.attachments && turn.attachments.length > 0) ||
-                      Boolean(turn.thinking) ? null : (
-                      <span className="text-slate-400 italic text-xs">
-                        {t('playground.noContent', 'No content')}
-                      </span>
-                    )}
-
-                    {/* Grounding sources */}
-                    {!isUser && turn.groundingMetadata && (
-                      <GroundingSourcesBlock metadata={turn.groundingMetadata} />
-                    )}
-
-                    {/* Bottom RunStats pill */}
-                    {typeof turn.latencyMs === 'number' && (
-                      <div className="group/stat relative inline-block mt-2">
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] cursor-default select-none">
-                          <Clock className="w-3 h-3 text-slate-400" />
-                          <span>{(turn.latencyMs / 1000).toFixed(1)}s</span>
-                        </div>
-
-                        {/* Hover Popover */}
-                        <div className="absolute left-0 bottom-full mb-1 hidden group-hover/stat:block p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-20 whitespace-nowrap text-[10px] font-mono space-y-1">
-                          <div>Latency: {turn.latencyMs}ms</div>
-                          <div>Input tokens: {turn.inputTokens ?? 0}</div>
-                          <div>Output tokens: {turn.outputTokens ?? 0}</div>
-                          {speedTokPerSec !== null && <div>Speed: {speedTokPerSec} tok/s</div>}
-                          {turn.statusCode !== undefined && (
-                            <div>Status: HTTP {turn.statusCode}</div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                    turn={turn}
+                    index={index}
+                    showAuthorHeader={showAuthorHeader}
+                    isStreamingTurn={isStreaming && index === turns.length - 1}
+                    isLatestAssistant={isLatestAssistant}
+                    isRawMode={isRawMode}
+                    isEditing={editingTurnId === turn.id}
+                    editingText={editingTurnText}
+                    isCopied={copiedTurnId === turn.id}
+                    isActionsExpanded={activeTurnActionsId === turn.id}
+                    onToggleActions={(turnId) =>
+                      setActiveTurnActionsId((prev) => (prev === turnId ? null : turnId))
+                    }
+                    onStartEdit={(turnId, content) => {
+                      setEditingTurnId(turnId);
+                      setEditingTurnText(content);
+                    }}
+                    onChangeEditText={setEditingTurnText}
+                    onSaveEdit={handleSaveTurnEdit}
+                    onCancelEdit={() => setEditingTurnId(null)}
+                    onRegenerate={handleRegenerate}
+                    onCopy={handleCopyTurn}
+                    onDelete={handleDeleteTurn}
+                    onPreviewImage={(url) => setPreviewImageUrl(url)}
+                  />
                 );
               })}
               <div ref={chatBottomRef} />
@@ -1918,28 +1754,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
         )}
 
         {/* Bottom Centered Floating PromptBox (PromptBox.vue style) */}
-        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/40 composer-safe-bottom shrink-0">
-          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all overflow-hidden flex flex-col">
-            {/* Row 1: Textarea */}
-            <textarea
-              ref={textareaRef}
-              value={inputPrompt}
-              onChange={(e) => setInputPrompt(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              onFocus={handlePromptFocus}
-              onBlur={handlePromptBlur}
-              placeholder={t(
-                'playground.promptPlaceholder',
-                'Type your message... (Shift + Enter for new line, Enter to send)'
-              )}
-              rows={2}
-              className="w-full text-base md:text-xs p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none min-h-[56px] max-h-40 leading-relaxed font-sans"
-            />
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/40 composer-safe-bottom shrink-0 relative">
+          <ScrollToBottomPill
+            visible={!isPinnedToBottom}
+            hasNewContent={hasUnreadBelow}
+            label={t('playground.newMessagesBelow', '有新消息')}
+            onClick={() => scrollToBottom('smooth')}
+          />
 
-            {/* Row 2: Attachment Staging Cards (56px h-14) */}
+          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all overflow-hidden flex flex-col">
+            {/* Attachment Staging Cards (56px h-14) */}
             {stagedAttachments.length > 0 && (
-              <div className="flex items-center gap-2 px-3 pb-2.5 pt-1 overflow-x-auto scrollbar-thin">
+              <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 overflow-x-auto scrollbar-thin">
                 {stagedAttachments.map((att) => (
                   <div
                     key={att.id}
@@ -2004,8 +1830,77 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
               </div>
             )}
 
-            {/* Row 3: Action Buttons & Removable Tool Chips */}
-            <div className="flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 select-none gap-2">
+            {/* Input Row: single <textarea> wrapped in responsive layout */}
+            <div className="flex items-end gap-1.5 p-1.5 md:p-0 md:block">
+              {/* Mobile [ + ] toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isPlusTrayOpen;
+                  setIsPlusTrayOpen(next);
+                  if (next) {
+                    textareaRef.current?.blur();
+                  }
+                }}
+                className="md:hidden p-2 rounded-full text-slate-500 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] shrink-0 transition-colors"
+                title={t('playground.plusTrayLabel', '更多功能')}
+              >
+                <Plus
+                  className={`w-5 h-5 transition-transform duration-200 ${
+                    isPlusTrayOpen ? 'rotate-45' : ''
+                  }`}
+                />
+              </button>
+
+              <textarea
+                ref={textareaRef}
+                value={inputPrompt}
+                onChange={(e) => setInputPrompt(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                onFocus={handlePromptFocus}
+                onBlur={handlePromptBlur}
+                enterKeyHint={isMobileScreenOrDevice() ? 'enter' : 'send'}
+                placeholder={t(
+                  'playground.promptPlaceholder',
+                  'Type your message... (Shift + Enter for new line, Enter to send)'
+                )}
+                rows={1}
+                className="flex-1 md:w-full text-base md:text-xs p-2 md:p-3 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none resize-none leading-relaxed font-sans"
+              />
+
+              {/* Mobile circular Send / Stop button */}
+              <div className="md:hidden shrink-0">
+                {isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-rose-600 text-white shadow-sm active:scale-95 cursor-pointer"
+                    title={t('playground.stop', 'Stop')}
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      if (isMobileScreenOrDevice()) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onClick={() => handleSend()}
+                    disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white disabled:text-slate-400 shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    title={t('playground.run', 'Run')}
+                  >
+                    <Send className="w-3.5 h-3.5 ml-0.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Desktop Row 3: Action Buttons & Removable Tool Chips */}
+            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 select-none gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 {/* Hidden File Input */}
                 <input
@@ -2160,6 +2055,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
               </div>
             </div>
           </div>
+
+          {/* Plus Tray underneath composer on mobile */}
+          <ChatPlusTray open={isPlusTrayOpen} items={plusTrayItems} />
         </div>
       </div>
 
@@ -2168,11 +2066,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
         <>
           {/* Mobile-only backdrop */}
           <div
-            className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] z-20 md:hidden"
+            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsSettingsOpen(false)}
           />
 
-          <div className="fixed right-0 top-12 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none">
+          <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
             {/* RunSettings Header */}
             <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 shrink-0">
               <div className="flex items-center space-x-2">

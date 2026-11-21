@@ -596,6 +596,19 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(playgroundView).toContain('min-h-full flex flex-col justify-end');
   });
 
+  it('ui/src/components/PlaygroundView.tsx implements WeChat-style mobile shell, smart scroll, memoized turns, plus tray, and full-height drawers', () => {
+    expect(playgroundView).toContain('useChatScrollController');
+    expect(playgroundView).toContain('useAutoResizeTextarea');
+    expect(playgroundView).toContain('ScrollToBottomPill');
+    expect(playgroundView).toContain('ChatPlusTray');
+    expect(playgroundView).toContain('PlaygroundTurnItem');
+    expect(playgroundView).toContain('onMobileBack');
+    expect(playgroundView).toMatch(/onPointerDown=\{[^}]*preventDefault/);
+    expect(playgroundView).toContain('top-0 bottom-0');
+    expect(playgroundView).not.toContain('focusTimer60');
+    expect(playgroundView).not.toContain('blurTimer60');
+  });
+
   it('ui/src/App.tsx renders EffortSelector conditionally beside secondary title on mobile', () => {
     expect(appTsx).toMatch(
       /isMobileDetailActive\s*\?[\s\S]*?mobileShellState\.showEffortSelectorOnMobile[\s\S]*?<EffortSelector[\s\S]*?effortLevel=\{effortLevel\}[\s\S]*?effortModelMappings=\{effortModelMappings\}[\s\S]*?onSelectEffort=\{handleSelectEffort\}/

@@ -40,6 +40,10 @@ import {
   GroupChatMessage,
   GroupChatSession,
   SpeakerQueueState,
+  SpeakerTurnPhase,
+  ParsedAgentDirectives,
+  GeminiGroupChatRequestSpec,
+  AuditExecutionPlan,
   PRESET_GROUP_TEMPLATES,
   AVATAR_GRADIENT_OPTIONS,
   PLAYGROUND_DEFAULT_MODELS,
@@ -54,6 +58,8 @@ import {
   upsertGroupChatSession,
   resolveSessionSynthesizer,
   resolveTurnPhase,
+  resolveAuditExecutionPlan,
+  groupMessagesForDisplay,
 } from '../utils/agentGroupChatHelper';
 import { extractSseDataDelta, type GroundingMetadata } from '../utils/playgroundChatHelper';
 import {
@@ -69,6 +75,167 @@ import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
 import { ScrollToBottomPill } from './chat/ScrollToBottomPill';
 import { ChatPlusTray, type ChatPlusTrayItem } from './chat/ChatPlusTray';
 import { GroupChatMessageItem } from './chat/GroupChatMessageItem';
+import { ParallelAuditGroupCard } from './chat/ParallelAuditGroupCard';
+
+interface StreamSingleTurnResult {
+  messagePatch: Partial<GroupChatMessage>;
+  parsed?: ParsedAgentDirectives;
+}
+
+async function streamSingleAgentTurn(params: {
+  agent: GroupAgentMember;
+  members: ReadonlyArray<GroupAgentMember>;
+  turnId: string;
+  phase: SpeakerTurnPhase;
+  reqSpec: GeminiGroupChatRequestSpec;
+  abortSignal: AbortSignal;
+  errorLabel: string;
+  onStreamPatch: (turnId: string, patch: Partial<GroupChatMessage>) => void;
+}): Promise<StreamSingleTurnResult> {
+  const { agent, members, turnId, phase, reqSpec, abortSignal, errorLabel, onStreamPatch } = params;
+  const startTime = Date.now();
+  let accumulatedText = '';
+  let accumulatedThinking = '';
+  let latestGroundingMetadata: GroundingMetadata | undefined;
+  let totalInputTokens: number | undefined;
+  let totalOutputTokens: number | undefined;
+  let sseBuffer = '';
+
+  try {
+    const res = await fetch(reqSpec.url, {
+      method: reqSpec.method,
+      headers: reqSpec.headers,
+      body: JSON.stringify(reqSpec.body),
+      signal: abortSignal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => res.statusText);
+      throw new Error(`HTTP ${res.status}: ${errText}`);
+    }
+
+    if (!res.body) {
+      throw new Error('Response body is null');
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      if (abortSignal.aborted) break;
+      const { done, value } = await reader.read();
+      if (done || abortSignal.aborted) break;
+
+      const chunk = decoder.decode(value, { stream: true });
+      sseBuffer += chunk;
+
+      const lines = sseBuffer.split(/\r?\n/);
+      sseBuffer = lines.pop() ?? '';
+
+      let updated = false;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith(':')) continue;
+
+        const delta = extractSseDataDelta(trimmed, 'gemini');
+        if (delta.textDelta) {
+          accumulatedText += delta.textDelta;
+          updated = true;
+        }
+        if (delta.thinkingDelta) {
+          accumulatedThinking += delta.thinkingDelta;
+          updated = true;
+        }
+        if (delta.groundingMetadata) {
+          latestGroundingMetadata = delta.groundingMetadata;
+          updated = true;
+        }
+        if (delta.inputTokens !== undefined) {
+          totalInputTokens = delta.inputTokens;
+          updated = true;
+        }
+        if (delta.outputTokens !== undefined) {
+          totalOutputTokens = delta.outputTokens;
+          updated = true;
+        }
+      }
+
+      if (updated && !abortSignal.aborted) {
+        onStreamPatch(turnId, {
+          content: accumulatedText,
+          thinking: accumulatedThinking || undefined,
+          groundingMetadata: latestGroundingMetadata,
+          inputTokens: totalInputTokens,
+          outputTokens: totalOutputTokens,
+          latencyMs: Date.now() - startTime,
+        });
+      }
+    }
+
+    if (sseBuffer.trim() && !abortSignal.aborted) {
+      const delta = extractSseDataDelta(sseBuffer.trim(), 'gemini');
+      if (delta.textDelta) accumulatedText += delta.textDelta;
+      if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
+      if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
+      if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
+      if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
+    }
+
+    if (abortSignal.aborted) {
+      return {
+        messagePatch: {
+          content: accumulatedText,
+          thinking: accumulatedThinking || undefined,
+          groundingMetadata: latestGroundingMetadata,
+          phase,
+          inputTokens: totalInputTokens,
+          outputTokens: totalOutputTokens,
+          latencyMs: Date.now() - startTime,
+        },
+      };
+    }
+
+    const parsed = parseAgentControlDirectives(accumulatedText, members, agent.id);
+    return {
+      parsed,
+      messagePatch: {
+        content: parsed.cleanContent,
+        thinking: accumulatedThinking || undefined,
+        groundingMetadata: latestGroundingMetadata,
+        nextAgentMention: parsed.nextAgentName,
+        reachedConsensus: parsed.reachedConsensus,
+        passed: parsed.passed,
+        phase,
+        inputTokens: totalInputTokens,
+        outputTokens: totalOutputTokens,
+        latencyMs: Date.now() - startTime,
+      },
+    };
+  } catch (err: unknown) {
+    if (abortSignal.aborted) {
+      return {
+        messagePatch: {
+          content: accumulatedText,
+          thinking: accumulatedThinking || undefined,
+          groundingMetadata: latestGroundingMetadata,
+          phase,
+          inputTokens: totalInputTokens,
+          outputTokens: totalOutputTokens,
+          latencyMs: Date.now() - startTime,
+        },
+      };
+    }
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    return {
+      messagePatch: {
+        content: `[${errorLabel}]: ${errorMessage}`,
+        isError: true,
+        phase,
+        latencyMs: Date.now() - startTime,
+      },
+    };
+  }
+}
 
 export interface AgentGroupChatViewProps {
   adminKey: string;
@@ -115,7 +282,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   // Chat interaction state
   const [inputPrompt, setInputPrompt] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
-  const [speakingAgentId, setSpeakingAgentId] = useState<string | null>(null);
+  const [speakingAgentIds, setSpeakingAgentIds] = useState<string[]>([]);
   const [speakerQueueState, setSpeakerQueueState] = useState<SpeakerQueueState | null>(null);
   const [isPlusTrayOpen, setIsPlusTrayOpen] = useState(false);
   const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
@@ -152,6 +319,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     [activeSession.orchestrationMode, activeSession.templateId]
   );
 
+  const displayItems = useMemo(
+    () => groupMessagesForDisplay(activeSession.messages),
+    [activeSession.messages]
+  );
+
+  const lastMessage = activeSession.messages[activeSession.messages.length - 1];
+  const scrollContentVersion = `${activeSession.messages.length}:${lastMessage?.content?.length ?? 0}:${lastMessage?.thinking?.length ?? 0}`;
+
   // Keep activeSessionId in sync if sessions change
   useEffect(() => {
     if (!sessions.some((s) => s.id === activeSessionId) && sessions.length > 0) {
@@ -172,7 +347,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     containerRef: chatContainerRef,
     textareaRef: inputRef,
     isStreaming,
-    contentVersion: activeSession?.messages?.length ?? 0,
+    contentVersion: scrollContentVersion,
     onDismissOverlay: () => {
       setIsPlusTrayOpen(false);
       setActiveMessageActionsId(null);
@@ -244,6 +419,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       abortControllerRef.current = abortController;
 
       let rafUpdateId: number | null = null;
+      const pendingPatches = new Map<string, Partial<GroupChatMessage>>();
+
       const cancelStreamingRaf = () => {
         if (
           rafUpdateId !== null &&
@@ -254,15 +431,31 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           rafUpdateId = null;
         }
       };
-      const scheduleStreamingAgentTurn = () => {
+
+      const flushPatchesInMemory = () => {
+        if (pendingPatches.size === 0) return;
+        const snapshot = new Map(pendingPatches);
+        pendingPatches.clear();
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) => {
+            const patch = snapshot.get(m.id);
+            return patch ? { ...m, ...patch } : m;
+          }),
+        };
+        setSessionInMemory(currentSession);
+      };
+
+      const scheduleStreamingFlush = (turnId: string, patch: Partial<GroupChatMessage>) => {
+        pendingPatches.set(turnId, patch);
         if (rafUpdateId !== null) return;
         if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
           rafUpdateId = window.requestAnimationFrame(() => {
             rafUpdateId = null;
-            setSessionInMemory(currentSession);
+            flushPatchesInMemory();
           });
         } else {
-          setSessionInMemory(currentSession);
+          flushPatchesInMemory();
         }
       };
 
@@ -274,20 +467,18 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           );
 
           if (!currentAgent) {
-            // If agent is invalid or disabled, skip
             currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
             setSpeakerQueueState(currentQueueState);
             continue;
           }
 
-          setSpeakingAgentId(currentAgent.id);
+          setSpeakingAgentIds([currentAgent.id]);
 
           const turnPhase = resolveTurnPhase(currentQueueState, currentAgent.id);
           const isFinalTurn =
             currentQueueState.queue.length === 1 &&
             currentQueueState.currentRound === currentQueueState.maxRounds;
 
-          // Build empty placeholder message for current speaker
           const agentTurnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
           const initialTurn: GroupChatMessage = {
             id: agentTurnId,
@@ -311,7 +502,6 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           };
           setSessionInMemory(currentSession);
 
-          // Prepare request
           const reqSpec = buildGeminiGroupChatRequest(currentSession, currentAgent, {
             adminKey,
             isSummary: isSummaryMode || currentQueueState.mode === 'summary',
@@ -323,179 +513,441 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             },
           });
 
-          const startTime = Date.now();
-          let accumulatedText = '';
-          let accumulatedThinking = '';
-          let latestGroundingMetadata: GroundingMetadata | undefined;
-          let totalInputTokens: number | undefined;
-          let totalOutputTokens: number | undefined;
-          let sseBuffer = '';
+          const turnResult = await streamSingleAgentTurn({
+            agent: currentAgent,
+            members: currentSession.members,
+            turnId: agentTurnId,
+            phase: turnPhase,
+            reqSpec,
+            abortSignal: abortController.signal,
+            errorLabel: t('common.error', 'Error'),
+            onStreamPatch: scheduleStreamingFlush,
+          });
 
-          try {
-            const res = await fetch(reqSpec.url, {
-              method: reqSpec.method,
-              headers: reqSpec.headers,
-              body: JSON.stringify(reqSpec.body),
-              signal: abortController.signal,
-            });
+          cancelStreamingRaf();
+          pendingPatches.clear();
 
-            if (!res.ok) {
-              const errText = await res.text().catch(() => res.statusText);
-              throw new Error(`HTTP ${res.status}: ${errText}`);
-            }
+          currentSession = {
+            ...currentSession,
+            messages: currentSession.messages.map((m) =>
+              m.id === agentTurnId ? { ...m, ...turnResult.messagePatch } : m
+            ),
+          };
+          updateSession(currentSession);
 
-            if (!res.body) {
-              throw new Error('Response body is null');
-            }
-
-            const reader = res.body.getReader();
-            const decoder = new TextDecoder();
-
-            while (true) {
-              if (abortController.signal.aborted) break;
-              const { done, value } = await reader.read();
-              if (done || abortController.signal.aborted) break;
-
-              const chunk = decoder.decode(value, { stream: true });
-              sseBuffer += chunk;
-
-              const lines = sseBuffer.split(/\r?\n/);
-              sseBuffer = lines.pop() ?? '';
-
-              let updated = false;
-              for (const line of lines) {
-                const trimmed = line.trim();
-                if (!trimmed || trimmed.startsWith(':')) continue;
-
-                const delta = extractSseDataDelta(trimmed, 'gemini');
-                if (delta.textDelta) {
-                  accumulatedText += delta.textDelta;
-                  updated = true;
-                }
-                if (delta.thinkingDelta) {
-                  accumulatedThinking += delta.thinkingDelta;
-                  updated = true;
-                }
-                if (delta.groundingMetadata) {
-                  latestGroundingMetadata = delta.groundingMetadata;
-                  updated = true;
-                }
-                if (delta.inputTokens !== undefined) {
-                  totalInputTokens = delta.inputTokens;
-                  updated = true;
-                }
-                if (delta.outputTokens !== undefined) {
-                  totalOutputTokens = delta.outputTokens;
-                  updated = true;
-                }
-              }
-
-              if (updated && !abortController.signal.aborted) {
-                currentSession = {
-                  ...currentSession,
-                  messages: currentSession.messages.map((m) =>
-                    m.id === agentTurnId
-                      ? {
-                          ...m,
-                          content: accumulatedText,
-                          thinking: accumulatedThinking || undefined,
-                          groundingMetadata: latestGroundingMetadata,
-                          inputTokens: totalInputTokens,
-                          outputTokens: totalOutputTokens,
-                          latencyMs: Date.now() - startTime,
-                        }
-                      : m
-                  ),
-                };
-                scheduleStreamingAgentTurn();
-              }
-            }
-
-            cancelStreamingRaf();
-
-            // Process remaining sseBuffer
-            if (sseBuffer.trim() && !abortController.signal.aborted) {
-              const delta = extractSseDataDelta(sseBuffer.trim(), 'gemini');
-              if (delta.textDelta) accumulatedText += delta.textDelta;
-              if (delta.thinkingDelta) accumulatedThinking += delta.thinkingDelta;
-              if (delta.groundingMetadata) latestGroundingMetadata = delta.groundingMetadata;
-              if (delta.inputTokens !== undefined) totalInputTokens = delta.inputTokens;
-              if (delta.outputTokens !== undefined) totalOutputTokens = delta.outputTokens;
-            }
-
-            // Parse control directives from output
-            const parsed = parseAgentControlDirectives(
-              accumulatedText,
-              currentSession.members,
-              currentAgent.id
-            );
-
-            // Finalize agent turn
-            currentSession = {
-              ...currentSession,
-              messages: currentSession.messages.map((m) =>
-                m.id === agentTurnId
-                  ? {
-                      ...m,
-                      content: parsed.cleanContent,
-                      thinking: accumulatedThinking || undefined,
-                      groundingMetadata: latestGroundingMetadata,
-                      nextAgentMention: parsed.nextAgentName,
-                      reachedConsensus: parsed.reachedConsensus,
-                      passed: parsed.passed,
-                      phase: turnPhase,
-                      inputTokens: totalInputTokens,
-                      outputTokens: totalOutputTokens,
-                      latencyMs: Date.now() - startTime,
-                    }
-                  : m
-              ),
-            };
-            updateSession(currentSession);
-
-            // Advance queue state machine
-            currentQueueState = advanceSpeakerQueue(
-              currentQueueState,
-              currentSession.members,
-              parsed
-            );
-            setSpeakerQueueState(currentQueueState);
-          } catch (turnErr: unknown) {
-            cancelStreamingRaf();
-            if (abortController.signal.aborted) {
-              break;
-            }
-            const errorMessage = turnErr instanceof Error ? turnErr.message : String(turnErr);
-
-            currentSession = {
-              ...currentSession,
-              messages: currentSession.messages.map((m) =>
-                m.id === agentTurnId
-                  ? {
-                      ...m,
-                      content: `[${t('common.error', 'Error')}]: ${errorMessage}`,
-                      isError: true,
-                      latencyMs: Date.now() - startTime,
-                    }
-                  : m
-              ),
-            };
-            updateSession(currentSession);
-
-            // Advance queue on error
-            currentQueueState = advanceSpeakerQueue(currentQueueState, currentSession.members, {});
-            setSpeakerQueueState(currentQueueState);
+          if (abortController.signal.aborted) {
+            break;
           }
+
+          currentQueueState = advanceSpeakerQueue(
+            currentQueueState,
+            currentSession.members,
+            turnResult.parsed ?? {}
+          );
+          setSpeakerQueueState(currentQueueState);
         }
       } finally {
         cancelStreamingRaf();
         setIsStreaming(false);
-        setSpeakingAgentId(null);
+        setSpeakingAgentIds([]);
         setSpeakerQueueState(null);
         abortControllerRef.current = null;
       }
     },
     [adminKey, setSessionInMemory, t, updateSession]
+  );
+
+  // Execute concurrent Map-Reduce blind audit followed by Reduce synthesis
+  const executeParallelMapReduce = useCallback(
+    async (
+      plan: Extract<AuditExecutionPlan, { kind: 'parallel_map_reduce' }>,
+      sessionState: GroupChatSession
+    ) => {
+      setIsStreaming(true);
+      const parallelAgents = plan.parallelAgentIds
+        .map((id) => sessionState.members.find((m) => m.id === id && m.enabled))
+        .filter((m): m is GroupAgentMember => Boolean(m));
+
+      const synthesizerAgent = sessionState.members.find(
+        (m) => m.id === plan.synthesizerAgentId && m.enabled
+      );
+
+      if (parallelAgents.length < 2 || !synthesizerAgent) {
+        const fallbackQueue = createInitialSpeakerQueue(sessionState.members, {
+          mode: 'discussion',
+          maxAutoRounds: sessionState.maxAutoRounds,
+          orchestrationMode: sessionState.orchestrationMode,
+          synthesizerAgentId: synthesizerAgent?.id,
+        });
+        await executeSpeakerQueue(fallbackQueue, sessionState);
+        return;
+      }
+
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+
+      const batchId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const totalRounds = plan.followUpRounds + 1;
+      const placeholders: GroupChatMessage[] = parallelAgents.map((agent, idx) => ({
+        id: `turn_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        senderType: 'agent',
+        agentId: agent.id,
+        senderName: agent.name,
+        senderRole: agent.roleTitle,
+        avatarColor: agent.avatarColor,
+        model: agent.model,
+        content: '',
+        thinking: '',
+        searchEnabled: Boolean(agent.searchEnabled),
+        isSummary: false,
+        phase: 'audit',
+        batchId,
+        timestamp: Date.now() + idx,
+      }));
+
+      setSpeakingAgentIds(parallelAgents.map((a) => a.id));
+
+      let currentSession: GroupChatSession = {
+        ...sessionState,
+        messages: [...sessionState.messages, ...placeholders],
+      };
+      setSessionInMemory(currentSession);
+
+      let rafId: number | null = null;
+      const pendingPatches = new Map<string, Partial<GroupChatMessage>>();
+
+      const cancelSharedRaf = () => {
+        if (
+          rafId !== null &&
+          typeof window !== 'undefined' &&
+          typeof window.cancelAnimationFrame === 'function'
+        ) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+
+      const flushSharedPatches = () => {
+        if (pendingPatches.size === 0) return;
+        const snapshot = new Map(pendingPatches);
+        pendingPatches.clear();
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) => {
+            const patch = snapshot.get(m.id);
+            return patch ? { ...m, ...patch } : m;
+          }),
+        };
+        setSessionInMemory(currentSession);
+      };
+
+      const scheduleSharedFlush = (turnId: string, patch: Partial<GroupChatMessage>) => {
+        pendingPatches.set(turnId, patch);
+        if (rafId !== null) return;
+        if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+          rafId = window.requestAnimationFrame(() => {
+            rafId = null;
+            flushSharedPatches();
+          });
+        } else {
+          flushSharedPatches();
+        }
+      };
+
+      let handoffToFollowUpQueue: SpeakerQueueState | null = null;
+
+      try {
+        // 1. Map Phase: Concurrent physically-blind specialist audits
+        const parallelTasks = parallelAgents.map(async (agent, idx) => {
+          const turnId = placeholders[idx].id;
+          const reqSpec = buildGeminiGroupChatRequest(currentSession, agent, {
+            adminKey,
+            isSummary: false,
+            blindBatchId: batchId,
+            turnContext: {
+              phase: 'audit',
+              currentRound: 1,
+              maxRounds: totalRounds,
+              isFinalTurn: false,
+            },
+          });
+
+          const res = await streamSingleAgentTurn({
+            agent,
+            members: currentSession.members,
+            turnId,
+            phase: 'audit',
+            reqSpec,
+            abortSignal: abortController.signal,
+            errorLabel: t('common.error', 'Error'),
+            onStreamPatch: scheduleSharedFlush,
+          });
+
+          scheduleSharedFlush(turnId, res.messagePatch);
+          setSpeakingAgentIds((prev) => prev.filter((id) => id !== agent.id));
+          return { turnId, result: res };
+        });
+
+        const settled = await Promise.allSettled(parallelTasks);
+        cancelSharedRaf();
+        flushSharedPatches();
+
+        const finalPatchMap = new Map<string, Partial<GroupChatMessage>>();
+        for (const item of settled) {
+          if (item.status === 'fulfilled') {
+            finalPatchMap.set(item.value.turnId, item.value.result.messagePatch);
+          }
+        }
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) => {
+            const patch = finalPatchMap.get(m.id);
+            return patch ? { ...m, ...patch } : m;
+          }),
+        };
+        updateSession(currentSession);
+
+        const batchResults = currentSession.messages.filter((m) => m.batchId === batchId);
+        if (abortController.signal.aborted || batchResults.every((m) => m.isError)) {
+          return;
+        }
+
+        // 2. Reduce Phase: Synthesizer sees all parallel XML reports (ok + failed)
+        const isFinalRound1 = plan.followUpRounds === 0;
+        const reducePhase: SpeakerTurnPhase = isFinalRound1 ? 'synthesis' : 'audit';
+        setSpeakingAgentIds([synthesizerAgent.id]);
+
+        const synthTurnId = `turn_${Date.now()}_synth_${Math.random().toString(36).slice(2, 6)}`;
+        const synthPlaceholder: GroupChatMessage = {
+          id: synthTurnId,
+          senderType: 'agent',
+          agentId: synthesizerAgent.id,
+          senderName: synthesizerAgent.name,
+          senderRole: synthesizerAgent.roleTitle,
+          avatarColor: synthesizerAgent.avatarColor,
+          model: synthesizerAgent.model,
+          content: '',
+          thinking: '',
+          searchEnabled: Boolean(synthesizerAgent.searchEnabled),
+          isSummary: false,
+          phase: reducePhase,
+          timestamp: Date.now(),
+        };
+
+        currentSession = {
+          ...currentSession,
+          messages: [...currentSession.messages, synthPlaceholder],
+        };
+        setSessionInMemory(currentSession);
+
+        const synthReqSpec = buildGeminiGroupChatRequest(currentSession, synthesizerAgent, {
+          adminKey,
+          isSummary: false,
+          turnContext: {
+            phase: reducePhase,
+            currentRound: 1,
+            maxRounds: totalRounds,
+            isFinalTurn: isFinalRound1,
+          },
+        });
+
+        const synthResult = await streamSingleAgentTurn({
+          agent: synthesizerAgent,
+          members: currentSession.members,
+          turnId: synthTurnId,
+          phase: reducePhase,
+          reqSpec: synthReqSpec,
+          abortSignal: abortController.signal,
+          errorLabel: t('common.error', 'Error'),
+          onStreamPatch: scheduleSharedFlush,
+        });
+
+        cancelSharedRaf();
+        pendingPatches.clear();
+
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) =>
+            m.id === synthTurnId ? { ...m, ...synthResult.messagePatch } : m
+          ),
+        };
+        updateSession(currentSession);
+
+        if (
+          !abortController.signal.aborted &&
+          plan.followUpRounds > 0 &&
+          !synthResult.parsed?.reachedConsensus
+        ) {
+          const enabledIds = currentSession.members.filter((m) => m.enabled).map((m) => m.id);
+          const round2Queue = [
+            ...enabledIds.filter((id) => id !== synthesizerAgent.id),
+            synthesizerAgent.id,
+          ];
+          handoffToFollowUpQueue = {
+            queue: round2Queue,
+            spokenInRound: [],
+            currentRound: 2,
+            maxRounds: totalRounds,
+            spokenCount: parallelAgents.length + 1,
+            maxTotalSpoken: Math.min(16, Math.max(1, enabledIds.length * totalRounds)),
+            mode: 'discussion',
+            orchestrationMode: 'audit_synthesis',
+            synthesizerAgentId: synthesizerAgent.id,
+            consensusSignaled: false,
+            roundSubstantiveCount: 0,
+          };
+        }
+      } finally {
+        cancelSharedRaf();
+        if (!handoffToFollowUpQueue) {
+          setIsStreaming(false);
+          setSpeakingAgentIds([]);
+          setSpeakerQueueState(null);
+          abortControllerRef.current = null;
+        }
+      }
+
+      if (handoffToFollowUpQueue) {
+        await executeSpeakerQueue(handoffToFollowUpQueue, currentSession);
+      }
+    },
+    [adminKey, executeSpeakerQueue, setSessionInMemory, t, updateSession]
+  );
+
+  // In-place retry for a single specialist message inside a parallel batch
+  const handleRetryBatchMessage = useCallback(
+    async (msgId: string) => {
+      if (isStreaming) return;
+      const targetIdx = activeSession.messages.findIndex((m) => m.id === msgId);
+      if (targetIdx === -1) return;
+
+      const targetMsg = activeSession.messages[targetIdx];
+      if (!targetMsg.agentId || !targetMsg.batchId) return;
+
+      const targetAgent = activeSession.members.find(
+        (m) => m.id === targetMsg.agentId && m.enabled
+      );
+      if (!targetAgent) return;
+
+      let batchStartIdx = targetIdx;
+      while (
+        batchStartIdx > 0 &&
+        activeSession.messages[batchStartIdx - 1].senderType === 'agent' &&
+        activeSession.messages[batchStartIdx - 1].batchId === targetMsg.batchId
+      ) {
+        batchStartIdx--;
+      }
+
+      const preBatchSession: GroupChatSession = {
+        ...activeSession,
+        messages: activeSession.messages.slice(0, batchStartIdx),
+      };
+
+      const retryPhase: SpeakerTurnPhase = targetMsg.phase ?? 'audit';
+      const reqSpec = buildGeminiGroupChatRequest(preBatchSession, targetAgent, {
+        adminKey,
+        isSummary: false,
+        blindBatchId: targetMsg.batchId,
+        turnContext: {
+          phase: retryPhase,
+          currentRound: 1,
+          maxRounds: Math.max(1, activeSession.maxAutoRounds ?? 1),
+          isFinalTurn: false,
+        },
+      });
+
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+      setIsStreaming(true);
+      setSpeakingAgentIds([targetAgent.id]);
+
+      let currentSession: GroupChatSession = {
+        ...activeSession,
+        messages: activeSession.messages.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                content: '',
+                thinking: '',
+                groundingMetadata: undefined,
+                isError: undefined,
+                latencyMs: undefined,
+                inputTokens: undefined,
+                outputTokens: undefined,
+              }
+            : m
+        ),
+      };
+      setSessionInMemory(currentSession);
+
+      let rafId: number | null = null;
+      let pendingPatch: Partial<GroupChatMessage> | null = null;
+
+      const cancelRetryRaf = () => {
+        if (
+          rafId !== null &&
+          typeof window !== 'undefined' &&
+          typeof window.cancelAnimationFrame === 'function'
+        ) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+
+      const flushRetryPatch = () => {
+        if (!pendingPatch) return;
+        const patch = pendingPatch;
+        pendingPatch = null;
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) => (m.id === msgId ? { ...m, ...patch } : m)),
+        };
+        setSessionInMemory(currentSession);
+      };
+
+      try {
+        const res = await streamSingleAgentTurn({
+          agent: targetAgent,
+          members: activeSession.members,
+          turnId: msgId,
+          phase: retryPhase,
+          reqSpec,
+          abortSignal: abortController.signal,
+          errorLabel: t('common.error', 'Error'),
+          onStreamPatch: (_id, patch) => {
+            pendingPatch = patch;
+            if (rafId !== null) return;
+            if (
+              typeof window !== 'undefined' &&
+              typeof window.requestAnimationFrame === 'function'
+            ) {
+              rafId = window.requestAnimationFrame(() => {
+                rafId = null;
+                flushRetryPatch();
+              });
+            } else {
+              flushRetryPatch();
+            }
+          },
+        });
+
+        cancelRetryRaf();
+        pendingPatch = null;
+        currentSession = {
+          ...currentSession,
+          messages: currentSession.messages.map((m) =>
+            m.id === msgId ? { ...m, ...res.messagePatch } : m
+          ),
+        };
+        updateSession(currentSession);
+      } finally {
+        cancelRetryRaf();
+        setIsStreaming(false);
+        setSpeakingAgentIds([]);
+        abortControllerRef.current = null;
+      }
+    },
+    [activeSession, adminKey, isStreaming, setSessionInMemory, t, updateSession]
   );
 
   // Quick Action: Another round of discussion
@@ -644,7 +1096,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       abortControllerRef.current = null;
     }
     setIsStreaming(false);
-    setSpeakingAgentId(null);
+    setSpeakingAgentIds([]);
     setSpeakerQueueState(null);
     if (activeSession) {
       updateSession(activeSession);
@@ -689,6 +1141,16 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       inputRef.current?.blur();
     }
 
+    const plan = resolveAuditExecutionPlan(nextSession, {
+      mode: 'discussion',
+      userText: userTurn.content,
+    });
+
+    if (plan.kind === 'parallel_map_reduce') {
+      void executeParallelMapReduce(plan, nextSession);
+      return;
+    }
+
     const initialQueue = createInitialSpeakerQueue(nextSession.members, {
       mode: 'discussion',
       userText: userTurn.content,
@@ -728,20 +1190,28 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   };
 
   // Copy message
-  const handleCopyMessage = (msgId: string, text: string) => {
+  const handleCopyMessage = useCallback((msgId: string, text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedMessageId(msgId);
     setTimeout(() => setCopiedMessageId(null), 2000);
-  };
+  }, []);
 
   // Delete message turn
-  const handleDeleteMessage = (msgId: string) => {
-    const nextMessages = activeSession.messages.filter((m) => m.id !== msgId);
-    updateSession({
-      ...activeSession,
-      messages: nextMessages,
-    });
-  };
+  const handleDeleteMessage = useCallback(
+    (msgId: string) => {
+      setSessions((prev) => {
+        const target = prev.find((s) => s.id === activeSession.id);
+        if (!target) return prev;
+        const nextList = upsertGroupChatSession(prev, {
+          ...target,
+          messages: target.messages.filter((m) => m.id !== msgId),
+        });
+        saveGroupChatSessionsToStorage(nextList);
+        return nextList;
+      });
+    },
+    [activeSession.id]
+  );
 
   // Toggle member enabled
   const handleToggleMember = (agentId: string) => {
@@ -1068,12 +1538,18 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               onClick={() => handleToggleDrawer('right')}
               className="flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] truncate max-w-full"
             >
-              {isStreaming && speakingAgentId ? (
+              {isStreaming && speakingAgentIds.length > 0 ? (
                 <span className="flex items-center gap-1 text-indigo-500 animate-pulse truncate">
                   <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
                   <span className="truncate">
-                    {activeSession.members.find((m) => m.id === speakingAgentId)?.name || ''}{' '}
-                    正在发言...
+                    {speakingAgentIds.length > 1
+                      ? t('groupChat.parallelSpeakingStatus', '🎙️ {count} 位专家并行盲审中...', {
+                          count: speakingAgentIds.length,
+                        })
+                      : `${
+                          activeSession.members.find((m) => m.id === speakingAgentIds[0])?.name ||
+                          ''
+                        } 正在发言...`}
                   </span>
                 </span>
               ) : (
@@ -1131,14 +1607,20 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
           {/* Active Members Avatar Stack & Live Status Indicator */}
           <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
-            {isStreaming && speakingAgentId ? (
-              <div className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[11px] sm:text-xs animate-pulse max-w-[150px] sm:max-w-none truncate">
+            {isStreaming && speakingAgentIds.length > 0 ? (
+              <div className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[11px] sm:text-xs animate-pulse max-w-[180px] sm:max-w-none truncate">
                 <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
                 <span className="truncate">
-                  {t('groupChat.speakingStatus', '🎙️ 正在发言...', {
-                    name: activeSession.members.find((m) => m.id === speakingAgentId)?.name || '',
-                    count: speakerQueueState?.queue?.length || 0,
-                  })}
+                  {speakingAgentIds.length > 1
+                    ? t('groupChat.parallelSpeakingStatus', '🎙️ {count} 位专家并行盲审中...', {
+                        count: speakingAgentIds.length,
+                      })
+                    : t('groupChat.speakingStatus', '🎙️ 正在发言...', {
+                        name:
+                          activeSession.members.find((m) => m.id === speakingAgentIds[0])?.name ||
+                          '',
+                        count: speakerQueueState?.queue?.length || 0,
+                      })}
                 </span>
               </div>
             ) : null}
@@ -1221,25 +1703,51 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               </div>
             </div>
           ) : (
-            activeSession.messages.map((msg, index) => (
-              <GroupChatMessageItem
-                key={msg.id}
-                msg={msg}
-                isStreamingMessage={
-                  isStreaming &&
-                  speakingAgentId === msg.agentId &&
-                  index === activeSession.messages.length - 1
-                }
-                isCopied={copiedMessageId === msg.id}
-                isActionsExpanded={activeMessageActionsId === msg.id}
-                onToggleActions={(msgId) =>
-                  setActiveMessageActionsId((prev) => (prev === msgId ? null : msgId))
-                }
-                onCopy={(id, content) => handleCopyMessage(id, content)}
-                onDelete={(id) => handleDeleteMessage(id)}
-                onRetryAgent={(agentId) => handleSingleSpeak(agentId)}
-              />
-            ))
+            displayItems.map((item) => {
+              if (item.kind === 'parallel_batch') {
+                const batchEndIdx = item.startIndex + item.messages.length;
+                const hasSubsequentVerdict = activeSession.messages
+                  .slice(batchEndIdx)
+                  .some((m) => m.phase === 'synthesis' || Boolean(m.isSummary));
+
+                return (
+                  <ParallelAuditGroupCard
+                    key={item.batchId}
+                    batchId={item.batchId}
+                    messages={item.messages}
+                    speakingAgentIds={speakingAgentIds}
+                    isStreaming={isStreaming}
+                    copiedMessageId={copiedMessageId}
+                    hasSubsequentVerdict={hasSubsequentVerdict}
+                    onCopy={handleCopyMessage}
+                    onRetryMessage={handleRetryBatchMessage}
+                    onDelete={handleDeleteMessage}
+                    onRegenerateSynthesis={handleSummarizeRoundtable}
+                  />
+                );
+              }
+
+              const msg = item.message;
+              return (
+                <GroupChatMessageItem
+                  key={msg.id}
+                  msg={msg}
+                  isStreamingMessage={
+                    isStreaming &&
+                    Boolean(msg.agentId && speakingAgentIds.includes(msg.agentId)) &&
+                    item.index === activeSession.messages.length - 1
+                  }
+                  isCopied={copiedMessageId === msg.id}
+                  isActionsExpanded={activeMessageActionsId === msg.id}
+                  onToggleActions={(msgId) =>
+                    setActiveMessageActionsId((prev) => (prev === msgId ? null : msgId))
+                  }
+                  onCopy={handleCopyMessage}
+                  onDelete={handleDeleteMessage}
+                  onRetryAgent={(agentId) => handleSingleSpeak(agentId)}
+                />
+              );
+            })
           )}
         </div>
 

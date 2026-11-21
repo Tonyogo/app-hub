@@ -1576,5 +1576,28 @@ describe('agentGroupChatHelper', () => {
       expect(cardRaw).toContain('onRetryMessage');
       expect(cardRaw).toContain('onRegenerateSynthesis');
     });
+
+    it('AgentGroupChatView orchestrates Map-Reduce parallel blind audits via Promise.allSettled, shared rAF, blindBatchId, and pre-batch-sliced in-place retry', () => {
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('resolveAuditExecutionPlan');
+      expect(viewRaw).toContain('groupMessagesForDisplay');
+      expect(viewRaw).toContain('ParallelAuditGroupCard');
+      expect(viewRaw).toContain('speakingAgentIds');
+      expect(viewRaw).toContain('groupChat.parallelSpeakingStatus');
+      expect(viewRaw).toContain('Promise.allSettled');
+      expect(viewRaw).toContain('blindBatchId:');
+      expect(viewRaw).toContain('every((m) => m.isError)');
+      expect(viewRaw).toContain('handleRetryBatchMessage');
+      expect(viewRaw).toMatch(/messages\.slice\(0,\s*batchStartIdx\)/);
+      // Verify no saveGroupChatSessionsToStorage inside while (true) SSE read loop
+      const whileChunkLoop = viewRaw.match(
+        /while\s*\(\s*true\s*\)\s*\{[\s\S]*?reader\.read\(\)[\s\S]*?if\s*\([^)]*done[^)]*\)\s*break;[\s\S]*?\n\s*\}/
+      );
+      expect(whileChunkLoop).not.toBeNull();
+      expect(whileChunkLoop?.[0]).not.toContain('saveGroupChatSessionsToStorage');
+    });
   });
 });

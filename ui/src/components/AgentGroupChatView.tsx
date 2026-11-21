@@ -159,9 +159,13 @@ const GroupChatGroundingSources: React.FC<GroupChatGroundingSourcesProps> = ({ m
 
 export interface AgentGroupChatViewProps {
   adminKey: string;
+  onMobileBack?: () => void;
 }
 
-export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({ adminKey }) => {
+export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
+  adminKey,
+  onMobileBack,
+}) => {
   const { t } = useTranslation();
 
   // Sessions state

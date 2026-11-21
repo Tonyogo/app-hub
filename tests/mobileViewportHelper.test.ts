@@ -16,6 +16,7 @@ import {
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
   syncChatContainerScrollToBottom,
+  createViewportRafScheduler,
 } from '../ui/src/utils/mobileViewportHelper';
 
 describe('mobileViewportHelper - resolveMobileShellState', () => {
@@ -568,7 +569,7 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(appTsx).toMatch(
       /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
     );
-    expect(appTsx).toContain('syncMobileVisualViewport(window, document)');
+    expect(appTsx).toContain('syncMobileVisualViewport(window, document');
     expect(appTsx).toContain('app-shell-viewport');
     expect(appTsx).toContain("'focusin'");
     expect(appTsx).toMatch(/visualViewport\??\.addEventListener\(['"]resize['"]/);
@@ -658,5 +659,88 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(overviewCode).toContain("t('dashboard.probeNoHealthEndpointShort'");
     expect(overviewCode).toContain("t('dashboard.probeDownShort'");
     expect(overviewCode).toContain("t('dashboard.nodesIsolatedShort'");
+  });
+
+  describe('createViewportRafScheduler & diff guard', () => {
+    it('coalesces multiple calls in one frame, upgrades sync to reset, and supports cancel', () => {
+      const callbacks: Array<() => void> = [];
+      const canceled: number[] = [];
+      const onRun = vi.fn();
+      const scheduler = createViewportRafScheduler(
+        onRun,
+        (cb) => {
+          callbacks.push(cb);
+          return callbacks.length;
+        },
+        (id) => {
+          canceled.push(id);
+        }
+      );
+
+      scheduler.schedule('sync');
+      scheduler.schedule('sync');
+      scheduler.schedule('reset');
+      expect(callbacks).toHaveLength(1);
+      callbacks[0]();
+      expect(onRun).toHaveBeenCalledTimes(1);
+      expect(onRun).toHaveBeenCalledWith('reset');
+
+      scheduler.schedule('sync');
+      scheduler.cancel();
+      expect(canceled).toEqual([2]);
+    });
+
+    it('skips redundant DOM mutations when metrics match lastSnapshot while still resetting displaced scroll', () => {
+      const setProperty = vi.fn();
+      const setAttribute = vi.fn();
+      const scrollTo = vi.fn();
+      const docEl = { scrollTop: 0, scrollLeft: 0, style: { setProperty }, setAttribute };
+      const win = {
+        innerHeight: 844,
+        scrollX: 0,
+        scrollY: 16,
+        scrollTo,
+        visualViewport: { height: 508, offsetTop: 24, scale: 1 },
+      };
+      const prev = { viewportHeight: 508, offsetTop: 24, isKeyboardOpen: true };
+
+      const next = syncMobileVisualViewport(
+        win,
+        { documentElement: docEl, body: { scrollTop: 0, scrollLeft: 0 } },
+        prev
+      );
+      expect(next).toEqual(prev);
+      expect(setProperty).not.toHaveBeenCalled();
+      expect(setAttribute).not.toHaveBeenCalled();
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    });
+  });
+
+  describe('mobile chat CSS and App.tsx shell invariants', () => {
+    it('ui/src/index.css defines top offset binding, safe top, and chat animation primitives', () => {
+      expect(indexCss).toContain('top: var(--app-viewport-offset-top, 0px);');
+      expect(indexCss).toContain('bottom: auto;');
+      expect(indexCss).toContain('.chat-header-safe-top');
+      expect(indexCss).toContain('.chat-bubble-enter');
+      expect(indexCss).toContain('.chat-typing-dots');
+      expect(indexCss).toContain('.streaming-cursor');
+      expect(indexCss).toContain('prefers-reduced-motion: reduce');
+    });
+
+    it('ui/src/App.tsx uses fixed left-0 right-0 root shell, createViewportRafScheduler, hides header on mobile chat, and passes onMobileBack', () => {
+      expect(appTsx).toContain('fixed left-0 right-0');
+      expect(appTsx).not.toContain('fixed inset-0 flex bg-[var(--bg-canvas)]');
+      expect(appTsx).toContain('createViewportRafScheduler');
+      expect(appTsx).toContain('isMobileImmersiveChat');
+      expect(appTsx).toMatch(
+        /<header[\s\S]*?isMobileImmersiveChat\s*\?\s*['"]hidden md:flex['"]\s*:\s*['"]flex['"]/
+      );
+      expect(appTsx).toMatch(
+        /<PlaygroundView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+      );
+      expect(appTsx).toMatch(
+        /<AgentGroupChatView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+      );
+    });
   });
 });

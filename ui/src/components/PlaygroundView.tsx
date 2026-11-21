@@ -174,9 +174,10 @@ const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ metadata 
 
 export interface PlaygroundViewProps {
   adminKey?: string;
+  onMobileBack?: () => void;
 }
 
-export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey }) => {
+export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobileBack }) => {
   const { t } = useTranslation();
   const { info: showInfoToast, warning: showWarningToast } = useToast();
 

@@ -315,13 +315,81 @@ export interface VisualViewportSyncResult {
   isKeyboardOpen: boolean;
 }
 
+export type ViewportMetricsSnapshot = VisualViewportSyncResult;
+
+export interface ViewportRafScheduler {
+  schedule: (mode?: 'sync' | 'reset') => void;
+  cancel: () => void;
+}
+
+/**
+ * Creates a coalescing requestAnimationFrame scheduler for mobile viewport syncs.
+ * Multiple schedule calls within the same frame collapse into 1 run;
+ * 'reset' takes precedence over 'sync'.
+ */
+export function createViewportRafScheduler(
+  onRun: (mode: 'sync' | 'reset') => void,
+  raf?: (cb: () => void) => number,
+  cancelRaf?: (id: number) => void
+): ViewportRafScheduler {
+  let pendingMode: 'sync' | 'reset' | null = null;
+  let rafId: number | null = null;
+
+  const defaultRaf = (cb: () => void): number => {
+    if (typeof requestAnimationFrame === 'function') {
+      return requestAnimationFrame(cb);
+    }
+    return setTimeout(cb, 16) as unknown as number;
+  };
+
+  const defaultCancel = (id: number): void => {
+    if (typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(id);
+    } else {
+      clearTimeout(id);
+    }
+  };
+
+  const scheduleRaf = raf ?? defaultRaf;
+  const cancelScheduledRaf = cancelRaf ?? defaultCancel;
+
+  const flush = () => {
+    const mode = pendingMode ?? 'sync';
+    pendingMode = null;
+    rafId = null;
+    onRun(mode);
+  };
+
+  return {
+    schedule: (mode = 'sync') => {
+      if (pendingMode === 'reset' || mode === 'reset') {
+        pendingMode = 'reset';
+      } else {
+        pendingMode = 'sync';
+      }
+      if (rafId === null) {
+        rafId = scheduleRaf(flush);
+      }
+    },
+    cancel: () => {
+      if (rafId !== null) {
+        cancelScheduledRaf(rafId);
+        rafId = null;
+      }
+      pendingMode = null;
+    },
+  };
+}
+
 /**
  * Synchronizes mobile visual viewport metrics (--app-viewport-height, --app-viewport-offset-top)
  * and keyboard state (data-keyboard-open) onto documentElement, resetting any displaced window scroll.
+ * When lastSnapshot matches current metrics, skips redundant DOM style/attribute mutations.
  */
 export function syncMobileVisualViewport(
   win?: MinimalViewportWindowLike | null,
-  doc?: MinimalViewportDocumentLike | null
+  doc?: MinimalViewportDocumentLike | null,
+  lastSnapshot?: ViewportMetricsSnapshot | null
 ): VisualViewportSyncResult {
   const globalScope = globalThis as unknown as {
     window?: MinimalViewportWindowLike;
@@ -360,7 +428,14 @@ export function syncMobileVisualViewport(
   const isKeyboardOpen = viewportHeight !== null && layoutHeight - viewportHeight > 100;
 
   const docEl = targetDoc?.documentElement;
-  if (docEl) {
+  const isMetricsUnchanged =
+    lastSnapshot !== null &&
+    lastSnapshot !== undefined &&
+    lastSnapshot.viewportHeight === viewportHeight &&
+    lastSnapshot.offsetTop === offsetTop &&
+    lastSnapshot.isKeyboardOpen === isKeyboardOpen;
+
+  if (docEl && !isMetricsUnchanged) {
     if (viewportHeight !== null) {
       docEl.style?.setProperty?.('--app-viewport-height', `${viewportHeight}px`);
       docEl.style?.setProperty?.('--app-viewport-offset-top', `${offsetTop}px`);

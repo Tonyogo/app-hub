@@ -710,7 +710,9 @@ describe('agentGroupChatHelper', () => {
         "const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));"
       );
       expect(appRaw).toContain("discoverSubView === 'agentGroupChat'");
-      expect(appRaw).toContain('<AgentGroupChatView key={refreshTrigger} adminKey={adminKey} />');
+      expect(appRaw).toMatch(
+        /<AgentGroupChatView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+      );
       expect(appRaw).toContain("case 'agentGroupChat':");
     });
 

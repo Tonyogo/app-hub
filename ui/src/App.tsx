@@ -46,6 +46,8 @@ import {
   resetMobileViewportScrollAndScale,
   syncMobileVisualViewport,
   getInitialEmbeddedFullscreen,
+  createViewportRafScheduler,
+  type ViewportMetricsSnapshot,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
@@ -332,46 +334,38 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const syncViewport = () => {
-      syncMobileVisualViewport(window, document);
-    };
+    let lastSnapshot: ViewportMetricsSnapshot | null = null;
+    let focusOutSettleTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const resetViewport = () => {
-      resetMobileViewportScrollAndScale(window, document);
-    };
+    const scheduler = createViewportRafScheduler((mode) => {
+      if (mode === 'reset') {
+        resetMobileViewportScrollAndScale(window, document);
+        lastSnapshot = syncMobileVisualViewport(window, document, lastSnapshot);
+      } else {
+        lastSnapshot = syncMobileVisualViewport(window, document, lastSnapshot);
+      }
+    });
 
-    resetViewport();
-
-    let focusInTimer50: ReturnType<typeof setTimeout> | null = null;
-    let focusInTimer150: ReturnType<typeof setTimeout> | null = null;
-    let focusInTimer300: ReturnType<typeof setTimeout> | null = null;
+    scheduler.schedule('reset');
 
     const handleFocusIn = () => {
-      syncViewport();
-      if (focusInTimer50) clearTimeout(focusInTimer50);
-      if (focusInTimer150) clearTimeout(focusInTimer150);
-      if (focusInTimer300) clearTimeout(focusInTimer300);
-      focusInTimer50 = setTimeout(syncViewport, 50);
-      focusInTimer150 = setTimeout(syncViewport, 150);
-      focusInTimer300 = setTimeout(syncViewport, 300);
+      if (focusOutSettleTimer) {
+        clearTimeout(focusOutSettleTimer);
+        focusOutSettleTimer = null;
+      }
+      scheduler.schedule('sync');
     };
 
-    let focusOutTimer50: ReturnType<typeof setTimeout> | null = null;
-    let focusOutTimer150: ReturnType<typeof setTimeout> | null = null;
-    let focusOutTimer300: ReturnType<typeof setTimeout> | null = null;
-
     const handleFocusOut = () => {
-      resetViewport();
-      if (focusOutTimer50) clearTimeout(focusOutTimer50);
-      if (focusOutTimer150) clearTimeout(focusOutTimer150);
-      if (focusOutTimer300) clearTimeout(focusOutTimer300);
-      focusOutTimer50 = setTimeout(resetViewport, 50);
-      focusOutTimer150 = setTimeout(resetViewport, 150);
-      focusOutTimer300 = setTimeout(resetViewport, 300);
+      scheduler.schedule('reset');
+      if (focusOutSettleTimer) clearTimeout(focusOutSettleTimer);
+      focusOutSettleTimer = setTimeout(() => {
+        scheduler.schedule('reset');
+      }, 260);
     };
 
     const handleViewportChange = () => {
-      syncViewport();
+      scheduler.schedule('sync');
     };
 
     window.addEventListener('focusin', handleFocusIn);
@@ -381,12 +375,8 @@ export default function App() {
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
 
     return () => {
-      if (focusInTimer50) clearTimeout(focusInTimer50);
-      if (focusInTimer150) clearTimeout(focusInTimer150);
-      if (focusInTimer300) clearTimeout(focusInTimer300);
-      if (focusOutTimer50) clearTimeout(focusOutTimer50);
-      if (focusOutTimer150) clearTimeout(focusOutTimer150);
-      if (focusOutTimer300) clearTimeout(focusOutTimer300);
+      if (focusOutSettleTimer) clearTimeout(focusOutSettleTimer);
+      scheduler.cancel();
 
       window.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('focusout', handleFocusOut);
@@ -773,9 +763,14 @@ export default function App() {
   const isWorkbenchTab =
     activeTab === 'logs' || (activeTab === 'discover' && discoverSubView !== 'hub');
 
+  const isMobileImmersiveChat =
+    activeTab === 'discover' &&
+    (discoverSubView === 'playground' || discoverSubView === 'agentGroupChat') &&
+    !isConfigModalOpen;
+
   return (
     <div
-      className={`fixed inset-0 flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased app-shell-viewport overflow-hidden`}
+      className={`fixed left-0 right-0 flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased app-shell-viewport overflow-hidden`}
     >
       {/* Collapsible Sidebar (Desktop only) */}
       <aside
@@ -949,7 +944,11 @@ export default function App() {
         } pl-0 h-full min-h-0 overflow-hidden`}
       >
         {/* Minimal Glass Top Bar */}
-        <header className="h-12 sm:h-14 backdrop-blur-md bg-[var(--bg-surface)] md:bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-6 flex items-center justify-between sticky top-0 z-40 shrink-0 select-none shadow-xs">
+        <header
+          className={`h-12 sm:h-14 backdrop-blur-md bg-[var(--bg-surface)] md:bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-6 ${
+            isMobileImmersiveChat ? 'hidden md:flex' : 'flex'
+          } items-center justify-between sticky top-0 z-40 shrink-0 select-none shadow-xs`}
+        >
           {/* Left Breadcrumbs & Brand / Sidebar Toggle */}
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
             {/* Mobile Header Left: Back Button + Title (Secondary) vs Logo (Primary) */}
@@ -1483,10 +1482,18 @@ export default function App() {
                   />
                 )}
                 {discoverSubView === 'playground' && (
-                  <PlaygroundView key={refreshTrigger} adminKey={adminKey} />
+                  <PlaygroundView
+                    key={refreshTrigger}
+                    adminKey={adminKey}
+                    onMobileBack={handleMobileBack}
+                  />
                 )}
                 {discoverSubView === 'agentGroupChat' && (
-                  <AgentGroupChatView key={refreshTrigger} adminKey={adminKey} />
+                  <AgentGroupChatView
+                    key={refreshTrigger}
+                    adminKey={adminKey}
+                    onMobileBack={handleMobileBack}
+                  />
                 )}
                 {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
                   <EmbeddedWebView

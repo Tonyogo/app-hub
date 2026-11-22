@@ -44,9 +44,19 @@ export class LocalAssets {
         const ext = path.extname(candidate).toLowerCase();
         const contentType = MIME_TYPES[ext] || 'application/octet-stream';
         const body = await fs.readFile(candidate);
+        const headers: Record<string, string> = { 'Content-Type': contentType };
+        if (ext === '.html') {
+          headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+          headers['Pragma'] = 'no-cache';
+          headers['Expires'] = '0';
+        } else if (relPath.startsWith('assets/')) {
+          headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+        } else {
+          headers['Cache-Control'] = 'no-cache';
+        }
         return new Response(body, {
           status: 200,
-          headers: { 'Content-Type': contentType },
+          headers,
         });
       }
     } catch {
@@ -64,7 +74,12 @@ export class LocalAssets {
           const body = await fs.readFile(indexPath);
           return new Response(body, {
             status: 200,
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              Pragma: 'no-cache',
+              Expires: '0',
+            },
           });
         }
       } catch {

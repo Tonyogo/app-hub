@@ -1,4 +1,14 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  useMemo,
+  Suspense,
+  lazy as reactLazy,
+} from 'react';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { createLazyWithRetry } from './utils/chunkRecoveryHelper';
 import {
   LayoutDashboard,
   FileText,
@@ -65,6 +75,8 @@ import {
   normalizeHistoryNotification,
   type NotificationHistoryItem,
 } from './utils/toastHelpers';
+
+const lazy = createLazyWithRetry(reactLazy);
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -1460,73 +1472,77 @@ export default function App() {
                   : 'p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain'
           }`}
         >
-          <Suspense fallback={<ViewLoadingFallback />}>
-            {activeTab === 'dashboard' && (
-              <DashboardView
-                key={refreshTrigger}
-                adminKey={adminKey}
-                onProbeDataChange={setProbeSummary}
-                onEditNodes={() => {
-                  setConfigModalInitialTab('upstream');
-                  setIsConfigModalOpen(true);
-                }}
-              />
-            )}
-            {activeTab === 'logs' && (
-              <LogsView
-                key={refreshTrigger}
-                adminKey={adminKey}
-                mobileDetailOpenControlled={mobileLogDetailOpen}
-                onMobileDetailChange={setMobileLogDetailOpen}
-              />
-            )}
-            {activeTab === 'discover' && (
-              <>
-                {discoverSubView === 'hub' && (
-                  <DiscoverHubView
-                    adminKey={adminKey}
-                    initialApps={cloudDiscoverApps}
-                    onAppsChange={setCloudDiscoverApps}
-                    onSelectTool={handleSelectDiscoverTool}
-                    onSelectCustomApp={handleSelectCustomApp}
-                  />
-                )}
-                {discoverSubView === 'playground' && (
-                  <PlaygroundView
-                    key={refreshTrigger}
-                    adminKey={adminKey}
-                    onMobileBack={handleMobileBack}
-                    presetModels={playgroundModels}
-                  />
-                )}
-                {discoverSubView === 'agentGroupChat' && (
-                  <AgentGroupChatView
-                    key={refreshTrigger}
-                    adminKey={adminKey}
-                    onMobileBack={handleMobileBack}
-                    presetModels={playgroundModels}
-                  />
-                )}
-                {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
-                  <EmbeddedWebView
-                    key={`${activeEmbeddedApp.id}_${embeddedReloadKey}`}
-                    app={activeEmbeddedApp}
-                    reloadKey={embeddedReloadKey}
-                    isFullscreen={isEmbeddedFullscreen}
-                    adminKey={adminKey}
-                    onBack={() => {
-                      setDiscoverSubView('hub');
-                      setIsEmbeddedFullscreen(false);
-                    }}
-                    onEditApp={(app) => {
-                      setActiveEmbeddedApp(app);
-                      setIsEditEmbeddedAppModalOpen(true);
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </Suspense>
+          <AppErrorBoundary
+            resetKey={`${activeTab}:${discoverSubView}:${refreshTrigger}:${activeEmbeddedApp?.id || ''}`}
+          >
+            <Suspense fallback={<ViewLoadingFallback />}>
+              {activeTab === 'dashboard' && (
+                <DashboardView
+                  key={refreshTrigger}
+                  adminKey={adminKey}
+                  onProbeDataChange={setProbeSummary}
+                  onEditNodes={() => {
+                    setConfigModalInitialTab('upstream');
+                    setIsConfigModalOpen(true);
+                  }}
+                />
+              )}
+              {activeTab === 'logs' && (
+                <LogsView
+                  key={refreshTrigger}
+                  adminKey={adminKey}
+                  mobileDetailOpenControlled={mobileLogDetailOpen}
+                  onMobileDetailChange={setMobileLogDetailOpen}
+                />
+              )}
+              {activeTab === 'discover' && (
+                <>
+                  {discoverSubView === 'hub' && (
+                    <DiscoverHubView
+                      adminKey={adminKey}
+                      initialApps={cloudDiscoverApps}
+                      onAppsChange={setCloudDiscoverApps}
+                      onSelectTool={handleSelectDiscoverTool}
+                      onSelectCustomApp={handleSelectCustomApp}
+                    />
+                  )}
+                  {discoverSubView === 'playground' && (
+                    <PlaygroundView
+                      key={refreshTrigger}
+                      adminKey={adminKey}
+                      onMobileBack={handleMobileBack}
+                      presetModels={playgroundModels}
+                    />
+                  )}
+                  {discoverSubView === 'agentGroupChat' && (
+                    <AgentGroupChatView
+                      key={refreshTrigger}
+                      adminKey={adminKey}
+                      onMobileBack={handleMobileBack}
+                      presetModels={playgroundModels}
+                    />
+                  )}
+                  {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
+                    <EmbeddedWebView
+                      key={`${activeEmbeddedApp.id}_${embeddedReloadKey}`}
+                      app={activeEmbeddedApp}
+                      reloadKey={embeddedReloadKey}
+                      isFullscreen={isEmbeddedFullscreen}
+                      adminKey={adminKey}
+                      onBack={() => {
+                        setDiscoverSubView('hub');
+                        setIsEmbeddedFullscreen(false);
+                      }}
+                      onEditApp={(app) => {
+                        setActiveEmbeddedApp(app);
+                        setIsEditEmbeddedAppModalOpen(true);
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </Suspense>
+          </AppErrorBoundary>
         </main>
 
         {/* Mobile Bottom Navigation Bar (Primary entry pages only) */}
@@ -1573,69 +1589,73 @@ export default function App() {
 
       {/* Global Config Modal */}
       {isConfigModalOpen && (
-        <Suspense fallback={null}>
-          <ConfigModal
-            isOpen={isConfigModalOpen}
-            onClose={() => {
-              setIsConfigModalOpen(false);
-              setConfigModalInitialTab(undefined);
-              configCloseHandlerRef.current = null;
-            }}
-            adminKey={adminKey}
-            initialTab={configModalInitialTab}
-            onRegisterCloseHandler={(handler) => {
-              configCloseHandlerRef.current = handler;
-            }}
-            onSaved={() => {
-              setRefreshTrigger((prev) => prev + 1);
-              const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
-              fetch('/api/admin/status', { headers })
-                .then((res) => (res.ok ? res.json() : null))
-                .then((data) => {
-                  if (data?.config) {
-                    syncEffortStateFromConfig(data.config);
-                  }
-                })
-                .catch(() => {});
-            }}
-          />
-        </Suspense>
+        <AppErrorBoundary resetKey={`config:${isConfigModalOpen}`}>
+          <Suspense fallback={null}>
+            <ConfigModal
+              isOpen={isConfigModalOpen}
+              onClose={() => {
+                setIsConfigModalOpen(false);
+                setConfigModalInitialTab(undefined);
+                configCloseHandlerRef.current = null;
+              }}
+              adminKey={adminKey}
+              initialTab={configModalInitialTab}
+              onRegisterCloseHandler={(handler) => {
+                configCloseHandlerRef.current = handler;
+              }}
+              onSaved={() => {
+                setRefreshTrigger((prev) => prev + 1);
+                const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+                fetch('/api/admin/status', { headers })
+                  .then((res) => (res.ok ? res.json() : null))
+                  .then((data) => {
+                    if (data?.config) {
+                      syncEffortStateFromConfig(data.config);
+                    }
+                  })
+                  .catch(() => {});
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       )}
 
       {/* Edit Embedded App Modal */}
       {isEditEmbeddedAppModalOpen && activeEmbeddedApp && (
-        <Suspense fallback={null}>
-          <CustomWebAppModal
-            isOpen={isEditEmbeddedAppModalOpen}
-            appToEdit={activeEmbeddedApp}
-            adminKey={adminKey}
-            onClose={() => setIsEditEmbeddedAppModalOpen(false)}
-            onSave={(saved) => {
-              setActiveEmbeddedApp(saved);
-              setIsEditEmbeddedAppModalOpen(false);
-              const base = cloudDiscoverApps || loadDiscoverApps();
-              const updated = upsertCustomAppInList(base, {
-                ...saved,
-                type: 'custom',
-                enabled: true,
-              });
-              setCloudDiscoverApps(updated);
-              void saveRemoteDiscoverApps(updated, adminKey);
-              setRefreshTrigger((prev) => prev + 1);
-            }}
-            onDelete={() => {
-              const base = cloudDiscoverApps || loadDiscoverApps();
-              const updated = deleteCustomAppInList(base, activeEmbeddedApp.id);
-              setCloudDiscoverApps(updated);
-              void saveRemoteDiscoverApps(updated, adminKey);
-              setIsEditEmbeddedAppModalOpen(false);
-              setActiveEmbeddedApp(null);
-              setDiscoverSubView('hub');
-              setIsEmbeddedFullscreen(false);
-              setRefreshTrigger((prev) => prev + 1);
-            }}
-          />
-        </Suspense>
+        <AppErrorBoundary resetKey={`embed:${isEditEmbeddedAppModalOpen}:${activeEmbeddedApp.id}`}>
+          <Suspense fallback={null}>
+            <CustomWebAppModal
+              isOpen={isEditEmbeddedAppModalOpen}
+              appToEdit={activeEmbeddedApp}
+              adminKey={adminKey}
+              onClose={() => setIsEditEmbeddedAppModalOpen(false)}
+              onSave={(saved) => {
+                setActiveEmbeddedApp(saved);
+                setIsEditEmbeddedAppModalOpen(false);
+                const base = cloudDiscoverApps || loadDiscoverApps();
+                const updated = upsertCustomAppInList(base, {
+                  ...saved,
+                  type: 'custom',
+                  enabled: true,
+                });
+                setCloudDiscoverApps(updated);
+                void saveRemoteDiscoverApps(updated, adminKey);
+                setRefreshTrigger((prev) => prev + 1);
+              }}
+              onDelete={() => {
+                const base = cloudDiscoverApps || loadDiscoverApps();
+                const updated = deleteCustomAppInList(base, activeEmbeddedApp.id);
+                setCloudDiscoverApps(updated);
+                void saveRemoteDiscoverApps(updated, adminKey);
+                setIsEditEmbeddedAppModalOpen(false);
+                setActiveEmbeddedApp(null);
+                setDiscoverSubView('hub');
+                setIsEmbeddedFullscreen(false);
+                setRefreshTrigger((prev) => prev + 1);
+              }}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       )}
     </div>
   );

@@ -57,13 +57,21 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
     const jsRes = await app.fetch(new Request('http://localhost/assets/app.js'), handle.env, ctx);
     expect(jsRes.status).toBe(200);
     expect(jsRes.headers.get('content-type')).toContain('javascript');
+    expect(jsRes.headers.get('cache-control')).toContain('immutable');
     expect(await jsRes.text()).toContain('console.log("loaded")');
 
-    // 2. SPA route fallback (no extension)
+    // 2. SPA route fallback (no extension) -> must disable HTML caching so new deployments are picked up immediately
     const spaRes = await app.fetch(new Request('http://localhost/dashboard/logs'), handle.env, ctx);
     expect(spaRes.status).toBe(200);
     expect(spaRes.headers.get('content-type')).toContain('text/html');
+    expect(spaRes.headers.get('cache-control')).toContain('no-cache');
+    expect(spaRes.headers.get('cache-control')).toContain('no-store');
     expect(await spaRes.text()).toContain('<title>AppHub</title>');
+
+    // 3. Direct /index.html request -> must also disable caching
+    const indexRes = await app.fetch(new Request('http://localhost/'), handle.env, ctx);
+    expect(indexRes.status).toBe(200);
+    expect(indexRes.headers.get('cache-control')).toContain('no-cache');
 
     // 3. Missing static asset with extension returns 404
     const missingRes = await app.fetch(

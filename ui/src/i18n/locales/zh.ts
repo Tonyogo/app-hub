@@ -17,6 +17,12 @@ export const zh: Translations = {
     github: 'GitHub 源码',
     more: '更多',
     back: '返回',
+    appUpdatedTitle: '检测到新版本或页面资源已更新',
+    appUpdatedDesc: '当前打开的页面引用了旧版资源分包，请点击下方按钮刷新页面以加载最新版本。',
+    renderErrorTitle: '页面加载出现异常',
+    renderErrorDesc: '渲染当前视图时遇到意外错误，你可以尝试重新加载或刷新页面。',
+    reloadNow: '立即刷新',
+    retryLoad: '重试',
   },
   accounts: {
     title: '账号管理',

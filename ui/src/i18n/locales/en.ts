@@ -15,6 +15,14 @@ export const en = {
     github: 'GitHub Repository',
     more: 'More',
     back: 'Back',
+    appUpdatedTitle: 'App Updated or Resource Missing',
+    appUpdatedDesc:
+      'This open tab referenced an outdated asset bundle after a new release. Reload to load the latest version.',
+    renderErrorTitle: 'Something Went Wrong',
+    renderErrorDesc:
+      'An unexpected error occurred while rendering this view. Retry or reload the page.',
+    reloadNow: 'Reload Now',
+    retryLoad: 'Retry',
   },
   accounts: {
     title: 'Account Management',

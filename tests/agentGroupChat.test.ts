@@ -530,7 +530,7 @@ describe('agentGroupChatHelper', () => {
       expect(compliance.thinkingEnabled).toBe(true);
     });
 
-    it('enforces balanced 9-tier risk grading by risk nature (survival/fraud=high, operational/structural=mid, healthy=low) without anti-medium scare bias on stock_risk', () => {
+    it('uses elastic non-padded 0~100 quantitative risk scoring mapped to 9 tiers and finance-specific search anchors on stock_risk', () => {
       const riskSession = createGroupChatSessionFromTemplate('stock_risk');
       const forensic = riskSession.members[0];
       const compliance = riskSession.members[3];
@@ -540,11 +540,14 @@ describe('agentGroupChatHelper', () => {
         turnContext: { phase: 'audit', currentRound: 1, maxRounds: 1, isFinalTurn: false },
       });
       const auditSys = auditReq.body.systemInstruction?.parts[0].text || '';
-      expect(auditSys).toContain('高危-高/高危-中/高危-低');
-      expect(auditSys).toContain('中危-高/中危-中/中危-低');
-      expect(auditSys).toContain('低危-高/低危-中/低危-低');
-      expect(auditSys).toContain('本维度评级');
-      expect(auditSys).toContain('生存/造假/违约级定高危，经营/结构/估值隐患定中危');
+      expect(auditSys).toContain('150~600');
+      expect(auditSys).toContain('0~5 条');
+      expect(auditSys).toContain('严禁把常规波动硬凑成风险要点');
+      expect(auditSys).toContain('0~100');
+      expect(auditSys).toContain('最新财报');
+      expect(auditSys).toContain('问询函');
+      expect(auditSys).toContain('质押与减持');
+      expect(auditSys).toContain('本维度风险分');
       expect(auditSys).not.toContain('严禁习惯性折中');
 
       const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
@@ -555,25 +558,27 @@ describe('agentGroupChatHelper', () => {
         .flatMap((c) => c.parts.map((p) => p.text))
         .join('\n');
 
-      expect(synthSys).toContain('高危-高 / 高危-中 / 高危-低');
-      expect(synthSys).toContain('中危-高 / 中危-中 / 中危-低');
-      expect(synthSys).toContain('低危-高 / 低危-中 / 低危-低');
-      expect(synthSys).toContain('质押率 >70%');
-      expect(synthSys).toContain('不含常规小额业务罚单');
-      expect(synthSys).toContain('严禁把常规行业周期下行、单季业绩波动');
-      expect(synthSys).toContain('可量化的硬核安全垫');
+      expect(synthSys).toContain('600~900');
+      expect(synthSys).toContain('财务 30% + 债务流动性 30% + 合规监管 25% + 商业做空 15%');
+      expect(synthSys).toContain('0~10 低危-低');
+      expect(synthSys).toContain('31~42 中危-低');
+      expect(synthSys).toContain('66~77 高危-低');
+      expect(synthSys).toContain('90~100 高危-高');
+      expect(synthSys).toContain('保底 ≥75');
+      expect(synthSys).toContain('0~30');
+      expect(synthSys).toContain('先独立完成合规、监管问询、立案诉讼与舆情联网核查');
       expect(synthSys).not.toContain('严禁机械折中为「中危」');
-      expect(synthTail).toContain('9 档风险性质标尺');
-      expect(synthTail).not.toContain('严禁强行折中');
+      expect(synthTail).toContain('0~100');
+      expect(synthTail).toContain('9 档');
     });
 
     it('injects stage-aware budgets, anti-repetition rules, and generalized search verification by turnContext phase', () => {
-      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
-      const forensic = riskSession.members[0];
-      const compliance = riskSession.members[3];
+      const techSession = createGroupChatSessionFromTemplate('tech_review');
+      const pm = techSession.members[0];
+      const arch = techSession.members[1];
 
-      // 1. audit phase on audit_synthesis Round 1: 250~400 budget, no [NEXT: solicitation
-      const auditReq = buildGeminiGroupChatRequest(riskSession, forensic, {
+      // 1. audit phase on audit_synthesis Round 1 (standard non-stock_risk): 250~400 budget, no [NEXT: solicitation
+      const auditReq = buildGeminiGroupChatRequest(techSession, pm, {
         turnContext: { phase: 'audit', currentRound: 1, maxRounds: 1, isFinalTurn: false },
       });
       const auditSys = auditReq.body.systemInstruction?.parts[0].text || '';
@@ -592,7 +597,8 @@ describe('agentGroupChatHelper', () => {
       expect(debateAuditSys).toContain('[NEXT: @');
 
       // 3. rebuttal phase (Round 2): 150~300 budget, forbids Round 1 repetition, documents [PASS] & [CONSENSUS]
-      const rebuttalReq = buildGeminiGroupChatRequest(riskSession, forensic, {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const rebuttalReq = buildGeminiGroupChatRequest(riskSession, riskSession.members[0], {
         turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
       });
       const rebuttalSys = rebuttalReq.body.systemInstruction?.parts[0].text || '';
@@ -600,17 +606,15 @@ describe('agentGroupChatHelper', () => {
       expect(rebuttalSys).toContain('[PASS]');
       expect(rebuttalSys).toContain('[CONSENSUS]');
 
-      // 4. synthesis phase on stock_risk: 500~800 budget, counter-evidence check, forbids [NEXT
-      const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
+      // 4. synthesis phase on standard audit_synthesis: 500~800 budget, forbids [NEXT
+      const synthReq = buildGeminiGroupChatRequest(techSession, arch, {
         turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
       });
       const synthSys = synthReq.body.systemInstruction?.parts[0].text || '';
       expect(synthSys).toContain('500~800');
-      expect(synthSys).toContain('反证与缓释');
       expect(synthSys).toMatch(/严禁在末尾输出\s*\[NEXT|不要在末尾输出\s*\[NEXT|严禁输出\s*\[NEXT/);
 
       // 5. generalized search verification for non-stock templates
-      const techSession = createGroupChatSessionFromTemplate('tech_review');
       const techSearchReq = buildGeminiGroupChatRequest(techSession, {
         ...techSession.members[0],
         searchEnabled: true,

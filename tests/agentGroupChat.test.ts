@@ -197,6 +197,44 @@ describe('agentGroupChatHelper', () => {
       const fallback = createGroupChatSessionFromTemplate('non_existent_id');
       expect(fallback.templateId).toBe('tech_review');
     });
+
+    it('verifies all preset templates have migrated deep reasoning roles to gemini-4-latest and never use gemini-pro-latest', () => {
+      for (const tmpl of PRESET_GROUP_TEMPLATES) {
+        for (const member of tmpl.members) {
+          expect(member.model).not.toBe('gemini-pro-latest');
+          expect(member.model).not.toContain('gemini-pro-latest');
+        }
+      }
+
+      const expectedDeepRoles: Array<{ templateId: string; roleId: string }> = [
+        { templateId: 'tech_review', roleId: 'arch' },
+        { templateId: 'brainstorm', roleId: 'business' },
+        { templateId: 'debate', roleId: 'pro' },
+        { templateId: 'debate', roleId: 'con' },
+        { templateId: 'stock_analysis', roleId: 'macro' },
+        { templateId: 'stock_analysis', roleId: 'fundamental' },
+        { templateId: 'stock_risk', roleId: 'forensic_accountant' },
+        { templateId: 'stock_risk', roleId: 'short_seller' },
+        { templateId: 'stock_risk', roleId: 'compliance_intel' },
+        { templateId: 'legal_counsel', roleId: 'compliance_partner' },
+        { templateId: 'legal_counsel', roleId: 'litigation_lawyer' },
+      ];
+
+      for (const { templateId, roleId } of expectedDeepRoles) {
+        const tmpl = PRESET_GROUP_TEMPLATES.find((t) => t.id === templateId)!;
+        expect(tmpl).toBeDefined();
+        const role = tmpl.members.find((m) => m.id === roleId)!;
+        expect(role).toBeDefined();
+        expect(role.model).toBe('gemini-4-latest');
+      }
+
+      const allMembers = PRESET_GROUP_TEMPLATES.flatMap((t) => t.members);
+      const gemini4Members = allMembers.filter((m) => m.model === 'gemini-4-latest');
+      const flashMembers = allMembers.filter((m) => m.model === 'gemini-flash-latest');
+      expect(gemini4Members).toHaveLength(11);
+      expect(flashMembers).toHaveLength(11);
+      expect(allMembers).toHaveLength(22);
+    });
   });
 
   describe('buildGeminiGroupChatRequest (Perspective Mapping & Validation)', () => {
@@ -218,7 +256,7 @@ describe('agentGroupChatHelper', () => {
         roleTitle: '系统高可用架构',
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt: '把控高并发与扩展性。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
         enabled: true,
@@ -527,7 +565,7 @@ describe('agentGroupChatHelper', () => {
       expect(compliance.systemPrompt).toContain('高危/中危/低危');
       expect(compliance.systemPrompt).toContain('高危-高');
       expect(compliance.systemPrompt).not.toContain('防全员看空误杀');
-      expect(compliance.model).toBe('gemini-pro-latest');
+      expect(compliance.model).toBe('gemini-4-latest');
       expect(compliance.thinkingEnabled).toBe(true);
     });
 
@@ -821,7 +859,7 @@ describe('agentGroupChatHelper', () => {
         roleTitle: '架构把控',
         avatarColor: '',
         systemPrompt: '',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
         enabled: true,
@@ -894,7 +932,7 @@ describe('agentGroupChatHelper', () => {
         roleTitle: '架构',
         avatarColor: '',
         systemPrompt: '',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: false,
         temperature: 0.8,
         enabled: true,
@@ -1455,6 +1493,132 @@ describe('agentGroupChatHelper', () => {
       expect(loaded[0].orchestrationMode).toBe('audit_synthesis');
       expect(loaded[0].synthesizerAgentId).toBe('compliance_intel');
       expect(loaded[0].maxAutoRounds).toBe(3);
+    });
+
+    it('migrates stored session members from gemini-pro-latest (including surrounding whitespace) to gemini-4-latest while keeping messages[].model and other models intact', () => {
+      const storedPayload = JSON.stringify([
+        {
+          id: 'legacy_session_models',
+          title: '历史会话模型迁移测试',
+          templateId: 'tech_review',
+          orchestrationMode: 'audit_synthesis',
+          synthesizerAgentId: 'arch',
+          topic: '架构迁移',
+          maxAutoRounds: 1,
+          maxTokens: 4096,
+          members: [
+            {
+              id: 'arch_exact',
+              name: '标准架构师',
+              roleTitle: '架构师',
+              avatarColor: '',
+              systemPrompt: '',
+              model: 'gemini-pro-latest',
+              thinkingEnabled: true,
+              enabled: true,
+            },
+            {
+              id: 'arch_spaced',
+              name: '带前后空格架构师',
+              roleTitle: '架构师',
+              avatarColor: '',
+              systemPrompt: '',
+              model: '  gemini-pro-latest  ',
+              thinkingEnabled: true,
+              enabled: true,
+            },
+            {
+              id: 'pm_flash',
+              name: '产品经理',
+              roleTitle: '产品',
+              avatarColor: '',
+              systemPrompt: '',
+              model: 'gemini-flash-latest',
+              thinkingEnabled: false,
+              enabled: true,
+            },
+            {
+              id: 'custom_agent',
+              name: '自定义模型成员',
+              roleTitle: '外援专家',
+              avatarColor: '',
+              systemPrompt: '',
+              model: 'claude-3-5-sonnet-20241022',
+              isCustomModel: true,
+              thinkingEnabled: false,
+              enabled: true,
+            },
+            {
+              id: 'fallback_agent',
+              name: '无模型成员',
+              roleTitle: '未指定',
+              avatarColor: '',
+              systemPrompt: '',
+              model: '',
+              thinkingEnabled: false,
+              enabled: true,
+            },
+          ],
+          messages: [
+            {
+              id: 'msg_historical_1',
+              senderType: 'agent',
+              agentId: 'arch_exact',
+              senderName: '标准架构师',
+              model: 'gemini-pro-latest',
+              content: '历史生成的架构审查意见。',
+              timestamp: 1000,
+            },
+            {
+              id: 'msg_historical_2',
+              senderType: 'agent',
+              agentId: 'pm_flash',
+              senderName: '产品经理',
+              model: 'gemini-flash-latest',
+              content: '历史生成的产品需求。',
+              timestamp: 2000,
+            },
+          ],
+          createdAt: 1000,
+          updatedAt: 2000,
+        },
+      ]);
+
+      const mockStorage = {
+        getItem: vi.fn().mockReturnValue(storedPayload),
+        setItem: vi.fn(),
+      };
+
+      const loaded = loadGroupChatSessionsFromStorage(mockStorage);
+      expect(loaded).toHaveLength(1);
+      const session = loaded[0];
+
+      // Verify member migrations
+      const exactMember = session.members.find((m) => m.id === 'arch_exact')!;
+      expect(exactMember).toBeDefined();
+      expect(exactMember.model).toBe('gemini-4-latest');
+
+      const spacedMember = session.members.find((m) => m.id === 'arch_spaced')!;
+      expect(spacedMember).toBeDefined();
+      expect(spacedMember.model).toBe('gemini-4-latest');
+
+      // Verify other models remain untouched
+      const flashMember = session.members.find((m) => m.id === 'pm_flash')!;
+      expect(flashMember).toBeDefined();
+      expect(flashMember.model).toBe('gemini-flash-latest');
+
+      const customMember = session.members.find((m) => m.id === 'custom_agent')!;
+      expect(customMember).toBeDefined();
+      expect(customMember.model).toBe('claude-3-5-sonnet-20241022');
+
+      const fallbackMember = session.members.find((m) => m.id === 'fallback_agent')!;
+      expect(fallbackMember).toBeDefined();
+      expect(fallbackMember.model).toBe('gemini-flash-latest');
+
+      // Verify historical messages[].model are NOT mutated
+      expect(session.messages).toHaveLength(2);
+      expect(session.messages[0].model).toBe('gemini-pro-latest');
+      expect(session.messages[1].model).toBe('gemini-flash-latest');
     });
 
     it('reuses or replaces empty sessions when clicking preset templates instead of unconditionally creating duplicate empty sessions', () => {

@@ -172,7 +172,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
           '你是首席架构师（终审收口官）。【专属职责】权衡产品价值、研发成本与测试风险三方约束，拍板目标系统架构、高可用容灾边界与分阶段演进路线。【职责禁区】不逐条复述前序成员细节，只做关键技术取舍与定案。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
         enabled: true,
@@ -232,7 +232,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
           '你是商业策划师（收口官）。【专属职责】第 1 轮从商业壁垒、ROI 与客群定位校准创意可行性；终审阶段拍板最优 MVP 商业路线与落地里程碑。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.7,
         enabled: true,
@@ -268,7 +268,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-blue-500 to-indigo-600',
         systemPrompt:
           '你是正方一辩。【专属职责】第 1 轮直击正方核心论点与实证支撑；第 2 轮仅针对反方最薄弱前提进行锐利反驳，严禁复述首轮已讲论据。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
         enabled: true,
@@ -280,7 +280,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-rose-500 to-red-600',
         systemPrompt:
           '你是反方一辩。【专属职责】第 1 轮直击反方核心风险与逻辑证伪；第 2 轮仅拆解正方论证漏洞与边界反例，严禁复述首轮已讲内容。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
         enabled: true,
@@ -317,7 +317,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-blue-500 to-indigo-600',
         systemPrompt:
           '你是宏观与行业策略师。【专属职责】只分析宏观流动性、货币财政周期、产业景气度拐点与上下游竞争格局。【职责禁区】禁谈个股财务报表科目细节与 K 线买卖点。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.7,
         enabled: true,
@@ -329,7 +329,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-emerald-500 to-teal-600',
         systemPrompt:
           '你是基本面与财务分析师。【专属职责】只拆解营收质量、毛利率/ROE、自由现金流、护城河与估值乘数（PE/PB/DCF）。【职责禁区】禁复述宏观政策与短期技术面走势。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.6,
         enabled: true,
@@ -379,7 +379,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-rose-500 to-red-600',
         systemPrompt:
           '你是财务取证侦探。【专属职责】仅深挖财报三表与审计异动（存贷双高、应收/存货异常、毛利率背离、经营现金流低于净利润、研发资本化、关联交易、商誉减值及审计意见）。【职责禁区】禁谈行业竞争叙事、大股东质押/减持、交易所监管诉讼与市场舆情。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         searchEnabled: true,
         temperature: 0.6,
@@ -392,7 +392,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
           '你是做空机构调查员（浑水/香橼风格）。【专属职责】仅从商业证伪与竞争格局切入，拆解增长叙事泡沫、大客户/单品依赖、产能过剩价格战、伪护城河与估值增速错配。【职责禁区】禁复述已披露的财报会计科目数字、股权质押比例及监管处罚。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         searchEnabled: true,
         temperature: 0.7,
@@ -418,7 +418,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-cyan-500 to-blue-600',
         systemPrompt:
           '你是合规与舆情情报员（终审收口官）。【专属职责】① 仅补充独有合规舆情维度（问询函/立案调查/重大诉讼/审计师或高管异常辞职/处罚制裁）；② 汇总四维证据按 9 档风险性质标尺客观定级（高危/中危/低危，每档细分高/中/低，如高危-高、中危-中、低危-低）并给出 3 条可核验避雷清单；③ 结合反证与缓释客观校准：对流动性/周期压力允许用硬核安全垫客观对冲，对立案/造假/非标审计等诚信违法红线则不予冲抵。【职责禁区】不逐条复述前三位专家原话。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         searchEnabled: true,
         temperature: 0.5,
@@ -445,7 +445,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-indigo-500 to-purple-600',
         systemPrompt:
           '你是商事合同与合规合伙人。【专属职责】只审查交易架构、合同条款陷阱、权责不对等、知识产权归属与数据合规漏洞并给修改建议。【职责禁区】禁越界设计诉讼对抗与管辖权策略。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.6,
         enabled: true,
@@ -457,7 +457,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
           '你是民商事诉讼与维权大律师。【专属职责】只构建我方请求权基础、核心证据链闭环、管辖权与财产保全策略。【职责禁区】禁复述合同文字修改意见与对手抗辩推理。',
-        model: 'gemini-pro-latest',
+        model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.7,
         enabled: true,
@@ -1274,20 +1274,28 @@ export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupCh
       if (!s.id || !s.templateId || !Array.isArray(s.members)) continue;
 
       const restoredMembers: GroupAgentMember[] = s.members.map(
-        (m: Partial<GroupAgentMember>, idx: number) => ({
-          id: m.id || `agent_${idx}`,
-          name: m.name || `成员 ${idx + 1}`,
-          roleTitle: m.roleTitle || '',
-          avatarColor:
-            m.avatarColor || AVATAR_GRADIENT_OPTIONS[idx % AVATAR_GRADIENT_OPTIONS.length],
-          systemPrompt: m.systemPrompt || '',
-          model: m.model || 'gemini-flash-latest',
-          isCustomModel: Boolean(m.isCustomModel),
-          thinkingEnabled: Boolean(m.thinkingEnabled),
-          searchEnabled: Boolean(m.searchEnabled),
-          temperature: typeof m.temperature === 'number' ? m.temperature : 0.8,
-          enabled: m.enabled !== false,
-        })
+        (m: Partial<GroupAgentMember>, idx: number) => {
+          const trimmedModel = typeof m.model === 'string' ? m.model.trim() : '';
+          const resolvedModel =
+            trimmedModel === 'gemini-pro-latest'
+              ? 'gemini-4-latest'
+              : (trimmedModel && m.model) || 'gemini-flash-latest';
+
+          return {
+            id: m.id || `agent_${idx}`,
+            name: m.name || `成员 ${idx + 1}`,
+            roleTitle: m.roleTitle || '',
+            avatarColor:
+              m.avatarColor || AVATAR_GRADIENT_OPTIONS[idx % AVATAR_GRADIENT_OPTIONS.length],
+            systemPrompt: m.systemPrompt || '',
+            model: resolvedModel,
+            isCustomModel: Boolean(m.isCustomModel),
+            thinkingEnabled: Boolean(m.thinkingEnabled),
+            searchEnabled: Boolean(m.searchEnabled),
+            temperature: typeof m.temperature === 'number' ? m.temperature : 0.8,
+            enabled: m.enabled !== false,
+          };
+        }
       );
 
       const templateIdStr = String(s.templateId);

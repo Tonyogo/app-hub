@@ -43,7 +43,7 @@
   - `RegenerateSynthesisContext` (`{ batchEndIdx: number; insertIdx: number; staleVerdictId?: string; preSynthesisMessages: GroupChatMessage[] }`)
   - Updated `resolveAuditExecutionPlan`, `advanceSpeakerQueue`, and `buildRegenerateSynthesisContext`
 
-- [ ] **Step 1: Update superseded contract tests and write failing tests for multi-round plan, queue protection, and regeneration context**
+- [x] **Step 1: Update superseded contract tests and write failing tests for multi-round plan, queue protection, and regeneration context**
 
 In `tests/agentGroupChat.test.ts`:
 
@@ -53,12 +53,12 @@ In `tests/agentGroupChat.test.ts`:
 4. Add unit test for `buildAuditFollowUpQueue` covering `maxRounds = 2` (tail-ordered `[spec1, spec2, spec3, synth]`), `maxRounds = 3` (roster order `[spec1, spec2, spec3, synth]` / `[m1, m2, m3, m4]`, `spokenCount: 4`, `maxTotalSpoken: 12`), and disabled-synthesizer fallback (`synthesizerAgentId` resolved from `resolveSessionSynthesizer`).
 5. Update `buildRegenerateSynthesisContext` test (around line 1926) to add a 2-round case containing Round 1 `batch_1`, Round 2 cross-audit messages (`r2_1`, `r2_2`), and `v1_stale` (and a variant with no `v1_stale`): assert `preSynthesisMessages` retains `r2_1`, `r2_2` and `insertIdx` points to `staleVerdict`'s index (or `turnWindowEnd` when `staleVerdictId` is `undefined`).
 
-- [ ] **Step 2: Run targeted Vitest suite to verify new tests fail**
+- [x] **Step 2: Run targeted Vitest suite to verify new tests fail**
 
 Run: `npx vitest run tests/agentGroupChat.test.ts`
 Expected: FAIL on updated `resolveAuditExecutionPlan` (`parallelAgentIds` mismatch), `audit_synthesis` `[PASS]`/`[CONSENSUS]` non-short-circuit assertions, missing `buildAuditFollowUpQueue`, and missing `insertIdx` / Round 2 retention in `buildRegenerateSynthesisContext`.
 
-- [ ] **Step 3: Implement helper updates in `ui/src/utils/agentGroupChatHelper.ts`**
+- [x] **Step 3: Implement helper updates in `ui/src/utils/agentGroupChatHelper.ts`**
 
 1. Export `orderQueueWithSynthesizerTail(ids: ReadonlyArray<string>, synthesizerId?: string): string[]`.
 2. Export `buildAuditFollowUpQueue(members: ReadonlyArray<GroupAgentMember>, options: { maxRounds: number; spokenCount: number; synthesizerAgentId?: string }): SpeakerQueueState`:
@@ -80,12 +80,12 @@ Expected: FAIL on updated `resolveAuditExecutionPlan` (`parallelAgentIds` mismat
    - Set `staleVerdictId = relativeStaleIdx !== -1 ? messages[insertIdx].id : undefined`.
    - Set `preSynthesisMessages = messages.slice(0, insertIdx)`.
 
-- [ ] **Step 4: Run targeted Vitest suite and worker/UI typechecks**
+- [x] **Step 4: Run targeted Vitest suite and worker/UI typechecks**
 
 Run: `npx vitest run tests/agentGroupChat.test.ts`
 Expected: PASS (note: if any Stage-2 prompt tests are untouched yet, all Task 1 tests and existing tests pass).
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add ui/src/utils/agentGroupChatHelper.ts tests/agentGroupChat.test.ts
@@ -106,7 +106,7 @@ git commit -m "feat(group-chat): support full-roster Round 1 and non-short-circu
 - Consumes: `resolveSessionSynthesizer`, `SpeakerTurnPhase`, `GroupOrchestrationMode` in `ui/src/utils/agentGroupChatHelper.ts`
 - Produces: Multi-round phase-aware prompts in `buildGeminiGroupChatRequest` and decoupled synthesizer `systemPrompt` definitions in `PRESET_GROUP_TEMPLATES`
 
-- [ ] **Step 1: Update prompt contract test and write failing tests for Round 1 synthesizer guard, Round 2 cross-audit, and multi-round synthesis**
+- [x] **Step 1: Update prompt contract test and write failing tests for Round 1 synthesizer guard, Round 2 cross-audit, and multi-round synthesis**
 
 In `tests/agentGroupChat.test.ts`:
 
@@ -121,12 +121,12 @@ In `tests/agentGroupChat.test.ts`:
    - `compliance_intel` still passes all `stock_risk` rubric assertions (`反证`, `缓释`, `高危/中危/低危`, `高危-高`, not `防全员看空误杀`).
 3. Add a test verifying `synthesis` differentiation between 1-round (`maxRounds: 1`, keeps `先独立完成合规、监管问询、立案诉讼与舆情联网核查` unchanged) and multi-round (`maxRounds: 2`, references Round 1 compliance audit + Round 2 cross-audit calibration instead of starting compliance verification from scratch).
 
-- [ ] **Step 2: Run targeted Vitest suite to verify new prompt tests fail**
+- [x] **Step 2: Run targeted Vitest suite to verify new prompt tests fail**
 
 Run: `npx vitest run tests/agentGroupChat.test.ts`
 Expected: FAIL on `audit_synthesis` Round 2 cross-audit prompt assertions, Round 1 synthesizer guard, and multi-round `synthesis` Step 0 differentiation.
 
-- [ ] **Step 3: Refactor synthesizer `systemPrompt`s and `buildGeminiGroupChatRequest` in `ui/src/utils/agentGroupChatHelper.ts`**
+- [x] **Step 3: Refactor synthesizer `systemPrompt`s and `buildGeminiGroupChatRequest` in `ui/src/utils/agentGroupChatHelper.ts`**
 
 1. In `PRESET_GROUP_TEMPLATES`, refine `systemPrompt` on `tech_review.arch`, `stock_analysis.risk`, `stock_risk.compliance_intel`, and `legal_counsel.judicial_advisor` to separate `【独立维度职责】` (their standalone domain audit responsibility) from `【终审收口职责（仅终审阶段执行）】` (closing synthesis duties), keeping all required rubric/keyword phrases intact.
 2. In `buildGeminiGroupChatRequest`:
@@ -140,12 +140,12 @@ Expected: FAIL on `audit_synthesis` Round 2 cross-audit prompt assertions, Round
      - Compute `const isMultiRoundSynthesis = !options?.isSummary && maxRounds >= 2;`.
      - For `isRiskGradingTemplate`, when `isMultiRoundSynthesis` is `false` (`1`-round mode), keep `0. **合规维度独立核查**：先独立完成合规、监管问询、立案诉讼与舆情联网核查...` unchanged. When `isMultiRoundSynthesis` is `true` (`2+` rounds), emit `0. **合规维度交叉校准**：结合你在第 1 轮的合规核查报告及第 2 轮以来各专家的交叉质证与最新线索，确认或修正合规维度 0~100 风险分（若有新疑点可补查）；\n` and update synthesis `<turn_directive>` to reference Round 1 blind audits + Round 2+ cross-audit revisions.
 
-- [ ] **Step 4: Run targeted Vitest suite to verify all helper & prompt tests pass**
+- [x] **Step 4: Run targeted Vitest suite to verify all helper & prompt tests pass**
 
 Run: `npx vitest run tests/agentGroupChat.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add ui/src/utils/agentGroupChatHelper.ts tests/agentGroupChat.test.ts
@@ -166,7 +166,7 @@ git commit -m "feat(group-chat): decouple synthesizer Round 1 audit from multi-r
 
 - Consumes: `buildAuditFollowUpQueue` and `RegenerateSynthesisContext.insertIdx` from `ui/src/utils/agentGroupChatHelper.ts` (Task 1)
 
-- [ ] **Step 1: Add UI integration contract tests in `tests/agentGroupChat.test.ts`**
+- [x] **Step 1: Add UI integration contract tests in `tests/agentGroupChat.test.ts`**
 
 In `tests/agentGroupChat.test.ts` under `UI Component Integration & Source Contracts`:
 
@@ -175,12 +175,12 @@ In `tests/agentGroupChat.test.ts` under `UI Component Integration & Source Contr
    - Imports and calls `buildAuditFollowUpQueue` when `plan.followUpRounds > 0` without running a premature Round 1 Reduce `streamSingleAgentTurn` before `executeSpeakerQueue`.
    - `handleRegenerateBatchSynthesis` derives `maxRounds` from `activeSession.maxAutoRounds` (instead of hardcoded `currentRound: 1, maxRounds: 1`) and uses `ctx.insertIdx` when `ctx.staleVerdictId` is absent.
 
-- [ ] **Step 2: Run targeted Vitest suite to verify UI contract tests fail**
+- [x] **Step 2: Run targeted Vitest suite to verify UI contract tests fail**
 
 Run: `npx vitest run tests/agentGroupChat.test.ts`
 Expected: FAIL on missing `grid-cols-2` 4-member condition in `ParallelAuditGroupCard.tsx`, missing `buildAuditFollowUpQueue`, and missing `ctx.insertIdx` / `activeSession.maxAutoRounds` in `AgentGroupChatView.tsx`.
 
-- [ ] **Step 3: Implement UI updates in `AgentGroupChatView.tsx` and `ParallelAuditGroupCard.tsx`**
+- [x] **Step 3: Implement UI updates in `AgentGroupChatView.tsx` and `ParallelAuditGroupCard.tsx`**
 
 1. In `ui/src/components/AgentGroupChatView.tsx`:
    - Import `buildAuditFollowUpQueue` from `../utils/agentGroupChatHelper`.
@@ -193,7 +193,7 @@ Expected: FAIL on missing `grid-cols-2` 4-member condition in `ParallelAuditGrou
 2. In `ui/src/components/chat/ParallelAuditGroupCard.tsx` (`line 485`):
    - Update grid column class expression to `messages.length === 2 || messages.length === 4 ? 'grid-cols-2' : 'grid-cols-3'`.
 
-- [ ] **Step 4: Run formatting and full repository verification gate**
+- [x] **Step 4: Run formatting and full repository verification gate**
 
 Run:
 1. `npm run format`
@@ -201,7 +201,7 @@ Run:
 3. `npm run build`
 Expected: All 32+ test files and all tests pass, `tsc --noEmit` passes for both worker and UI, `prettier --check .` reports all matched files formatted, and `vite build` succeeds cleanly.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add ui/src/components/AgentGroupChatView.tsx ui/src/components/chat/ParallelAuditGroupCard.tsx tests/agentGroupChat.test.ts

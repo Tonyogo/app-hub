@@ -48,6 +48,7 @@ import {
   calculateSessionTotalTokens,
   buildTurnScrollbarItems,
   generatePlaygroundCodeSnippet,
+  resolveEffectivePresetModels,
   PlaygroundCodeLanguage,
   PlaygroundChatTurn,
   PlaygroundRunSettings,
@@ -88,9 +89,14 @@ import { GroundingSourcesBlock } from './chat/GroundingSourcesBlock';
 export interface PlaygroundViewProps {
   adminKey?: string;
   onMobileBack?: () => void;
+  presetModels?: ReadonlyArray<string>;
 }
 
-export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobileBack }) => {
+export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
+  adminKey,
+  onMobileBack,
+  presetModels,
+}) => {
   const { t } = useTranslation();
   const { info: showInfoToast, warning: showWarningToast } = useToast();
 
@@ -272,17 +278,37 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({ adminKey, onMobi
     adminKey,
   };
 
+  const effectivePresetModels = useMemo(
+    () => resolveEffectivePresetModels(presetModels),
+    [presetModels]
+  );
+
+  // Sync preset vs custom selection when runtime presetModels change
+  useEffect(() => {
+    if (isCustomModel) {
+      const trimmedCustom = customModelName.trim();
+      if (trimmedCustom && effectivePresetModels.includes(trimmedCustom)) {
+        setModel(trimmedCustom);
+        setIsCustomModel(false);
+      }
+    } else if (model && !effectivePresetModels.includes(model)) {
+      setCustomModelName(model);
+      setIsCustomModel(true);
+    }
+  }, [effectivePresetModels, isCustomModel, customModelName, model]);
+
   // Model select options
   const modelSelectOptions = useMemo(
     () =>
       buildPlaygroundModelSelectOptions(
-        PLAYGROUND_DEFAULT_MODELS,
+        effectivePresetModels,
         t('playground.customModel', 'Custom Model')
       ),
-    [t]
+    [effectivePresetModels, t]
   );
 
-  const selectModelValue = isCustomModel ? PLAYGROUND_CUSTOM_MODEL_VALUE : model;
+  const selectModelValue =
+    !isCustomModel && effectivePresetModels.includes(model) ? model : PLAYGROUND_CUSTOM_MODEL_VALUE;
 
   // Derived display title
   const displayTitle = useMemo(() => {

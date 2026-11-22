@@ -11,7 +11,11 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
-import { PLAYGROUND_DEFAULT_MODELS, extractSseDataDelta } from '../utils/playgroundChatHelper';
+import {
+  PLAYGROUND_DEFAULT_MODELS,
+  extractSseDataDelta,
+  resolveEffectivePresetModels,
+} from '../utils/playgroundChatHelper';
 import {
   QuickTranslateDirectionMode,
   TranslationDirection,
@@ -29,10 +33,18 @@ import CustomSelect from './CustomSelect';
 
 export interface HeaderQuickTranslateProps {
   adminKey?: string;
+  presetModels?: ReadonlyArray<string>;
 }
 
-export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ adminKey }) => {
+export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
+  adminKey,
+  presetModels,
+}) => {
   const { t } = useTranslation();
+  const effectivePresetModels = useMemo(
+    () => resolveEffectivePresetModels(presetModels),
+    [presetModels]
+  );
 
   const [isOpen, setIsOpen] = useState(false);
   const [sourceText, setSourceText] = useState('');
@@ -58,24 +70,46 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
   const autoCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Load preferences on mount
+  const hasInitializedPrefsRef = useRef<boolean>(false);
+
+  // Load preferences on mount & sync model mode against runtime presetModels
   useEffect(() => {
-    const prefs = loadQuickTranslatePreferences();
-    const isPreset = PLAYGROUND_DEFAULT_MODELS.includes(prefs.model);
-    if (isPreset) {
-      setModel(prefs.model);
-      setIsCustomModel(false);
-    } else {
-      setModel(PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest');
-      setIsCustomModel(true);
-      setCustomModelName(prefs.model);
+    if (!hasInitializedPrefsRef.current) {
+      hasInitializedPrefsRef.current = true;
+      const prefs = loadQuickTranslatePreferences();
+      const isPreset = effectivePresetModels.includes(prefs.model);
+      if (isPreset) {
+        setModel(prefs.model);
+        setIsCustomModel(false);
+      } else {
+        setModel(
+          effectivePresetModels[0] || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest'
+        );
+        setIsCustomModel(true);
+        setCustomModelName(prefs.model);
+      }
+      setAutoCopy(prefs.autoCopy);
+      setDirectionMode(prefs.directionMode);
+      return;
     }
-    setAutoCopy(prefs.autoCopy);
-    setDirectionMode(prefs.directionMode);
-  }, []);
+
+    if (isCustomModel) {
+      const trimmedCustom = customModelName.trim();
+      if (trimmedCustom && effectivePresetModels.includes(trimmedCustom)) {
+        setModel(trimmedCustom);
+        setIsCustomModel(false);
+      }
+    } else if (model && !effectivePresetModels.includes(model)) {
+      setCustomModelName(model);
+      setIsCustomModel(true);
+    }
+  }, [effectivePresetModels, isCustomModel, customModelName, model]);
 
   const effectiveModel = isCustomModel
-    ? customModelName.trim() || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest'
+    ? customModelName.trim() ||
+      effectivePresetModels[0] ||
+      PLAYGROUND_DEFAULT_MODELS[0] ||
+      'gemini-flash-lite-latest'
     : model;
 
   const persistPrefs = useCallback(
@@ -92,7 +126,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
 
   const modelOptions = useMemo(
     () =>
-      buildQuickTranslateModelOptions(PLAYGROUND_DEFAULT_MODELS, {
+      buildQuickTranslateModelOptions(effectivePresetModels, {
         liteBadge: t('quickTranslate.modelLiteBadge', 'Fast'),
         liteDesc: t(
           'quickTranslate.modelLiteDesc',
@@ -105,7 +139,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({ admi
         customLabel: t('quickTranslate.customModelLabel', 'Custom Model...'),
         customDesc: t('quickTranslate.customModelDesc', 'Enter any gateway-supported model ID'),
       }),
-    [t]
+    [effectivePresetModels, t]
   );
 
   const selectModelValue = isCustomModel ? QUICK_TRANSLATE_CUSTOM_MODEL_VALUE : model;

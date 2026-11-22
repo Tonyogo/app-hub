@@ -64,7 +64,11 @@ import {
   patchSessionMessagesIfPresent,
   resolveSessionForTemplateSelection,
 } from '../utils/agentGroupChatHelper';
-import { extractSseDataDelta, type GroundingMetadata } from '../utils/playgroundChatHelper';
+import {
+  extractSseDataDelta,
+  resolveEffectivePresetModels,
+  type GroundingMetadata,
+} from '../utils/playgroundChatHelper';
 import {
   isMobileScreenOrDevice,
   getInitialGroupChatDrawers,
@@ -272,11 +276,13 @@ async function streamSingleAgentTurn(params: {
 export interface AgentGroupChatViewProps {
   adminKey: string;
   onMobileBack?: () => void;
+  presetModels?: ReadonlyArray<string>;
 }
 
 export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   adminKey,
   onMobileBack,
+  presetModels,
 }) => {
   const { t } = useTranslation();
 
@@ -1621,13 +1627,23 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     );
   }, [sessions, searchSessionQuery]);
 
+  const effectivePresetModels = useMemo(
+    () => resolveEffectivePresetModels(presetModels),
+    [presetModels]
+  );
+
   // Model options for select
   const modelOptions = useMemo(() => {
-    return PLAYGROUND_DEFAULT_MODELS.map((m) => ({
+    const current = memberFormData.model?.trim();
+    const list =
+      current && !effectivePresetModels.includes(current)
+        ? [current, ...effectivePresetModels]
+        : effectivePresetModels;
+    return list.map((m) => ({
       value: m,
       label: m,
     }));
-  }, []);
+  }, [effectivePresetModels, memberFormData.model]);
 
   const roundsOptions = [
     { value: '1', label: t('groupChat.roundsUnit', '1 轮', { n: 1 }) },

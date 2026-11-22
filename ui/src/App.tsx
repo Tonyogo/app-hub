@@ -50,6 +50,10 @@ import {
   type ViewportMetricsSnapshot,
 } from './utils/mobileViewportHelper';
 import { EffortSelector, EffortLevel, EffortModelMappings } from './components/EffortSelector';
+import {
+  PLAYGROUND_DEFAULT_MODELS,
+  resolveEffectivePresetModels,
+} from './utils/playgroundChatHelper';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 import { HeaderNotifications } from './components/HeaderNotifications';
@@ -165,6 +169,9 @@ export default function App() {
   const [effortModelMappings, setEffortModelMappings] = useState<EffortModelMappings | undefined>(
     undefined
   );
+  const [playgroundModels, setPlaygroundModels] = useState<string[]>(() => [
+    ...PLAYGROUND_DEFAULT_MODELS,
+  ]);
   const [configModalInitialTab, setConfigModalInitialTab] = useState<
     'general' | 'upstream' | 'instructions' | 'mappings' | 'security' | undefined
   >(undefined);
@@ -439,6 +446,9 @@ export default function App() {
     }
     if (cfg.effortModelMappings && typeof cfg.effortModelMappings === 'object') {
       setEffortModelMappings(cfg.effortModelMappings);
+    }
+    if (Array.isArray(cfg.playgroundModels)) {
+      setPlaygroundModels(resolveEffectivePresetModels(cfg.playgroundModels));
     }
   }, []);
 
@@ -1060,7 +1070,7 @@ export default function App() {
               <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
 
               {/* AI Quick Translate */}
-              <HeaderQuickTranslate adminKey={adminKey} />
+              <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
 
               {/* Header Notifications */}
               <HeaderNotifications
@@ -1255,7 +1265,7 @@ export default function App() {
               <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
 
               {/* AI Quick Translate */}
-              <HeaderQuickTranslate adminKey={adminKey} />
+              <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
 
               {/* Header Notifications */}
               <HeaderNotifications
@@ -1486,6 +1496,7 @@ export default function App() {
                     key={refreshTrigger}
                     adminKey={adminKey}
                     onMobileBack={handleMobileBack}
+                    presetModels={playgroundModels}
                   />
                 )}
                 {discoverSubView === 'agentGroupChat' && (
@@ -1493,6 +1504,7 @@ export default function App() {
                     key={refreshTrigger}
                     adminKey={adminKey}
                     onMobileBack={handleMobileBack}
+                    presetModels={playgroundModels}
                   />
                 )}
                 {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
@@ -1576,16 +1588,15 @@ export default function App() {
             }}
             onSaved={() => {
               setRefreshTrigger((prev) => prev + 1);
-              if (adminKey) {
-                fetch('/api/admin/status', { headers: { 'x-admin-key': adminKey } })
-                  .then((res) => (res.ok ? res.json() : null))
-                  .then((data) => {
-                    if (data?.config) {
-                      syncEffortStateFromConfig(data.config);
-                    }
-                  })
-                  .catch(() => {});
-              }
+              const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+              fetch('/api/admin/status', { headers })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                  if (data?.config) {
+                    syncEffortStateFromConfig(data.config);
+                  }
+                })
+                .catch(() => {});
             }}
           />
         </Suspense>

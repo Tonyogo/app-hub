@@ -24,6 +24,22 @@ export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
     ? defaultConfigJson.playgroundModels
     : ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'];
 
+export function resolveEffectivePresetModels(configuredModels?: ReadonlyArray<string>): string[] {
+  if (!Array.isArray(configuredModels)) {
+    return [...PLAYGROUND_DEFAULT_MODELS];
+  }
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const raw of configuredModels) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    normalized.push(trimmed);
+  }
+  return normalized.length > 0 ? normalized : [...PLAYGROUND_DEFAULT_MODELS];
+}
+
 export type PlaygroundProtocol = 'gemini';
 
 export interface PlaygroundChatTurn {

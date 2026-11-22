@@ -25,6 +25,7 @@ import {
   calculateSessionTotalTokens,
   buildTurnScrollbarItems,
   generatePlaygroundCodeSnippet,
+  resolveEffectivePresetModels,
 } from '../ui/src/utils/playgroundChatHelper';
 
 describe('playgroundChatHelper', () => {
@@ -633,5 +634,50 @@ describe('playgroundChatHelper', () => {
     );
     expect(playgroundCode).toContain('if (isStreaming) return;');
     expect(playgroundCode).toContain('parseStreamingFallbackPayload');
+  });
+
+  it('resolves runtime preset models with trimming/deduplication and fallback to PLAYGROUND_DEFAULT_MODELS', () => {
+    expect(resolveEffectivePresetModels(undefined)).toEqual([...PLAYGROUND_DEFAULT_MODELS]);
+    expect(resolveEffectivePresetModels([])).toEqual([...PLAYGROUND_DEFAULT_MODELS]);
+    expect(resolveEffectivePresetModels(['  ', ''])).toEqual([...PLAYGROUND_DEFAULT_MODELS]);
+    expect(
+      resolveEffectivePresetModels([' gemini-2.5-pro ', 'gemini-flash-latest', 'gemini-2.5-pro'])
+    ).toEqual(['gemini-2.5-pro', 'gemini-flash-latest']);
+  });
+
+  it('wires runtime playgroundModels from App.tsx to PlaygroundView, HeaderQuickTranslate, and AgentGroupChatView', () => {
+    const appCode = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appCode).toContain('playgroundModels');
+    expect(appCode).toContain('cfg.playgroundModels');
+    expect(appCode).toMatch(/<HeaderQuickTranslate[^>]*presetModels=\{playgroundModels\}/);
+    expect(appCode).toMatch(/<PlaygroundView[\s\S]*?presetModels=\{playgroundModels\}/);
+    expect(appCode).toMatch(/<AgentGroupChatView[\s\S]*?presetModels=\{playgroundModels\}/);
+
+    const playgroundCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),
+      'utf-8'
+    );
+    expect(playgroundCode).toContain('presetModels');
+    expect(playgroundCode).toContain('resolveEffectivePresetModels(presetModels)');
+    expect(playgroundCode).not.toMatch(
+      /buildPlaygroundModelSelectOptions\(\s*PLAYGROUND_DEFAULT_MODELS/
+    );
+
+    const translateCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/HeaderQuickTranslate.tsx'),
+      'utf-8'
+    );
+    expect(translateCode).toContain('presetModels');
+    expect(translateCode).toContain('resolveEffectivePresetModels(presetModels)');
+    expect(translateCode).not.toMatch(
+      /buildQuickTranslateModelOptions\(\s*PLAYGROUND_DEFAULT_MODELS/
+    );
+
+    const groupChatCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+      'utf-8'
+    );
+    expect(groupChatCode).toContain('presetModels');
+    expect(groupChatCode).toContain('resolveEffectivePresetModels(presetModels)');
   });
 });

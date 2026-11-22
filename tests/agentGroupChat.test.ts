@@ -777,6 +777,67 @@ describe('agentGroupChatHelper', () => {
       expect(tail2).toContain('第 2 轮');
     });
 
+    it('requires stock_risk closing synthesis and summary to open Line 1 with final grade and composite score before dimension details', () => {
+      const riskSession1 = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 1 });
+      const synth1 = resolveSessionSynthesizer(riskSession1)!;
+      const req1 = buildGeminiGroupChatRequest(riskSession1, synth1, {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const sys1 = req1.body.systemInstruction?.parts[0].text || '';
+      const tail1 = req1.body.contents.flatMap((c) => c.parts.map((p) => p.text)).join('\n');
+
+      expect(sys1).not.toContain('0. **合规维度');
+      expect(sys1).toContain('【终审定级：');
+      expect(sys1).toContain('综合风险分：');
+      expect(sys1.indexOf('【终审定级：')).toBeLessThan(sys1.indexOf('各维度核心发现速览'));
+      expect(tail1).toContain('【终审定级：');
+      expect(tail1).toContain('综合风险分：');
+
+      const riskSession2 = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 2 });
+      const synth2 = resolveSessionSynthesizer(riskSession2)!;
+      const req2 = buildGeminiGroupChatRequest(riskSession2, synth2, {
+        turnContext: { phase: 'synthesis', currentRound: 2, maxRounds: 2, isFinalTurn: true },
+      });
+      const sys2 = req2.body.systemInstruction?.parts[0].text || '';
+      const tail2 = req2.body.contents.flatMap((c) => c.parts.map((p) => p.text)).join('\n');
+
+      expect(sys2).not.toContain('0. **合规维度');
+      expect(sys2).toContain('【终审定级：');
+      expect(sys2).toContain('综合风险分：');
+      expect(sys2.indexOf('【终审定级：')).toBeLessThan(sys2.indexOf('各维度核心发现速览'));
+      expect(tail2).toContain('【终审定级：');
+      expect(tail2).toContain('综合风险分：');
+
+      const summaryReq = buildGeminiGroupChatRequest(riskSession1, synth1, {
+        isSummary: true,
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const summarySys = summaryReq.body.systemInstruction?.parts[0].text || '';
+      const summaryTail = summaryReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(summarySys).not.toContain('0. **合规维度');
+      expect(summarySys).toContain('【终审定级：');
+      expect(summarySys).toContain('综合风险分：');
+      expect(summaryTail).toContain('【终审定级：');
+      expect(summaryTail).toContain('综合风险分：');
+
+      // Non-stock_risk summary remains untouched
+      const techSession = createGroupChatSessionFromTemplate('tech_review');
+      const techSummaryReq = buildGeminiGroupChatRequest(
+        techSession,
+        resolveSessionSynthesizer(techSession)!,
+        {
+          isSummary: true,
+          turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+        }
+      );
+      const techSummaryTail = techSummaryReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(techSummaryTail).not.toContain('综合风险分');
+    });
+
     it('escapes XML attributes, wraps <final_verdict> and failed batch reports, and always appends <turn_directive> when turnContext is provided', () => {
       const session: GroupChatSession = {
         id: 'session_xml_escape',

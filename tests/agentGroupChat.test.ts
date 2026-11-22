@@ -20,6 +20,7 @@ import {
   extractAuditPreviewLine,
   buildRegenerateSynthesisContext,
   patchSessionMessagesIfPresent,
+  resolveSessionForTemplateSelection,
   type GroupAgentMember,
   type GroupChatMessage,
   type GroupChatSession,
@@ -1454,6 +1455,103 @@ describe('agentGroupChatHelper', () => {
       expect(loaded[0].orchestrationMode).toBe('audit_synthesis');
       expect(loaded[0].synthesizerAgentId).toBe('compliance_intel');
       expect(loaded[0].maxAutoRounds).toBe(3);
+    });
+
+    it('reuses or replaces empty sessions when clicking preset templates instead of unconditionally creating duplicate empty sessions', () => {
+      const emptyTech = createGroupChatSessionFromTemplate('tech_review', {
+        id: 'sess_tech_empty',
+      });
+
+      // 1. Clicking same template on an already-empty session reuses it (no duplicate)
+      const sameClick = resolveSessionForTemplateSelection(
+        [emptyTech],
+        emptyTech.id,
+        'tech_review'
+      );
+      expect(sameClick.sessions).toHaveLength(1);
+      expect(sameClick.activeSessionId).toBe('sess_tech_empty');
+
+      // 2. Clicking a different template while active session is empty & untitled replaces it in-place
+      const switchTemplate = resolveSessionForTemplateSelection(
+        [emptyTech],
+        emptyTech.id,
+        'stock_risk'
+      );
+      expect(switchTemplate.sessions).toHaveLength(1);
+      expect(switchTemplate.sessions[0].templateId).toBe('stock_risk');
+      expect(switchTemplate.activeSessionId).toBe(switchTemplate.sessions[0].id);
+
+      // 3. Active session has messages -> clicking a template creates a new empty session at top
+      const chattedDebate = createGroupChatSessionFromTemplate('debate', {
+        id: 'sess_debate_chatted',
+        messages: [
+          {
+            id: 'm1',
+            senderType: 'user',
+            senderName: '主持人',
+            content: '开始辩论',
+            timestamp: 1000,
+          },
+        ],
+      });
+      const afterChatClick = resolveSessionForTemplateSelection(
+        [chattedDebate],
+        chattedDebate.id,
+        'stock_risk'
+      );
+      expect(afterChatClick.sessions).toHaveLength(2);
+      expect(afterChatClick.sessions[0].templateId).toBe('stock_risk');
+      expect(afterChatClick.sessions[1].id).toBe('sess_debate_chatted');
+
+      // 4. Switching back to chatted session and clicking stock_risk again reuses existing empty stock_risk (no duplicate)
+      const emptyRiskId = afterChatClick.sessions[0].id;
+      const reuseExisting = resolveSessionForTemplateSelection(
+        afterChatClick.sessions,
+        chattedDebate.id,
+        'stock_risk'
+      );
+      expect(reuseExisting.sessions).toHaveLength(2);
+      expect(reuseExisting.activeSessionId).toBe(emptyRiskId);
+
+      // 5. Clicking another template while active empty session has custom title preserves custom-titled session
+      const customTitledEmpty = createGroupChatSessionFromTemplate('legal_counsel', {
+        id: 'sess_custom_empty',
+        title: '合同专项预备场',
+        isCustomTitle: true,
+      });
+      const preserveCustom = resolveSessionForTemplateSelection(
+        [customTitledEmpty],
+        customTitledEmpty.id,
+        'stock_risk'
+      );
+      expect(preserveCustom.sessions).toHaveLength(2);
+      expect(preserveCustom.sessions.some((s) => s.id === 'sess_custom_empty')).toBe(true);
+      expect(preserveCustom.sessions[0].templateId).toBe('stock_risk');
+
+      // 6. Active untouched empty session of template A + existing empty session of template B -> switches to B and prunes abandoned A
+      const abandonedEmptyA = createGroupChatSessionFromTemplate('tech_review', {
+        id: 'sess_abandoned_a',
+      });
+      const existingEmptyB = createGroupChatSessionFromTemplate('stock_risk', {
+        id: 'sess_existing_b',
+      });
+      const pruneAbandoned = resolveSessionForTemplateSelection(
+        [abandonedEmptyA, existingEmptyB, chattedDebate],
+        abandonedEmptyA.id,
+        'stock_risk'
+      );
+      expect(pruneAbandoned.activeSessionId).toBe('sess_existing_b');
+      expect(pruneAbandoned.sessions.map((s) => s.id)).toEqual([
+        'sess_existing_b',
+        'sess_debate_chatted',
+      ]);
+
+      // Verify AgentGroupChatView wires resolveSessionForTemplateSelection
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('resolveSessionForTemplateSelection');
     });
   });
 

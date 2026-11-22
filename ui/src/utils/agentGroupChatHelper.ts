@@ -1594,3 +1594,49 @@ export function patchSessionMessagesIfPresent(
   };
   return nextSessions;
 }
+
+export interface TemplateSelectionResult {
+  sessions: GroupChatSession[];
+  activeSessionId: string;
+}
+
+export function resolveSessionForTemplateSelection(
+  sessions: ReadonlyArray<GroupChatSession>,
+  activeSessionId: string,
+  templateId: string
+): TemplateSelectionResult {
+  const activeSession = sessions.find((s) => s.id === activeSessionId);
+  const existingEmptySameTemplate = sessions.find(
+    (s) => s.templateId === templateId && s.messages.length === 0
+  );
+
+  if (existingEmptySameTemplate) {
+    const shouldPruneActive =
+      Boolean(activeSession) &&
+      activeSession!.id !== existingEmptySameTemplate.id &&
+      activeSession!.messages.length === 0 &&
+      !activeSession!.isCustomTitle;
+    const nextSessions = shouldPruneActive
+      ? sessions.filter((s) => s.id !== activeSession!.id)
+      : [...sessions];
+    return {
+      sessions: nextSessions,
+      activeSessionId: existingEmptySameTemplate.id,
+    };
+  }
+
+  const fresh = createGroupChatSessionFromTemplate(templateId);
+
+  if (activeSession && activeSession.messages.length === 0 && !activeSession.isCustomTitle) {
+    const nextSessions = sessions.map((s) => (s.id === activeSession.id ? fresh : s));
+    return {
+      sessions: nextSessions,
+      activeSessionId: fresh.id,
+    };
+  }
+
+  return {
+    sessions: [fresh, ...sessions],
+    activeSessionId: fresh.id,
+  };
+}

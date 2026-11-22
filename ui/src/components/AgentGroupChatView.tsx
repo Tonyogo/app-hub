@@ -62,6 +62,7 @@ import {
   groupMessagesForDisplay,
   buildRegenerateSynthesisContext,
   patchSessionMessagesIfPresent,
+  resolveSessionForTemplateSelection,
 } from '../utils/agentGroupChatHelper';
 import { extractSseDataDelta, type GroundingMetadata } from '../utils/playgroundChatHelper';
 import {
@@ -1310,16 +1311,19 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     }
   };
 
-  // Create new session from template
+  // Create or reuse empty session from template
   const handleCreateFromTemplate = (templateId: string) => {
     if (isStreaming) {
       handleStopDiscussion();
     }
-    const newSession = createGroupChatSessionFromTemplate(templateId);
-    const updated = [newSession, ...sessions];
+    const { sessions: updated, activeSessionId: nextActiveId } = resolveSessionForTemplateSelection(
+      sessions,
+      activeSessionId,
+      templateId
+    );
     setSessions(updated);
     saveGroupChatSessionsToStorage(updated);
-    setActiveSessionId(newSession.id);
+    setActiveSessionId(nextActiveId);
     if (isMobileScreenOrDevice()) {
       setIsLeftDrawerOpen(false);
     }

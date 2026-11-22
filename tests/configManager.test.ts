@@ -100,7 +100,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     });
   });
 
-  it('supports xhigh effortLevel updates and hydrates missing xhigh effortModelMappings from defaultConfigJson', async () => {
+  it('falls back legacy xhigh effortLevel to medium and normalizes legacy updates back to medium', async () => {
     const kv = new Map<string, string>([
       [
         'runtime_config',
@@ -110,6 +110,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
             low: { a: 'b-low' },
             medium: { a: 'b-medium' },
             high: { a: 'b-high' },
+            xhigh: { a: 'b-xhigh' },
           },
         }),
       ],
@@ -127,16 +128,19 @@ describe('modelThinkingHelper & ConfigManager', () => {
     };
 
     const cfg = await configManager.getConfig(mockEnv);
-    expect(cfg.effortLevel).toBe('xhigh');
-    expect(cfg.effortModelMappings.xhigh).toEqual(defaultConfigJson.effortModelMappings.xhigh);
-    expect(cfg.modelMappings).toEqual(defaultConfigJson.effortModelMappings.xhigh);
+    expect(cfg.effortLevel).toBe('medium');
+    expect(Object.keys(cfg.effortModelMappings).sort()).toEqual(['high', 'low', 'medium']);
+    expect((cfg.effortModelMappings as Record<string, unknown>).xhigh).toBeUndefined();
+    expect(cfg.modelMappings).toEqual(cfg.effortModelMappings.medium);
 
     const updated = await configManager.updateConfig(mockEnv, {
-      modelMappings: { 'gemini-pro-latest': 'gemini-4-argon-xhigh' },
+      effortLevel: 'xhigh' as any,
     });
-    expect(updated.effortModelMappings.xhigh).toEqual({
-      'gemini-pro-latest': 'gemini-4-argon-xhigh',
-    });
+    expect(updated.effortLevel).toBe('medium');
+    expect(updated.modelMappings).toEqual(updated.effortModelMappings.medium);
+
+    const storedKv = JSON.parse(kv.get('runtime_config') || '{}');
+    expect(storedKv.effortLevel).toBe('medium');
   });
 
   it('parses upstream servers from string and array and defaults type to direct', () => {

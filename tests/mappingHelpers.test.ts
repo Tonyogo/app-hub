@@ -61,24 +61,26 @@ describe('mappingHelpers', () => {
     });
   });
 
-  it('EffortSelector, ConfigModal, App, and locales support all 4 effort levels including xhigh', () => {
+  it('EffortSelector, ConfigModal, App, and locales support 3 global effort levels while preserving xhigh in thinking levels', () => {
     const effortSelectorCode = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/components/EffortSelector.tsx'),
       'utf-8'
     );
-    expect(effortSelectorCode).toContain("'xhigh'");
-    expect(effortSelectorCode).toContain("['low', 'medium', 'high', 'xhigh']");
+    expect(effortSelectorCode).not.toContain("'xhigh'");
+    expect(effortSelectorCode).toContain("['low', 'medium', 'high']");
 
     const configModalCode = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
       'utf-8'
     );
-    expect(configModalCode).toContain("['low', 'medium', 'high', 'xhigh']");
+    expect(configModalCode).toContain("['low', 'medium', 'high']");
+    expect(configModalCode).toContain("(['low', 'medium', 'high', 'xhigh'] as const)");
     expect(configModalCode).toContain('config.effortXhighTooltip');
     expect(configModalCode).toContain("'XH'");
 
     const appCode = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
-    expect(appCode).toContain("['low', 'medium', 'high', 'xhigh']");
+    expect(appCode).toContain("['low', 'medium', 'high']");
+    expect(appCode).not.toContain("['low', 'medium', 'high', 'xhigh']");
 
     const zhCode = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'),
@@ -89,8 +91,8 @@ describe('mappingHelpers', () => {
       'utf-8'
     );
     expect(zhCode).toContain('effortXhighTooltip:');
-    expect(zhCode).toContain("xhigh: 'XHigh'");
+    expect(zhCode).not.toContain("xhigh: 'XHigh'");
     expect(enCode).toContain('effortXhighTooltip:');
-    expect(enCode).toContain("xhigh: 'XHigh'");
+    expect(enCode).not.toContain("xhigh: 'XHigh'");
   });
 });

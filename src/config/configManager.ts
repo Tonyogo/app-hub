@@ -17,7 +17,7 @@ export const defaultFileConfig: DefaultConfigFile =
   defaultConfigJson as unknown as DefaultConfigFile;
 export const DEFAULT_CONFIG = defaultConfigJson;
 
-export const VALID_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high', 'xhigh'];
+export const VALID_EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high'];
 
 export const DEFAULT_IGNORED_TOOLS: string[] = [...(defaultFileConfig.ignoredTools || [])];
 
@@ -28,12 +28,7 @@ export function normalizeEffortLevel(
   const normalized = String(raw || '')
     .trim()
     .toLowerCase();
-  if (
-    normalized === 'low' ||
-    normalized === 'medium' ||
-    normalized === 'high' ||
-    normalized === 'xhigh'
-  ) {
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high') {
     return normalized as EffortLevel;
   }
   return fallback;
@@ -255,7 +250,6 @@ export function normalizeEffortModelMappings(
     low: {},
     medium: {},
     high: {},
-    xhigh: {},
   };
   const rawObj =
     raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -574,12 +568,19 @@ export class ConfigManager {
       ...partial,
     };
 
+    if (partial.effortLevel !== undefined) {
+      nextOverrides.effortLevel = normalizeEffortLevel(partial.effortLevel);
+    } else if (nextOverrides.effortLevel !== undefined) {
+      nextOverrides.effortLevel = normalizeEffortLevel(nextOverrides.effortLevel);
+    }
+
     // If effortLevel changed and modelMappings not explicitly provided, update modelMappings to match new effort
     if (partial.effortLevel && !partial.modelMappings) {
+      const currentLevel = nextOverrides.effortLevel || 'medium';
       const currentEffortMappings =
         nextOverrides.effortModelMappings || (await this.getConfig(env)).effortModelMappings;
-      if (currentEffortMappings && currentEffortMappings[partial.effortLevel]) {
-        nextOverrides.modelMappings = currentEffortMappings[partial.effortLevel];
+      if (currentEffortMappings && currentEffortMappings[currentLevel]) {
+        nextOverrides.modelMappings = currentEffortMappings[currentLevel];
       }
     }
 
@@ -592,7 +593,6 @@ export class ConfigManager {
           low: {},
           medium: {},
           high: {},
-          xhigh: {},
         }),
         ...(nextOverrides.effortModelMappings || {}),
       };

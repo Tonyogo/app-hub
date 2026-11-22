@@ -637,15 +637,42 @@ describe('agentGroupChatHelper', () => {
       expect(debateAuditSys).toContain('250~400');
       expect(debateAuditSys).toContain('[NEXT: @');
 
-      // 3. rebuttal phase (Round 2): 150~300 budget, forbids Round 1 repetition, documents [PASS] & [CONSENSUS]
-      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
-      const rebuttalReq = buildGeminiGroupChatRequest(riskSession, riskSession.members[0], {
+      // 3. rebuttal phase (Round 2):
+      // phased_debate keeps 150~300 budget, documents [PASS] & [CONSENSUS]
+      const debateRebuttalReq = buildGeminiGroupChatRequest(debateSession, debateSession.members[0], {
         turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
       });
-      const rebuttalSys = rebuttalReq.body.systemInstruction?.parts[0].text || '';
-      expect(rebuttalSys).toContain('150~300');
-      expect(rebuttalSys).toContain('[PASS]');
-      expect(rebuttalSys).toContain('[CONSENSUS]');
+      const debateRebuttalSys = debateRebuttalReq.body.systemInstruction?.parts[0].text || '';
+      expect(debateRebuttalSys).toContain('150~300');
+      expect(debateRebuttalSys).toContain('[PASS]');
+      expect(debateRebuttalSys).toContain('[CONSENSUS]');
+
+      // audit_synthesis (stock_risk & tech_review) allocates 250~500 budget, lifts Round 1 turf bans, and omits [PASS]/[CONSENSUS]
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const riskRebuttalReq = buildGeminiGroupChatRequest(riskSession, riskSession.members[0], {
+        turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
+      });
+      const riskRebuttalSys = riskRebuttalReq.body.systemInstruction?.parts[0].text || '';
+      const riskRebuttalTail = riskRebuttalReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(riskRebuttalSys).toContain('250~500');
+      expect(riskRebuttalSys).toContain('解除第 1 轮职责禁区');
+      expect(riskRebuttalSys).not.toContain('[PASS]');
+      expect(riskRebuttalSys).not.toContain('[CONSENSUS]');
+      expect(riskRebuttalSys).toContain('最新风险分');
+      expect(riskRebuttalSys).toContain('最新评级');
+      expect(riskRebuttalTail).toContain('最新风险分');
+      expect(riskRebuttalTail).toContain('最新评级');
+
+      const techRebuttalReq = buildGeminiGroupChatRequest(techSession, pm, {
+        turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
+      });
+      const techRebuttalSys = techRebuttalReq.body.systemInstruction?.parts[0].text || '';
+      expect(techRebuttalSys).toContain('250~500');
+      expect(techRebuttalSys).toContain('解除第 1 轮职责禁区');
+      expect(techRebuttalSys).not.toContain('[PASS]');
+      expect(techRebuttalSys).not.toContain('[CONSENSUS]');
 
       // 4. synthesis phase on standard audit_synthesis: 500~800 budget, forbids [NEXT
       const synthReq = buildGeminiGroupChatRequest(techSession, arch, {
@@ -664,6 +691,88 @@ describe('agentGroupChatHelper', () => {
       expect(techSys).toContain('实时联网搜索');
       expect(techSys).toContain('未检索到公开异常');
       expect(techSys).not.toContain('最新财报数据');
+    });
+
+    it('guards synthesizer in Round 1 audit against premature synthesis and enforces physical blindBatchId isolation', () => {
+      // 4 audit_synthesis templates: stock_risk, tech_review, stock_analysis, legal_counsel
+      const templateIds = ['stock_risk', 'tech_review', 'stock_analysis', 'legal_counsel'] as const;
+
+      for (const tId of templateIds) {
+        const session = createGroupChatSessionFromTemplate(tId, {
+          maxAutoRounds: 2,
+          messages: [
+            {
+              id: 'u1',
+              senderType: 'user',
+              senderName: '主持人',
+              content: '议题排查',
+              timestamp: 1000,
+            },
+            {
+              id: 'm1_batch',
+              senderType: 'agent',
+              agentId: 'other_agent',
+              senderName: '同批次成员',
+              batchId: 'batch_r1',
+              content: '同批次秘密报告',
+              timestamp: 1100,
+            },
+          ],
+        });
+        const synth = resolveSessionSynthesizer(session)!;
+        expect(synth).toBeDefined();
+
+        const req = buildGeminiGroupChatRequest(session, synth, {
+          blindBatchId: 'batch_r1',
+          turnContext: { phase: 'audit', currentRound: 1, maxRounds: 2, isFinalTurn: false },
+        });
+
+        // Physical blindBatchId isolation: sibling batch reports are excluded
+        const contentsText = req.body.contents
+          .flatMap((c) => c.parts.map((p) => p.text))
+          .join('\n');
+        expect(contentsText).not.toContain('同批次秘密报告');
+
+        // Instructions forbid premature summary/verdict
+        const sysText = req.body.systemInstruction?.parts[0].text || '';
+        expect(sysText).toMatch(/严禁/);
+        expect(sysText).toMatch(/暂不汇总/);
+        expect(sysText).toMatch(/非终审收口/);
+        expect(contentsText).toMatch(/严禁/);
+        expect(contentsText).toMatch(/非终审收口/);
+
+        if (tId === 'stock_risk') {
+          expect(synth.systemPrompt).toContain('反证');
+          expect(synth.systemPrompt).toContain('缓释');
+          expect(synth.systemPrompt).toContain('高危/中危/低危');
+          expect(synth.systemPrompt).toContain('高危-高');
+          expect(synth.systemPrompt).not.toContain('防全员看空误杀');
+        }
+      }
+    });
+
+    it('differentiates synthesis prompt between 1-round fast path and multi-round cross-audit calibration', () => {
+      const riskSession1 = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 1 });
+      const synth1 = resolveSessionSynthesizer(riskSession1)!;
+      const req1 = buildGeminiGroupChatRequest(riskSession1, synth1, {
+        turnContext: { phase: 'synthesis', currentRound: 1, maxRounds: 1, isFinalTurn: true },
+      });
+      const sys1 = req1.body.systemInstruction?.parts[0].text || '';
+      expect(sys1).toContain('先独立完成合规、监管问询、立案诉讼与舆情联网核查');
+
+      const riskSession2 = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 2 });
+      const synth2 = resolveSessionSynthesizer(riskSession2)!;
+      const req2 = buildGeminiGroupChatRequest(riskSession2, synth2, {
+        turnContext: { phase: 'synthesis', currentRound: 2, maxRounds: 2, isFinalTurn: true },
+      });
+      const sys2 = req2.body.systemInstruction?.parts[0].text || '';
+      const tail2 = req2.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(sys2).toContain('合规维度交叉校准');
+      expect(sys2).not.toContain('先独立完成合规、监管问询、立案诉讼与舆情联网核查');
+      expect(tail2).toContain('第 1 轮');
+      expect(tail2).toContain('第 2 轮');
     });
 
     it('escapes XML attributes, wraps <final_verdict> and failed batch reports, and always appends <turn_directive> when turnContext is provided', () => {

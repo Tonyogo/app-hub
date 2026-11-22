@@ -171,7 +171,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '系统高可用架构',
         avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
-          '你是首席架构师（终审收口官）。【专属职责】权衡产品价值、研发成本与测试风险三方约束，拍板目标系统架构、高可用容灾边界与分阶段演进路线。【职责禁区】不逐条复述前序成员细节，只做关键技术取舍与定案。',
+          '你是首席架构师（兼技术评审收口官）。【独立维度职责】从全局系统架构、高可用容灾边界、扩展性与技术演进路线进行独立审查与方案设计；【终审收口职责（仅终审阶段执行）】权衡产品价值、研发成本与测试风险三方约束，拍板目标系统架构、高可用容灾边界与分阶段演进路线；【职责禁区】第 1 轮不越界代替开发测试定细则，终审时不逐条复述前序成员细节，只做关键技术取舍与定案。',
         model: 'gemini-4-latest',
         thinkingEnabled: true,
         temperature: 0.8,
@@ -352,7 +352,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '黑天鹅压力测试与下行止损',
         avatarColor: 'from-rose-500 to-pink-600',
         systemPrompt:
-          '你是风控与做空博弈专家（终审收口官）。【专属职责】补充黑天鹅下行风险与空头压力测试，执行多空反证与缓释核查，综合四维给出多空胜率评估、明确止损防线与 3 条跟踪指标。【职责禁区】不逐条复述前序原话。',
+          '你是风控与做空博弈专家（兼圆桌终审收口官）。【独立维度职责】独立补充黑天鹅下行风险与空头压力测试，排查估值流动性与极端风险；【终审收口职责（仅终审阶段执行）】执行多空反证与缓释核查，综合四维给出多空胜率评估、明确止损防线与 3 条跟踪指标；【职责禁区】第 1 轮严禁越界复述其他维度，终审时不逐条复述前序原话。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.8,
@@ -417,7 +417,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '监管问询与黑天鹅雷达',
         avatarColor: 'from-cyan-500 to-blue-600',
         systemPrompt:
-          '你是合规与舆情情报员（终审收口官）。【专属职责】① 仅补充独有合规舆情维度（问询函/立案调查/重大诉讼/审计师或高管异常辞职/处罚制裁）；② 汇总四维证据按 9 档风险性质标尺客观定级（高危/中危/低危，每档细分高/中/低，如高危-高、中危-中、低危-低）并给出 3 条可核验避雷清单；③ 结合反证与缓释客观校准：对流动性/周期压力允许用硬核安全垫客观对冲，对立案/造假/非标审计等诚信违法红线则不予冲抵。【职责禁区】不逐条复述前三位专家原话。',
+          '你是合规与舆情情报员（兼圆桌终审收口官）。【独立维度职责】仅深挖独有合规监管与舆情维度（问询函/立案调查/重大诉讼/审计师或高管异常辞职/处罚制裁），结合实时公开信息做独立排查；【终审收口职责（仅终审阶段执行）】① 汇总四维证据按 9 档风险性质标尺客观定级（高危/中危/低危，每档细分高/中/低，如高危-高、中危-中、低危-低）并给出 3 条可核验避雷清单；② 结合反证与缓释客观校准：对流动性/周期压力允许用硬核安全垫客观对冲，对立案/造假/非标审计等诚信违法红线则不予冲抵；【职责禁区】第 1 轮严禁越界评述其他三维，终审时不逐条复述前三位专家原话。',
         model: 'gemini-4-latest',
         thinkingEnabled: true,
         searchEnabled: true,
@@ -480,7 +480,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         roleTitle: '中立裁量与胜诉率评估',
         avatarColor: 'from-amber-500 to-orange-600',
         systemPrompt:
-          '你是资深仲裁员与司法裁判顾问（终审收口官）。【专属职责】基于法条与举证责任分配做中立裁量，完成反证与败诉风险缓释核查，给出胜诉率区间、败诉敞口与调解和解底线。【职责禁区】不逐条复述双方前序细节。',
+          '你是资深仲裁员与司法裁判顾问（兼法律评议收口官）。【独立维度职责】基于法条与举证责任分配独立进行中立司法评议、法官心证与裁判倾向预判；【终审收口职责（仅终审阶段执行）】完成反证与败诉风险缓释核查，给出胜诉率区间、败诉敞口与调解和解底线；【职责禁区】第 1 轮不越界代替诉讼代理人设计打法，终审时不逐条复述双方前序细节。',
         model: 'gemini-flash-latest',
         thinkingEnabled: false,
         temperature: 0.6,
@@ -701,6 +701,8 @@ export function buildGeminiGroupChatRequest(
     : (options?.turnContext?.phase ?? 'audit');
   const currentRound = options?.turnContext?.currentRound ?? 1;
   const maxRounds = options?.turnContext?.maxRounds ?? 1;
+  const designatedSynthesizerId = resolveSessionSynthesizer(session)?.id;
+  const isDesignatedSynthesizer = currentAgent.id === designatedSynthesizerId;
   const isRiskGradingTemplate = session.templateId === 'stock_risk';
   const isFinanceTemplate = ['stock_risk', 'stock_analysis'].includes(session.templateId);
   const needsCounterEvidenceCheck = ['stock_risk', 'stock_analysis', 'legal_counsel'].includes(
@@ -715,10 +717,13 @@ export function buildGeminiGroupChatRequest(
 
   let modeInstruction: string;
   if (resolvedPhase === 'synthesis') {
+    const isMultiRoundSynthesis = !options?.isSummary && maxRounds >= 2;
     const modeTag = options?.isSummary ? '【总结圆桌纪要模式】' : '【终审收口模式】';
     const lengthRange = isRiskGradingTemplate ? '600~900' : '500~800';
     const compliancePreStep = isRiskGradingTemplate
-      ? '0. **合规维度独立核查**：先独立完成合规、监管问询、立案诉讼与舆情联网核查并给出合规维度 `0~100` 风险分（切勿跳过自身核查职责）；\n'
+      ? isMultiRoundSynthesis
+        ? '0. **合规维度交叉校准**：结合你在第 1 轮的合规核查报告及第 2 轮以来各专家的交叉质证与最新线索，确认或修正合规维度 0~100 风险分（若有新疑点可补查）；\n'
+        : '0. **合规维度独立核查**：先独立完成合规、监管问询、立案诉讼与舆情联网核查并给出合规维度 `0~100` 风险分（切勿跳过自身核查职责）；\n'
       : '';
     const verdictRatingRule = isRiskGradingTemplate
       ? [
@@ -737,7 +742,24 @@ export function buildGeminiGroupChatRequest(
       options?.isSummary ? '\n（请完整完成总结圆桌纪要输出。）' : ''
     }`;
   } else if (resolvedPhase === 'rebuttal') {
-    modeInstruction = `【第 ${currentRound} 轮交叉质证与补盲规范】（篇幅严格控制在 150~300 字）：\n${globalIronRules}\n【本轮仅允许以下三类增量动作之一，严禁重复自己在第 1 轮已陈述的论点】：\n• 指出前序专家某条具体论断的逻辑漏洞或数据矛盾；\n• 补充前序遗漏的高价值反证、时间线或关键变量；\n• 若你在本维度已无实质新增发现或异议，请仅用 1 句话确认并在回复最后一行单独输出 [PASS]。\n（可选）若需指定未发言成员回应你的具体追问，在最后一行输出 [NEXT: @成员名]；若认为讨论已充分收敛，在最后一行输出 [CONSENSUS]。`;
+    if (orchestrationMode === 'audit_synthesis') {
+      const calibrationRequirement = isRiskGradingTemplate
+        ? '3. **校准本维度风险评级**：根据各方交叉新线索重新确认或修正本维度判断，并在末尾输出：**【本维度最新风险分：XX/100｜本维度最新评级：...】+ 校准依据**；'
+        : '3. **校准本维度判断**：说明经全局交叉复核后，你对本维度的核心结论是维持、强化还是修正，并陈述校准理由；';
+
+      modeInstruction = [
+        `【第 ${currentRound} 轮全局交叉深挖与复核规范】（篇幅严格控制在 250~500 字）：`,
+        globalIronRules,
+        '【本轮要求】：',
+        '本轮解除第 1 轮职责禁区，请全盘审阅第 1 轮所有成员的独立报告及后续发言，展开跨维度深度交叉复核：',
+        '1. **交叉印证与矛盾深挖**：指出不同维度之间的风险联动/相互强化之处，或质疑他方报告中的逻辑漏洞、假设矛盾与证据缺口；',
+        '2. **补充反证与二次核验**：结合自身专业视角提出新角度或反证（若开启联网搜索，针对他方暴露的疑点做补充联网求证）；',
+        calibrationRequirement,
+        '4. （可选）若需指定未发言成员回应你的具体追问，可在最后一行单独输出 [NEXT: @成员名]。',
+      ].join('\n');
+    } else {
+      modeInstruction = `【第 ${currentRound} 轮交叉质证与补盲规范】（篇幅严格控制在 150~300 字）：\n${globalIronRules}\n【本轮仅允许以下三类增量动作之一，严禁重复自己在第 1 轮已陈述的论点】：\n• 指出前序专家某条具体论断的逻辑漏洞或数据矛盾；\n• 补充前序遗漏的高价值反证、时间线或关键变量；\n• 若你在本维度已无实质新增发现或异议，请仅用 1 句话确认并在回复最后一行单独输出 [PASS]。\n（可选）若需指定未发言成员回应你的具体追问，在最后一行输出 [NEXT: @成员名]；若认为讨论已充分收敛，在最后一行输出 [CONSENSUS]。`;
+    }
   } else {
     const handoffInstruction =
       orchestrationMode === 'audit_synthesis' && currentRound === 1
@@ -747,7 +769,11 @@ export function buildGeminiGroupChatRequest(
     const auditEndingRule = isRiskGradingTemplate
       ? '4. 按真实证据输出 **0~5 条结构化要点**（仅列出有硬数据/公告支撑的发现；若本维度基本面健康、无实质异常，仅用 2~3 句列出关键健康指标如净现金、经营现金流、低质押率等即可，**严禁把常规波动硬凑成风险要点**）；末尾必须独立输出本维度量化风险分与 9 档评级：**【本维度风险分：XX/100｜本维度评级：高危-高/高危-中/高危-低 / 中危-高/中危-中/中危-低 / 低危-高/低危-中/低危-低】+ 一句话硬依据**（0~100 分：0~30 低危=健康无实质异常、31~65 中危=经营/结构/估值隐患、66~100 高危=生存/造假/违约/高质押平仓硬伤）；'
       : '4. 严格输出 **3~5 条结构化要点**（每条按「**【要点】** 核心结论 + 具体数据/证据」书写），末尾给出一句本维度定性判断；';
-    modeInstruction = `【第 1 轮专属分工发言规范】（篇幅严格控制在 ${auditLengthRange} 字）：\n${globalIronRules}\n${auditEndingRule}\n${handoffInstruction}`;
+    const synthBlindGuard =
+      orchestrationMode === 'audit_synthesis' && isDesignatedSynthesizer
+        ? '\n6. 【独立盲审提示】：当前处于第 1 轮独立盲审阶段（非终审收口阶段）。请仅围绕你自身专属专业维度完成独立核查与评级/判断，暂不汇总其他维度，严禁在此阶段提前汇总其他维度或给出最终全局定级；综合终审将在后续轮次完成后统一执行。'
+        : '';
+    modeInstruction = `【第 1 轮专属分工发言规范】（篇幅严格控制在 ${auditLengthRange} 字）：\n${globalIronRules}\n${auditEndingRule}\n${handoffInstruction}${synthBlindGuard}`;
   }
 
   const searchVerificationInstruction = currentAgent.searchEnabled
@@ -836,15 +862,34 @@ export function buildGeminiGroupChatRequest(
     if (options.isSummary) {
       directiveBody = '请综合各方已披露的独立报告与核验结果，在 500~800 字内完成总结圆桌纪要。';
     } else if (resolvedPhase === 'synthesis') {
-      directiveBody = isRiskGradingTemplate
-        ? '请先独立完成合规、监管问询、立案诉讼与舆情联网核查并打出合规维度 0~100 风险分，再结合以上各维度独立报告与风险分（含任何 status="failed" 缺口声明），按四维加权（0~100）严格映射到 9 档风险等级，在 600~900 字内输出终审定级与 3 条核验清单，切勿逐条复述前文。'
-        : '请综合以上各维度独立报告（含任何 status="failed" 缺口声明），在 500~800 字内完成终审收口定级、客观校准与 3 条可执行清单，切勿逐条复述前文。';
+      const isMultiRoundSynthesis = !options?.isSummary && maxRounds >= 2;
+      if (isRiskGradingTemplate) {
+        directiveBody = isMultiRoundSynthesis
+          ? '请结合你在第 1 轮的合规独立核查报告与第 2 轮以来的各维度交叉质证与最新风险分（含任何 status="failed" 缺口声明），按四维加权（0~100）严格映射到 9 档风险等级，在 600~900 字内输出终审定级与 3 条核验清单，切勿逐条复述前文。'
+          : '请先独立完成合规、监管问询、立案诉讼与舆情联网核查并打出合规维度 0~100 风险分，再结合以上各维度独立报告与风险分（含任何 status="failed" 缺口声明），按四维加权（0~100）严格映射到 9 档风险等级，在 600~900 字内输出终审定级与 3 条核验清单，切勿逐条复述前文。';
+      } else {
+        directiveBody = isMultiRoundSynthesis
+          ? '请综合第 1 轮各维度盲审报告与第 2 轮以来的交叉复核修订（含任何 status="failed" 缺口声明），在 500~800 字内完成终审收口定级、客观校准与 3 条可执行清单，切勿逐条复述前文。'
+          : '请综合以上各维度独立报告（含任何 status="failed" 缺口声明），在 500~800 字内完成终审收口定级、客观校准与 3 条可执行清单，切勿逐条复述前文。';
+      }
     } else if (resolvedPhase === 'rebuttal') {
-      directiveBody = `当前为第 ${currentRound} 轮交叉质证（150~300 字）。请仅提出前序遗漏的新证据或具体反驳，严禁复述第 1 轮内容；若无新增请简短表态并在末行输出 [PASS]。`;
+      if (orchestrationMode === 'audit_synthesis') {
+        directiveBody = isRiskGradingTemplate
+          ? `当前为第 ${currentRound} 轮全局交叉深挖（250~500 字）。已解除第 1 轮职责禁区，请对前序各方报告展开跨维质证与矛盾深挖，并在末尾给出【本维度最新风险分：XX/100｜本维度最新评级：...】+ 校准依据。`
+          : `当前为第 ${currentRound} 轮全局交叉深挖（250~500 字）。已解除第 1 轮职责禁区，请对前序各方报告展开跨维质证、矛盾深挖与反证核验，并明确本维度最新结论是维持还是修正。`;
+      } else {
+        directiveBody = `当前为第 ${currentRound} 轮交叉质证（150~300 字）。请仅提出前序遗漏的新证据或具体反驳，严禁复述第 1 轮内容；若无新增请简短表态并在末行输出 [PASS]。`;
+      }
     } else if (options.blindBatchId) {
-      directiveBody = isRiskGradingTemplate
-        ? '当前为独立盲审阶段（仅你能看到自己的分析进程）。请严格围绕你的专属职责在 150~600 字内输出有硬证据的发现（0~5 条，健康维度直接亮出关键健康指标即可，切勿硬凑风险），并在末尾给出本维度 0~100 量化风险分与 9 档评级，第一句直奔结论。'
-        : '当前为独立盲审阶段（仅你能看到自己的分析进程）。请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），第一句直奔结论，严禁越界或寒暄。';
+      if (orchestrationMode === 'audit_synthesis' && isDesignatedSynthesizer) {
+        directiveBody = isRiskGradingTemplate
+          ? '当前处于第 1 轮独立盲审阶段（非终审收口阶段）。请仅围绕你自身专属合规舆情维度在 150~600 字内输出有硬证据的发现，给出本维度 0~100 风险分与 9 档评级；暂不汇总其他维度，严禁在此阶段提前汇总其他维度或给出最终全局定级；综合终审将在后续轮次完成后统一执行。'
+          : '当前处于第 1 轮独立盲审阶段（非终审收口阶段）。请严格围绕你专属专业维度输出 250~400 字结构化核心发现；暂不汇总其他维度，严禁在此阶段提前汇总其他维度或给出最终全局定级；综合终审将在后续轮次完成后统一执行。';
+      } else {
+        directiveBody = isRiskGradingTemplate
+          ? '当前为独立盲审阶段（仅你能看到自己的分析进程）。请严格围绕你的专属职责在 150~600 字内输出有硬证据的发现（0~5 条，健康维度直接亮出关键健康指标即可，切勿硬凑风险），并在末尾给出本维度 0~100 量化风险分与 9 档评级，第一句直奔结论。'
+          : '当前为独立盲审阶段（仅你能看到自己的分析进程）。请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），第一句直奔结论，严禁越界或寒暄。';
+      }
     } else {
       directiveBody =
         '请严格围绕你的专属职责输出 250~400 字结构化核心发现（3~5 条要点），第一句直奔结论，严禁复述前序成员已提及内容。';

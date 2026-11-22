@@ -10,6 +10,8 @@ import {
   buildGeminiGroupChatRequest,
   createInitialSpeakerQueue,
   advanceSpeakerQueue,
+  orderQueueWithSynthesizerTail,
+  buildAuditFollowUpQueue,
   loadGroupChatSessionsFromStorage,
   saveGroupChatSessionsToStorage,
   upsertGroupChatSession,
@@ -1146,7 +1148,7 @@ describe('agentGroupChatHelper', () => {
       expect(round1State.queue).toEqual([]); // Round 2 blocked!
     });
 
-    it('parses and strips [PASS] and short-circuits redundant re-synthesis when all follow-up specialists pass', () => {
+    it('parses and strips [PASS] and preserves full-roster execution without short-circuiting in audit_synthesis follow-up rounds', () => {
       const parsed = parseAgentControlDirectives('赞同前序观点。\n[PASS]', mockMembers, 'agent_pm');
       expect(parsed).toEqual({
         cleanContent: '赞同前序观点。',
@@ -1167,10 +1169,101 @@ describe('agentGroupChatHelper', () => {
       expect(followUpState.maxRounds).toBe(2);
       expect(resolveTurnPhase(followUpState, followUpState.queue[0])).toBe('rebuttal');
 
+      // In audit_synthesis Round 2 (follow-up), all-pass does NOT short-circuit:
+      // each specialist speaks, advancing to the designated synthesizer in 'synthesis' phase
       followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
+      expect(followUpState.queue[0]).toBe('short_seller');
+      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, {
+        passed: true,
+        reachedConsensus: true,
+      });
+      expect(followUpState.queue[0]).toBe('debt_risk_officer');
       followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
-      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, { passed: true });
+      expect(followUpState.queue).toEqual(['compliance_intel']);
+      expect(resolveTurnPhase(followUpState, followUpState.queue[0])).toBe('synthesis');
+
+      // Synthesizer finishes closing verdict, ending the queue
+      followUpState = advanceSpeakerQueue(followUpState, riskSession.members, {});
       expect(followUpState.queue).toEqual([]);
+
+      // 3-round audit_synthesis: Round 2 does not stop on [CONSENSUS]/all-pass and advances to Round 3 with synthesizer in rebuttal
+      let threeRoundState = buildAuditFollowUpQueue(riskSession.members, {
+        maxRounds: 3,
+        spokenCount: 4,
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(threeRoundState.currentRound).toBe(2);
+      expect(threeRoundState.maxRounds).toBe(3);
+      expect(threeRoundState.queue).toEqual([
+        'forensic_accountant',
+        'short_seller',
+        'debt_risk_officer',
+        'compliance_intel',
+      ]);
+
+      // All 4 members speak in Round 2 with passed/reachedConsensus
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, { passed: true });
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, {
+        reachedConsensus: true,
+      });
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, { passed: true });
+      // In Round 2 of 3, compliance_intel is in 'rebuttal', not premature 'synthesis'
+      expect(threeRoundState.queue).toEqual(['compliance_intel']);
+      expect(resolveTurnPhase(threeRoundState, 'compliance_intel')).toBe('rebuttal');
+
+      // Speaking advances into Round 3
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, {
+        reachedConsensus: true,
+      });
+      expect(threeRoundState.currentRound).toBe(3);
+      expect(threeRoundState.queue).toEqual([
+        'forensic_accountant',
+        'short_seller',
+        'debt_risk_officer',
+        'compliance_intel',
+      ]);
+
+      // Advance through Round 3 to compliance_intel tail synthesis
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, {});
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, {});
+      threeRoundState = advanceSpeakerQueue(threeRoundState, riskSession.members, {});
+      expect(threeRoundState.queue).toEqual(['compliance_intel']);
+      expect(resolveTurnPhase(threeRoundState, 'compliance_intel')).toBe('synthesis');
+    });
+
+    it('preserves phased_debate [CONSENSUS] early termination and all-pass next-round blocking', () => {
+      // phased_debate Round 2 immediately stops on reachedConsensus
+      let debateRound2: SpeakerQueueState = {
+        queue: ['agent_pm', 'agent_arch', 'agent_dev'],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 3,
+        spokenCount: 3,
+        maxTotalSpoken: 9,
+        mode: 'discussion',
+        orchestrationMode: 'phased_debate',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      };
+      debateRound2 = advanceSpeakerQueue(debateRound2, mockMembers, { reachedConsensus: true });
+      expect(debateRound2.queue).toEqual([]);
+
+      // phased_debate blocks Round 3 when all Round 2 speakers pass (roundSubstantiveCount === 0)
+      let debateRound2Pass: SpeakerQueueState = {
+        queue: ['agent_pm', 'agent_arch'],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 3,
+        spokenCount: 2,
+        maxTotalSpoken: 6,
+        mode: 'discussion',
+        orchestrationMode: 'phased_debate',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      };
+      debateRound2Pass = advanceSpeakerQueue(debateRound2Pass, mockMembers, { passed: true });
+      debateRound2Pass = advanceSpeakerQueue(debateRound2Pass, mockMembers, { passed: true });
+      expect(debateRound2Pass.queue).toEqual([]); // Round 3 blocked!
     });
 
     it('still finishes cleanly when designated synthesizer is disabled', () => {
@@ -1304,9 +1397,39 @@ describe('agentGroupChatHelper', () => {
         resolveAuditExecutionPlan(risk3Rounds, { mode: 'discussion', userText: '深挖风险' })
       ).toEqual({
         kind: 'parallel_map_reduce',
-        parallelAgentIds: ['forensic_accountant', 'short_seller', 'debt_risk_officer'],
+        parallelAgentIds: [
+          'forensic_accountant',
+          'short_seller',
+          'debt_risk_officer',
+          'compliance_intel',
+        ],
         synthesizerAgentId: 'compliance_intel',
         followUpRounds: 2,
+      });
+
+      const risk2Rounds = createGroupChatSessionFromTemplate('stock_risk', { maxAutoRounds: 2 });
+      expect(
+        resolveAuditExecutionPlan(risk2Rounds, { mode: 'discussion', userText: '2轮风险复核' })
+      ).toEqual({
+        kind: 'parallel_map_reduce',
+        parallelAgentIds: [
+          'forensic_accountant',
+          'short_seller',
+          'debt_risk_officer',
+          'compliance_intel',
+        ],
+        synthesizerAgentId: 'compliance_intel',
+        followUpRounds: 1,
+      });
+
+      const tech2Rounds = createGroupChatSessionFromTemplate('tech_review', { maxAutoRounds: 2 });
+      expect(
+        resolveAuditExecutionPlan(tech2Rounds, { mode: 'discussion', userText: '2轮架构评审' })
+      ).toEqual({
+        kind: 'parallel_map_reduce',
+        parallelAgentIds: ['pm', 'arch', 'dev', 'qa'],
+        synthesizerAgentId: 'arch',
+        followUpRounds: 1,
       });
 
       const techSession = createGroupChatSessionFromTemplate('tech_review');
@@ -1350,6 +1473,84 @@ describe('agentGroupChatHelper', () => {
       expect(
         resolveAuditExecutionPlan(minimalRisk, { mode: 'discussion', userText: '排查标的' })
       ).toEqual({ kind: 'sequential' });
+    });
+
+    it('builds follow-up queue with synthesizer tail for 2 rounds and roster order for 3+ rounds, respecting disabled members', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+
+      // maxRounds = 2: tail-ordered [forensic, short, debt, compliance]
+      const q2 = buildAuditFollowUpQueue(riskSession.members, {
+        maxRounds: 2,
+        spokenCount: 4,
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(q2).toEqual({
+        queue: [
+          'forensic_accountant',
+          'short_seller',
+          'debt_risk_officer',
+          'compliance_intel',
+        ],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 2,
+        spokenCount: 4,
+        maxTotalSpoken: 8,
+        mode: 'discussion',
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'compliance_intel',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      });
+
+      // maxRounds = 3: roster order with maxTotalSpoken = 12
+      const q3 = buildAuditFollowUpQueue(riskSession.members, {
+        maxRounds: 3,
+        spokenCount: 4,
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(q3).toEqual({
+        queue: [
+          'forensic_accountant',
+          'short_seller',
+          'debt_risk_officer',
+          'compliance_intel',
+        ],
+        spokenInRound: [],
+        currentRound: 2,
+        maxRounds: 3,
+        spokenCount: 4,
+        maxTotalSpoken: 12,
+        mode: 'discussion',
+        orchestrationMode: 'audit_synthesis',
+        synthesizerAgentId: 'compliance_intel',
+        consensusSignaled: false,
+        roundSubstantiveCount: 0,
+      });
+
+      // Disabled synthesizer fallback: when compliance_intel is disabled, resolveSessionSynthesizer selects debt_risk_officer
+      const customMembers = riskSession.members.map((m) =>
+        m.id === 'compliance_intel' ? { ...m, enabled: false } : m
+      );
+      const fallbackSynth = resolveSessionSynthesizer({
+        members: customMembers,
+        templateId: 'stock_risk',
+        synthesizerAgentId: 'compliance_intel',
+      });
+      expect(fallbackSynth?.id).toBe('debt_risk_officer');
+
+      const qDisabled = buildAuditFollowUpQueue(customMembers, {
+        maxRounds: 2,
+        spokenCount: 3,
+        synthesizerAgentId: fallbackSynth?.id,
+      });
+      expect(qDisabled.queue).toEqual([
+        'forensic_accountant',
+        'short_seller',
+        'debt_risk_officer',
+      ]);
+      expect(qDisabled.synthesizerAgentId).toBe('debt_risk_officer');
+      expect(qDisabled.maxTotalSpoken).toBe(6);
     });
 
     it('groups consecutive parallel_batch messages and degrades 1-item batch to single', () => {
@@ -1952,8 +2153,63 @@ describe('agentGroupChatHelper', () => {
       const ctx = buildRegenerateSynthesisContext(messages, 'batch_1');
       expect(ctx).not.toBeNull();
       expect(ctx?.batchEndIdx).toBe(3);
+      expect(ctx?.insertIdx).toBe(3);
       expect(ctx?.staleVerdictId).toBe('v1_stale');
       expect(ctx?.preSynthesisMessages.map((m) => m.id)).toEqual(['u1', 'b1_1', 'b1_2']);
+
+      // 2-round case with Round 1 batch_1, Round 2 cross-audit turns, and stale verdict
+      const multiRoundMessages: GroupChatMessage[] = [
+        makeMsg({ id: 'u1', senderType: 'user', senderName: '主持人', content: '查 A' }),
+        makeMsg({ id: 'b1_1', agentId: 'f', batchId: 'batch_1', content: '财务报告 A' }),
+        makeMsg({ id: 'b1_2', agentId: 's', batchId: 'batch_1', content: '做空报告 A' }),
+        makeMsg({ id: 'r2_1', agentId: 'f', phase: 'rebuttal', content: '财务交叉深挖' }),
+        makeMsg({ id: 'r2_2', agentId: 's', phase: 'rebuttal', content: '做空交叉深挖' }),
+        makeMsg({
+          id: 'v1_stale',
+          agentId: 'c',
+          phase: 'synthesis',
+          content: '旧版终审收口',
+        }),
+        makeMsg({ id: 'u2', senderType: 'user', senderName: '主持人', content: '再查 B' }),
+        makeMsg({ id: 'b2_1', agentId: 'f', batchId: 'batch_2', content: '财务报告 B' }),
+        makeMsg({ id: 'v2', agentId: 'c', phase: 'synthesis', content: 'B 收口结论' }),
+      ];
+
+      const multiCtx = buildRegenerateSynthesisContext(multiRoundMessages, 'batch_1');
+      expect(multiCtx).not.toBeNull();
+      expect(multiCtx?.batchEndIdx).toBe(3);
+      expect(multiCtx?.insertIdx).toBe(5);
+      expect(multiCtx?.staleVerdictId).toBe('v1_stale');
+      expect(multiCtx?.preSynthesisMessages.map((m) => m.id)).toEqual([
+        'u1',
+        'b1_1',
+        'b1_2',
+        'r2_1',
+        'r2_2',
+      ]);
+
+      // Variant with NO stale verdict in turn window: insertIdx points to turnWindowEnd and preSynthesisMessages retains Round 2
+      const noVerdictMessages: GroupChatMessage[] = [
+        makeMsg({ id: 'u1', senderType: 'user', senderName: '主持人', content: '查 A' }),
+        makeMsg({ id: 'b1_1', agentId: 'f', batchId: 'batch_1', content: '财务报告 A' }),
+        makeMsg({ id: 'b1_2', agentId: 's', batchId: 'batch_1', content: '做空报告 A' }),
+        makeMsg({ id: 'r2_1', agentId: 'f', phase: 'rebuttal', content: '财务交叉深挖' }),
+        makeMsg({ id: 'r2_2', agentId: 's', phase: 'rebuttal', content: '做空交叉深挖' }),
+        makeMsg({ id: 'u2', senderType: 'user', senderName: '主持人', content: '再查 B' }),
+        makeMsg({ id: 'b2_1', agentId: 'f', batchId: 'batch_2', content: '财务报告 B' }),
+      ];
+      const noVerdictCtx = buildRegenerateSynthesisContext(noVerdictMessages, 'batch_1');
+      expect(noVerdictCtx).not.toBeNull();
+      expect(noVerdictCtx?.batchEndIdx).toBe(3);
+      expect(noVerdictCtx?.insertIdx).toBe(5);
+      expect(noVerdictCtx?.staleVerdictId).toBeUndefined();
+      expect(noVerdictCtx?.preSynthesisMessages.map((m) => m.id)).toEqual([
+        'u1',
+        'b1_1',
+        'b1_2',
+        'r2_1',
+        'r2_2',
+      ]);
 
       // patchSessionMessagesIfPresent preserves concurrent topic edits and never resurrects deleted sessions
       const s1 = createGroupChatSessionFromTemplate('stock_risk', {

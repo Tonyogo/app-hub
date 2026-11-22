@@ -920,7 +920,7 @@ export function buildGeminiGroupChatRequest(
   };
 }
 
-function orderQueueWithSynthesizerTail(
+export function orderQueueWithSynthesizerTail(
   ids: ReadonlyArray<string>,
   synthesizerId?: string
 ): string[] {
@@ -928,6 +928,38 @@ function orderQueueWithSynthesizerTail(
     return [...ids];
   }
   return [...ids.filter((id) => id !== synthesizerId), synthesizerId];
+}
+
+export function buildAuditFollowUpQueue(
+  members: ReadonlyArray<GroupAgentMember>,
+  options: {
+    maxRounds: number;
+    spokenCount: number;
+    synthesizerAgentId?: string;
+  }
+): SpeakerQueueState {
+  const enabledIds = members.filter((m) => m.enabled).map((m) => m.id);
+  const maxRounds = Math.max(2, Math.min(4, options.maxRounds));
+  const validSynthId =
+    options.synthesizerAgentId && enabledIds.includes(options.synthesizerAgentId)
+      ? options.synthesizerAgentId
+      : undefined;
+  const queue =
+    maxRounds === 2 ? orderQueueWithSynthesizerTail(enabledIds, validSynthId) : [...enabledIds];
+
+  return {
+    queue,
+    spokenInRound: [],
+    currentRound: 2,
+    maxRounds,
+    spokenCount: options.spokenCount,
+    maxTotalSpoken: Math.min(16, Math.max(1, enabledIds.length * maxRounds)),
+    mode: 'discussion',
+    orchestrationMode: 'audit_synthesis',
+    synthesizerAgentId: validSynthId,
+    consensusSignaled: false,
+    roundSubstantiveCount: 0,
+  };
 }
 
 export function createInitialSpeakerQueue(
@@ -1073,27 +1105,19 @@ export function advanceSpeakerQueue(
 
   const remQueue = state.queue.slice(1);
 
-  // Effective [CONSENSUS]: immediately terminate on Round 2+ or end of round
-  if (lastResult.reachedConsensus && (state.currentRound >= 2 || remQueue.length === 0)) {
-    return stopWith();
-  }
-
-  // All-pass short-circuit in audit_synthesis follow-up rounds: skip redundant re-synthesis
+  // Effective [CONSENSUS]: immediately terminate on Round 2+ or end of round (phased_debate only)
   if (
-    state.currentRound >= 2 &&
-    orchestrationMode === 'audit_synthesis' &&
-    nextSubstantiveCount === 0 &&
-    remQueue.length === 1 &&
-    Boolean(synthesizerId) &&
-    remQueue[0] === synthesizerId
+    orchestrationMode !== 'audit_synthesis' &&
+    lastResult.reachedConsensus &&
+    (state.currentRound >= 2 || remQueue.length === 0)
   ) {
     return stopWith();
   }
 
   const canStartNextRound =
     state.currentRound < state.maxRounds &&
-    !nextConsensusSignaled &&
-    !(state.currentRound >= 2 && nextSubstantiveCount === 0);
+    (orchestrationMode === 'audit_synthesis' ||
+      (!nextConsensusSignaled && !(state.currentRound >= 2 && nextSubstantiveCount === 0)));
 
   const allowNextHandoff = !(orchestrationMode === 'audit_synthesis' && state.currentRound === 1);
 
@@ -1416,17 +1440,23 @@ export function resolveAuditExecutionPlan(
     return { kind: 'sequential' };
   }
 
-  const parallelAgentIds = enabledMembers.filter((m) => m.id !== synthesizer.id).map((m) => m.id);
-  if (parallelAgentIds.length < 2) {
+  const nonSynthParallelIds = enabledMembers
+    .filter((m) => m.id !== synthesizer.id)
+    .map((m) => m.id);
+  if (nonSynthParallelIds.length < 2) {
     return { kind: 'sequential' };
   }
 
   const maxRounds = Math.max(1, Math.min(4, session.maxAutoRounds ?? 1));
+  const followUpRounds = Math.max(0, maxRounds - 1);
+  const parallelAgentIds =
+    followUpRounds > 0 ? enabledMembers.map((m) => m.id) : nonSynthParallelIds;
+
   return {
     kind: 'parallel_map_reduce',
     parallelAgentIds,
     synthesizerAgentId: synthesizer.id,
-    followUpRounds: Math.max(0, maxRounds - 1),
+    followUpRounds,
   };
 }
 
@@ -1533,6 +1563,7 @@ export function extractAuditPreviewLine(content: string, thinking?: string): str
 
 export interface RegenerateSynthesisContext {
   batchEndIdx: number;
+  insertIdx: number;
   staleVerdictId?: string;
   preSynthesisMessages: GroupChatMessage[];
 }
@@ -1560,14 +1591,17 @@ export function buildRegenerateSynthesisContext(
     turnWindowEnd++;
   }
 
-  const staleVerdict = messages
+  const relativeStaleIdx = messages
     .slice(batchEndIdx, turnWindowEnd)
-    .find((m) => m.phase === 'synthesis' || Boolean(m.isSummary));
+    .findIndex((m) => m.phase === 'synthesis' || Boolean(m.isSummary));
+  const insertIdx = relativeStaleIdx !== -1 ? batchEndIdx + relativeStaleIdx : turnWindowEnd;
+  const staleVerdictId = relativeStaleIdx !== -1 ? messages[insertIdx].id : undefined;
 
   return {
     batchEndIdx,
-    staleVerdictId: staleVerdict?.id,
-    preSynthesisMessages: messages.slice(0, batchEndIdx),
+    insertIdx,
+    staleVerdictId,
+    preSynthesisMessages: messages.slice(0, insertIdx),
   };
 }
 

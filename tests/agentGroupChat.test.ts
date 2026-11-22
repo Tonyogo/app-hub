@@ -639,9 +639,13 @@ describe('agentGroupChatHelper', () => {
 
       // 3. rebuttal phase (Round 2):
       // phased_debate keeps 150~300 budget, documents [PASS] & [CONSENSUS]
-      const debateRebuttalReq = buildGeminiGroupChatRequest(debateSession, debateSession.members[0], {
-        turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
-      });
+      const debateRebuttalReq = buildGeminiGroupChatRequest(
+        debateSession,
+        debateSession.members[0],
+        {
+          turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 2, isFinalTurn: false },
+        }
+      );
       const debateRebuttalSys = debateRebuttalReq.body.systemInstruction?.parts[0].text || '';
       expect(debateRebuttalSys).toContain('150~300');
       expect(debateRebuttalSys).toContain('[PASS]');
@@ -766,9 +770,7 @@ describe('agentGroupChatHelper', () => {
         turnContext: { phase: 'synthesis', currentRound: 2, maxRounds: 2, isFinalTurn: true },
       });
       const sys2 = req2.body.systemInstruction?.parts[0].text || '';
-      const tail2 = req2.body.contents
-        .flatMap((c) => c.parts.map((p) => p.text))
-        .join('\n');
+      const tail2 = req2.body.contents.flatMap((c) => c.parts.map((p) => p.text)).join('\n');
       expect(sys2).toContain('合规维度交叉校准');
       expect(sys2).not.toContain('先独立完成合规、监管问询、立案诉讼与舆情联网核查');
       expect(tail2).toContain('第 1 轮');
@@ -1594,12 +1596,7 @@ describe('agentGroupChatHelper', () => {
         synthesizerAgentId: 'compliance_intel',
       });
       expect(q2).toEqual({
-        queue: [
-          'forensic_accountant',
-          'short_seller',
-          'debt_risk_officer',
-          'compliance_intel',
-        ],
+        queue: ['forensic_accountant', 'short_seller', 'debt_risk_officer', 'compliance_intel'],
         spokenInRound: [],
         currentRound: 2,
         maxRounds: 2,
@@ -1619,12 +1616,7 @@ describe('agentGroupChatHelper', () => {
         synthesizerAgentId: 'compliance_intel',
       });
       expect(q3).toEqual({
-        queue: [
-          'forensic_accountant',
-          'short_seller',
-          'debt_risk_officer',
-          'compliance_intel',
-        ],
+        queue: ['forensic_accountant', 'short_seller', 'debt_risk_officer', 'compliance_intel'],
         spokenInRound: [],
         currentRound: 2,
         maxRounds: 3,
@@ -1653,11 +1645,7 @@ describe('agentGroupChatHelper', () => {
         spokenCount: 3,
         synthesizerAgentId: fallbackSynth?.id,
       });
-      expect(qDisabled.queue).toEqual([
-        'forensic_accountant',
-        'short_seller',
-        'debt_risk_officer',
-      ]);
+      expect(qDisabled.queue).toEqual(['forensic_accountant', 'short_seller', 'debt_risk_officer']);
       expect(qDisabled.synthesizerAgentId).toBe('debt_risk_officer');
       expect(qDisabled.maxTotalSpoken).toBe(6);
     });
@@ -2188,6 +2176,9 @@ describe('agentGroupChatHelper', () => {
       expect(cardRaw).toContain('760');
       expect(cardRaw).toContain('parallelLayoutGrid');
       expect(cardRaw).toContain('parallelLayoutTabs');
+      expect(cardRaw).toContain(
+        "messages.length === 2 || messages.length === 4 ? 'grid-cols-2' : 'grid-cols-3'"
+      );
       expect(cardRaw).toContain('extractAuditPreviewLine');
       expect(cardRaw).toContain('ThinkingBlock');
       expect(cardRaw).toContain('MarkdownContent');
@@ -2202,6 +2193,8 @@ describe('agentGroupChatHelper', () => {
         'utf-8'
       );
       expect(viewRaw).toContain('resolveAuditExecutionPlan');
+      expect(viewRaw).toContain('buildAuditFollowUpQueue');
+      expect(viewRaw).toMatch(/plan\.followUpRounds\s*===\s*0/);
       expect(viewRaw).toContain('groupMessagesForDisplay');
       expect(viewRaw).toContain('ParallelAuditGroupCard');
       expect(viewRaw).toContain('speakingAgentIds');
@@ -2211,6 +2204,8 @@ describe('agentGroupChatHelper', () => {
       expect(viewRaw).toContain('every((m) => m.isError)');
       expect(viewRaw).toContain('handleRetryBatchMessage');
       expect(viewRaw).toMatch(/messages\.slice\(0,\s*batchStartIdx\)/);
+      expect(viewRaw).toContain('activeSession.maxAutoRounds');
+      expect(viewRaw).toContain('ctx.insertIdx');
       // Verify no saveGroupChatSessionsToStorage inside while (true) SSE read loop
       const whileChunkLoop = viewRaw.match(
         /while\s*\(\s*true\s*\)\s*\{[\s\S]*?reader\.read\(\)[\s\S]*?if\s*\([^)]*done[^)]*\)\s*break;[\s\S]*?\n\s*\}/

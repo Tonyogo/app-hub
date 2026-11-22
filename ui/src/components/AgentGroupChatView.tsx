@@ -59,6 +59,7 @@ import {
   resolveSessionSynthesizer,
   resolveTurnPhase,
   resolveAuditExecutionPlan,
+  buildAuditFollowUpQueue,
   groupMessagesForDisplay,
   buildRegenerateSynthesisContext,
   patchSessionMessagesIfPresent,
@@ -844,101 +845,87 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           return;
         }
 
-        // 2. Reduce Phase: Synthesizer sees all parallel XML reports (ok + failed)
-        const isFinalRound1 = plan.followUpRounds === 0;
-        const reducePhase: SpeakerTurnPhase = isFinalRound1 ? 'synthesis' : 'audit';
-        const synthTurnId = `turn_${Date.now()}_synth_${Math.random().toString(36).slice(2, 6)}`;
-        if (runIdRef.current === myRunId) {
-          setSpeakingAgentIds([synthesizerAgent.id]);
-          setStreamingMessageIds([synthTurnId]);
-        }
+        // 2. Reduce Phase or Multi-Round Handoff
+        if (plan.followUpRounds === 0) {
+          // 1-round fast path: Synthesizer sees all parallel reports and runs closing synthesis
+          const synthTurnId = `turn_${Date.now()}_synth_${Math.random().toString(36).slice(2, 6)}`;
+          if (runIdRef.current === myRunId) {
+            setSpeakingAgentIds([synthesizerAgent.id]);
+            setStreamingMessageIds([synthTurnId]);
+          }
 
-        const synthPlaceholder: GroupChatMessage = {
-          id: synthTurnId,
-          senderType: 'agent',
-          agentId: synthesizerAgent.id,
-          senderName: synthesizerAgent.name,
-          senderRole: synthesizerAgent.roleTitle,
-          avatarColor: synthesizerAgent.avatarColor,
-          model: synthesizerAgent.model,
-          content: '',
-          thinking: '',
-          searchEnabled: Boolean(synthesizerAgent.searchEnabled),
-          isSummary: false,
-          phase: reducePhase,
-          timestamp: Date.now(),
-        };
-
-        currentSession = {
-          ...currentSession,
-          messages: [...currentSession.messages, synthPlaceholder],
-        };
-        appendSessionMessages(sessionState.id, [synthPlaceholder], false);
-
-        const synthReqSpec = buildGeminiGroupChatRequest(currentSession, synthesizerAgent, {
-          adminKey,
-          isSummary: false,
-          turnContext: {
-            phase: reducePhase,
-            currentRound: 1,
-            maxRounds: totalRounds,
-            isFinalTurn: isFinalRound1,
-          },
-        });
-
-        const synthResult = await streamSingleAgentTurn({
-          agent: synthesizerAgent,
-          members: currentSession.members,
-          turnId: synthTurnId,
-          phase: reducePhase,
-          reqSpec: synthReqSpec,
-          abortSignal: abortController.signal,
-          errorLabel: t('common.error', 'Error'),
-          onStreamPatch: scheduleSharedFlush,
-        });
-
-        cancelSharedRaf();
-        pendingPatches.clear();
-
-        if (runIdRef.current !== myRunId) {
-          return;
-        }
-
-        currentSession = {
-          ...currentSession,
-          messages: currentSession.messages.map((m) =>
-            m.id === synthTurnId ? { ...m, ...synthResult.messagePatch } : m
-          ),
-        };
-        applySessionPatches(
-          sessionState.id,
-          new Map([[synthTurnId, synthResult.messagePatch]]),
-          true
-        );
-
-        if (
-          !abortController.signal.aborted &&
-          plan.followUpRounds > 0 &&
-          !synthResult.parsed?.reachedConsensus
-        ) {
-          const enabledIds = currentSession.members.filter((m) => m.enabled).map((m) => m.id);
-          const round2Queue = [
-            ...enabledIds.filter((id) => id !== synthesizerAgent.id),
-            synthesizerAgent.id,
-          ];
-          handoffToFollowUpQueue = {
-            queue: round2Queue,
-            spokenInRound: [],
-            currentRound: 2,
-            maxRounds: totalRounds,
-            spokenCount: parallelAgents.length + 1,
-            maxTotalSpoken: Math.min(16, Math.max(1, enabledIds.length * totalRounds)),
-            mode: 'discussion',
-            orchestrationMode: 'audit_synthesis',
-            synthesizerAgentId: synthesizerAgent.id,
-            consensusSignaled: false,
-            roundSubstantiveCount: 0,
+          const synthPlaceholder: GroupChatMessage = {
+            id: synthTurnId,
+            senderType: 'agent',
+            agentId: synthesizerAgent.id,
+            senderName: synthesizerAgent.name,
+            senderRole: synthesizerAgent.roleTitle,
+            avatarColor: synthesizerAgent.avatarColor,
+            model: synthesizerAgent.model,
+            content: '',
+            thinking: '',
+            searchEnabled: Boolean(synthesizerAgent.searchEnabled),
+            isSummary: false,
+            phase: 'synthesis',
+            timestamp: Date.now(),
           };
+
+          currentSession = {
+            ...currentSession,
+            messages: [...currentSession.messages, synthPlaceholder],
+          };
+          appendSessionMessages(sessionState.id, [synthPlaceholder], false);
+
+          const synthReqSpec = buildGeminiGroupChatRequest(currentSession, synthesizerAgent, {
+            adminKey,
+            isSummary: false,
+            turnContext: {
+              phase: 'synthesis',
+              currentRound: 1,
+              maxRounds: 1,
+              isFinalTurn: true,
+            },
+          });
+
+          const synthResult = await streamSingleAgentTurn({
+            agent: synthesizerAgent,
+            members: currentSession.members,
+            turnId: synthTurnId,
+            phase: 'synthesis',
+            reqSpec: synthReqSpec,
+            abortSignal: abortController.signal,
+            errorLabel: t('common.error', 'Error'),
+            onStreamPatch: scheduleSharedFlush,
+          });
+
+          cancelSharedRaf();
+          pendingPatches.clear();
+
+          if (runIdRef.current !== myRunId) {
+            return;
+          }
+
+          currentSession = {
+            ...currentSession,
+            messages: currentSession.messages.map((m) =>
+              m.id === synthTurnId ? { ...m, ...synthResult.messagePatch } : m
+            ),
+          };
+          applySessionPatches(
+            sessionState.id,
+            new Map([[synthTurnId, synthResult.messagePatch]]),
+            true
+          );
+        } else {
+          // Multi-round: synthesizer already completed independent blind audit in Round 1 Map batch
+          // Handoff directly to Round 2 sequential cross-audit queue
+          if (!abortController.signal.aborted) {
+            handoffToFollowUpQueue = buildAuditFollowUpQueue(currentSession.members, {
+              maxRounds: totalRounds,
+              spokenCount: parallelAgents.length,
+              synthesizerAgentId: synthesizerAgent.id,
+            });
+          }
         }
       } finally {
         cancelSharedRaf();
@@ -1114,13 +1101,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         messages: ctx.preSynthesisMessages,
       };
 
+      const effectiveMaxRounds = Math.max(1, activeSession.maxAutoRounds ?? 1);
       const reqSpec = buildGeminiGroupChatRequest(synthSessionContext, synthesizer, {
         adminKey,
         isSummary: false,
         turnContext: {
           phase: 'synthesis',
-          currentRound: 1,
-          maxRounds: 1,
+          currentRound: effectiveMaxRounds,
+          maxRounds: effectiveMaxRounds,
           isFinalTurn: true,
         },
       });
@@ -1151,10 +1139,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           if (staleIdx !== -1) {
             nextMessages[staleIdx] = freshPlaceholder;
           } else {
-            nextMessages.splice(ctx.batchEndIdx, 0, freshPlaceholder);
+            nextMessages.splice(ctx.insertIdx, 0, freshPlaceholder);
           }
         } else {
-          nextMessages.splice(ctx.batchEndIdx, 0, freshPlaceholder);
+          nextMessages.splice(ctx.insertIdx, 0, freshPlaceholder);
         }
         const nextList = [...prev];
         nextList[idx] = { ...target, messages: nextMessages, updatedAt: Date.now() };

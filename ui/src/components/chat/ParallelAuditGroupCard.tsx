@@ -482,7 +482,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
               {effectiveLayout === 'grid' ? (
                 <div
                   className={`grid gap-3 p-3 ${
-                    messages.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                    messages.length === 2 || messages.length === 4 ? 'grid-cols-2' : 'grid-cols-3'
                   }`}
                 >
                   {messages.map((msg) => renderSpecialistPanel(msg, true))}

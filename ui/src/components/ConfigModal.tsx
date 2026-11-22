@@ -187,13 +187,11 @@ export default function ConfigModal({
     low: [],
     medium: [],
     high: [],
-    xhigh: [],
   });
   const [effortMappingsRaw, setEffortMappingsRaw] = useState<Record<EffortLevel, string>>({
     low: '{}',
     medium: '{}',
     high: '{}',
-    xhigh: '{}',
   });
   const [showAdvancedJson, setShowAdvancedJson] = useState<boolean>(false);
   const [focusedTargetId, setFocusedTargetId] = useState<string | null>(null);
@@ -364,8 +362,7 @@ export default function ConfigModal({
           setPlaygroundModels(presetModels);
 
           const lvl: EffortLevel =
-            data.config.effortLevel &&
-            ['low', 'medium', 'high', 'xhigh'].includes(data.config.effortLevel)
+            data.config.effortLevel && ['low', 'medium', 'high'].includes(data.config.effortLevel)
               ? data.config.effortLevel
               : 'medium';
           setActiveEffortLevel(lvl);
@@ -378,16 +375,14 @@ export default function ConfigModal({
             low: [],
             medium: [],
             high: [],
-            xhigh: [],
           };
           const initialRaw: Record<EffortLevel, string> = {
             low: '{}',
             medium: '{}',
             high: '{}',
-            xhigh: '{}',
           };
 
-          for (const el of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
+          for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
             const m =
               rawEffortMappings[el] !== undefined ? rawEffortMappings[el] : fallbackMappings;
             initialRaw[el] = JSON.stringify(m || {}, null, 2);
@@ -533,10 +528,9 @@ export default function ConfigModal({
       low: {},
       medium: {},
       high: {},
-      xhigh: {},
     };
 
-    for (const lvl of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
+    for (const lvl of ['low', 'medium', 'high'] as EffortLevel[]) {
       try {
         parsedEffortMappings[lvl] = JSON.parse(effortMappingsRaw[lvl] || '{}');
       } catch (err: unknown) {
@@ -684,9 +678,8 @@ export default function ConfigModal({
         low: [],
         medium: [],
         high: [],
-        xhigh: [],
       };
-      for (const el of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
+      for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
         try {
           const parsed = JSON.parse(snap.effortMappingsRaw[el]);
           revertedEntries[el] = parseMappingsObjectToEntries(parsed);
@@ -784,7 +777,7 @@ export default function ConfigModal({
       count++;
       mappingsDirty = true;
     }
-    for (const lvl of ['low', 'medium', 'high', 'xhigh'] as EffortLevel[]) {
+    for (const lvl of ['low', 'medium', 'high'] as EffortLevel[]) {
       if ((effortMappingsRaw[lvl] || '').trim() !== (snap.effortMappingsRaw[lvl] || '').trim()) {
         count++;
         mappingsDirty = true;
@@ -1982,21 +1975,18 @@ export default function ConfigModal({
                       {/* Effort Level Switcher Bar */}
                       <div className="p-2 sm:p-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
                         <div className="flex items-center justify-between gap-1 sm:gap-2">
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 sm:gap-1.5 flex-1">
-                            {(['low', 'medium', 'high', 'xhigh'] as EffortLevel[]).map((lvl) => {
+                          <div className="grid grid-cols-3 gap-1 sm:gap-1.5 flex-1">
+                            {(['low', 'medium', 'high'] as EffortLevel[]).map((lvl) => {
                               const isEditing = editingEffortTab === lvl;
                               const isActiveEffort = activeEffortLevel === lvl;
                               const ruleCount = (effortMappingEntries[lvl] || []).length;
-                              const litCount =
-                                lvl === 'low' ? 1 : lvl === 'medium' ? 2 : lvl === 'high' ? 3 : 4;
+                              const litCount = lvl === 'low' ? 1 : lvl === 'medium' ? 2 : 3;
                               const barColor =
                                 lvl === 'low'
                                   ? 'bg-emerald-500'
                                   : lvl === 'medium'
                                     ? 'bg-indigo-500'
-                                    : lvl === 'high'
-                                      ? 'bg-amber-500'
-                                      : 'bg-purple-500';
+                                    : 'bg-amber-500';
                               const dimColor = 'bg-slate-300 dark:bg-slate-700/60';
 
                               return (
@@ -2024,9 +2014,6 @@ export default function ConfigModal({
                                       />
                                       <span
                                         className={`w-[2px] h-2.5 rounded-full ${litCount >= 3 ? barColor : dimColor}`}
-                                      />
-                                      <span
-                                        className={`w-[2px] h-3 rounded-full ${litCount >= 4 ? barColor : dimColor}`}
                                       />
                                     </div>
                                     <span className="truncate">{t(`effort.${lvl}`)}</span>
@@ -2071,7 +2058,7 @@ export default function ConfigModal({
                           {/* Quick Copy Buttons */}
                           <div className="flex items-center space-x-1 text-[11px] text-[var(--text-muted)]">
                             <span className="hidden sm:inline">{t('effort.copyFrom')}</span>
-                            {(['low', 'medium', 'high', 'xhigh'] as EffortLevel[])
+                            {(['low', 'medium', 'high'] as EffortLevel[])
                               .filter((lvl) => lvl !== editingEffortTab)
                               .map((sourceLvl) => (
                                 <button

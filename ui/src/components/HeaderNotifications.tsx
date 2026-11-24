@@ -258,17 +258,17 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         data-testid="header-notifications-trigger"
         onClick={handleToggleOpen}
         title={t('notifications.title', '消息通知')}
-        className={`relative p-2 rounded-lg text-xs transition-all items-center shadow-2xs dark:shadow-sm active:scale-95 inline-flex border cursor-pointer ${
+        className={`relative h-8 w-8 inline-flex items-center justify-center rounded-lg text-xs transition-colors border cursor-pointer ${
           isOpen
-            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-500/40'
-            : 'bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
+            : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
         }`}
       >
         <Bell className="w-3.5 h-3.5 shrink-0" />
         {unreadCount > 0 && (
           <span
             data-testid="header-notifications-badge"
-            className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-red-500 text-white font-mono text-[10px] font-bold flex items-center justify-center leading-none shadow-xs pointer-events-none"
+            className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white font-mono text-[9px] font-bold flex items-center justify-center leading-none pointer-events-none"
           >
             {unreadBadgeText}
           </span>

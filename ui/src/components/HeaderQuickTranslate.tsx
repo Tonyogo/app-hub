@@ -450,10 +450,10 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         data-testid="header-quick-translate-btn"
         onClick={handleToggleOpen}
         title={t('quickTranslate.title')}
-        className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-xs transition-all items-center space-x-1.5 shadow-2xs dark:shadow-sm active:scale-95 inline-flex border cursor-pointer ${
+        className={`h-8 px-2 sm:px-2.5 rounded-lg text-xs transition-colors items-center space-x-1.5 inline-flex border cursor-pointer ${
           isOpen
-            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border-indigo-500/40'
-            : 'bg-[var(--bg-input)] dark:bg-white/[0.03] hover:bg-slate-100/80 dark:hover:bg-white/[0.08] border-[var(--border-input)] dark:border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
+            : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
         }`}
       >
         <Languages className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />

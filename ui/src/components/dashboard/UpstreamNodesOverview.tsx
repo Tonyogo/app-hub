@@ -247,7 +247,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       </span>
                       {probe.latencyMs !== undefined && (
                         <span className="hidden sm:inline text-[10px] font-mono opacity-80">
-                          ⚡{probe.latencyMs}ms
+                          {probe.latencyMs}ms
                         </span>
                       )}
                     </button>
@@ -294,7 +294,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                     >
                       <div
                         className={`w-7 h-4 rounded-full transition-colors relative ${
-                          node.enabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                          node.enabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
                       >
                         <div

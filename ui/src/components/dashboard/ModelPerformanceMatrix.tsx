@@ -40,16 +40,16 @@ const UpstreamNodeCapsule: React.FC<UpstreamNodeCapsuleProps> = ({
   onClick,
 }) => {
   const styleClass = node.isIsolated
-    ? 'bg-rose-500/10 text-rose-400 border-rose-500/25 hover:border-rose-500/50 hover:bg-rose-500/15'
+    ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border-rose-500/20'
     : node.isLegacy
-      ? 'bg-slate-500/10 text-slate-400 border-slate-500/25 hover:border-slate-500/50 hover:bg-slate-500/15'
-      : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:border-emerald-500/50 hover:bg-emerald-500/15';
+      ? 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20'
+      : 'bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20';
 
   const dotClass = node.isIsolated
-    ? 'bg-rose-400 shadow-[0_0_5px_rgba(244,63,94,0.6)] animate-pulse'
+    ? 'bg-rose-500'
     : node.isLegacy
-      ? 'bg-slate-400'
-      : 'bg-emerald-400 shadow-[0_0_5px_rgba(52,211,153,0.5)]';
+      ? 'bg-zinc-400'
+      : 'bg-emerald-500';
 
   return (
     <button
@@ -213,13 +213,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
     });
   }, [modelStats?.list, searchQuery, sortField, sortDirection]);
 
-  const getRankBadgeClass = (index: number) => {
-    if (index === 0) return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
-    if (index === 1) return 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30';
-    if (index === 2) return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
-    return 'bg-black/5 dark:bg-white/5 text-[var(--text-secondary)] border-[var(--border-subtle)]';
-  };
-
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) {
       return (
@@ -373,19 +366,19 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   const latencyTier =
                     item.avgLatency < 1000
                       ? {
-                          color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-                          barColor: 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.4)]',
+                          color: 'text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                          barColor: 'bg-emerald-500',
                           label: t('dashboard.latencyScaleFast', '极速'),
                         }
                       : item.avgLatency < 3000
                         ? {
-                            color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-                            barColor: 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.4)]',
+                            color: 'text-amber-500 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+                            barColor: 'bg-amber-500',
                             label: t('dashboard.latencyScaleModerate', '正常'),
                           }
                         : {
-                            color: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
-                            barColor: 'bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.4)]',
+                            color: 'text-rose-500 dark:text-rose-400 bg-rose-500/10 border-rose-500/20',
+                            barColor: 'bg-rose-500',
                             label: t('dashboard.latencyScaleSlow', '较慢'),
                           };
 
@@ -402,26 +395,19 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       key={item.model}
                       className="group/row border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-surface-hover)] transition-colors"
                     >
-                      {/* Model Name & Rank Badge */}
+                      {/* Model Name & Rank */}
                       <td className="py-3 px-3 font-medium text-[var(--text-primary)]">
                         <div className="flex items-center space-x-2">
-                          <span
-                            className={`inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-mono font-bold border shrink-0 ${getRankBadgeClass(
-                              index
-                            )}`}
-                          >
+                          <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 w-5 shrink-0 tabular-nums">
                             #{index + 1}
                           </span>
                           <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm transition-transform group-hover/row:scale-110"
+                            className="w-2 h-2 rounded-full shrink-0"
                             style={{
                               backgroundColor: color,
-                              boxShadow: `0 0 8px ${color}50`,
                             }}
                           />
-                          <span
-                            className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold uppercase tracking-wider border shrink-0 ${family.badgeClass}`}
-                          >
+                          <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
                             {family.label}
                           </span>
                           <span
@@ -479,13 +465,12 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           <span className="text-[var(--text-primary)] font-semibold tabular-nums w-12 text-right shrink-0">
                             {item.percentage.toFixed(1)}%
                           </span>
-                          <div className="flex-1 bg-slate-200/70 dark:bg-white/5 h-2 rounded-full overflow-hidden p-0.5 border border-slate-300/60 dark:border-white/5">
+                          <div className="flex-1 bg-zinc-100 dark:bg-white/[0.06] h-1 rounded-full overflow-hidden">
                             <div
                               className="h-full transition-all duration-500 rounded-full"
                               style={{
                                 width: `${Math.max(item.percentage, 2)}%`,
                                 backgroundColor: color,
-                                boxShadow: `0 0 6px ${color}35`,
                               }}
                             />
                           </div>
@@ -546,23 +531,16 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   {/* Header: Rank + Model Name + Latency Badge */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-1.5 min-w-0 flex-1 mr-2">
-                      <span
-                        className={`inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-mono font-bold border shrink-0 ${getRankBadgeClass(
-                          index
-                        )}`}
-                      >
+                      <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 shrink-0 tabular-nums">
                         #{index + 1}
                       </span>
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
+                        className="w-2 h-2 rounded-full shrink-0"
                         style={{
                           backgroundColor: color,
-                          boxShadow: `0 0 8px ${color}50`,
                         }}
                       />
-                      <span
-                        className={`text-[9px] px-1 py-0.5 rounded font-mono font-semibold uppercase tracking-wider border shrink-0 ${family.badgeClass}`}
-                      >
+                      <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
                         {family.label}
                       </span>
                       <span
@@ -632,13 +610,12 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   <div className="flex items-center justify-between pt-1 border-t border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]">
                     <div className="flex items-center space-x-2 flex-1 mr-3">
                       <span className="shrink-0">{t('dashboard.trafficShare', '流量占比')}</span>
-                      <div className="flex-1 bg-slate-200/70 dark:bg-white/5 h-1.5 rounded-full overflow-hidden p-0.5 border border-slate-300/60 dark:border-white/5">
+                      <div className="flex-1 bg-zinc-100 dark:bg-white/[0.06] h-1 rounded-full overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{
                             width: `${Math.max(item.percentage, 2)}%`,
                             backgroundColor: color,
-                            boxShadow: `0 0 6px ${color}35`,
                           }}
                         />
                       </div>
@@ -653,67 +630,61 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           </div>
 
           {/* 3. Footer Insights Summary Strip */}
-          <div className="mt-3 sm:mt-4 pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs">
+          <div className="mt-3 sm:mt-4 pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-3 sm:divide-x sm:divide-[var(--border-subtle)] text-xs">
             {/* Top Model */}
-            <div className="flex items-center space-x-2.5 p-2.5 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] hover:border-amber-500/30 transition-colors">
-              <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
-                <TrendingUp className="w-3.5 h-3.5" />
-              </div>
+            <div className="flex items-center space-x-2.5 py-2 px-3">
+              <TrendingUp className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
                   {t('dashboard.insightsPrimaryModel', '主力模型')}
                 </div>
                 <div
-                  className="font-mono font-semibold text-[var(--text-primary)] truncate text-xs"
+                  className="font-mono font-medium text-[var(--text-primary)] truncate text-xs"
                   title={topModel?.model}
                 >
                   {topModel ? topModel.model : '-'}
                 </div>
               </div>
               {topModel && (
-                <span className="text-[11px] font-mono font-bold text-amber-400 shrink-0 tabular-nums">
+                <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
                   {topModel.percentage.toFixed(1)}%
                 </span>
               )}
             </div>
 
             {/* Fastest Model */}
-            <div className="flex items-center space-x-2.5 p-2.5 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] hover:border-emerald-500/30 transition-colors">
-              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                <Clock className="w-3.5 h-3.5" />
-              </div>
+            <div className="flex items-center space-x-2.5 py-2 px-3">
+              <Clock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
                   {t('dashboard.insightsFastest', '最快响应')}
                 </div>
                 <div
-                  className="font-mono font-semibold text-[var(--text-primary)] truncate text-xs"
+                  className="font-mono font-medium text-[var(--text-primary)] truncate text-xs"
                   title={fastestModel?.model}
                 >
                   {fastestModel ? fastestModel.model : '-'}
                 </div>
               </div>
               {fastestModel && (
-                <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0 tabular-nums">
+                <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
                   ~{fastestModel.avgLatency}ms
                 </span>
               )}
             </div>
 
             {/* Total Combined Throughput */}
-            <div className="flex items-center space-x-2.5 p-2.5 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] hover:border-indigo-500/30 transition-colors">
-              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
-                <Activity className="w-3.5 h-3.5" />
-              </div>
+            <div className="flex items-center space-x-2.5 py-2 px-3">
+              <Activity className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
                   {t('dashboard.insightsTotalThroughput', '系统总吞吐')}
                 </div>
-                <div className="font-mono font-semibold text-[var(--text-primary)] truncate text-xs tabular-nums">
+                <div className="font-mono font-medium text-[var(--text-primary)] truncate text-xs tabular-nums">
                   {totalThroughput}
                 </div>
               </div>
-              <span className="text-[11px] font-mono font-bold text-indigo-400 shrink-0 tabular-nums">
+              <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
                 {(modelStats?.totalRequests || 0).toLocaleString()} reqs
               </span>
             </div>

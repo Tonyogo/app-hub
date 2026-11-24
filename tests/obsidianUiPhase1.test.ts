@@ -135,3 +135,23 @@ describe('Obsidian Phase 1 — Dashboard chart helper & view structure', () => {
     expect(nodesIdx).toBeLessThan(matrixIdx);
   });
 });
+
+describe('Obsidian Phase 1 — UpstreamNodesOverview & ModelPerformanceMatrix', () => {
+  it('UpstreamNodesOverview removes lightning emoji and blue-600 switch while keeping compact mobile labels', () => {
+    const code = readUi('components/dashboard/UpstreamNodesOverview.tsx');
+    expect(code).not.toContain('⚡');
+    expect(code).not.toContain('bg-blue-600');
+    expect(code).toContain('bg-indigo-600');
+    expect(code).toContain("t('config.modeProxyShort'");
+    expect(code).toContain("t('dashboard.nodeHealthyOnlineShort'");
+  });
+
+  it('ModelPerformanceMatrix removes glowing dots/bars, nested summary cards, and bordered rank badges', () => {
+    const code = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
+    expect(code).not.toContain('shadow-[0_0_5px');
+    expect(code).not.toContain('shadow-[0_0_6px');
+    expect(code).not.toContain('boxShadow:');
+    expect(code).not.toContain('animate-pulse');
+    expect(code).toContain('sm:divide-x');
+  });
+});

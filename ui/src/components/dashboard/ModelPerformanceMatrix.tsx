@@ -1,6 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
-  Layers,
   TrendingUp,
   Clock,
   Activity,
@@ -164,12 +163,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
     );
   }, [modelStats?.list]);
 
-  const maxLatency = useMemo(() => {
-    if (!validLatencies.length) return 1000;
-    const max = Math.max(...validLatencies.map((item) => item.avgLatency));
-    return max > 0 ? max : 1000;
-  }, [validLatencies]);
-
   // Insights footer calculations (unfiltered true global metrics)
   const topModel = useMemo(() => {
     if (!modelStats?.list?.length) return null;
@@ -231,17 +224,12 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
       {/* Card Header & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2.5 sm:mb-4 gap-2.5">
         <div className="flex items-center space-x-2">
-          <div className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-            <Layers className="w-4 h-4" />
-          </div>
-          <div className="flex items-center space-x-2">
-            <h3 className="text-xs font-semibold text-[var(--text-primary)] tracking-wider uppercase">
-              {t('dashboard.modelPerformanceTitle')}
-            </h3>
-            <span className="text-[10px] px-2 py-0.5 rounded-full font-mono border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 font-medium">
-              {count} {t('dashboard.modelsTracked')}
-            </span>
-          </div>
+          <h3 className="text-xs font-semibold text-[var(--text-primary)] tracking-wider uppercase">
+            {t('dashboard.modelPerformanceTitle')}
+          </h3>
+          <span className="text-xs font-mono text-[var(--text-secondary)]">
+            ({count} {t('dashboard.modelsTracked')})
+          </span>
         </div>
 
         {/* Search filter if models >= 3 or actively filtering */}
@@ -289,7 +277,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           <div className="hidden md:block overflow-x-auto w-full no-scrollbar rounded-xl">
             <table className="w-full text-left text-xs font-mono border-collapse min-w-[720px]">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/80 text-[var(--text-secondary)] text-[11px] uppercase tracking-wider backdrop-blur-sm">
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11px] uppercase tracking-wider">
                   {/* Model Name */}
                   <th
                     className="py-2.5 px-3 font-semibold cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
@@ -385,14 +373,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                             label: t('dashboard.latencyScaleSlow', '较慢'),
                           };
 
-                  const latencyRatio =
-                    maxLatency > 0 && item.avgLatency > 0
-                      ? (item.avgLatency / maxLatency) * 100
-                      : 0;
-                  const latencyWidth = isFinite(latencyRatio)
-                    ? Math.min(100, Math.max(item.avgLatency > 0 ? 8 : 0, latencyRatio))
-                    : 0;
-
                   return (
                     <tr
                       key={item.model}
@@ -482,23 +462,16 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                       {/* Avg Latency & Relative Benchmark Bar */}
                       <td className="py-3 px-3 text-center">
-                        <div className="flex flex-col items-center space-y-1">
-                          <div className="flex items-center space-x-1.5">
-                            <span
-                              className={`px-2 py-0.5 rounded border text-[11px] font-medium inline-block tabular-nums ${latencyTier.color}`}
-                            >
-                              ~{item.avgLatency}ms
-                            </span>
-                            <span className="text-[10px] text-[var(--text-secondary)]">
-                              {latencyTier.label}
-                            </span>
-                          </div>
-                          <div className="w-full max-w-[90px] bg-black/5 dark:bg-white/5 h-1 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${latencyTier.barColor}`}
-                              style={{ width: `${latencyWidth}%` }}
-                            />
-                          </div>
+                        <div className="inline-flex items-center justify-center space-x-1.5">
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${latencyTier.barColor}`}
+                          />
+                          <span className="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+                            ~{item.avgLatency}ms
+                          </span>
+                          <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">
+                            {latencyTier.label}
+                          </span>
                         </div>
                       </td>
 

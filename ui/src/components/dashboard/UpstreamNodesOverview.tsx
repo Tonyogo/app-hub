@@ -117,6 +117,17 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
           const probe = probeMap.get(node.serverIndex);
           const visualState = resolveProbeNodeVisualState(node, probe, probing);
 
+          const dotColor =
+            visualState === 'isolated' || visualState === 'down'
+              ? 'bg-rose-500'
+              : visualState === 'disabled'
+                ? 'bg-zinc-400'
+                : visualState === 'probing'
+                  ? 'bg-indigo-500'
+                  : visualState === 'no_health_endpoint'
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500';
+
           return (
             <div
               key={node.serverIndex}
@@ -131,21 +142,14 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               {/* Row 1: Node Title, Weight & Status Pill */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                   <span className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
                     {node.name}
                   </span>
-                  <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] shrink-0">
+                  <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
                     {t('dashboard.nodeWeightLabel', '权重')}: {node.weight}
                   </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 border ${
-                      node.type === 'proxy'
-                        ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
-                        : node.type === 'passthrough'
-                          ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20'
-                          : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border-transparent'
-                    }`}
-                  >
+                  <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
                     <span className="sm:hidden">
                       {node.type === 'proxy'
                         ? t('config.modeProxyShort', '代理')
@@ -183,7 +187,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
                     </span>
                   ) : visualState === 'probing' ? (
-                    <span className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0 animate-pulse">
+                    <span className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
                       <RefreshCw className="hidden sm:inline-block w-3 h-3 animate-spin" />
                       <span className="sm:hidden">{t('dashboard.probingShort', '探测中')}</span>
                       <span className="hidden sm:inline">

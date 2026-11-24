@@ -997,6 +997,36 @@ export default function App() {
 
               {isDesktopMenuOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+                  {/* Gateway Health Row */}
+                  <div
+                    data-testid="gateway-health-row"
+                    className="px-3 py-2 flex items-center justify-between text-xs font-mono border-b border-[var(--border-subtle)] mb-1"
+                  >
+                    <span className="text-[var(--text-secondary)]">Gateway</span>
+                    <span className="flex items-center space-x-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          probeSummary?.summaryStatus === 'down'
+                            ? 'bg-rose-500'
+                            : probeSummary?.summaryStatus === 'degraded'
+                              ? 'bg-amber-500'
+                              : probeSummary?.summaryStatus === 'no_nodes'
+                                ? 'bg-zinc-400'
+                                : 'bg-emerald-500'
+                        }`}
+                      />
+                      <span className="text-[var(--text-primary)] font-medium">
+                        {probeSummary?.summaryStatus === 'down'
+                          ? t('dashboard.unhealthy', '服务异常')
+                          : probeSummary?.summaryStatus === 'degraded'
+                            ? t('dashboard.degraded', '部分降级')
+                            : probeSummary?.summaryStatus === 'no_nodes'
+                              ? t('dashboard.probeNoNodes', '无活跃节点')
+                              : t('dashboard.online', '在线')}
+                      </span>
+                    </span>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1238,6 +1268,36 @@ export default function App() {
 
               {isDesktopMenuOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+                  {/* Gateway Health Row */}
+                  <div
+                    data-testid="gateway-health-row"
+                    className="px-3 py-2 flex items-center justify-between text-xs font-mono border-b border-[var(--border-subtle)] mb-1"
+                  >
+                    <span className="text-[var(--text-secondary)]">Gateway</span>
+                    <span className="flex items-center space-x-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          probeSummary?.summaryStatus === 'down'
+                            ? 'bg-rose-500'
+                            : probeSummary?.summaryStatus === 'degraded'
+                              ? 'bg-amber-500'
+                              : probeSummary?.summaryStatus === 'no_nodes'
+                                ? 'bg-zinc-400'
+                                : 'bg-emerald-500'
+                        }`}
+                      />
+                      <span className="text-[var(--text-primary)] font-medium">
+                        {probeSummary?.summaryStatus === 'down'
+                          ? t('dashboard.unhealthy', '服务异常')
+                          : probeSummary?.summaryStatus === 'degraded'
+                            ? t('dashboard.degraded', '部分降级')
+                            : probeSummary?.summaryStatus === 'no_nodes'
+                              ? t('dashboard.probeNoNodes', '无活跃节点')
+                              : t('dashboard.online', '在线')}
+                      </span>
+                    </span>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => {

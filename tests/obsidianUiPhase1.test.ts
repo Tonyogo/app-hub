@@ -63,6 +63,14 @@ describe('Obsidian Phase 1 — App Shell & Login', () => {
     expect(app).not.toContain('blur-3xl');
     expect(app).not.toContain('animate-ping');
   });
+
+  it('renders a static gateway health status row from probeSummary inside desktop utility menu popover', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain('data-testid="gateway-health-row"');
+    expect(app).toContain('probeSummary?.summaryStatus ===');
+    expect(app).toContain("t('dashboard.probeNoNodes'");
+    expect(app).toContain("t('dashboard.online'");
+  });
 });
 
 describe('Obsidian Phase 1 — Dashboard chart helper & view structure', () => {
@@ -130,21 +138,34 @@ describe('Obsidian Phase 1 — Dashboard chart helper & view structure', () => {
 });
 
 describe('Obsidian Phase 1 — UpstreamNodesOverview & ModelPerformanceMatrix', () => {
-  it('UpstreamNodesOverview removes lightning emoji and blue-600 switch while keeping compact mobile labels', () => {
+  it('UpstreamNodesOverview replaces bordered pills with solid status dot and plain-text metadata, and removes animate-pulse', () => {
     const code = readUi('components/dashboard/UpstreamNodesOverview.tsx');
     expect(code).not.toContain('⚡');
     expect(code).not.toContain('bg-blue-600');
     expect(code).toContain('bg-indigo-600');
+    expect(code).not.toContain('animate-pulse');
+    expect(code).not.toContain('border-indigo-500/20');
+    expect(code).not.toContain('border-cyan-500/20');
+    expect(code).toMatch(/<span className=\{`w-2 h-2 rounded-full shrink-0 \$\{dotColor\}`\} \/>/);
     expect(code).toContain("t('config.modeProxyShort'");
     expect(code).toContain("t('dashboard.nodeHealthyOnlineShort'");
   });
 
-  it('ModelPerformanceMatrix removes glowing dots/bars, nested summary cards, and bordered rank badges', () => {
+  it('ModelPerformanceMatrix removes header icon box, bordered count pill, thead background, and second benchmark bar', () => {
     const code = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
     expect(code).not.toContain('shadow-[0_0_5px');
     expect(code).not.toContain('shadow-[0_0_6px');
     expect(code).not.toContain('boxShadow:');
     expect(code).not.toContain('animate-pulse');
+    expect(code).not.toContain('w-full max-w-[90px]');
+    expect(code).not.toContain('latencyWidth');
+    expect(code).not.toContain('<Layers');
+    expect(code).not.toContain('border-indigo-500/30 bg-indigo-500/10 text-indigo-300');
+    expect(code).toMatch(
+      /<tr className="border-b border-\[var\(--border-subtle\)\] text-\[var\(--text-secondary\)\]/
+    );
+    expect(code).toMatch(/w-1\.5 h-1\.5 rounded-full shrink-0 \$\{latencyTier\.barColor\}/);
+    expect(code).toContain('~{item.avgLatency}ms');
     expect(code).toContain('sm:divide-x');
   });
 });

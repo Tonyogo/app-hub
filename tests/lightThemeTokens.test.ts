@@ -17,12 +17,20 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   const cssPath = path.resolve(__dirname, '../ui/src/index.css');
   const cssContent = fs.readFileSync(cssPath, 'utf-8');
 
-  it('defines distinct 4-tier surface colors for Light Mode in :root', () => {
-    expect(cssContent).toContain('--bg-canvas: #f3f5f9');
+  it('defines distinct 4-tier Obsidian Precision surface colors for Light and Dark Mode', () => {
+    expect(cssContent).toContain('--bg-canvas: #f8fafc');
     expect(cssContent).toContain('--bg-surface: #ffffff');
-    expect(cssContent).toContain('--bg-surface-sub: #f8fafc');
+    expect(cssContent).toContain('--bg-surface-sub: #f4f4f5');
     expect(cssContent).toContain('--bg-input: #ffffff');
-    expect(cssContent).toContain('--border-input: #cbd5e1');
+    expect(cssContent).toContain('--border-subtle: #e4e4e7');
+    expect(cssContent).toContain('--border-input: #d4d4d8');
+    expect(cssContent).toContain('--accent-primary: #4f46e5');
+    expect(cssContent).toContain('--bg-canvas: #09090b');
+    expect(cssContent).toContain('--bg-surface: #111114');
+    expect(cssContent).toContain('--bg-surface-sub: #18181b');
+    expect(cssContent).toContain('--accent-primary: #6366f1');
+    expect(cssContent).toContain('.ui-btn-ghost');
+    expect(cssContent).not.toContain('dark:from-indigo-600 dark:to-purple-600');
   });
 
   it('defines crisp elevation shadow tokens for Light Mode cards and inputs', () => {
@@ -78,11 +86,11 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain(':where(:root:not(.dark))');
   });
 
-  it('returns exact solid surface and canvas hex colors for mobile browser chrome synchronization', () => {
-    expect(getBrowserChromeColor('dark')).toBe('#0c0e14');
+  it('returns exact Obsidian solid surface and canvas hex colors for mobile browser chrome synchronization', () => {
+    expect(getBrowserChromeColor('dark')).toBe('#111114');
     expect(getBrowserChromeColor('light')).toBe('#ffffff');
-    expect(getBrowserCanvasColor('dark')).toBe('#090a0f');
-    expect(getBrowserCanvasColor('light')).toBe('#f3f5f9');
+    expect(getBrowserCanvasColor('dark')).toBe('#09090b');
+    expect(getBrowserCanvasColor('light')).toBe('#f8fafc');
   });
 
   it('resolves system theme via matchMedia and ignores legacy 2-state localStorage lock', () => {
@@ -181,7 +189,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   it('declares color-scheme and theme-color meta tags in index.html and removes body transition-colors', () => {
     const htmlContent = fs.readFileSync(path.resolve(__dirname, '../ui/index.html'), 'utf-8');
     expect(htmlContent).toMatch(/<meta\s+name="color-scheme"\s+content="light dark"\s*\/?>/i);
-    expect(htmlContent).toMatch(/<meta\s+name="theme-color"\s+content="#0c0e14"\s*\/?>/i);
+    expect(htmlContent).toMatch(/<meta\s+name="theme-color"\s+content="#111114"\s*\/?>/i);
     expect(htmlContent).not.toContain('transition-colors');
     expect(cssContent).toContain('color-scheme: light dark;');
   });

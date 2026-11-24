@@ -27,3 +27,35 @@ describe('Obsidian Phase 1 — Header utility widgets', () => {
     expect(notify).toContain('h-8 w-8');
   });
 });
+
+describe('Obsidian Phase 1 — App Shell & Login', () => {
+  it('removes desktop left sidebar <aside> and renders single-row desktop top nav tabs', () => {
+    const app = readUi('App.tsx');
+    expect(app).not.toContain('<aside');
+    expect(app).toContain('md:h-[52px]');
+    expect(app).toContain('data-testid="desktop-top-nav"');
+  });
+
+  it('uses separate refs and Escape handling for desktop utility menu and mobile more menu', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain('desktopMenuRef');
+    expect(app).toContain('moreMenuRef');
+    expect(app).toContain('data-testid="desktop-utility-menu-trigger"');
+    expect(app).toContain('data-testid="mobile-more-menu-trigger"');
+    expect(app).toMatch(/isDesktopMenuOpen[\s\S]*?Escape/);
+  });
+
+  it('preserves desktop embedded fullscreen controls and edge-to-edge workspace without sidebar offsets', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain('data-testid="embed-fullscreen-btn"');
+    expect(app).toMatch(/isEmbeddedFullscreen\s*\?\s*'p-0 flex flex-col h-full overflow-hidden'/);
+    expect(app).not.toContain('md:pl-60');
+  });
+
+  it('removes ambient glow orbs, purple login button gradients, and animate-ping from App.tsx', () => {
+    const app = readUi('App.tsx');
+    expect(app).not.toContain('from-indigo-600 via-indigo-500 to-purple-600');
+    expect(app).not.toContain('blur-3xl');
+    expect(app).not.toContain('animate-ping');
+  });
+});

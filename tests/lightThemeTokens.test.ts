@@ -80,9 +80,10 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(ssePreview).not.toContain('bg-slate-700/30 text-slate-400');
   });
 
-  it('resets background-color with dark:bg-transparent on dark gradient active nav items and uses zero-specificity :where(:root:not(.dark))', () => {
+  it('uses crisp Obsidian Precision active nav styling without purple dark gradients and uses zero-specificity :where(:root:not(.dark))', () => {
     const appContent = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
-    expect(appContent).toContain('bg-indigo-50/90 dark:bg-transparent dark:bg-gradient-to-r');
+    expect(appContent).toContain('bg-zinc-100 dark:bg-white/[0.08]');
+    expect(appContent).not.toContain('dark:bg-gradient-to-r dark:from-indigo-500/15');
     expect(cssContent).toContain(':where(:root:not(.dark))');
   });
 

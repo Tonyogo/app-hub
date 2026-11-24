@@ -13,8 +13,11 @@ describe('Admin Authentication & Default Admin Secret Key', () => {
   let tmpDir: string;
   let dataDir: string;
   let staticDir: string;
+  let originalAdminSecretKey: string | undefined;
 
   beforeEach(async () => {
+    originalAdminSecretKey = process.env.ADMIN_SECRET_KEY;
+    delete process.env.ADMIN_SECRET_KEY;
     configManager.resetMemoryCache();
     upstreamManager.reset();
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'admin-auth-test-'));
@@ -23,6 +26,11 @@ describe('Admin Authentication & Default Admin Secret Key', () => {
   });
 
   afterEach(async () => {
+    if (originalAdminSecretKey !== undefined) {
+      process.env.ADMIN_SECRET_KEY = originalAdminSecretKey;
+    } else {
+      delete process.env.ADMIN_SECRET_KEY;
+    }
     vi.restoreAllMocks();
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
@@ -108,13 +116,19 @@ describe('Admin Authentication & Default Admin Secret Key', () => {
   });
 
   it('createLocalEnv defaults env.ADMIN_SECRET_KEY to "app-hub" when not specified', () => {
-    const handleWithoutKey = createLocalEnv({ dataDir, staticDir });
+    const emptyEnvPath = path.join(tmpDir, '.empty.env');
+    const handleWithoutKey = createLocalEnv({
+      dataDir,
+      staticDir,
+      envFilePath: emptyEnvPath,
+    });
     expect(handleWithoutKey.env.ADMIN_SECRET_KEY).toBe('app-hub');
     handleWithoutKey.close();
 
     const handleWithCustomKey = createLocalEnv({
       dataDir,
       staticDir,
+      envFilePath: emptyEnvPath,
       envVars: { ADMIN_SECRET_KEY: 'custom-local-secret' },
     });
     expect(handleWithCustomKey.env.ADMIN_SECRET_KEY).toBe('custom-local-secret');

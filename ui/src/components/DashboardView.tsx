@@ -1182,7 +1182,10 @@ export default function DashboardView({
                                     />
                                     <span className="truncate max-w-[130px]">{model}:</span>
                                   </span>
-                                  <span className="font-bold shrink-0 tabular-nums" style={{ color: mColor }}>
+                                  <span
+                                    className="font-bold shrink-0 tabular-nums"
+                                    style={{ color: mColor }}
+                                  >
                                     {mDur} ms
                                   </span>
                                 </div>

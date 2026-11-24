@@ -366,18 +366,21 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   const latencyTier =
                     item.avgLatency < 1000
                       ? {
-                          color: 'text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                          color:
+                            'text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
                           barColor: 'bg-emerald-500',
                           label: t('dashboard.latencyScaleFast', '极速'),
                         }
                       : item.avgLatency < 3000
                         ? {
-                            color: 'text-amber-500 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+                            color:
+                              'text-amber-500 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
                             barColor: 'bg-amber-500',
                             label: t('dashboard.latencyScaleModerate', '正常'),
                           }
                         : {
-                            color: 'text-rose-500 dark:text-rose-400 bg-rose-500/10 border-rose-500/20',
+                            color:
+                              'text-rose-500 dark:text-rose-400 bg-rose-500/10 border-rose-500/20',
                             barColor: 'bg-rose-500',
                             label: t('dashboard.latencyScaleSlow', '较慢'),
                           };

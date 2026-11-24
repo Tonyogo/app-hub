@@ -97,14 +97,7 @@ describe('Obsidian Phase 1 — Dashboard chart helper & view structure', () => {
     expect(focusedMarker).toEqual({ y: segs[0].y, color: '#6366F1' });
 
     // Focused absent model: returns null instead of floating at baseline/0
-    const missingFocus = resolveStackedHoverMarker(
-      segs,
-      50,
-      'gpt-5',
-      getY,
-      getColor,
-      models
-    );
+    const missingFocus = resolveStackedHoverMarker(segs, 50, 'gpt-5', getY, getColor, models);
     expect(missingFocus).toBeNull();
 
     // Empty bucket: returns null

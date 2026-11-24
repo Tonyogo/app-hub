@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { Zap, Clock, CheckCircle2, AlertCircle, Server, BarChart3, RefreshCw } from 'lucide-react';
+import { Clock, Server, BarChart3, RefreshCw } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
 import ModelPerformanceMatrix from './dashboard/ModelPerformanceMatrix';
@@ -10,6 +10,8 @@ import {
   getBezierSplinePath,
   getBezierAreaPath,
   getStackedBarSegments,
+  DASHBOARD_MODEL_PALETTE,
+  resolveStackedHoverMarker,
 } from '../utils/chartHelpers';
 import { aggregateModelStats, normalizeModelName } from '../utils/modelHelpers';
 
@@ -375,9 +377,8 @@ export default function DashboardView({
       })
     )
   );
-  const modelColors = ['#6366F1', '#38BDF8', '#10B981', '#F59E0B', '#EC4899', '#A855F7', '#14B8A6'];
-  const getModelColor = (modelName: string, index: number) => {
-    return modelColors[index % modelColors.length];
+  const getModelColor = (_modelName: string, index: number) => {
+    return DASHBOARD_MODEL_PALETTE[index % DASHBOARD_MODEL_PALETTE.length];
   };
 
   const getModelHourlyCount = (p: TimeSeriesPoint, baseModel: string): number => {
@@ -480,29 +481,32 @@ export default function DashboardView({
         : 'text-rose-400 bg-rose-500/10 border-rose-500/20';
 
   return (
-    <div className="space-y-2.5 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
-      {/* Tier 1: Header */}
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
+      {/* Control Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-        <div className="hidden md:block">
-          <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] tracking-tight flex items-center space-x-2">
-            <span>{t('dashboard.title')}</span>
-            <span className="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-              v1.0.0
-            </span>
+        <div className="flex items-center space-x-3">
+          <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] tracking-tight">
+            {t('dashboard.title')}
           </h2>
+          <div className="flex items-center space-x-1.5 text-xs text-[var(--text-secondary)] font-mono">
+            <span className={`w-2 h-2 rounded-full ${serverHealthState.dotColor}`} />
+            <span>{serverHealthState.label}</span>
+            {probeData && (
+              <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                ({probeData.healthyCount}/{probeData.total})
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Time Range Selector */}
         <div className="ui-tab-container w-full sm:w-auto justify-between sm:justify-start">
-          <span className="text-[10px] text-slate-500 uppercase font-semibold px-1.5 sm:px-2 tracking-wider select-none">
-            {t('dashboard.timeRange')}
-          </span>
           {(['today', 6, 12, 24, 48] as const).map((r) => (
             <button
               key={r}
               type="button"
               onClick={() => setRange(r)}
-              className={`ui-tab-pill font-mono px-1.5 sm:px-3 py-0.5 sm:py-1.5 text-[11px] sm:text-xs flex-1 sm:flex-initial text-center ${
+              className={`ui-tab-pill font-mono px-2 sm:px-3 py-1 text-xs flex-1 sm:flex-initial text-center ${
                 range === r ? 'ui-tab-pill-active' : ''
               }`}
             >
@@ -512,42 +516,26 @@ export default function DashboardView({
         </div>
       </div>
 
-      {/* Tier 2: 4 APM KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+      {/* Tier 1: 4 APM KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Server Status & Uptime */}
-        <div className="ui-card p-2.5 sm:p-5 hover:border-indigo-500/30 transition-all group relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-3">
-            <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+        <div className="ui-card p-4 sm:p-5 transition-colors group">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-zinc-500 dark:text-zinc-400 text-xs font-medium uppercase tracking-wider">
               {t('dashboard.statusCard')}
             </span>
-            <div
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center group-hover:scale-105 transition-transform ${serverHealthState.iconBg}`}
-            >
-              <Server className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </div>
+            <Server className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
           </div>
-          <div className="flex items-baseline space-x-2">
-            <span className="relative flex h-2 w-2 sm:h-2.5 sm:w-2.5 self-center">
-              <span
-                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${serverHealthState.pingColor}`}
-              ></span>
-              <span
-                className={`relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 ${serverHealthState.dotColor}`}
-              ></span>
-            </span>
-            <span className="text-base sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)]">
+          <div className="flex items-center space-x-2">
+            <span className={`w-2 h-2 rounded-full ${serverHealthState.dotColor}`} />
+            <span className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
               {serverHealthState.label}
             </span>
-            <span
-              className={`text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded border font-medium ${serverHealthState.badgeBg}`}
-            >
-              {serverHealthState.badgeText}
-            </span>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono mt-1 sm:mt-3 flex items-center justify-between">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-3 flex items-center justify-between">
             <div className="flex items-center space-x-1.5">
               <span>{t('dashboard.uptime')}:</span>
-              <span className="text-[var(--text-primary)] font-semibold">
+              <span className="text-[var(--text-primary)] font-medium">
                 {status ? formatUptime(status.uptime) : 'N/A'}
               </span>
             </div>
@@ -561,57 +549,39 @@ export default function DashboardView({
         </div>
 
         {/* Card 2: Total Requests & Throughput */}
-        <div className="ui-card p-2.5 sm:p-5 hover:border-indigo-500/30 transition-all group relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-3">
-            <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+        <div className="ui-card p-4 sm:p-5 transition-colors group">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-zinc-500 dark:text-zinc-400 text-xs font-medium uppercase tracking-wider">
               {t('dashboard.totalTransactions')}
             </span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </div>
+            <BarChart3 className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <div className="text-base sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)]">
-              {totalLogsCount.toLocaleString()}
-            </div>
-            <span className="text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-indigo-500/20 font-medium">
-              {range === 'today' ? 'TODAY' : `${range}H`}
-            </span>
+          <div className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+            {totalLogsCount.toLocaleString()}
           </div>
-          <div className="text-[10px] sm:text-[11px] text-slate-500 font-mono mt-1 sm:mt-3 flex items-center space-x-1.5">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-3 flex items-center space-x-1.5">
             <span>{t('dashboard.avgThroughput')}:</span>
-            <span className="text-indigo-400 font-semibold">
+            <span className="text-[var(--text-primary)] font-medium">
               {formatThroughput(totalLogsCount, range)}
             </span>
           </div>
         </div>
 
         {/* Card 3: Average Latency */}
-        <div className="ui-card p-2.5 sm:p-5 hover:border-indigo-500/30 transition-all group relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-3">
-            <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+        <div className="ui-card p-4 sm:p-5 transition-colors group">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-zinc-500 dark:text-zinc-400 text-xs font-medium uppercase tracking-wider">
               {t('dashboard.averageLatency')}
             </span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-purple-50 dark:bg-purple-500/10 border border-purple-200/80 dark:border-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </div>
+            <Clock className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
           </div>
-          <div className="flex items-baseline justify-between">
-            <div className="flex items-baseline space-x-1 sm:space-x-1.5">
-              <div className="text-base sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)]">
-                {avgLatency}
-              </div>
-              <span className="text-[11px] sm:text-xs font-mono text-purple-400 font-medium">
-                ms
-              </span>
-            </div>
-            <span
-              className={`text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded font-medium border ${latencyQualityColor}`}
-            >
-              {latencyQuality}
+          <div className="flex items-baseline space-x-1">
+            <span className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+              {avgLatency}
             </span>
+            <span className="text-xs font-mono text-zinc-400 dark:text-zinc-500">ms</span>
           </div>
-          <div className="text-[10px] sm:text-[11px] text-slate-500 mt-1 sm:mt-3 truncate font-mono">
+          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-3 truncate">
             {t('dashboard.upstreamTimeoutLimit').replace(
               '{limit}',
               String(cfg.upstreamTimeoutMs || 180000)
@@ -620,69 +590,34 @@ export default function DashboardView({
         </div>
 
         {/* Card 4: Service Availability */}
-        <div className="ui-card p-2.5 sm:p-5 hover:border-indigo-500/30 transition-all group relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-3">
-            <span className="text-slate-400 text-[11px] sm:text-xs font-medium uppercase tracking-wider">
+        <div className="ui-card p-4 sm:p-5 transition-colors group">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-zinc-500 dark:text-zinc-400 text-xs font-medium uppercase tracking-wider">
               {t('dashboard.serviceAvailability')}
             </span>
-            <div
-              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg ${totalErrorCount > 0 ? 'bg-amber-500/10 border border-amber-500/20 text-amber-400' : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'} flex items-center justify-center group-hover:scale-105 transition-transform`}
-            >
-              {totalErrorCount > 0 ? (
-                <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              )}
-            </div>
+            <Server className="w-4 h-4 text-zinc-400 dark:text-zinc-500" />
           </div>
-          <div className="flex items-center justify-between">
-            <div className="text-base sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)]">
-              {availabilityRate}%
-            </div>
-            <span
-              className={`text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.5 rounded font-medium ${totalErrorCount > 0 ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'}`}
-            >
-              {totalSuccessCount}/{totalLogsCount}
-            </span>
+          <div className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+            {availabilityRate}%
           </div>
-          <div className="w-full bg-rose-500/20 h-1 sm:h-1.5 rounded-full overflow-hidden flex mt-1.5 sm:mt-2.5">
+          <div className="w-full bg-zinc-200 dark:bg-white/[0.06] h-[3px] rounded-full overflow-hidden flex mt-3">
             <div
               className="bg-emerald-500 h-full rounded-full transition-all"
               style={{ width: `${availabilityRate}%` }}
             />
           </div>
-          <div className="flex justify-between items-center text-[9px] sm:text-[10px] font-mono text-slate-500 mt-1 sm:mt-1.5">
+          <div className="flex justify-between items-center text-[10px] font-mono text-zinc-500 dark:text-zinc-400 mt-2">
             <span>
               {t('dashboard.successCountLabel')}: {totalSuccessCount}
             </span>
-            <span className={totalErrorCount > 0 ? 'text-rose-400' : ''}>
+            <span className={totalErrorCount > 0 ? 'text-rose-500' : ''}>
               {t('dashboard.errorCountLabel')}: {totalErrorCount}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Upstream Nodes Health & Traffic Overview */}
-      <UpstreamNodesOverview
-        upstreamServers={upstreamServers}
-        timeSeries={timeSeries}
-        range={range}
-        onEditNodes={onEditNodes}
-        probeData={probeData}
-        probing={probing}
-        onReprobe={() => fetchProbe(true)}
-        onToggleNode={handleToggleNode}
-        togglingIndexes={togglingIndexes}
-      />
-
-      {/* Tier 2: Top Priority: Full-width Model Performance DataTable & Matrix */}
-      <ModelPerformanceMatrix
-        modelStats={modelStatsSummary}
-        getModelColor={getModelColor}
-        range={range}
-      />
-
-      {/* Tier 3: Unified Full-Width Interactive APM Chart */}
+      {/* Tier 2: Unified Full-Width Interactive APM Chart */}
       <div className="ui-card p-3.5 sm:p-6 relative flex flex-col h-[300px] sm:h-[380px] transition-colors group">
         {/* Unified APM Toolbar Header */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-4 gap-3">
@@ -697,8 +632,8 @@ export default function DashboardView({
                 }}
                 className={`px-3 py-1 rounded-md flex items-center space-x-1.5 transition-all ${
                   chartViewTab === 'volume'
-                    ? 'ui-tab-pill-active font-semibold shadow-sm'
-                    : 'text-slate-400 hover:text-[var(--text-primary)]'
+                    ? 'ui-tab-pill-active font-semibold shadow-2xs'
+                    : 'text-zinc-500 hover:text-[var(--text-primary)]'
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
@@ -709,8 +644,8 @@ export default function DashboardView({
                 onClick={() => setChartViewTab('latency')}
                 className={`px-3 py-1 rounded-md flex items-center space-x-1.5 transition-all ${
                   chartViewTab === 'latency'
-                    ? 'ui-tab-pill-active font-semibold shadow-sm'
-                    : 'text-slate-400 hover:text-[var(--text-primary)]'
+                    ? 'ui-tab-pill-active font-semibold shadow-2xs'
+                    : 'text-zinc-500 hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />
@@ -722,19 +657,21 @@ export default function DashboardView({
             <div className="text-xs font-mono text-[var(--text-secondary)] pl-2 border-l border-[var(--border-subtle)] flex items-center space-x-2">
               {chartViewTab === 'volume' ? (
                 <>
-                  <span className="text-slate-500">
+                  <span className="text-zinc-500 dark:text-zinc-400">
                     {t('dashboard.totalReqsLabel', '区间总请求')}:
                   </span>
-                  <span className="font-bold text-indigo-400">
+                  <span className="font-bold text-indigo-500 dark:text-indigo-400 tabular-nums">
                     {totalLogsCount.toLocaleString()}
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="text-slate-500">
+                  <span className="text-zinc-500 dark:text-zinc-400">
                     {t('dashboard.averageLatency', '总体平均延迟')}:
                   </span>
-                  <span className="font-bold text-purple-400">{avgLatency} ms</span>
+                  <span className="font-bold text-purple-500 dark:text-purple-400 tabular-nums">
+                    {avgLatency} ms
+                  </span>
                 </>
               )}
             </div>
@@ -742,19 +679,19 @@ export default function DashboardView({
 
           {/* Right: Sub-controls & Model Legends */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {chartViewTab === 'latency' && focusedModel && (
+            {focusedModel && (
               <button
                 type="button"
                 onClick={() => setFocusedModel(null)}
-                className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:bg-purple-500/25 transition-all"
+                className="text-[10px] font-mono px-2 py-0.5 rounded text-zinc-500 hover:text-[var(--text-primary)] transition-colors"
               >
-                重置高亮
+                重置
               </button>
             )}
 
-            {/* Model Legend Pills with Interactive Focus */}
+            {/* Model Legend with Interactive Focus */}
             {allModels.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pl-2 border-l border-[var(--border-subtle)]">
+              <div className="flex flex-wrap items-center gap-2 pl-2 border-l border-[var(--border-subtle)]">
                 {allModels.map((model, idx) => {
                   const mColor = getModelColor(model, idx);
                   const isFocused = focusedModel === model;
@@ -766,21 +703,18 @@ export default function DashboardView({
                       onMouseEnter={() => setFocusedModel(model)}
                       onMouseLeave={() => setFocusedModel(null)}
                       onClick={() => setFocusedModel(focusedModel === model ? null : model)}
-                      className={`flex items-center space-x-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono transition-all duration-150 border ${
+                      className={`flex items-center space-x-1.5 py-0.5 text-[10px] font-mono transition-opacity ${
                         isFocused
-                          ? 'bg-purple-500/20 border-purple-500/40 text-[var(--text-primary)] ring-1 ring-purple-500/50 shadow-sm'
+                          ? 'opacity-100 font-semibold text-[var(--text-primary)]'
                           : isDimmed
-                            ? 'opacity-40 border-transparent text-[var(--text-secondary)] hover:opacity-75'
-                            : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-purple-500/30'
+                            ? 'opacity-35 text-[var(--text-secondary)] hover:opacity-75'
+                            : 'opacity-80 text-[var(--text-secondary)] hover:opacity-100 hover:text-[var(--text-primary)]'
                       }`}
-                      title={chartViewTab === 'latency' ? `${model} (点击或悬停高亮)` : model}
+                      title={model}
                     >
                       <span
-                        className="w-2 h-2 rounded-full shrink-0 transition-transform"
-                        style={{
-                          backgroundColor: mColor,
-                          transform: isFocused ? 'scale(1.25)' : 'none',
-                        }}
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: mColor }}
                       />
                       <span className="truncate max-w-[110px] sm:max-w-[150px]">{model}</span>
                     </button>
@@ -880,13 +814,16 @@ export default function DashboardView({
                               const mIdx = allModels.indexOf(seg.model);
                               const color = getModelColor(seg.model, mIdx >= 0 ? mIdx : 0);
                               const isTop = sIdx === segments.length - 1;
+                              const isFocused = focusedModel === seg.model;
+                              const isDimmed = focusedModel !== null && !isFocused;
+                              const opacity = isDimmed ? 0.22 : isHovered ? 1 : 0.9;
                               return isTop ? (
                                 <path
                                   key={`seg-${seg.model}-${i}`}
                                   d={getRoundedTopBarPath(x, seg.y, barWidth, seg.height, 3)}
                                   fill={color}
                                   className="transition-all duration-150"
-                                  style={{ opacity: isHovered ? 1 : 0.9 }}
+                                  style={{ opacity }}
                                 />
                               ) : (
                                 <rect
@@ -897,7 +834,7 @@ export default function DashboardView({
                                   height={seg.height}
                                   fill={color}
                                   className="transition-all duration-150"
-                                  style={{ opacity: isHovered ? 1 : 0.9 }}
+                                  style={{ opacity }}
                                 />
                               );
                             })
@@ -941,10 +878,10 @@ export default function DashboardView({
                           <path
                             d={getBezierSplinePath(overallLatencyPoints)}
                             fill="none"
-                            stroke="#a855f7"
-                            strokeWidth={focusedModel === null ? 2 : 1.5}
+                            stroke="var(--text-muted)"
+                            strokeOpacity="0.45"
+                            strokeWidth={focusedModel === null ? 1.5 : 1.25}
                             strokeDasharray="4 4"
-                            strokeOpacity="0.7"
                           />
                         </g>
                       );
@@ -964,15 +901,12 @@ export default function DashboardView({
                               d={mPath}
                               fill="none"
                               stroke={mColor}
-                              strokeWidth={focusedModel === model ? 3 : 1.75}
+                              strokeWidth={focusedModel === model ? 2.5 : 1.5}
                               strokeLinecap="round"
                               strokeLinejoin="round"
                               className="transition-all duration-200"
                               style={{
                                 opacity: focusedModel === null ? 0.85 : isFocused ? 1 : 0.2,
-                                filter: isFocused
-                                  ? 'drop-shadow(0 0 6px rgba(168, 85, 247, 0.4))'
-                                  : 'none',
                               }}
                             />
                             {timeSeries.map((p, i) => {
@@ -982,7 +916,7 @@ export default function DashboardView({
                                   key={`dot-${model}-${i}`}
                                   cx={getX(i)}
                                   cy={getYLatency(dur)}
-                                  r={isFocused ? 3.5 : 2}
+                                  r={isFocused ? 3 : 2}
                                   fill={mColor}
                                   stroke="var(--bg-surface)"
                                   strokeWidth="1"
@@ -1005,8 +939,8 @@ export default function DashboardView({
                           }))
                         )}
                         fill="none"
-                        stroke="#a855f7"
-                        strokeWidth="2"
+                        stroke="#6366F1"
+                        strokeWidth="1.5"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -1052,40 +986,50 @@ export default function DashboardView({
                 {hoveredIndex !== null &&
                   timeSeries[hoveredIndex] &&
                   (chartViewTab === 'volume' ? (
-                    allModels.map((model, mIdx) => {
-                      const count = getModelHourlyCount(timeSeries[hoveredIndex], model);
-                      const mColor = getModelColor(model, mIdx);
+                    (() => {
+                      const p = timeSeries[hoveredIndex];
+                      const segments = getStackedBarSegments(
+                        p,
+                        allModels,
+                        getModelHourlyCount,
+                        volumeLimit,
+                        plottingHeight
+                      );
+                      const marker = resolveStackedHoverMarker(
+                        segments,
+                        p.total,
+                        focusedModel,
+                        getYVolume,
+                        getModelColor,
+                        allModels
+                      );
+                      if (!marker) return null;
                       return (
                         <circle
-                          key={`hover-vol-${model}`}
                           cx={getX(hoveredIndex)}
-                          cy={getYVolume(count)}
-                          r="5"
-                          fill={mColor}
+                          cy={marker.y}
+                          r="4"
+                          fill={marker.color}
                           stroke="var(--bg-surface)"
                           strokeWidth="2"
-                          className="animate-pulse"
                         />
                       );
-                    })
+                    })()
                   ) : allModels.length > 0 ? (
                     allModels.map((model, mIdx) => {
                       const dur = getModelHourlyLatency(timeSeries[hoveredIndex], model);
                       const mColor = getModelColor(model, mIdx);
                       const isFocused = focusedModel === model;
+                      if (focusedModel !== null && !isFocused) return null;
                       return (
                         <circle
                           key={`hover-lat-${model}`}
                           cx={getX(hoveredIndex)}
                           cy={getYLatency(dur)}
-                          r={isFocused ? 6 : 4.5}
+                          r={isFocused ? 5 : 4}
                           fill={mColor}
                           stroke="var(--bg-surface)"
                           strokeWidth="2"
-                          className="animate-pulse"
-                          style={{
-                            opacity: focusedModel === null || isFocused ? 1 : 0.25,
-                          }}
                         />
                       );
                     })
@@ -1093,11 +1037,10 @@ export default function DashboardView({
                     <circle
                       cx={getX(hoveredIndex)}
                       cy={getYLatency(timeSeries[hoveredIndex].avgDurationMs)}
-                      r="5"
-                      fill="#a855f7"
+                      r="4"
+                      fill="#6366F1"
                       stroke="var(--bg-surface)"
                       strokeWidth="2"
-                      className="animate-pulse"
                     />
                   ))}
               </svg>
@@ -1114,7 +1057,7 @@ export default function DashboardView({
 
                   return (
                     <div
-                      className={`absolute z-30 backdrop-blur-xl bg-[var(--bg-surface)]/95 border border-[var(--border-subtle)] shadow-2xl rounded-xl p-3.5 text-xs pointer-events-none space-y-2 w-[calc(100%-2rem)] max-w-[280px] sm:max-w-[300px] transition-all duration-75 ${
+                      className={`absolute z-30 ui-popover p-3 text-xs pointer-events-none space-y-2 w-[calc(100%-2rem)] max-w-[280px] sm:max-w-[300px] transition-all duration-75 ${
                         isRightHalf ? 'right-2 sm:right-auto' : 'left-2 sm:left-auto'
                       }`}
                       style={{
@@ -1130,7 +1073,7 @@ export default function DashboardView({
                     >
                       <div className="font-semibold text-[var(--text-primary)] font-mono border-b border-[var(--border-subtle)] pb-1.5 mb-1 flex items-center justify-between">
                         <span>{timeSeries[hoveredIndex].time}</span>
-                        <span className="text-[10px] text-[var(--text-secondary)]">
+                        <span className="text-[10px] text-[var(--text-secondary)] tabular-nums">
                           {chartViewTab === 'volume'
                             ? `${timeSeries[hoveredIndex].total} reqs`
                             : `${timeSeries[hoveredIndex].avgDurationMs} ms avg`}
@@ -1138,7 +1081,7 @@ export default function DashboardView({
                       </div>
 
                       {timeSeries[hoveredIndex].total === 0 ? (
-                        <div className="text-center text-slate-500 italic py-1">
+                        <div className="text-center text-zinc-500 italic py-1">
                           {chartViewTab === 'volume'
                             ? t('dashboard.noRequestsInPeriod')
                             : t('dashboard.noSampling')}
@@ -1147,19 +1090,19 @@ export default function DashboardView({
                         <div className="space-y-1.5 font-mono">
                           <div className="flex justify-between items-center text-[11px]">
                             <span className="text-[var(--text-secondary)]">Total:</span>
-                            <span className="font-bold text-indigo-400">
+                            <span className="font-bold text-indigo-500 dark:text-indigo-400 tabular-nums">
                               {timeSeries[hoveredIndex].total}
                             </span>
                           </div>
                           <div className="flex justify-between items-center text-[11px]">
                             <span className="text-[var(--text-secondary)]">Success / Err:</span>
-                            <span>
-                              <span className="font-bold text-emerald-400">
+                            <span className="tabular-nums">
+                              <span className="font-bold text-emerald-500">
                                 {timeSeries[hoveredIndex].success}
                               </span>
-                              <span className="text-slate-500 mx-1">/</span>
+                              <span className="text-zinc-500 mx-1">/</span>
                               <span
-                                className={`font-bold ${timeSeries[hoveredIndex].error > 0 ? 'text-rose-400' : 'text-slate-500'}`}
+                                className={`font-bold ${timeSeries[hoveredIndex].error > 0 ? 'text-rose-500' : 'text-zinc-500'}`}
                               >
                                 {timeSeries[hoveredIndex].error}
                               </span>
@@ -1189,11 +1132,11 @@ export default function DashboardView({
                                       />
                                       <span className="truncate max-w-[130px]">{model}:</span>
                                     </div>
-                                    <div className="flex items-center space-x-1.5 shrink-0">
+                                    <div className="flex items-center space-x-1.5 shrink-0 tabular-nums">
                                       <span className="font-bold" style={{ color: mColor }}>
                                         {count}
                                       </span>
-                                      <span className="text-[10px] text-slate-400">
+                                      <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
                                         ({percent}%)
                                       </span>
                                     </div>
@@ -1210,7 +1153,7 @@ export default function DashboardView({
                             <span className="text-[var(--text-secondary)] font-medium">
                               Overall Avg:
                             </span>
-                            <span className="font-bold text-purple-400">
+                            <span className="font-bold text-purple-500 dark:text-purple-400 tabular-nums">
                               {timeSeries[hoveredIndex].avgDurationMs} ms
                             </span>
                           </div>
@@ -1239,7 +1182,7 @@ export default function DashboardView({
                                     />
                                     <span className="truncate max-w-[130px]">{model}:</span>
                                   </span>
-                                  <span className="font-bold shrink-0" style={{ color: mColor }}>
+                                  <span className="font-bold shrink-0 tabular-nums" style={{ color: mColor }}>
                                     {mDur} ms
                                   </span>
                                 </div>
@@ -1255,6 +1198,26 @@ export default function DashboardView({
           </div>
         )}
       </div>
+
+      {/* Tier 3: Upstream Nodes Health & Traffic Overview */}
+      <UpstreamNodesOverview
+        upstreamServers={upstreamServers}
+        timeSeries={timeSeries}
+        range={range}
+        onEditNodes={onEditNodes}
+        probeData={probeData}
+        probing={probing}
+        onReprobe={() => fetchProbe(true)}
+        onToggleNode={handleToggleNode}
+        togglingIndexes={togglingIndexes}
+      />
+
+      {/* Tier 4: Full-width Model Performance DataTable & Matrix */}
+      <ModelPerformanceMatrix
+        modelStats={modelStatsSummary}
+        getModelColor={getModelColor}
+        range={range}
+      />
     </div>
   );
 }

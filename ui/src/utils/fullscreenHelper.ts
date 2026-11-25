@@ -30,9 +30,7 @@ export function isNativeFullscreenActive(doc?: FullscreenDocumentLike | null): b
   return Boolean(targetDoc?.fullscreenElement || targetDoc?.webkitFullscreenElement);
 }
 
-export async function enterNativeFullscreen(
-  doc?: FullscreenDocumentLike | null
-): Promise<boolean> {
+export async function enterNativeFullscreen(doc?: FullscreenDocumentLike | null): Promise<boolean> {
   const targetDoc = resolveTargetDocument(doc);
   const rootEl = targetDoc?.documentElement;
   if (!rootEl) {

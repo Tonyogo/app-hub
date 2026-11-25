@@ -175,10 +175,10 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                 <button
                   type="button"
                   onClick={() => onCopy(turn.id, turn.content)}
-                  className="p-1 rounded-full text-slate-400 hover:text-[var(--text-primary)]"
+                  className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   {isCopied ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
@@ -186,21 +186,21 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                 <button
                   type="button"
                   onClick={() => onStartEdit(turn.id, turn.content)}
-                  className="p-1 rounded-full text-slate-400 hover:text-[var(--text-primary)]"
+                  className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onRegenerate(index)}
-                  className="p-1 rounded-full text-slate-400 hover:text-indigo-500"
+                  className="p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--accent-text)]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onDelete(turn.id)}
-                  className="p-1 rounded-full text-slate-400 hover:text-rose-500"
+                  className="p-1 rounded-full text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -247,7 +247,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   <span />
                 </div>
               ) : (
-                <span className="text-slate-400 italic text-xs">
+                <span className="text-[var(--text-muted)] italic text-xs">
                   {t('playground.noContent', 'No content')}
                 </span>
               )}
@@ -321,7 +321,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             <button
               type="button"
               onClick={() => onStartEdit(turn.id, turn.content)}
-              className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
               title="Edit turn"
             >
               <Edit3 className="w-3.5 h-3.5" />
@@ -332,7 +332,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
           <button
             type="button"
             onClick={() => onRegenerate(index)}
-            className="p-1 rounded text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
             title="Rerun from here"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -342,11 +342,11 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
           <button
             type="button"
             onClick={() => onCopy(turn.id, turn.content)}
-            className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
             title={t('playground.copyTurn', 'Copy')}
           >
             {isCopied ? (
-              <Check className="w-3.5 h-3.5 text-emerald-500" />
+              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
@@ -356,7 +356,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
           <button
             type="button"
             onClick={() => onDelete(turn.id)}
-            className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
             title={t('playground.deleteTurn', 'Delete')}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -473,12 +473,12 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
         ) : turn.content ? (
           <MarkdownContent content={turn.content} isStreaming={isStreamingTurn} />
         ) : isStreamingTurn ? (
-          <div className="flex items-center space-x-2 py-2 text-slate-400 text-xs font-mono">
+          <div className="flex items-center space-x-2 py-2 text-[var(--text-muted)] text-xs font-mono">
             <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0" />
             <span>{t('playground.sending', 'Generating response...')}</span>
           </div>
         ) : (turn.attachments && turn.attachments.length > 0) || Boolean(turn.thinking) ? null : (
-          <span className="text-slate-400 italic text-xs">
+          <span className="text-[var(--text-muted)] italic text-xs">
             {t('playground.noContent', 'No content')}
           </span>
         )}
@@ -492,7 +492,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
         {typeof turn.latencyMs === 'number' && (
           <div className="group/stat relative inline-block mt-2">
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] cursor-default select-none">
-              <Clock className="w-3 h-3 text-slate-400" />
+              <Clock className="w-3 h-3 text-[var(--text-muted)]" />
               <span>{(turn.latencyMs / 1000).toFixed(1)}s</span>
             </div>
 

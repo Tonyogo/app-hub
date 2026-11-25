@@ -1281,7 +1281,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 </span>
                 <button
                   onClick={() => setIsHistoryOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                   title="Close sidebar"
                 >
                   <X className="w-4 h-4" />
@@ -1300,7 +1300,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
               {/* Search History */}
               <div className="relative flex items-center mt-0.5">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 pointer-events-none" />
                 <input
                   type="text"
                   value={historySearch}
@@ -1311,7 +1311,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 {historySearch && (
                   <button
                     onClick={() => setHistorySearch('')}
-                    className="absolute right-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1323,7 +1323,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             <div className="flex-1 overflow-y-auto p-2 space-y-1 min-h-0">
               {filteredSessions.length === 0 ? (
                 <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-[var(--text-muted)] space-y-1 select-none">
-                  <MessageSquare className="w-6 h-6 text-slate-300 dark:text-slate-600 mb-1" />
+                  <MessageSquare className="w-6 h-6 text-[var(--border-hover)] mb-1" />
                   <span>{t('playground.noHistory', 'No saved conversations yet')}</span>
                 </div>
               ) : (
@@ -1342,22 +1342,22 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       onClick={() => handleSelectSession(sessionItem)}
                       className={`group relative flex flex-col px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
                         isActive
-                          ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 font-medium shadow-2xs'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] border-transparent'
+                          ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)] font-medium shadow-2xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border-transparent'
                       }`}
                     >
                       <div className="flex items-center justify-between min-w-0 mb-1">
                         <div className="flex items-center space-x-1.5 min-w-0">
                           <MessageSquare
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              isActive ? 'text-indigo-500' : 'text-slate-400'
+                              isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
                             }`}
                           />
                           <span className="truncate">{itemTitle}</span>
                         </div>
                         <button
                           onClick={(e) => handleDeleteSession(sessionItem.id, e)}
-                          className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all shrink-0 ml-1 cursor-pointer"
+                          className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded hover:bg-rose-500/10 text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 transition-all shrink-0 ml-1 cursor-pointer"
                           title={t('playground.deleteSession', 'Delete conversation')}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1412,10 +1412,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         {/* Drag and Drop Upload Overlay */}
         {isDraggingOver && (
           <div className="absolute inset-0 z-40 bg-indigo-500/10 backdrop-blur-[2px] border-2 border-dashed border-indigo-500 rounded-xl flex flex-col items-center justify-center p-4 pointer-events-none transition-all">
-            <div className="p-3 bg-white dark:bg-slate-900 rounded-full shadow-lg text-indigo-600 dark:text-indigo-400 mb-2">
+            <div className="p-3 bg-[var(--bg-surface)] rounded-full shadow-lg text-[var(--accent-text)] mb-2 border border-[var(--border-subtle)]">
               <Paperclip className="w-6 h-6 animate-bounce" />
             </div>
-            <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300">
+            <span className="text-sm font-medium text-[var(--accent-text)]">
               {t('playground.dragDropHint', 'Drop files to upload to chat')}
             </span>
           </div>
@@ -1429,7 +1429,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               <button
                 type="button"
                 onClick={onMobileBack}
-                className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-[var(--text-primary)]"
+                className="p-1.5 -ml-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 title={t('nav.back', 'Back')}
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
@@ -1534,7 +1534,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 title={t('playground.renameSession', 'Rename chat')}
               >
                 <span className="truncate">{displayTitle}</span>
-                <Edit3 className="w-3 h-3 text-slate-400 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
+                <Edit3 className="w-3 h-3 text-[var(--text-muted)] opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
               </button>
             )}
 
@@ -1599,7 +1599,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       onClick={handleMakeCopy}
                       className="w-full flex items-center gap-2 px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
                     >
-                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                      <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       <span>{t('playground.makeCopy', 'Make a copy')}</span>
                     </button>
 
@@ -1775,10 +1775,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }
                   }}
-                  className="group/marker relative w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600 hover:bg-indigo-500 hover:scale-125 transition-all cursor-pointer"
+                  className="group/marker relative w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-600 hover:bg-indigo-500 hover:scale-125 transition-all cursor-pointer"
                   title={item.label}
                 >
-                  <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-slate-900 text-white text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
+                  <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
                     {item.label}
                   </div>
                 </button>
@@ -1854,7 +1854,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       onClick={() =>
                         setStagedAttachments((prev) => prev.filter((item) => item.id !== att.id))
                       }
-                      className="p-1 rounded text-slate-400 hover:text-rose-500 cursor-pointer"
+                      className="p-1 rounded text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 cursor-pointer"
                       title={t('playground.removeAttachment', 'Remove attachment')}
                     >
                       <X className="w-3.5 h-3.5" />
@@ -1876,7 +1876,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     textareaRef.current?.blur();
                   }
                 }}
-                className="md:hidden p-2 rounded-full text-slate-500 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] shrink-0 transition-colors"
+                className="md:hidden p-2 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] shrink-0 transition-colors"
                 title={t('playground.plusTrayLabel', '更多功能')}
               >
                 <Plus
@@ -1924,7 +1924,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     }}
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
-                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white disabled:text-slate-400 shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
                     title={t('playground.run', 'Run')}
                   >
                     <Send className="w-3.5 h-3.5 ml-0.5" />
@@ -1994,7 +1994,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                             type="button"
                             onClick={() => setThinkingEnabled(!thinkingEnabled)}
                             className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                              thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                              thinkingEnabled ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
                             }`}
                           >
                             <div
@@ -2014,7 +2014,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                             type="button"
                             onClick={() => setSearchEnabled(!searchEnabled)}
                             className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                              searchEnabled ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+                              searchEnabled ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                             }`}
                           >
                             <div
@@ -2139,7 +2139,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSettingsOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                   title={t('playground.closeSettings', 'Close')}
                 >
                   <X className="w-4 h-4" />
@@ -2210,7 +2210,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${
                       isSystemOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -2256,7 +2256,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   step="0.05"
                   value={temperature}
                   onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
+                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg"
                 />
                 <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
                   <span>0.0 (Precise)</span>
@@ -2281,7 +2281,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     type="button"
                     onClick={() => setThinkingEnabled(!thinkingEnabled)}
                     className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                      thinkingEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
+                      thinkingEnabled ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
                     }`}
                   >
                     <div
@@ -2298,11 +2298,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsToolsGroupOpen(!isToolsGroupOpen)}
-                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-indigo-600 transition-colors cursor-pointer select-none py-1"
+                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer select-none py-1"
                 >
                   <span>{t('playground.tools', 'Tools')}</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                    className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-200 ${
                       isToolsGroupOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -2313,7 +2313,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
-                          <Globe className="w-3.5 h-3.5 text-blue-500" />
+                          <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                           <span>{t('playground.googleSearch', 'Google Search')}</span>
                         </div>
                         <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
@@ -2324,7 +2324,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         type="button"
                         onClick={() => setSearchEnabled(!searchEnabled)}
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                          searchEnabled ? 'bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+                          searchEnabled ? 'bg-sky-500' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
                       >
                         <div
@@ -2343,11 +2343,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsAdvancedGroupOpen(!isAdvancedGroupOpen)}
-                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-indigo-600 transition-colors cursor-pointer select-none py-1"
+                  className="w-full flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer select-none py-1"
                 >
                   <span>{t('playground.advancedSettings', 'Advanced settings')}</span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                    className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-200 ${
                       isAdvancedGroupOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -2408,7 +2408,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         type="button"
                         onClick={() => setStream(!stream)}
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                          stream ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                          stream ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
                       >
                         <div
@@ -2428,7 +2428,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowApiKey(!showApiKey)}
-                          className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
+                          className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs cursor-pointer"
                         >
                           {showApiKey ? (
                             <EyeOff className="w-3.5 h-3.5" />
@@ -2477,7 +2477,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCodeModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-[var(--text-primary)] cursor-pointer"
+                className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

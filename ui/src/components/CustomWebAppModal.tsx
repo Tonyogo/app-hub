@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { resolveTintedTone } from '../theme/toneHelpers';
 import { CustomWebAppItem } from '../types/customWebApps';
 import {
   normalizeWebAppUrl,
@@ -145,7 +146,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/30 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
       <div
         className="w-full max-w-lg ui-card overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -154,7 +155,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
           <div className="flex items-center space-x-2.5">
             <div
-              className={`w-8 h-8 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center text-white shadow-sm`}
+              className={`w-8 h-8 rounded-xl ${resolveTintedTone(color).container} flex items-center justify-center shadow-2xs`}
             >
               <Globe className="w-4 h-4" />
             </div>
@@ -253,14 +254,20 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
                     key={item.value}
                     type="button"
                     onClick={() => setColor(item.value)}
-                    className={`h-9 rounded-xl bg-gradient-to-br ${item.value} flex items-center justify-center text-white transition-all ${
+                    className={`h-9 rounded-xl ${resolveTintedTone(item.value).swatch} flex items-center justify-center transition-all cursor-pointer ${
                       isSelected
                         ? 'ring-2 ring-offset-2 ring-indigo-500 scale-105 shadow-md'
-                        : 'opacity-70 hover:opacity-100'
+                        : 'opacity-75 hover:opacity-100'
                     }`}
                     title={item.label}
                   >
-                    {isSelected && <Check className="w-4 h-4" />}
+                    {isSelected ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <span
+                        className={`w-2 h-2 rounded-full ${resolveTintedTone(item.value).dot}`}
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -294,7 +301,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
             >
               <div
                 className={`w-9 h-5 rounded-full transition-colors relative ${
-                  useGateway ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                  useGateway ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <div

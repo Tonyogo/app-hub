@@ -29,7 +29,7 @@ export const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ me
           <span className="text-[10px] text-[var(--text-muted)] font-mono">({count})</span>
         </div>
         <ChevronRight
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform duration-200 shrink-0 ${
             expanded ? 'rotate-90' : ''
           }`}
         />
@@ -85,7 +85,7 @@ export const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ me
                         </span>
                       )}
                     </div>
-                    <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-500 shrink-0 mt-0.5" />
+                    <ExternalLink className="w-3 h-3 text-[var(--text-muted)] group-hover:text-sky-600 dark:group-hover:text-sky-400 shrink-0 mt-0.5" />
                   </a>
                 );
               })}

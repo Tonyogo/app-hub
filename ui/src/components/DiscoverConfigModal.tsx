@@ -19,6 +19,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { resolveTintedTone } from '../theme/toneHelpers';
 import { DiscoverAppItem } from '../types/discoverApps';
 import {
   DEFAULT_DISCOVER_APPS,
@@ -141,9 +142,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
   };
 
   const renderAppIcon = (app: DiscoverAppItem) => {
-    const iconClass = 'w-5 h-5 text-white';
+    const iconClass = 'w-5 h-5';
     if (app.id === 'playground' || app.icon === 'Play') {
-      return <Play className={`${iconClass} ml-0.5 fill-white`} />;
+      return <Play className={`${iconClass} ml-0.5 fill-current`} />;
     }
     if (app.id === 'agentGroupChat' || app.icon === 'Users') {
       return <Users className={iconClass} />;
@@ -161,7 +162,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/30 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
       <div
         className="w-full max-w-2xl ui-card overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -169,7 +170,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
           <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center shadow-sm">
+            <div className="w-8 h-8 rounded-xl ui-badge-accent flex items-center justify-center shadow-sm">
               <Settings2 className="w-4 h-4" />
             </div>
             <div>
@@ -222,7 +223,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                     type="button"
                     disabled={isFirst}
                     onClick={() => handleMove(app.id, 'up')}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-25 disabled:pointer-events-none transition-colors"
+                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-25 disabled:pointer-events-none transition-colors"
                     title={t('discover.moveUp', '上移')}
                   >
                     <ArrowUp className="w-4 h-4" />
@@ -231,7 +232,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                     type="button"
                     disabled={isLast}
                     onClick={() => handleMove(app.id, 'down')}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-25 disabled:pointer-events-none transition-colors"
+                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-25 disabled:pointer-events-none transition-colors"
                     title={t('discover.moveDown', '下移')}
                   >
                     <ArrowDown className="w-4 h-4" />
@@ -241,9 +242,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                 {/* Center: App Icon & Details */}
                 <div className="flex items-center space-x-3 min-w-0 flex-1">
                   <div
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br ${
-                      app.color || 'from-indigo-500 to-purple-600'
-                    } flex items-center justify-center text-white shrink-0 shadow-sm`}
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${
+                      resolveTintedTone(app.color || 'from-indigo-500 to-purple-600').container
+                    } flex items-center justify-center shrink-0`}
                   >
                     {renderAppIcon(app)}
                   </div>
@@ -258,9 +259,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       </span>
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded font-medium shrink-0 ${
-                          app.type === 'builtin'
-                            ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                            : 'bg-orange-500/10 text-orange-400 border border-orange-500/20'
+                          app.type === 'builtin' ? 'ui-badge-info' : 'ui-badge-warning'
                         }`}
                       >
                         {app.type === 'builtin'
@@ -293,8 +292,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                     onClick={() => handleToggle(app.id)}
                     className={`p-1.5 rounded-lg transition-colors flex items-center space-x-1 text-xs ${
                       app.enabled
-                        ? 'text-indigo-500 hover:bg-indigo-500/10'
-                        : 'text-slate-400 hover:bg-black/5 dark:hover:bg-white/5'
+                        ? 'text-[var(--accent-text)] hover:bg-[var(--accent-soft-bg)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)]'
                     }`}
                     title={app.enabled ? t('discover.hide', '隐藏') : t('discover.show', '显示')}
                   >
@@ -307,7 +306,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenEditCustomApp(app)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-400 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)] transition-colors"
                         title={t('discover.editCustomApp', '编辑应用')}
                       >
                         <Edit3 className="w-4 h-4" />
@@ -315,7 +314,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDelete(app)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
                         title={t('discover.deleteCustomApp', '删除应用')}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -333,7 +332,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            className="px-3 py-1.5 text-xs text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-colors flex items-center space-x-1.5"
+            className="px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-xl transition-colors flex items-center space-x-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>{t('discover.resetDefault', '恢复默认')}</span>

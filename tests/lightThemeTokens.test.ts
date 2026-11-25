@@ -107,8 +107,8 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     );
 
     expect(configModal).toContain('md:bg-zinc-950/35 md:dark:bg-black/60');
-    expect(discoverModal).toContain('bg-slate-900/30 dark:bg-black/60');
-    expect(customAppModal).toContain('bg-slate-900/30 dark:bg-black/60');
+    expect(discoverModal).toContain('bg-zinc-950/35 dark:bg-black/60');
+    expect(customAppModal).toContain('bg-zinc-950/35 dark:bg-black/60');
   });
 
   it('eliminates hardcoded dark slate badges in ModelPerformanceMatrix and SseStreamPreview', () => {

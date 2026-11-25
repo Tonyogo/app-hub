@@ -78,7 +78,7 @@ export default function ToolCallCard({
           )}
           <span className="font-semibold truncate text-[11px]">{headerTitle}</span>
           {id && (
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[140px] font-normal">
+            <span className="text-[10px] text-[var(--text-muted)] truncate max-w-[140px] font-normal">
               #{id}
             </span>
           )}
@@ -86,7 +86,7 @@ export default function ToolCallCard({
 
         <button
           onClick={handleCopy}
-          className="flex items-center space-x-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 text-[10px] px-1.5 py-0.5 rounded-md hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0 ml-2"
+          className="flex items-center space-x-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] text-[10px] px-1.5 py-0.5 rounded-md hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0 ml-2"
           title="Copy content"
         >
           {copied ? (

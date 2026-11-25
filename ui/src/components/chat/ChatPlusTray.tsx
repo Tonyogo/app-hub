@@ -22,22 +22,22 @@ const TONE_CLASSES: Record<
 > = {
   amber: {
     activeBg: 'bg-amber-500/15 dark:bg-amber-500/20',
-    activeText: 'text-amber-600 dark:text-amber-400',
+    activeText: 'text-amber-700 dark:text-amber-400',
     activeBorder: 'border-amber-500/30',
   },
   blue: {
     activeBg: 'bg-sky-500/15 dark:bg-sky-500/20',
-    activeText: 'text-sky-600 dark:text-sky-400',
+    activeText: 'text-sky-700 dark:text-sky-400',
     activeBorder: 'border-sky-500/30',
   },
   indigo: {
     activeBg: 'bg-indigo-500/15 dark:bg-indigo-500/20',
-    activeText: 'text-indigo-600 dark:text-indigo-400',
+    activeText: 'text-indigo-700 dark:text-indigo-400',
     activeBorder: 'border-indigo-500/30',
   },
   rose: {
     activeBg: 'bg-rose-500/15 dark:bg-rose-500/20',
-    activeText: 'text-rose-600 dark:text-rose-400',
+    activeText: 'text-rose-700 dark:text-rose-400',
     activeBorder: 'border-rose-500/30',
   },
 };

@@ -96,10 +96,14 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
 
         <button
           onClick={handleCopyMessage}
-          className="opacity-70 md:opacity-0 md:group-hover:opacity-100 transition-opacity text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/5"
+          className="opacity-70 md:opacity-0 md:group-hover:opacity-100 transition-opacity text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-md hover:bg-[var(--bg-surface-hover)]"
           title={t('logs.copyMessage', 'Copy message')}
         >
-          {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+          {copied ? (
+            <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
+          ) : (
+            <Copy className="w-3 h-3" />
+          )}
         </button>
       </div>
 
@@ -107,8 +111,8 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
       <div
         className={`rounded-2xl p-4 sm:p-5 border transition-all min-w-0 ${
           isRightAligned
-            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-500/25 rounded-tr-xs text-[var(--text-primary)] dark:text-slate-100 shadow-xs backdrop-blur-xs selection:bg-indigo-500 selection:text-white'
-            : 'w-full bg-[var(--bg-surface)] dark:bg-[var(--bg-surface)]/95 border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-xs text-[var(--text-primary)] dark:text-slate-200 shadow-xs'
+            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-500/25 rounded-tr-xs text-[var(--text-primary)] shadow-xs backdrop-blur-xs selection:bg-indigo-500 selection:text-white'
+            : 'w-full bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-xs text-[var(--text-primary)] shadow-xs'
         }`}
       >
         <div className="space-y-3 min-w-0">

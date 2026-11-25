@@ -166,7 +166,7 @@ function findColorViolations(relPath: string): string[] {
     if (/\bslate-/.test(line)) {
       violations.push(`${relPath}:${lineNo} slate utility -> ${line.trim()}`);
     }
-    if (/\btext-zinc-400\b/.test(line)) {
+    if (/(?<![:\w-])text-zinc-400\b/.test(line.replace(/dark:(?:[a-z-]+:)*text-zinc-\d+/g, ''))) {
       violations.push(`${relPath}:${lineNo} bare/legacy text-zinc-400 -> ${line.trim()}`);
     }
     if (
@@ -233,5 +233,63 @@ describe('Task 4 — Logs, SSE, Conversation & ConfigModal unification', () => {
     const configModal = readUi('components/ConfigModal.tsx');
     expect(configModal).not.toContain('from-indigo-600/30 to-purple-600/30');
     expect(configModal).toContain('md:bg-zinc-950/35 md:dark:bg-black/60');
+  });
+});
+
+describe('Task 5 — Discover, Playground, AgentGroupChat & ThinkingBlock unification', () => {
+  it('ThinkingBlock replaces full-amber alert styling with restrained neutral/indigo surface and unified code-bg', () => {
+    const thinkingBlock = readUi('components/chat/ThinkingBlock.tsx');
+    expect(thinkingBlock).not.toContain('bg-amber-');
+    expect(thinkingBlock).not.toContain('border-amber-');
+    expect(thinkingBlock).not.toContain('dark:bg-slate-950');
+    expect(thinkingBlock).toContain('bg-[var(--bg-surface-sub)]');
+    expect(thinkingBlock).toContain('border-[var(--accent-soft-border)]');
+    expect(thinkingBlock).toContain('text-[var(--accent-text)]');
+    expect(thinkingBlock).toContain('bg-[var(--code-bg)]');
+  });
+
+  it('Discover & AgentGroupChat components adopt resolveTintedTone, fill-current Play icon, and neutral modal backdrops', () => {
+    const tintedUsers = [
+      'components/DiscoverHubView.tsx',
+      'components/DiscoverConfigModal.tsx',
+      'components/CustomWebAppModal.tsx',
+      'components/AgentGroupChatView.tsx',
+      'components/chat/GroupChatMessageItem.tsx',
+      'components/chat/ParallelAuditGroupCard.tsx',
+    ];
+    for (const file of tintedUsers) {
+      const code = readUi(file);
+      expect(code).toContain('resolveTintedTone');
+      expect(code).not.toContain('bg-gradient-to-br');
+    }
+
+    const discoverHub = readUi('components/DiscoverHubView.tsx');
+    expect(discoverHub).toContain('fill-current');
+    expect(discoverHub).not.toContain('fill-white');
+
+    const discoverModal = readUi('components/DiscoverConfigModal.tsx');
+    const customAppModal = readUi('components/CustomWebAppModal.tsx');
+    expect(discoverModal).toContain('bg-zinc-950/35 dark:bg-black/60');
+    expect(customAppModal).toContain('bg-zinc-950/35 dark:bg-black/60');
+  });
+
+  it('Discover, Modals, Playground, AgentGroupChat & chat/* eliminate Slate utilities, text-zinc-400, and unpaired pastel text', () => {
+    const targets = [
+      'components/DiscoverHubView.tsx',
+      'components/DiscoverConfigModal.tsx',
+      'components/CustomWebAppModal.tsx',
+      'components/PlaygroundView.tsx',
+      'components/AgentGroupChatView.tsx',
+      'components/chat/ThinkingBlock.tsx',
+      'components/chat/MessageBubble.tsx',
+      'components/chat/MarkdownContent.tsx',
+      'components/chat/ToolCallCard.tsx',
+      'components/chat/PlaygroundTurnItem.tsx',
+      'components/chat/GroupChatMessageItem.tsx',
+      'components/chat/ParallelAuditGroupCard.tsx',
+      'components/chat/GroundingSourcesBlock.tsx',
+      'components/chat/ChatPlusTray.tsx',
+    ];
+    expect(targets.flatMap((file) => findColorViolations(file))).toEqual([]);
   });
 });

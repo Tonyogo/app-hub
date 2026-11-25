@@ -29,12 +29,12 @@ const MARKDOWN_COMPONENTS: Components = {
     </a>
   ),
   ul: ({ children }) => (
-    <ul className="list-disc list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
+    <ul className="list-disc list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] min-w-0">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] dark:text-slate-300 min-w-0">
+    <ol className="list-decimal list-inside space-y-1 my-2 ml-1 text-[var(--text-secondary)] min-w-0">
       {children}
     </ol>
   ),
@@ -42,7 +42,7 @@ const MARKDOWN_COMPONENTS: Components = {
     <li className="leading-normal break-words [overflow-wrap:anywhere]">{children}</li>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-indigo-500/50 pl-3 my-2 text-[var(--text-secondary)] dark:text-slate-400 italic bg-indigo-500/5 dark:bg-indigo-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
+    <blockquote className="border-l-2 border-indigo-500/50 pl-3 my-2 text-[var(--text-secondary)] italic bg-indigo-500/5 dark:bg-indigo-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
       {children}
     </blockquote>
   ),
@@ -94,7 +94,7 @@ function MarkdownContentInner({
   if (!isStreaming) {
     return (
       <div
-        className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] dark:text-slate-200 text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
+        className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
       >
         <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
           {content}
@@ -107,7 +107,7 @@ function MarkdownContentInner({
 
   return (
     <div
-      className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] dark:text-slate-200 text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
+      className={`prose dark:prose-invert max-w-none text-[var(--text-primary)] text-xs leading-relaxed space-y-2 break-words min-w-0 [overflow-wrap:anywhere] ${className}`}
     >
       {stableBlocks.map((block, idx) => (
         <MemoizedMarkdownBlock key={idx} block={block} />
@@ -142,7 +142,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         </span>
         <button
           onClick={handleCopy}
-          className="flex items-center space-x-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors p-0.5 rounded"
+          className="flex items-center space-x-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors p-0.5 rounded"
           title="Copy code"
         >
           {copied ? (

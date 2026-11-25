@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
+import { resolveTintedTone } from '../../theme/toneHelpers';
 import { extractAuditPreviewLine, type GroupChatMessage } from '../../utils/agentGroupChatHelper';
 import ThinkingBlock from './ThinkingBlock';
 import MarkdownContent from './MarkdownContent';
@@ -194,9 +195,9 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--border-subtle)]/70 shrink-0">
             <div className="flex items-center space-x-2 min-w-0">
               <div
-                className={`w-6 h-6 rounded-lg bg-gradient-to-br ${
-                  msg.avatarColor || 'from-indigo-500 to-purple-600'
-                } flex items-center justify-center text-[10px] font-bold text-white shrink-0 shadow-xs`}
+                className={`w-6 h-6 rounded-lg ${
+                  resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').container
+                } flex items-center justify-center text-[10px] font-bold shrink-0`}
               >
                 {msg.senderName.slice(0, 1)}
               </div>
@@ -206,12 +207,12 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                     {msg.senderName}
                   </span>
                   {msg.model && (
-                    <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
+                    <span className="text-[9px] font-mono px-1 py-0.2 rounded ui-badge-accent shrink-0">
                       {msg.model}
                     </span>
                   )}
                   {(msg.searchEnabled || msg.groundingMetadata) && (
-                    <Globe className="w-3 h-3 text-blue-400 shrink-0" />
+                    <Globe className="w-3 h-3 text-sky-700 dark:text-sky-400 shrink-0" />
                   )}
                 </div>
                 {msg.senderRole && (
@@ -247,7 +248,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                   type="button"
                   disabled={isStreaming}
                   onClick={() => handleTriggerRetry(msg.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-[11px] font-medium disabled:opacity-40 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ui-badge-danger hover:opacity-90 text-[11px] font-medium disabled:opacity-40 transition-opacity cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>{t('groupChat.retryTurn', '重新发言')}</span>
@@ -267,7 +268,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           </div>
 
           {/* Per-Specialist Action Bar */}
-          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[var(--border-subtle)]/60 text-[10px] text-slate-400 shrink-0 select-none">
+          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[var(--border-subtle)]/60 text-[10px] text-[var(--text-muted)] shrink-0 select-none">
             <span className="truncate">
               {msg.inputTokens !== undefined && msg.outputTokens !== undefined
                 ? t('groupChat.tokensInfo', '{inTokens} 输入 / {outTokens} 输出 tokens', {
@@ -285,7 +286,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 title={t('common.copy', 'Copy')}
               >
                 {isCopied ? (
-                  <Check className="w-3 h-3 text-emerald-400" />
+                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                 ) : (
                   <Copy className="w-3 h-3" />
                 )}
@@ -294,7 +295,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 type="button"
                 disabled={isStreaming}
                 onClick={() => handleTriggerRetry(msg.id)}
-                className="p-1 rounded hover:text-indigo-400 disabled:opacity-40 transition-colors cursor-pointer"
+                className="p-1 rounded hover:text-[var(--accent-text)] disabled:opacity-40 transition-colors cursor-pointer"
                 title={t('groupChat.retryTurn', '重新发言')}
               >
                 <RotateCcw className="w-3 h-3" />
@@ -303,7 +304,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 type="button"
                 disabled={isStreaming}
                 onClick={() => onDelete(msg.id)}
-                className="p-1 rounded hover:text-rose-400 disabled:opacity-40 transition-colors cursor-pointer"
+                className="p-1 rounded hover:text-rose-700 dark:hover:text-rose-400 disabled:opacity-40 transition-colors cursor-pointer"
                 title={t('common.delete', 'Delete')}
               >
                 <Trash2 className="w-3 h-3" />
@@ -360,10 +361,10 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 <span
                   className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full border shrink-0 ${
                     anyMemberStreaming
-                      ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/25'
+                      ? 'ui-badge-accent'
                       : failedCount > 0
-                        ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
-                        : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'
+                        ? 'ui-badge-warning'
+                        : 'ui-badge-success'
                   }`}
                 >
                   {anyMemberStreaming
@@ -417,7 +418,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 )}
 
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                  className={`w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 ${
                     expanded ? 'rotate-180' : ''
                   }`}
                 />
@@ -434,12 +435,12 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 let pillClass: string;
                 if (msg.isError) {
                   statusLabel = `! ${t('groupChat.parallelStatusFailed', '失败')}`;
-                  pillClass = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+                  pillClass = 'ui-badge-danger';
                 } else if (isMsgStreaming) {
                   statusLabel = msg.content.trim()
                     ? t('groupChat.parallelStatusStreaming', '输出中')
                     : t('groupChat.parallelStatusSearching', '搜索/分析中');
-                  pillClass = 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30 animate-pulse';
+                  pillClass = 'ui-badge-accent animate-pulse';
                 } else {
                   const sec =
                     typeof msg.latencyMs === 'number'
@@ -464,8 +465,8 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                     }`}
                   >
                     <span
-                      className={`w-2 h-2 rounded-full bg-gradient-to-br ${
-                        msg.avatarColor || 'from-indigo-500 to-purple-600'
+                      className={`w-2 h-2 rounded-full ${
+                        resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').dot
                       } shrink-0`}
                     />
                     <span className="truncate max-w-[96px]">{msg.senderName}</span>
@@ -500,17 +501,22 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                           onClick={() => setActiveTabId(msg.id)}
                           className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-indigo-600 text-white shadow-2xs'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
+                              ? 'bg-[var(--accent-fill)] text-white shadow-2xs'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                           }`}
                         >
                           <span
-                            className={`w-2 h-2 rounded-full bg-gradient-to-br ${
-                              msg.avatarColor || 'from-indigo-500 to-purple-600'
+                            className={`w-2 h-2 rounded-full ${
+                              resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600')
+                                .dot
                             } shrink-0`}
                           />
                           <span>{msg.senderName}</span>
-                          {msg.isError && <AlertTriangle className="w-3 h-3 text-rose-300" />}
+                          {msg.isError && (
+                            <AlertTriangle
+                              className={`w-3 h-3 ${isActive ? 'text-rose-200' : 'text-rose-700 dark:text-rose-400'}`}
+                            />
+                          )}
                         </button>
                       );
                     })}
@@ -526,7 +532,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                   <button
                     type="button"
                     onClick={onRegenerateSynthesis}
-                    className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/25 text-xs font-medium transition-colors cursor-pointer"
+                    className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg ui-badge-accent hover:opacity-90 text-xs font-medium transition-opacity cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>{t('groupChat.regenerateSynthesis', '🔄 重新生成终审收口')}</span>
@@ -551,7 +557,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             className="flex items-center justify-between px-3.5 py-1.5 border-t border-[var(--border-subtle)]/70 bg-[var(--bg-surface-sub)]/50 hover:bg-[var(--bg-surface-sub)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition-colors select-none"
           >
             <span className="truncate mr-2">{livePreviewText}</span>
-            <span className="text-[10px] text-indigo-400 font-medium shrink-0">
+            <span className="text-[10px] text-[var(--accent-text)] font-medium shrink-0">
               {expanded
                 ? t('playground.collapseThoughts', '收起')
                 : t('playground.expandThoughts', '展开')}

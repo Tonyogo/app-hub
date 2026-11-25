@@ -15,6 +15,7 @@ import {
   Server,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { resolveTintedTone } from '../theme/toneHelpers';
 import { DiscoverAppItem, DiscoverToolId } from '../types/discoverApps';
 import { CustomWebAppItem } from '../types/customWebApps';
 import { loadCustomWebApps } from '../utils/customWebAppsStorage';
@@ -174,7 +175,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   const renderAppIcon = (app: DiscoverAppItem, sizeClass = 'w-6 h-6') => {
     if (app.id === 'playground' || app.icon === 'Play') {
-      return <Play className={`${sizeClass} ml-0.5 fill-white`} />;
+      return <Play className={`${sizeClass} ml-0.5 fill-current`} />;
     }
     if (app.id === 'agentGroupChat' || app.icon === 'Users') {
       return <Users className={sizeClass} />;
@@ -230,9 +231,9 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
               >
                 <div className="flex items-center space-x-3.5 min-w-0">
                   <div
-                    className={`w-10 h-10 rounded-xl bg-gradient-to-br ${
-                      app.color || 'from-indigo-500 to-purple-600'
-                    } flex items-center justify-center text-white shrink-0 shadow-sm group-active:scale-95 transition-transform`}
+                    className={`w-10 h-10 rounded-xl ${
+                      resolveTintedTone(app.color).container
+                    } flex items-center justify-center shrink-0 group-active:scale-95 transition-transform`}
                   >
                     {renderAppIcon(app, 'w-5 h-5')}
                   </div>
@@ -240,7 +241,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
                       <span className="truncate">{getAppTitle(app)}</span>
                       {getAppBadge(app) && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">
+                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded ui-badge-accent shrink-0">
                           {getAppBadge(app)}
                         </span>
                       )}
@@ -264,7 +265,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                       <ExternalLink className="w-4 h-4" />
                     </button>
                   )}
-                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 group-active:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 group-active:translate-x-0.5 transition-transform" />
                 </div>
               </div>
             ))}
@@ -286,7 +287,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex flex-col space-y-1">
             <div className="flex items-center space-x-2">
-              <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+              <span className="p-1.5 rounded-lg ui-badge-accent">
                 <Sparkles className="w-4 h-4" />
               </span>
               <h2 className="text-lg font-bold text-[var(--text-primary)] tracking-tight">
@@ -332,26 +333,26 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <div
-                      className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${
-                        app.color || 'from-indigo-500 to-purple-600'
-                      } flex items-center justify-center text-white shadow-md group-hover:scale-105 transition-transform`}
+                      className={`w-12 h-12 rounded-2xl ${
+                        resolveTintedTone(app.color).container
+                      } flex items-center justify-center group-hover:scale-105 transition-transform`}
                     >
                       {renderAppIcon(app, 'w-6 h-6')}
                     </div>
                     {getAppBadge(app) && (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 font-medium">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full ui-badge-accent font-medium">
                         {getAppBadge(app)}
                       </span>
                     )}
                   </div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-indigo-400 transition-colors truncate">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                     {getAppTitle(app)}
                   </h3>
                   <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
                     {getAppDesc(app)}
                   </p>
                 </div>
-                <div className="pt-5 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-indigo-500 dark:text-indigo-400">
+                <div className="pt-5 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
                   <span>{t('discover.launch', '立即启动')}</span>
                   {app.type === 'custom' && app.url ? (
                     <button
@@ -377,7 +378,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
               onClick={() => setIsConfigModalOpen(true)}
               className="ui-card p-5 border-dashed border-2 border-[var(--border-subtle)] hover:border-indigo-500/50 hover:bg-indigo-500/5 transition-all flex flex-col items-center justify-center text-center group cursor-pointer min-h-[160px]"
             >
-              <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center group-hover:scale-110 transition-transform mb-2">
+              <div className="w-10 h-10 rounded-2xl ui-badge-accent flex items-center justify-center group-hover:scale-110 transition-transform mb-2">
                 <Plus className="w-5 h-5" />
               </div>
               <div className="text-xs font-semibold text-[var(--text-primary)]">

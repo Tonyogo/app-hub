@@ -32,6 +32,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { resolveTintedTone } from '../theme/toneHelpers';
 import ThinkingBlock from './chat/ThinkingBlock';
 import MarkdownContent from './chat/MarkdownContent';
 import { CustomSelect } from './CustomSelect';
@@ -1655,7 +1656,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0">
+                <div className="w-7 h-7 rounded-lg ui-badge-accent flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4" />
                 </div>
                 <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
@@ -1665,7 +1666,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsLeftDrawerOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -1682,9 +1683,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     key={tmpl.id}
                     type="button"
                     onClick={() => handleCreateFromTemplate(tmpl.id)}
-                    className="w-full flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl text-left bg-[var(--bg-surface)] hover:bg-indigo-500/5 border border-[var(--border-subtle)] hover:border-indigo-500/30 transition-all group"
+                    className="w-full flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl text-left bg-[var(--bg-surface)] hover:bg-[var(--accent-soft-bg)] border border-[var(--border-subtle)] hover:border-[var(--accent-soft-border)] transition-all group"
                   >
-                    <div className="w-6 h-6 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-6 h-6 rounded-lg ui-badge-accent flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                       {tmpl.id === 'tech_review' && <Layers className="w-3.5 h-3.5" />}
                       {tmpl.id === 'brainstorm' && <Lightbulb className="w-3.5 h-3.5" />}
                       {tmpl.id === 'debate' && <Swords className="w-3.5 h-3.5" />}
@@ -1697,7 +1698,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         {tmpl.name}
                       </div>
                     </div>
-                    <Plus className="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <Plus className="w-3.5 h-3.5 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
                   </button>
                 ))}
               </div>
@@ -1706,13 +1707,13 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             {/* Search Input */}
             <div className="px-3 pt-3">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
                 <input
                   type="text"
                   value={searchSessionQuery}
                   onChange={(e) => setSearchSessionQuery(e.target.value)}
                   placeholder={t('groupChat.searchSessions', '搜索圆桌会话...')}
-                  className="w-full pl-8 pr-3 py-1.5 text-base md:text-xs bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-3 py-1.5 text-base md:text-xs bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
             </div>
@@ -1729,8 +1730,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     onClick={() => handleSelectSession(s.id)}
                     className={`group relative flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer text-xs transition-all ${
                       isActive
-                        ? 'bg-indigo-500/15 text-indigo-400 font-medium border border-indigo-500/30 shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/5 border border-transparent'
+                        ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] font-medium border border-[var(--accent-soft-border)] shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] border border-transparent'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5 min-w-0 flex-1">
@@ -1752,7 +1753,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                       ) : (
                         <div className="truncate min-w-0">
                           <div className="truncate">{s.title}</div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                          <div className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
                             {s.messages.length} 条消息 · {s.members.filter((m) => m.enabled).length}{' '}
                             人参会
                           </div>
@@ -1765,14 +1766,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(s.id, s.title, e)}
-                          className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-400 hover:text-[var(--text-primary)]"
+                          className="p-1 rounded hover:bg-[var(--bg-surface-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                         >
                           <Edit3 className="w-3 h-3" />
                         </button>
                         <button
                           type="button"
                           onClick={(e) => handleDeleteSession(s.id, e)}
-                          className="p-1 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500"
+                          className="p-1 rounded hover:bg-rose-500/10 text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -1798,7 +1799,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               <button
                 type="button"
                 onClick={onMobileBack}
-                className="p-1.5 -ml-1 rounded-lg text-slate-500 hover:text-[var(--text-primary)]"
+                className="p-1.5 -ml-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 title={t('nav.back', 'Back')}
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
@@ -1881,7 +1882,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             <button
               type="button"
               onClick={() => handleToggleDrawer('left')}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0"
               title={t('groupChat.sessions', '会话列表')}
             >
               <PanelLeft className="w-4 h-4" />
@@ -1891,7 +1892,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                 <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                   {activeSession.title}
                 </span>
-                <span className="hidden sm:inline-flex text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium shrink-0">
+                <span className="hidden sm:inline-flex text-[10px] px-2 py-0.5 rounded-full ui-badge-accent font-medium shrink-0">
                   {activeSession.members.filter((m) => m.enabled).length} 位专家在席
                 </span>
               </div>
@@ -1901,7 +1902,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           {/* Active Members Avatar Stack & Live Status Indicator */}
           <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
             {isStreaming && speakingAgentIds.length > 0 ? (
-              <div className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[11px] sm:text-xs animate-pulse max-w-[180px] sm:max-w-none truncate">
+              <div className="flex items-center space-x-1.5 px-2 sm:px-2.5 py-1 rounded-full ui-badge-accent text-[11px] sm:text-xs animate-pulse max-w-[180px] sm:max-w-none truncate">
                 <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
                 <span className="truncate">
                   {speakingAgentIds.length > 1
@@ -1927,13 +1928,13 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   <div
                     key={m.id}
                     title={`${m.name} (${m.roleTitle})`}
-                    className={`w-6 h-6 rounded-full bg-gradient-to-br ${m.avatarColor} ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[10px] font-bold text-white shadow-xs`}
+                    className={`w-6 h-6 rounded-full ${resolveTintedTone(m.avatarColor).container} ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[10px] font-bold`}
                   >
                     {m.name.slice(0, 1)}
                   </div>
                 ))}
               {activeSession.members.filter((m) => m.enabled).length > 5 && (
-                <div className="w-6 h-6 rounded-full bg-slate-700 ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[9px] font-bold text-white">
+                <div className="w-6 h-6 rounded-full bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[9px] font-bold text-[var(--text-secondary)]">
                   +{activeSession.members.filter((m) => m.enabled).length - 5}
                 </div>
               )}
@@ -1942,11 +1943,11 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             <button
               type="button"
               onClick={() => handleToggleDrawer('right')}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors shrink-0 flex items-center space-x-1"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0 flex items-center space-x-1"
               title={t('groupChat.rosterTitle', '在席成员阵容')}
             >
               <Users className="w-4 h-4" />
-              <span className="text-[10px] font-semibold px-1 py-0.2 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+              <span className="text-[10px] font-semibold px-1 py-0.2 rounded-full ui-badge-accent">
                 {activeSession.members.filter((m) => m.enabled).length}
               </span>
             </button>
@@ -1964,7 +1965,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         >
           {activeSession.messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full min-h-[300px] text-center max-w-md mx-auto space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center shadow-inner">
+              <div className="w-14 h-14 rounded-2xl ui-badge-accent flex items-center justify-center">
                 <Users className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -2083,7 +2084,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
 
             {/* Quick Mention Pills */}
             <div className="flex items-center space-x-1 shrink-0 overflow-x-auto">
-              <span className="text-[10px] text-slate-400 shrink-0 font-medium">@:</span>
+              <span className="text-[10px] text-[var(--text-muted)] shrink-0 font-medium">@:</span>
               {activeSession.members
                 .filter((m) => m.enabled)
                 .map((m) => (
@@ -2091,7 +2092,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => handleQuickMention(m.name)}
-                    className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-indigo-500/10 border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0 cursor-pointer"
+                    className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-[var(--accent-soft-bg)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors shrink-0 cursor-pointer"
                   >
                     @{m.name}
                   </button>
@@ -2112,7 +2113,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     inputRef.current?.blur();
                   }
                 }}
-                className="md:hidden p-2 rounded-full text-slate-500 hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] shrink-0 transition-colors"
+                className="md:hidden p-2 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] shrink-0 transition-colors"
                 title={t('playground.plusTrayLabel', '更多功能')}
               >
                 <Plus
@@ -2135,7 +2136,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   'groupChat.inputPlaceholder',
                   '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
                 )}
-                className="flex-1 md:w-full p-2 md:p-2.5 text-base md:text-xs bg-transparent md:bg-[var(--bg-surface-sub)] border-0 md:border md:border-[var(--border-subtle)] md:rounded-xl text-[var(--text-primary)] placeholder-slate-400 focus:outline-none md:focus:ring-1 md:focus:ring-indigo-500 resize-none leading-relaxed"
+                className="flex-1 md:w-full p-2 md:p-2.5 text-base md:text-xs bg-transparent md:bg-[var(--bg-surface-sub)] border-0 md:border md:border-[var(--border-subtle)] md:rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none md:focus:ring-1 md:focus:ring-indigo-500 resize-none leading-relaxed"
               />
 
               {/* Mobile Circular Send / Stop */}
@@ -2159,7 +2160,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     }}
                     onClick={handleSendMessage}
                     disabled={!inputPrompt.trim()}
-                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white disabled:text-slate-400 shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
                     title={t('common.send', '发送')}
                   >
                     <Send className="w-3.5 h-3.5 ml-0.5" />
@@ -2175,7 +2176,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     onClick={handleStopDiscussion}
                     className="h-9 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm transition-colors cursor-pointer"
                   >
-                    <Square className="w-3.5 h-3.5 fill-white" />
+                    <Square className="w-3.5 h-3.5 fill-current" />
                     <span>{t('groupChat.stopDiscussion', '停止讨论')}</span>
                   </button>
                 ) : (
@@ -2198,7 +2199,9 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             open={isPlusTrayOpen}
             topSlot={
               <div className="flex items-center gap-1.5 overflow-x-auto py-1 px-1 scrollbar-thin">
-                <span className="text-[10px] text-slate-400 shrink-0 font-medium">@:</span>
+                <span className="text-[10px] text-[var(--text-muted)] shrink-0 font-medium">
+                  @:
+                </span>
                 {activeSession.members
                   .filter((m) => m.enabled)
                   .map((m) => (
@@ -2209,7 +2212,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         handleQuickMention(m.name);
                         setIsPlusTrayOpen(false);
                       }}
-                      className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-indigo-500/10 border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0 cursor-pointer"
+                      className="px-2 py-0.5 rounded-full bg-[var(--bg-surface-sub)] hover:bg-[var(--accent-soft-bg)] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors shrink-0 cursor-pointer"
                     >
                       @{m.name}
                     </button>
@@ -2241,7 +2244,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsRightDrawerOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -2267,7 +2270,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     'groupChat.sessionTopicPlaceholder',
                     '输入本次圆桌讨论的共享议题、约束条件或背景材料...'
                   )}
-                  className="w-full p-2.5 text-base md:text-xs bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
+                  className="w-full p-2.5 text-base md:text-xs bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none"
                 />
               </div>
 
@@ -2277,7 +2280,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   <label className="text-[11px] font-semibold text-[var(--text-primary)]">
                     {t('groupChat.maxAutoRounds', '单次最大自动讨论轮数')}
                   </label>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-medium shrink-0">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-md ui-badge-accent font-medium shrink-0">
                     {activeOrchestrationMode === 'audit_synthesis'
                       ? t('groupChat.modeAuditSynthesis', '分工收口')
                       : t('groupChat.modePhasedDebate', '阶段交锋')}
@@ -2304,7 +2307,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenAddMember}
-                    className="flex items-center space-x-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300"
+                    className="flex items-center space-x-1 text-[11px] font-medium text-[var(--accent-text)] hover:opacity-80"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t('groupChat.addMember', '新增成员')}</span>
@@ -2328,7 +2331,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center space-x-2.5 min-w-0">
                             <div
-                              className={`w-8 h-8 rounded-xl bg-gradient-to-br ${m.avatarColor} flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm`}
+                              className={`w-8 h-8 rounded-xl ${resolveTintedTone(m.avatarColor).container} flex items-center justify-center text-xs font-bold shrink-0`}
                             >
                               {m.name.slice(0, 1)}
                             </div>
@@ -2338,15 +2341,15 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                                   {m.name}
                                 </span>
                                 {m.id === activeSynthesizer?.id && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium shrink-0">
+                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium shrink-0">
                                     {t('groupChat.synthesizerRoleBadge', '收口')}
                                   </span>
                                 )}
                                 {m.thinkingEnabled && (
-                                  <Sparkles className="w-3 h-3 text-amber-400 shrink-0" />
+                                  <Sparkles className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
                                 )}
                                 {m.searchEnabled && (
-                                  <Globe className="w-3 h-3 text-blue-400 shrink-0" />
+                                  <Globe className="w-3 h-3 text-sky-700 dark:text-sky-400 shrink-0" />
                                 )}
                               </div>
                               <div className="text-[10px] text-[var(--text-muted)] truncate">
@@ -2360,9 +2363,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                             type="button"
                             onClick={() => handleToggleMember(m.id)}
                             className={`text-[10px] font-medium px-2 py-0.5 rounded-full border transition-colors shrink-0 ${
-                              m.enabled
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                              m.enabled ? 'ui-badge-success' : 'ui-badge-neutral'
                             }`}
                           >
                             {m.enabled
@@ -2377,7 +2378,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                             type="button"
                             disabled={!m.enabled || isStreaming}
                             onClick={() => handleSingleSpeak(m.id)}
-                            className="text-indigo-400 hover:text-indigo-300 disabled:opacity-40 font-medium"
+                            className="text-[var(--accent-text)] hover:opacity-80 disabled:opacity-40 font-medium"
                           >
                             {t('groupChat.speakSingle', '让 TA 单独发言')}
                           </button>
@@ -2387,7 +2388,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                               type="button"
                               disabled={isFirst}
                               onClick={() => handleMoveMember(m.id, 'up')}
-                              className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] disabled:opacity-20"
+                              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-20"
                             >
                               <ArrowUp className="w-3 h-3" />
                             </button>
@@ -2395,14 +2396,14 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                               type="button"
                               disabled={isLast}
                               onClick={() => handleMoveMember(m.id, 'down')}
-                              className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] disabled:opacity-20"
+                              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-20"
                             >
                               <ArrowDown className="w-3 h-3" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleOpenEditMember(m)}
-                              className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)]"
+                              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>
@@ -2440,7 +2441,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   setEditingMember(null);
                   setIsAddMemberOpen(false);
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-[var(--text-primary)]"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2484,18 +2485,23 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   {t('groupChat.avatarColor', '头像渐变配色')}
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {AVATAR_GRADIENT_OPTIONS.map((grad) => (
-                    <button
-                      key={grad}
-                      type="button"
-                      onClick={() => setMemberFormData({ ...memberFormData, avatarColor: grad })}
-                      className={`w-7 h-7 rounded-full bg-gradient-to-br ${grad} transition-transform ${
-                        memberFormData.avatarColor === grad
-                          ? 'ring-2 ring-indigo-500 scale-110 shadow-sm'
-                          : 'opacity-80 hover:opacity-100'
-                      }`}
-                    />
-                  ))}
+                  {AVATAR_GRADIENT_OPTIONS.map((grad) => {
+                    const tone = resolveTintedTone(grad);
+                    return (
+                      <button
+                        key={grad}
+                        type="button"
+                        onClick={() => setMemberFormData({ ...memberFormData, avatarColor: grad })}
+                        className={`w-7 h-7 rounded-full ${tone.swatch} flex items-center justify-center transition-transform cursor-pointer ${
+                          memberFormData.avatarColor === grad
+                            ? 'ring-2 ring-indigo-500 scale-110 shadow-sm'
+                            : 'opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${tone.dot}`} />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -2566,7 +2572,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   <label className="font-medium text-[var(--text-primary)]">
                     {t('groupChat.temperature', '采样温度')}
                   </label>
-                  <span className="font-mono text-slate-400">
+                  <span className="font-mono text-[var(--text-muted)]">
                     {memberFormData.temperature ?? 0.8}
                   </span>
                 </div>

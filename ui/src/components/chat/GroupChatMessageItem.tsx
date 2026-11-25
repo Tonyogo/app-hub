@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Copy, Trash2, RotateCcw, Globe } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
+import { resolveTintedTone } from '../../theme/toneHelpers';
 import type { GroupChatMessage } from '../../utils/agentGroupChatHelper';
 import { hasActiveTextSelection } from '../../utils/chatScrollHelper';
 import ThinkingBlock from './ThinkingBlock';
@@ -48,8 +49,8 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
     return (
       <div className="chat-bubble-enter flex justify-end group/userMsg py-1">
         <div className="max-w-[85%] sm:max-w-[70%] space-y-1">
-          <div className="flex items-center justify-end space-x-2 text-[10px] text-slate-400 pr-1 select-none">
-            <span className="font-semibold text-indigo-400">{msg.senderName}</span>
+          <div className="flex items-center justify-end space-x-2 text-[10px] text-[var(--text-muted)] pr-1 select-none">
+            <span className="font-semibold text-[var(--accent-text)]">{msg.senderName}</span>
             <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
           </div>
 
@@ -71,11 +72,11 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
             <button
               type="button"
               onClick={() => onCopy(msg.id, msg.content)}
-              className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] transition-colors"
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
               title={t('common.copy', 'Copy')}
             >
               {isCopied ? (
-                <Check className="w-3 h-3 text-emerald-400" />
+                <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3 h-3" />
               )}
@@ -83,7 +84,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
             <button
               type="button"
               onClick={() => onDelete(msg.id)}
-              className="p-1 rounded text-slate-400 hover:text-rose-400 transition-colors"
+              className="p-1 rounded text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 transition-colors"
               title={t('common.delete', 'Delete')}
             >
               <Trash2 className="w-3 h-3" />
@@ -98,9 +99,9 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
   return (
     <div className="chat-bubble-enter flex space-x-2.5 sm:space-x-3 group/agentMsg max-w-full min-w-0 py-1">
       <div
-        className={`w-8 h-8 rounded-xl bg-gradient-to-br ${
-          msg.avatarColor || 'from-indigo-500 to-purple-600'
-        } flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-sm mt-1 select-none`}
+        className={`w-8 h-8 rounded-xl ${
+          resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').container
+        } flex items-center justify-center text-xs font-bold shrink-0 mt-1 select-none`}
       >
         {msg.senderName.slice(0, 1)}
       </div>
@@ -115,34 +116,32 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
             </span>
           )}
           {msg.model && (
-            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded ui-badge-accent">
               {msg.model}
             </span>
           )}
           {msg.isSummary ? (
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium">
               {t('groupChat.summaryBadge', '📝 总结')}
             </span>
           ) : msg.phase === 'synthesis' ? (
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium">
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium">
               {t('groupChat.synthesisBadge', '📝 终审收口')}
             </span>
           ) : null}
           {msg.passed && (
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-500/10 text-slate-400 border border-slate-500/20 font-medium">
+            <span className="text-[9px] px-1.5 py-0.2 rounded ui-badge-neutral font-medium">
               {t('groupChat.passedBadge', '⏭️ 无补充')}
             </span>
           )}
           {(msg.searchEnabled || msg.groundingMetadata) && (
-            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 font-medium">
+            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded ui-badge-info font-medium">
               <Globe className="w-2.5 h-2.5" />
               <span>{t('groupChat.webSearchBadge', '联网搜索')}</span>
             </span>
           )}
           {msg.latencyMs !== undefined && (
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
-              {msg.latencyMs}ms
-            </span>
+            <span className="text-[10px] text-[var(--text-muted)]">{msg.latencyMs}ms</span>
           )}
         </div>
 
@@ -177,7 +176,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
           {(msg.nextAgentMention || msg.reachedConsensus) && (
             <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 text-xs">
               {msg.nextAgentMention && (
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[11px] font-medium">
+                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full ui-badge-accent text-[11px] font-medium">
                   <span>
                     {t('groupChat.nextBadge', '🎯 点名邀请 @{name} 发言', {
                       name: msg.nextAgentMention,
@@ -186,7 +185,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
                 </span>
               )}
               {msg.reachedConsensus && (
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-medium">
+                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full ui-badge-success text-[11px] font-medium">
                   <span>{t('groupChat.consensusBadge', '✅ 达成共识')}</span>
                 </span>
               )}
@@ -196,7 +195,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
 
         {/* Action Bar */}
         <div
-          className={`flex items-center space-x-2 text-[10px] text-slate-400 transition-opacity pl-1 select-none ${
+          className={`flex items-center space-x-2 text-[10px] text-[var(--text-muted)] transition-opacity pl-1 select-none ${
             isActionsExpanded
               ? 'opacity-100'
               : 'opacity-70 sm:opacity-0 sm:group-hover/agentMsg:opacity-100'
@@ -217,7 +216,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
             title={t('common.copy', 'Copy')}
           >
             {isCopied ? (
-              <Check className="w-3 h-3 text-emerald-400" />
+              <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
             ) : (
               <Copy className="w-3 h-3" />
             )}
@@ -226,7 +225,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
             <button
               type="button"
               onClick={() => onRetryAgent(msg.agentId!)}
-              className="p-1 rounded hover:text-indigo-400 transition-colors"
+              className="p-1 rounded hover:text-[var(--accent-text)] transition-colors"
               title={t('groupChat.retryTurn', '重新发言')}
             >
               <RotateCcw className="w-3 h-3" />
@@ -235,7 +234,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
           <button
             type="button"
             onClick={() => onDelete(msg.id)}
-            className="p-1 rounded hover:text-rose-400 transition-colors"
+            className="p-1 rounded hover:text-rose-700 dark:hover:text-rose-400 transition-colors"
             title={t('common.delete', 'Delete')}
           >
             <Trash2 className="w-3 h-3" />

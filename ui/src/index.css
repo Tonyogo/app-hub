@@ -17,12 +17,12 @@
     --text-primary: #09090b;
     --text-secondary: #52525b;
     --text-muted: #63636e;
-    --accent-primary: #4f46e5;
-    --accent-fill: #4f46e5;
-    --accent-hover: #4338ca;
-    --accent-text: #4338ca;
-    --accent-soft-bg: rgba(79, 70, 229, 0.09);
-    --accent-soft-border: rgba(79, 70, 229, 0.24);
+    --accent-primary: #2563eb;
+    --accent-fill: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-text: #1d4ed8;
+    --accent-soft-bg: rgba(37, 99, 235, 0.09);
+    --accent-soft-border: rgba(37, 99, 235, 0.24);
     --status-success-text: #047857;
     --status-success-bg: rgba(5, 150, 105, 0.09);
     --status-success-border: rgba(5, 150, 105, 0.24);
@@ -65,12 +65,12 @@
     --text-primary: #fafafa;
     --text-secondary: #a1a1aa;
     --text-muted: #8b8b97;
-    --accent-primary: #5b5ef0;
-    --accent-fill: #5b5ef0;
-    --accent-hover: #6366f1;
-    --accent-text: #818cf8;
-    --accent-soft-bg: rgba(99, 102, 241, 0.14);
-    --accent-soft-border: rgba(129, 140, 248, 0.28);
+    --accent-primary: #2f6feb;
+    --accent-fill: #2f6feb;
+    --accent-hover: #3b82f6;
+    --accent-text: #60a5fa;
+    --accent-soft-bg: rgba(59, 130, 246, 0.14);
+    --accent-soft-border: rgba(96, 165, 250, 0.28);
     --status-success-text: #34d399;
     --status-success-bg: rgba(16, 185, 129, 0.14);
     --status-success-border: rgba(52, 211, 153, 0.28);
@@ -287,7 +287,7 @@
   /* 统一输入框与下拉框 */
   .ui-input {
     box-shadow: var(--shadow-input);
-    @apply rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-[var(--border-hover)] focus:border-indigo-500 px-3 py-2 text-base md:text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-mono transition-colors;
+    @apply rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-[var(--border-hover)] focus:border-blue-500 px-3 py-2 text-base md:text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono transition-colors;
   }
 }
 

@@ -659,12 +659,12 @@ export default function App() {
   // Loading Screen
   if (loading && isAuthenticated === null) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] font-mono text-xs selection:bg-indigo-500 selection:text-white">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] font-mono text-xs selection:bg-blue-600 selection:text-white">
         <div className="flex items-center justify-center mb-4">
           <img src="/favicon.svg" alt="App Hub Logo" className="w-10 h-10 select-none" />
         </div>
         <div className="flex items-center space-x-2 text-[var(--text-secondary)]">
-          <div className="w-3.5 h-3.5 border-2 border-[var(--border-subtle)] border-t-indigo-500 rounded-full animate-spin" />
+          <div className="w-3.5 h-3.5 border-2 border-[var(--border-subtle)] border-t-[var(--accent-fill)] rounded-full animate-spin" />
           <span>{lang === 'zh' ? '正在验证安全凭据...' : 'Verifying Security Credentials...'}</span>
         </div>
       </div>
@@ -674,7 +674,7 @@ export default function App() {
   // Modern Linear-style Authentication Screen
   if (!isAuthenticated) {
     return (
-      <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-indigo-500 selection:text-white bg-[radial-gradient(rgba(128,128,128,0.14)_1px,transparent_1px)] [background-size:20px_20px]">
+      <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white bg-[radial-gradient(rgba(128,128,128,0.14)_1px,transparent_1px)] [background-size:20px_20px]">
         <div className="relative w-full max-w-[380px] ui-card p-7 space-y-6">
           {/* Header & Brand Logo */}
           <div className="text-center space-y-2.5">
@@ -820,7 +820,7 @@ export default function App() {
     !isConfigModalOpen;
 
   return (
-    <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-indigo-500 selection:text-white antialiased app-shell-viewport overflow-hidden">
+    <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
       <header
         className={`h-12 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-4 ${

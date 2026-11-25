@@ -23,7 +23,7 @@ const MARKDOWN_COMPONENTS: Components = {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-indigo-600 dark:text-indigo-400 hover:underline underline-offset-2 break-all"
+      className="text-[var(--accent-text)] hover:underline underline-offset-2 break-all"
     >
       {children}
     </a>
@@ -42,7 +42,7 @@ const MARKDOWN_COMPONENTS: Components = {
     <li className="leading-normal break-words [overflow-wrap:anywhere]">{children}</li>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-indigo-500/50 pl-3 my-2 text-[var(--text-secondary)] italic bg-indigo-500/5 dark:bg-indigo-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
+    <blockquote className="border-l-2 border-blue-500/50 pl-3 my-2 text-[var(--text-secondary)] italic bg-blue-500/5 dark:bg-blue-950/20 py-1 rounded-r break-words [overflow-wrap:anywhere]">
       {children}
     </blockquote>
   ),
@@ -71,7 +71,7 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     return (
       <code
-        className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] text-indigo-600 dark:text-indigo-300 font-mono text-[11px] border border-[var(--border-subtle)] break-all"
+        className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] text-blue-700 dark:text-blue-300 font-mono text-[11px] border border-[var(--border-subtle)] break-all"
         {...props}
       >
         {children}
@@ -137,9 +137,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   return (
     <div className="my-2.5 rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--code-bg)] font-mono text-xs shadow-sm dark:shadow-md w-full min-w-0">
       <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
-        <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-          {language || 'code'}
-        </span>
+        <span className="font-semibold text-[var(--accent-text)]">{language || 'code'}</span>
         <button
           onClick={handleCopy}
           className="flex items-center space-x-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors p-0.5 rounded"

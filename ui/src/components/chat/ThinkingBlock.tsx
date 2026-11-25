@@ -98,7 +98,7 @@ export default function ThinkingBlock({
 
       {/* Collapsible Body */}
       {expanded && (
-        <div className="p-3.5 bg-[var(--code-bg)] border-t border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11px] font-mono leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-96 overflow-y-auto selection:bg-indigo-500/20 min-w-0">
+        <div className="p-3.5 bg-[var(--code-bg)] border-t border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11px] font-mono leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-96 overflow-y-auto selection:bg-blue-500/20 min-w-0">
           {thinking}
         </div>
       )}

@@ -814,13 +814,13 @@ export default function LogsView({
                     onClick={() => loadDetail(log, true)}
                     className={`p-2.5 rounded-xl cursor-pointer transition-all border relative overflow-hidden group ${
                       isSelected
-                        ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--text-primary)] shadow-xs ring-1 ring-indigo-500/20'
+                        ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--text-primary)] shadow-xs ring-1 ring-[var(--accent-soft-border)]'
                         : 'ui-card-sub hover:bg-[var(--bg-surface-hover)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {/* Purple active indicator bar on selected item */}
+                    {/* Accent active indicator bar on selected item */}
                     {isSelected && (
-                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 shadow-sm" />
+                      <div className="absolute left-0 top-0 bottom-0 w-1 bg-[var(--accent-fill)] shadow-sm" />
                     )}
 
                     {/* Row 1 (Primary Identity) */}

@@ -79,9 +79,9 @@ const NOTIFICATION_ICONS: Record<
   },
   info: {
     icon: Info,
-    iconClass: 'text-indigo-700 dark:text-indigo-400',
-    bgTintClass: 'bg-indigo-500/10',
-    borderClass: 'border-indigo-500/30',
+    iconClass: 'text-blue-700 dark:text-blue-400',
+    bgTintClass: 'bg-blue-500/10',
+    borderClass: 'border-blue-500/30',
   },
 };
 

@@ -22,7 +22,7 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
     base: 'vs-dark',
     inherit: true,
     rules: [
-      { token: 'string.key.json', foreground: 'a5b4fc', fontStyle: 'bold' }, // Indigo 300
+      { token: 'string.key.json', foreground: '93c5fd', fontStyle: 'bold' }, // Blue 300
       { token: 'string.value.json', foreground: '34d399' }, // Emerald 400
       { token: 'number', foreground: '38bdf8' }, // Sky 400
       { token: 'keyword.json', foreground: 'fbbf24' }, // Amber 400
@@ -41,7 +41,7 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
     base: 'vs',
     inherit: true,
     rules: [
-      { token: 'string.key.json', foreground: '4338ca', fontStyle: 'bold' }, // Indigo 700
+      { token: 'string.key.json', foreground: '1d4ed8', fontStyle: 'bold' }, // Blue 700
       { token: 'string.value.json', foreground: '047857' }, // Emerald 700
       { token: 'number', foreground: '0369a1' }, // Sky 700
       { token: 'keyword.json', foreground: 'b45309' }, // Amber 700

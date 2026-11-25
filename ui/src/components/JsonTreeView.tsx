@@ -57,7 +57,7 @@ export function JsonNode({
       <div className="font-mono text-[11px] leading-relaxed flex items-center justify-between hover:bg-[var(--bg-surface-hover)] px-1.5 py-0.5 rounded transition-colors">
         <div className="flex items-start space-x-1.5 min-w-0 pr-2">
           {name && (
-            <span className="text-indigo-700 dark:text-indigo-300 font-semibold shrink-0 select-none">
+            <span className="text-blue-700 dark:text-blue-300 font-semibold shrink-0 select-none">
               "{name}":
             </span>
           )}
@@ -89,7 +89,7 @@ export function JsonNode({
             )}
           </span>
           {name && (
-            <span className="text-indigo-700 dark:text-indigo-300 font-semibold shrink-0">
+            <span className="text-blue-700 dark:text-blue-300 font-semibold shrink-0">
               "{name}":
             </span>
           )}
@@ -106,7 +106,7 @@ export function JsonNode({
       </div>
 
       {isExpanded && (
-        <div className="pl-3.5 border-l border-indigo-500/20 ml-2 my-0.5 space-y-0.5">
+        <div className="pl-3.5 border-l border-blue-500/20 ml-2 my-0.5 space-y-0.5">
           {keys.map((key, index) => {
             const childPath = path ? (isArray ? `${path}[${key}]` : `${path}.${key}`) : key;
             return (

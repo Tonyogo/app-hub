@@ -241,7 +241,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('dashboard.filterModelsPlaceholder', '搜索模型...')}
-              className="w-full bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] focus:border-indigo-500/50 rounded-lg pl-8 pr-6 py-1 text-[11px] font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none transition-all"
+              className="w-full bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] focus:border-blue-500/50 rounded-lg pl-8 pr-6 py-1 text-[11px] font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none transition-all"
             />
             {searchQuery && (
               <button

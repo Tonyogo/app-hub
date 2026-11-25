@@ -17,7 +17,7 @@ export interface EffortSelectorProps {
 function SignalBars({ level, className }: { level: EffortLevel; className?: string }) {
   const litCount = level === 'low' ? 1 : level === 'medium' ? 2 : 3;
   const barColor =
-    level === 'low' ? 'bg-emerald-500' : level === 'medium' ? 'bg-indigo-500' : 'bg-amber-500';
+    level === 'low' ? 'bg-emerald-500' : level === 'medium' ? 'bg-blue-500' : 'bg-amber-500';
   const dimColor = 'bg-zinc-300 dark:bg-zinc-700/60';
 
   return (
@@ -75,8 +75,8 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
     },
     medium: {
       badge:
-        'bg-indigo-500/10 hover:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30',
-      ring: 'focus:ring-indigo-500/30',
+        'bg-blue-500/10 hover:bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30',
+      ring: 'focus:ring-blue-500/30',
     },
     high: {
       badge:
@@ -152,7 +152,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                       <span
                         className={`text-xs ${
                           isActive
-                            ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                            ? 'text-[var(--accent-text)] font-semibold'
                             : 'text-[var(--text-primary)] font-semibold'
                         }`}
                       >
@@ -161,7 +161,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                       <span
                         className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded border transition-colors shrink-0 ${
                           isActive
-                            ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 font-semibold'
+                            ? 'ui-badge-accent font-semibold'
                             : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                         }`}
                       >

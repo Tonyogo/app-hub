@@ -196,7 +196,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             <div className="flex items-center space-x-2 min-w-0">
               <div
                 className={`w-6 h-6 rounded-lg ${
-                  resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').container
+                  resolveTintedTone(msg.avatarColor || 'from-blue-500 to-cyan-600').container
                 } flex items-center justify-center text-[10px] font-bold shrink-0`}
               >
                 {msg.senderName.slice(0, 1)}
@@ -257,7 +257,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             ) : msg.content ? (
               <MarkdownContent content={msg.content} isStreaming={isMsgStreaming} />
             ) : isMsgStreaming && !msg.thinking ? (
-              <div className="chat-typing-dots text-indigo-500 py-2">
+              <div className="chat-typing-dots text-[var(--accent-text)] py-2">
                 <span />
                 <span />
                 <span />
@@ -323,7 +323,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           className={`rounded-2xl border shadow-xs overflow-hidden transition-colors ${
             failedCount > 0 && !anyMemberStreaming
               ? 'border-amber-500/35 bg-amber-500/[0.03]'
-              : 'border-indigo-500/25 bg-indigo-500/[0.03] dark:bg-indigo-500/[0.04]'
+              : 'border-[var(--accent-soft-border)] bg-blue-500/[0.03] dark:bg-blue-500/[0.04]'
           }`}
         >
           {/* Card Header */}
@@ -344,7 +344,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center space-x-2 min-w-0">
                 {anyMemberStreaming ? (
-                  <Sparkles className="w-4 h-4 text-indigo-500 animate-pulse shrink-0" />
+                  <Sparkles className="w-4 h-4 text-[var(--accent-text)] animate-pulse shrink-0" />
                 ) : failedCount > 0 ? (
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
                 ) : (
@@ -395,7 +395,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                       onClick={() => setLayoutPreference('grid')}
                       className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
                         effectiveLayout === 'grid'
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-[var(--accent-fill)] text-white'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -407,7 +407,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                       onClick={() => setLayoutPreference('tabs')}
                       className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
                         effectiveLayout === 'tabs'
-                          ? 'bg-indigo-600 text-white'
+                          ? 'bg-[var(--accent-fill)] text-white'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -461,12 +461,14 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                       setExpanded(true);
                     }}
                     className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full border text-[10px] font-medium shrink-0 transition-all cursor-pointer ${pillClass} ${
-                      isSelected ? 'ring-1 ring-indigo-500' : 'hover:border-indigo-500/40'
+                      isSelected
+                        ? 'ring-1 ring-[var(--accent-fill)]'
+                        : 'hover:border-[var(--accent-soft-border)]'
                     }`}
                   >
                     <span
                       className={`w-2 h-2 rounded-full ${
-                        resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').dot
+                        resolveTintedTone(msg.avatarColor || 'from-blue-500 to-cyan-600').dot
                       } shrink-0`}
                     />
                     <span className="truncate max-w-[96px]">{msg.senderName}</span>
@@ -507,8 +509,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                         >
                           <span
                             className={`w-2 h-2 rounded-full ${
-                              resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600')
-                                .dot
+                              resolveTintedTone(msg.avatarColor || 'from-blue-500 to-cyan-600').dot
                             } shrink-0`}
                           />
                           <span>{msg.senderName}</span>

@@ -121,7 +121,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               : visualState === 'disabled'
                 ? 'bg-zinc-400'
                 : visualState === 'probing'
-                  ? 'bg-indigo-500'
+                  ? 'bg-blue-500'
                   : visualState === 'no_health_endpoint'
                     ? 'bg-amber-500'
                     : 'bg-emerald-500';
@@ -296,7 +296,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                     >
                       <div
                         className={`w-7 h-4 rounded-full transition-colors relative ${
-                          node.enabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                          node.enabled ? 'bg-[var(--accent-fill)]' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
                       >
                         <div

@@ -594,7 +594,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
               }}
               onKeyDown={handleKeyDownTextarea}
               placeholder={t('quickTranslate.sourcePlaceholder')}
-              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 text-[var(--text-primary)] resize-none transition-colors"
+              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/30 text-[var(--text-primary)] resize-none transition-colors"
             />
 
             {clipboardErrorHint && !sourceText && (
@@ -681,7 +681,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   setAutoCopy(val);
                   persistPrefs({ autoCopy: val });
                 }}
-                className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500/30 border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800"
+                className="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500/30 border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800"
               />
               <span>{t('quickTranslate.autoCopyToggle')}</span>
             </label>

@@ -47,7 +47,7 @@ export default function ToolCallCard({
     <div
       className={`my-2 rounded-xl border overflow-hidden font-mono text-xs transition-all shadow-xs w-full min-w-0 ${
         isCall
-          ? 'border-indigo-200/80 dark:border-indigo-500/25 bg-indigo-50/40 dark:bg-indigo-950/15'
+          ? 'border-blue-200/80 dark:border-blue-500/25 bg-blue-50/40 dark:bg-blue-950/15'
           : isError
             ? 'border-rose-200/80 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/15'
             : 'border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/15'
@@ -57,7 +57,7 @@ export default function ToolCallCard({
         onClick={() => setExpanded(!expanded)}
         className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors select-none ${
           isCall
-            ? 'bg-indigo-100/50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/80 dark:hover:bg-indigo-500/15'
+            ? 'bg-blue-100/50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-500/15'
             : isError
               ? 'bg-rose-100/50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 dark:hover:bg-rose-500/15'
               : 'bg-emerald-100/50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-500/15'
@@ -70,7 +70,7 @@ export default function ToolCallCard({
             <ChevronRight className="w-3.5 h-3.5 shrink-0" />
           )}
           {isCall ? (
-            <Wrench className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <Wrench className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
           ) : isError ? (
             <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
           ) : (
@@ -100,7 +100,7 @@ export default function ToolCallCard({
 
       {expanded && (
         <div className="p-3 bg-[var(--code-bg)] border-t border-[var(--border-subtle)] max-h-80 overflow-y-auto overflow-x-auto overscroll-x-contain">
-          <pre className="text-[11px] leading-relaxed text-[var(--code-text)] font-mono whitespace-pre m-0 selection:bg-indigo-500/30">
+          <pre className="text-[11px] leading-relaxed text-[var(--code-text)] font-mono whitespace-pre m-0 selection:bg-blue-500/30">
             <code>{formattedContent}</code>
           </pre>
         </div>

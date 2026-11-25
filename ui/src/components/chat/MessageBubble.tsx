@@ -72,7 +72,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
         <div
           className={`w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs ${
             isRightAligned
-              ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+              ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--accent-text)]'
               : 'bg-purple-500/15 border-purple-500/30 text-purple-600 dark:text-purple-400'
           }`}
         >
@@ -85,7 +85,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           )}
         </div>
         <span
-          className={`font-semibold tracking-wide ${isRightAligned ? 'text-indigo-700 dark:text-indigo-300' : 'text-purple-700 dark:text-purple-300'}`}
+          className={`font-semibold tracking-wide ${isRightAligned ? 'text-[var(--accent-text)]' : 'text-purple-700 dark:text-purple-300'}`}
         >
           {isSystem
             ? t('logs.system', 'System')
@@ -111,7 +111,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
       <div
         className={`rounded-2xl p-4 sm:p-5 border transition-all min-w-0 ${
           isRightAligned
-            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-indigo-50/90 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-500/25 rounded-tr-xs text-[var(--text-primary)] shadow-xs backdrop-blur-xs selection:bg-indigo-500 selection:text-white'
+            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-blue-50/90 dark:bg-blue-950/35 border-blue-200/80 dark:border-blue-500/25 rounded-tr-xs text-[var(--text-primary)] shadow-xs backdrop-blur-xs selection:bg-blue-600 selection:text-white'
             : 'w-full bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-xs text-[var(--text-primary)] shadow-xs'
         }`}
       >
@@ -159,7 +159,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
                     className="my-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--code-bg)] p-2 inline-block"
                   >
                     <div className="flex items-center space-x-1.5 text-[10px] text-[var(--text-secondary)] font-mono mb-1.5">
-                      <ImageIcon className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+                      <ImageIcon className="w-3 h-3 text-[var(--accent-text)]" />
                       <span>Image ({block.mediaType || 'image'})</span>
                     </div>
                     {block.url ? (

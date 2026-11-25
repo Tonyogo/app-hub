@@ -49,13 +49,13 @@ describe('Task 2 — Tinted iconography tone resolver (toneHelpers)', () => {
     }
   });
 
-  it('handles undefined, empty, whitespace, and unknown strings with safe indigo fallback', () => {
+  it('handles undefined, empty, whitespace, and unknown strings with safe blue fallback', () => {
     for (const input of [undefined, '', '   ', 'from-unknown-500 to-gray-700']) {
-      expect(normalizeTintedToneKey(input)).toBe('indigo');
+      expect(normalizeTintedToneKey(input)).toBe('blue');
       const tone = resolveTintedTone(input);
-      expect(tone.key).toBe('indigo');
-      expect(tone.container).toContain('text-indigo-700');
-      expect(tone.container).toContain('dark:text-indigo-300');
+      expect(tone.key).toBe('blue');
+      expect(tone.container).toContain('text-blue-700');
+      expect(tone.container).toContain('dark:text-blue-300');
     }
   });
 });
@@ -63,8 +63,8 @@ describe('Task 2 — Tinted iconography tone resolver (toneHelpers)', () => {
 describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers)', () => {
   it('provides distinct WCAG-compliant Light and Dark categorical palettes', () => {
     expect(DASHBOARD_MODEL_PALETTES.light).toEqual([
-      '#4F46E5',
-      '#0284C7',
+      '#2563EB',
+      '#0891B2',
       '#059669',
       '#D97706',
       '#7C3AED',
@@ -72,8 +72,8 @@ describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers
       '#E11D48',
     ]);
     expect(DASHBOARD_MODEL_PALETTES.dark).toEqual([
-      '#818CF8',
-      '#38BDF8',
+      '#60A5FA',
+      '#22D3EE',
       '#34D399',
       '#FBBF24',
       '#A78BFA',
@@ -102,19 +102,19 @@ describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers
       y: segs[segs.length - 1].y,
       color: '#6366F1',
     });
-    expect(resolveStackedHoverMarker(segs, 50, null, getY, getColor, models, '#4F46E5')).toEqual({
+    expect(resolveStackedHoverMarker(segs, 50, null, getY, getColor, models, '#2563EB')).toEqual({
       y: segs[segs.length - 1].y,
-      color: '#4F46E5',
+      color: '#2563EB',
     });
-    expect(resolveStackedHoverMarker([], 40, null, getY, getColor, models, '#818CF8')).toEqual({
+    expect(resolveStackedHoverMarker([], 40, null, getY, getColor, models, '#60A5FA')).toEqual({
       y: getY(40),
-      color: '#818CF8',
+      color: '#60A5FA',
     });
   });
 });
 
 describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model family badges', () => {
-  it('defines Obsidian dark (#0d0d10) and aligned light (#f8f8fa) themes in monacoTheme.ts', () => {
+  it('defines Obsidian dark (#0d0d10) and aligned light (#f8f8fa) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
     const defineTheme = vi.fn();
     const mockMonaco: MonacoEditorLike = {
       editor: { defineTheme },
@@ -127,8 +127,18 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
 
     expect(darkCall?.[1]?.colors?.['editor.background']).toBe('#0d0d10');
     expect(darkCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#18181d');
+    expect(darkCall?.[1]?.rules).toContainEqual({
+      token: 'string.key.json',
+      foreground: '93c5fd',
+      fontStyle: 'bold',
+    });
     expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#f8f8fa');
     expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f0f0f4');
+    expect(lightCall?.[1]?.rules).toContainEqual({
+      token: 'string.key.json',
+      foreground: '1d4ed8',
+      fontStyle: 'bold',
+    });
 
     const monacoSrc = readUi('utils/monacoTheme.ts');
     expect(monacoSrc).not.toContain('#020617');
@@ -136,10 +146,11 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
     expect(monacoSrc).not.toContain(': any');
   });
 
-  it('aligns JsonTreeView syntax colors and eliminates Slate classes', () => {
+  it('aligns JsonTreeView syntax colors to Clean Blue and eliminates Slate classes', () => {
     const jsonTree = readUi('components/JsonTreeView.tsx');
     expect(jsonTree).toContain('hover:bg-[var(--bg-surface-hover)]');
-    expect(jsonTree).toContain('text-indigo-700 dark:text-indigo-300');
+    expect(jsonTree).toContain('text-blue-700 dark:text-blue-300');
+    expect(jsonTree).not.toContain('indigo-');
     expect(jsonTree).toContain('text-sky-700 dark:text-sky-400');
     expect(jsonTree).toContain('text-[var(--text-muted)]');
     expect(jsonTree).not.toContain('slate-');
@@ -489,5 +500,48 @@ describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails'
     expect(allTsx.length).toBeGreaterThanOrEqual(30);
     const violations = allTsx.flatMap((relFile) => findColorViolations(relFile));
     expect(violations).toEqual([]);
+  });
+
+  it('enforces Clean Blue accent unification by forbidding Indigo hexes and indigo-* utilities across UI views and default config', () => {
+    const css = readUi('index.css');
+    for (const legacyIndigo of [
+      '#4f46e5',
+      '#4338ca',
+      '#5b5ef0',
+      '#6366f1',
+      '#818cf8',
+      'rgba(79, 70, 229',
+      'rgba(99, 102, 241',
+      'rgba(129, 140, 248',
+      'indigo-500',
+    ]) {
+      expect(css.toLowerCase()).not.toContain(legacyIndigo);
+    }
+
+    const dash = readUi('components/DashboardView.tsx');
+    expect(dash).not.toContain('#4F46E5');
+    expect(dash).not.toContain('#818CF8');
+    expect(dash).not.toContain('rgba(99, 102, 241');
+
+    const defaultCfg = fs.readFileSync(
+      path.resolve(__dirname, '../config/defaultConfig.json'),
+      'utf-8'
+    );
+    expect(defaultCfg).not.toContain('from-indigo-');
+
+    const allTsx = collectAllTsxFiles('.');
+    const indigoUtilityRegex =
+      /(?:text|bg|border|border-[trblxy]|ring|shadow|accent|from|to|via|selection:bg)-indigo-\d+/;
+    const indigoHits: string[] = [];
+    for (const relFile of allTsx) {
+      readUi(relFile)
+        .split('\n')
+        .forEach((line, idx) => {
+          if (indigoUtilityRegex.test(line)) {
+            indigoHits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+          }
+        });
+    }
+    expect(indigoHits).toEqual([]);
   });
 });

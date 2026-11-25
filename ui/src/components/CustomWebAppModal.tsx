@@ -34,7 +34,7 @@ const THEME_COLORS = [
   { label: 'Emerald / Teal', value: 'from-emerald-500 to-teal-600', dot: 'bg-emerald-500' },
   { label: 'Violet / Purple', value: 'from-violet-500 to-purple-600', dot: 'bg-purple-500' },
   { label: 'Rose / Pink', value: 'from-rose-500 to-pink-600', dot: 'bg-rose-500' },
-  { label: 'Indigo / Purple', value: 'from-indigo-500 to-purple-600', dot: 'bg-indigo-500' },
+  { label: 'Teal / Emerald', value: 'from-teal-500 to-emerald-600', dot: 'bg-teal-500' },
 ];
 
 export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
@@ -256,7 +256,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
                     onClick={() => setColor(item.value)}
                     className={`h-9 rounded-xl ${resolveTintedTone(item.value).swatch} flex items-center justify-center transition-all cursor-pointer ${
                       isSelected
-                        ? 'ring-2 ring-offset-2 ring-indigo-500 scale-105 shadow-md'
+                        ? 'ring-2 ring-offset-2 ring-blue-500 scale-105 shadow-md'
                         : 'opacity-75 hover:opacity-100'
                     }`}
                     title={item.label}
@@ -301,7 +301,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
             >
               <div
                 className={`w-9 h-5 rounded-full transition-colors relative ${
-                  useGateway ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                  useGateway ? 'bg-[var(--accent-fill)]' : 'bg-zinc-300 dark:bg-zinc-700'
                 }`}
               >
                 <div

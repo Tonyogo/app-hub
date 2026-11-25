@@ -779,7 +779,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         label: t('playground.rawMode', '原始模式'),
         icon: <Code2 className="w-5 h-5" />,
         active: isRawMode,
-        activeTone: 'indigo',
+        activeTone: 'blue',
         onClick: () => setIsRawMode(!isRawMode),
       },
       {
@@ -1273,9 +1273,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]/60">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
-                  <MessageSquare className="w-4 h-4 text-indigo-500" />
+                  <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>{t('playground.historyTitle', 'Chat History')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)]">
                     {sessions.length}
                   </span>
                 </span>
@@ -1291,7 +1291,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               {/* New Chat Button */}
               <button
                 onClick={handleNewChat}
-                className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-all shadow-xs active:scale-95 cursor-pointer"
+                className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] transition-all shadow-xs active:scale-95 cursor-pointer"
                 title={t('playground.newChat', 'New Chat')}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1411,7 +1411,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       >
         {/* Drag and Drop Upload Overlay */}
         {isDraggingOver && (
-          <div className="absolute inset-0 z-40 bg-indigo-500/10 backdrop-blur-[2px] border-2 border-dashed border-indigo-500 rounded-xl flex flex-col items-center justify-center p-4 pointer-events-none transition-all">
+          <div className="absolute inset-0 z-40 bg-[var(--accent-soft-bg)] backdrop-blur-[2px] border-2 border-dashed border-[var(--accent-fill)] rounded-xl flex flex-col items-center justify-center p-4 pointer-events-none transition-all">
             <div className="p-3 bg-[var(--bg-surface)] rounded-full shadow-lg text-[var(--accent-text)] mb-2 border border-[var(--border-subtle)]">
               <Paperclip className="w-6 h-6 animate-bounce" />
             </div>
@@ -1440,7 +1440,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onClick={() => handleToggleDrawer('history')}
               className={`p-1.5 rounded-lg border transition-colors ${
                 isHistoryOpen
-                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
                   : 'text-[var(--text-secondary)] border-transparent'
               }`}
               title={t('playground.toggleHistory', 'Toggle history sidebar')}
@@ -1486,7 +1486,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onClick={() => handleToggleDrawer('settings')}
               className={`p-1.5 rounded-lg border transition-colors ${
                 isSettingsOpen
-                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
                   : 'text-[var(--text-secondary)] border-transparent'
               }`}
               title={t('playground.runSettings', 'Run Settings')}
@@ -1504,7 +1504,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onClick={() => handleToggleDrawer('history')}
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isHistoryOpen
-                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
               }`}
               title={t('playground.toggleHistory', 'Toggle history sidebar')}
@@ -1590,7 +1590,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       className="w-full flex items-center justify-between px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
                     >
                       <span>{t('playground.rawMode', 'Raw Mode')}</span>
-                      {isRawMode && <Check className="w-3.5 h-3.5 text-indigo-500" />}
+                      {isRawMode && <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                     </button>
 
                     {/* Make a copy */}
@@ -1628,14 +1628,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onClick={() => handleToggleDrawer('settings')}
               className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isSettingsOpen
-                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
+                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
               }`}
               title={t('playground.runSettings', 'Run Settings')}
             >
               <SlidersHorizontal className="w-4 h-4" />
               {(thinkingEnabled || Boolean(apiKey.trim())) && !isSettingsOpen && (
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-[var(--bg-surface)]" />
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--accent-fill)] ring-2 ring-[var(--bg-surface)]" />
               )}
             </button>
           </div>
@@ -1653,7 +1653,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           {turns.length === 0 ? (
             /* Empty State Canvas (ZeroState.vue style) */
             <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3 shadow-inner">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--accent-soft-bg)] text-[var(--accent-text)] flex items-center justify-center mb-3 shadow-inner">
                 <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
@@ -1674,7 +1674,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     value={selectModelValue}
                     onChange={handleModelDropdownChange}
                     options={modelSelectOptions}
-                    icon={<Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
+                    icon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                   />
                 </div>
               </div>
@@ -1703,9 +1703,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       setInputPrompt(s.prompt);
                       textareaRef.current?.focus();
                     }}
-                    className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-indigo-500/30 hover:bg-indigo-500/[0.04] transition-all group cursor-pointer text-left flex flex-col justify-between"
+                    className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] transition-all group cursor-pointer text-left flex flex-col justify-between"
                   >
-                    <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
+                    <span className="text-[11px] font-semibold text-[var(--accent-text)] mb-1">
                       {s.title}
                     </span>
                     <span className="text-xs text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] line-clamp-2 sm:line-clamp-3 leading-relaxed">
@@ -1775,7 +1775,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }
                   }}
-                  className="group/marker relative w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-600 hover:bg-indigo-500 hover:scale-125 transition-all cursor-pointer"
+                  className="group/marker relative w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-600 hover:bg-[var(--accent-fill)] hover:scale-125 transition-all cursor-pointer"
                   title={item.label}
                 >
                   <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
@@ -1796,7 +1796,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={() => scrollToBottom('smooth')}
           />
 
-          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/30 transition-all overflow-hidden flex flex-col">
+          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-[var(--accent-fill)] focus-within:ring-1 focus-within:ring-blue-500/30 transition-all overflow-hidden flex flex-col">
             {/* Attachment Staging Cards (56px h-14) */}
             {stagedAttachments.length > 0 && (
               <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 overflow-x-auto scrollbar-thin">
@@ -1841,7 +1841,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleInlineText(att.id)}
-                        className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 cursor-pointer transition-colors shrink-0"
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-soft-bg)] text-[var(--accent-text)] hover:opacity-85 cursor-pointer transition-opacity shrink-0"
                         title={t('playground.inlineText', 'Inline text')}
                       >
                         {t('playground.inlineText', 'Inline text')}
@@ -1924,7 +1924,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     }}
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
-                    className="w-8 h-8 rounded-full flex items-center justify-center bg-indigo-600 disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
                     title={t('playground.run', 'Run')}
                   >
                     <Send className="w-3.5 h-3.5 ml-0.5" />
@@ -2077,7 +2077,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     type="button"
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
-                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
+                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('playground.run', 'Run')}</span>
@@ -2108,7 +2108,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             {/* RunSettings Header */}
             <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 shrink-0">
               <div className="flex items-center space-x-2">
-                <SlidersHorizontal className="w-4 h-4 text-indigo-500" />
+                <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-xs text-[var(--text-primary)]">
                   {t('playground.runSettings', 'Run Settings')}
                 </span>
@@ -2121,7 +2121,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
                   title={t('playground.getCode', 'Get Code')}
                 >
-                  <Code2 className="w-3.5 h-3.5 text-indigo-500" />
+                  <Code2 className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span className="font-mono text-[11px]">&lt;/&gt;</span>
                 </button>
 
@@ -2163,7 +2163,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   value={selectModelValue}
                   onChange={handleModelDropdownChange}
                   options={modelSelectOptions}
-                  icon={<Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
+                  icon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                 />
                 {isCustomModel && (
                   <input
@@ -2226,7 +2226,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       'Optional system instructions (e.g., You are a senior cloud-native architect, provide concise and accurate code snippets)...'
                     )}
                     rows={3}
-                    className="w-full text-base md:text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-y transition-all leading-relaxed"
+                    className="w-full text-base md:text-xs font-mono rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-blue-500 resize-y transition-all leading-relaxed"
                   />
                 </div>
               </div>
@@ -2256,7 +2256,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   step="0.05"
                   value={temperature}
                   onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  className="w-full accent-indigo-600 cursor-pointer h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg"
+                  className="w-full accent-blue-600 cursor-pointer h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg"
                 />
                 <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
                   <span>0.0 (Precise)</span>
@@ -2368,7 +2368,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                             onClick={() => setTemperature(preset.temperature)}
                             className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                               activeSamplingPreset === preset.value
-                                ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30'
+                                ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
                                 : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
                             }`}
                           >
@@ -2384,7 +2384,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         <label className="text-[11px] font-medium text-[var(--text-secondary)]">
                           {t('playground.maxTokens', 'Max Output Tokens')}
                         </label>
-                        <span className="text-xs font-mono text-indigo-600 dark:text-indigo-400">
+                        <span className="text-xs font-mono text-[var(--accent-text)]">
                           {maxTokens}
                         </span>
                       </div>
@@ -2408,7 +2408,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         type="button"
                         onClick={() => setStream(!stream)}
                         className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                          stream ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                          stream ? 'bg-[var(--accent-fill)]' : 'bg-zinc-300 dark:bg-zinc-700'
                         }`}
                       >
                         <div
@@ -2469,7 +2469,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             {/* Modal Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70">
               <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-indigo-500" />
+                <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-sm text-[var(--text-primary)]">
                   {t('playground.codeDialogTitle', 'Get Code')}
                 </span>
@@ -2492,7 +2492,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   onClick={() => setCodeLanguage(lang)}
                   className={`pb-2 px-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
                     codeLanguage === lang
-                      ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                      ? 'border-[var(--accent-fill)] text-[var(--accent-text)]'
                       : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -2507,7 +2507,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             {/* Code Preview */}
             <div className="flex-1 p-4 overflow-y-auto min-h-0 bg-[var(--bg-canvas)]">
-              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] selection:bg-indigo-500/30">
+              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] selection:bg-blue-500/30">
                 {
                   generatePlaygroundCodeSnippet(
                     codeLanguage,
@@ -2550,7 +2550,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyGeneratedCode}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer shadow-xs active:scale-95 transition-all"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] cursor-pointer shadow-xs active:scale-95 transition-all"
                 >
                   {copiedCode ? (
                     <>

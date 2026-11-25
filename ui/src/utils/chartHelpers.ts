@@ -143,8 +143,8 @@ export const DASHBOARD_MODEL_PALETTE: readonly string[] = [
 ];
 
 export const DASHBOARD_MODEL_PALETTES: Readonly<Record<'light' | 'dark', readonly string[]>> = {
-  light: ['#4F46E5', '#0284C7', '#059669', '#D97706', '#7C3AED', '#0D9488', '#E11D48'],
-  dark: ['#818CF8', '#38BDF8', '#34D399', '#FBBF24', '#A78BFA', '#2DD4BF', '#FB7185'],
+  light: ['#2563EB', '#0891B2', '#059669', '#D97706', '#7C3AED', '#0D9488', '#E11D48'],
+  dark: ['#60A5FA', '#22D3EE', '#34D399', '#FBBF24', '#A78BFA', '#2DD4BF', '#FB7185'],
 };
 
 export function getDashboardModelPalette(resolvedTheme: 'light' | 'dark'): readonly string[] {

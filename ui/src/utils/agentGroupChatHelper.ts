@@ -136,7 +136,6 @@ export const AVATAR_GRADIENT_OPTIONS: readonly string[] = [
   'from-amber-500 to-orange-600',
   'from-emerald-500 to-teal-600',
   'from-rose-500 to-pink-600',
-  'from-indigo-500 to-purple-600',
   'from-violet-500 to-fuchsia-600',
   'from-teal-500 to-emerald-600',
   'from-cyan-500 to-blue-600',
@@ -265,7 +264,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         id: 'pro',
         name: '正方一辩',
         roleTitle: '正方立论与反驳',
-        avatarColor: 'from-blue-500 to-indigo-600',
+        avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
           '你是正方一辩。【专属职责】第 1 轮直击正方核心论点与实证支撑；第 2 轮仅针对反方最薄弱前提进行锐利反驳，严禁复述首轮已讲论据。',
         model: 'gemini-4-latest',
@@ -314,7 +313,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         id: 'macro',
         name: '宏观与行业策略师',
         roleTitle: '宏观流动性与周期格局',
-        avatarColor: 'from-blue-500 to-indigo-600',
+        avatarColor: 'from-blue-500 to-cyan-600',
         systemPrompt:
           '你是宏观与行业策略师。【专属职责】只分析宏观流动性、货币财政周期、产业景气度拐点与上下游竞争格局。【职责禁区】禁谈个股财务报表科目细节与 K 线买卖点。',
         model: 'gemini-4-latest',
@@ -442,7 +441,7 @@ export const PRESET_GROUP_TEMPLATES: readonly GroupChatPresetTemplate[] = [
         id: 'compliance_partner',
         name: '商事合同与合规合伙人',
         roleTitle: '交易架构与条款漏洞审查',
-        avatarColor: 'from-indigo-500 to-purple-600',
+        avatarColor: 'from-teal-500 to-emerald-600',
         systemPrompt:
           '你是商事合同与合规合伙人。【专属职责】只审查交易架构、合同条款陷阱、权责不对等、知识产权归属与数据合规漏洞并给修改建议。【职责禁区】禁越界设计诉讼对抗与管辖权策略。',
         model: 'gemini-4-latest',

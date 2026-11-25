@@ -26,14 +26,14 @@ const TONE_CLASSES: Record<
     activeBorder: 'border-amber-500/30',
   },
   blue: {
-    activeBg: 'bg-sky-500/15 dark:bg-sky-500/20',
-    activeText: 'text-sky-700 dark:text-sky-400',
-    activeBorder: 'border-sky-500/30',
+    activeBg: 'bg-blue-500/15 dark:bg-blue-500/20',
+    activeText: 'text-blue-700 dark:text-blue-400',
+    activeBorder: 'border-blue-500/30',
   },
   indigo: {
-    activeBg: 'bg-indigo-500/15 dark:bg-indigo-500/20',
-    activeText: 'text-indigo-700 dark:text-indigo-400',
-    activeBorder: 'border-indigo-500/30',
+    activeBg: 'bg-[var(--accent-soft-bg)]',
+    activeText: 'text-[var(--accent-text)]',
+    activeBorder: 'border-[var(--accent-soft-border)]',
   },
   rose: {
     activeBg: 'bg-rose-500/15 dark:bg-rose-500/20',
@@ -50,7 +50,7 @@ export const ChatPlusTray: React.FC<ChatPlusTrayProps> = ({ open, items, topSlot
       {topSlot && <div className="mb-3">{topSlot}</div>}
       <div className="grid grid-cols-4 gap-3">
         {items.map((item) => {
-          const tone = item.activeTone ? TONE_CLASSES[item.activeTone] : TONE_CLASSES.indigo;
+          const tone = item.activeTone ? TONE_CLASSES[item.activeTone] : TONE_CLASSES.blue;
           const isActive = Boolean(item.active);
 
           return (

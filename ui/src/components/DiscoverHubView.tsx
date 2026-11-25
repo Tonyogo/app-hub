@@ -33,7 +33,7 @@ import CustomWebAppModal from './CustomWebAppModal';
 export const PRESET_APP_GRADIENTS = [
   'from-emerald-500 to-teal-600',
   'from-orange-500 to-amber-600',
-  'from-indigo-500 to-purple-600',
+  'from-violet-500 to-purple-600',
   'from-blue-500 to-cyan-600',
 ];
 
@@ -300,7 +300,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
           <button
             type="button"
             onClick={() => setIsConfigModalOpen(true)}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shadow-sm transition-colors"
+            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl ui-btn-primary text-xs shadow-sm"
           >
             <Settings2 className="w-3.5 h-3.5" />
             <span>{t('discover.managePage', '页面配置')}</span>
@@ -316,7 +316,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
             <button
               type="button"
               onClick={() => setIsConfigModalOpen(true)}
-              className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-sm transition-colors"
+              className="px-4 py-2 text-xs ui-btn-primary rounded-xl shadow-sm"
             >
               {t('discover.openSettings', '打开配置')}
             </button>
@@ -328,7 +328,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                 key={app.id}
                 data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
                 onClick={() => handleLaunchApp(app)}
-                className="ui-card p-5 flex flex-col justify-between hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/5 transition-all group cursor-pointer"
+                className="ui-card p-5 flex flex-col justify-between hover:border-[var(--accent-soft-border)] hover:shadow-lg hover:shadow-blue-500/5 transition-all group cursor-pointer"
               >
                 <div>
                   <div className="flex items-center justify-between mb-4">
@@ -376,7 +376,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
             {/* Dashed Add / Config Card */}
             <div
               onClick={() => setIsConfigModalOpen(true)}
-              className="ui-card p-5 border-dashed border-2 border-[var(--border-subtle)] hover:border-indigo-500/50 hover:bg-indigo-500/5 transition-all flex flex-col items-center justify-center text-center group cursor-pointer min-h-[160px]"
+              className="ui-card p-5 border-dashed border-2 border-[var(--border-subtle)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] transition-all flex flex-col items-center justify-center text-center group cursor-pointer min-h-[160px]"
             >
               <div className="w-10 h-10 rounded-2xl ui-badge-accent flex items-center justify-center group-hover:scale-110 transition-transform mb-2">
                 <Plus className="w-5 h-5" />

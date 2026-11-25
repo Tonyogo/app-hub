@@ -151,7 +151,8 @@ describe('Obsidian Phase 1 — UpstreamNodesOverview & ModelPerformanceMatrix', 
     const code = readUi('components/dashboard/UpstreamNodesOverview.tsx');
     expect(code).not.toContain('⚡');
     expect(code).not.toContain('bg-blue-600');
-    expect(code).toContain('bg-indigo-600');
+    expect(code).not.toContain('bg-indigo-600');
+    expect(code).toContain('bg-[var(--accent-fill)]');
     expect(code).not.toContain('animate-pulse');
     expect(code).not.toContain('border-indigo-500/20');
     expect(code).not.toContain('border-cyan-500/20');

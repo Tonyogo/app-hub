@@ -98,10 +98,10 @@ export default function DashboardView({
   const serverHealthState = useMemo(() => {
     if (probing && !probeData) {
       return {
-        pingColor: 'bg-indigo-400',
-        dotColor: 'bg-indigo-500',
-        badgeBg: 'bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border-indigo-500/20',
-        iconBg: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-500 dark:text-indigo-400',
+        pingColor: 'bg-blue-400',
+        dotColor: 'bg-blue-500',
+        badgeBg: 'ui-badge-accent',
+        iconBg: 'ui-badge-accent',
         label: t('dashboard.probing', '探测中...'),
         badgeText: 'PROBING',
       };
@@ -382,7 +382,7 @@ export default function DashboardView({
   );
   const chartPalette =
     getDashboardModelPalette(resolvedTheme) || DASHBOARD_MODEL_PALETTES[resolvedTheme];
-  const chartPrimaryColor = resolvedTheme === 'dark' ? '#818CF8' : '#4F46E5';
+  const chartPrimaryColor = resolvedTheme === 'dark' ? '#60A5FA' : '#2563EB';
   const getModelColor = (_modelName: string, index: number) => {
     return chartPalette[index % chartPalette.length];
   };
@@ -751,10 +751,18 @@ export default function DashboardView({
                 <defs>
                   <linearGradient id="volumeBarGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={chartPrimaryColor} stopOpacity="0.95" />
-                    <stop offset="100%" stopColor="#4F46E5" stopOpacity="0.70" />
+                    <stop
+                      offset="100%"
+                      stopColor={resolvedTheme === 'dark' ? '#2F6FEB' : '#1D4ED8'}
+                      stopOpacity="0.70"
+                    />
                   </linearGradient>
                   <linearGradient id="volumeBarHoverGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#818CF8" stopOpacity="1" />
+                    <stop
+                      offset="0%"
+                      stopColor={resolvedTheme === 'dark' ? '#93C5FD' : '#3B82F6'}
+                      stopOpacity="1"
+                    />
                     <stop offset="100%" stopColor={chartPrimaryColor} stopOpacity="0.85" />
                   </linearGradient>
                   <linearGradient id="volumeAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -820,7 +828,7 @@ export default function DashboardView({
                             y={yMin}
                             width={barWidth * 2.2}
                             height={plottingHeight}
-                            fill="rgba(99, 102, 241, 0.06)"
+                            fill="rgba(59, 130, 246, 0.06)"
                             rx="4"
                             className="pointer-events-none"
                           />
@@ -993,7 +1001,7 @@ export default function DashboardView({
                     y2={yMax}
                     stroke={
                       chartViewTab === 'volume'
-                        ? 'rgba(99, 102, 241, 0.6)'
+                        ? 'rgba(59, 130, 246, 0.6)'
                         : 'rgba(139, 92, 246, 0.6)'
                     }
                     strokeWidth="1"

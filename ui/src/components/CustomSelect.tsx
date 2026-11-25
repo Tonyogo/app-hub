@@ -90,7 +90,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         aria-label={ariaLabel || title}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        className={`w-full flex items-center justify-between font-mono bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-input)] hover:border-[var(--border-hover)] shadow-2xs dark:shadow-none text-[var(--text-primary)] transition-all focus:outline-none focus:ring-1 focus:ring-indigo-500/40 focus:border-indigo-500/80 select-none ${sizeStyles[size]} ${
+        className={`w-full flex items-center justify-between font-mono bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-input)] hover:border-[var(--border-hover)] shadow-2xs dark:shadow-none text-[var(--text-primary)] transition-all focus:outline-none focus:ring-1 focus:ring-blue-500/40 focus:border-blue-500/80 select-none ${sizeStyles[size]} ${
           isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
         } ${triggerClassName}`}
       >

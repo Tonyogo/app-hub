@@ -56,7 +56,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
 
           <div
             onClick={handleMessageClick}
-            className="relative p-3.5 rounded-2xl rounded-tr-sm bg-indigo-600 text-white text-[15px] md:text-xs leading-relaxed shadow-xs break-words active:opacity-95"
+            className="relative p-3.5 rounded-2xl rounded-tr-sm bg-[var(--accent-fill)] text-white text-[15px] md:text-xs leading-relaxed shadow-xs break-words active:opacity-95"
           >
             {msg.content}
           </div>
@@ -100,7 +100,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
     <div className="chat-bubble-enter flex space-x-2.5 sm:space-x-3 group/agentMsg max-w-full min-w-0 py-1">
       <div
         className={`w-8 h-8 rounded-xl ${
-          resolveTintedTone(msg.avatarColor || 'from-indigo-500 to-purple-600').container
+          resolveTintedTone(msg.avatarColor || 'from-blue-500 to-cyan-600').container
         } flex items-center justify-center text-xs font-bold shrink-0 mt-1 select-none`}
       >
         {msg.senderName.slice(0, 1)}
@@ -159,7 +159,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
           {msg.content ? (
             <MarkdownContent content={msg.content} isStreaming={isStreamingMessage} />
           ) : isStreamingMessage && !msg.thinking ? (
-            <div className="chat-typing-dots text-indigo-500 py-1">
+            <div className="chat-typing-dots text-[var(--accent-text)] py-1">
               <span />
               <span />
               <span />

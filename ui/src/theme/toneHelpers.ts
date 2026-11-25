@@ -107,9 +107,9 @@ function mapKeywordToToneKey(keyword: string): TintedToneKey | null {
 }
 
 export function normalizeTintedToneKey(rawColor?: string): TintedToneKey {
-  if (typeof rawColor !== 'string') return 'indigo';
+  if (typeof rawColor !== 'string') return 'blue';
   const normalized = rawColor.trim().toLowerCase();
-  if (!normalized) return 'indigo';
+  if (!normalized) return 'blue';
 
   // Prefer the leading `from-<hue>` token for legacy Tailwind gradients (e.g. `from-emerald-500 to-teal-600`)
   const fromMatch = normalized.match(/\bfrom-([a-z]+)(?:-\d+)?\b/);
@@ -125,7 +125,7 @@ export function normalizeTintedToneKey(rawColor?: string): TintedToneKey {
     if (mapped) return mapped;
   }
 
-  return 'indigo';
+  return 'blue';
 }
 
 export function resolveTintedTone(rawColor?: string): TintedToneClasses {

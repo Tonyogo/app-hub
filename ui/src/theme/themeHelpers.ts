@@ -2,10 +2,10 @@ export type ThemeMode = 'dark' | 'light';
 export type ResolvedTheme = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'app_hub_theme_mode';
-export const DARK_CHROME_COLOR = '#0c0e14';
+export const DARK_CHROME_COLOR = '#111114';
 export const LIGHT_CHROME_COLOR = '#ffffff';
-export const DARK_CANVAS_COLOR = '#090a0f';
-export const LIGHT_CANVAS_COLOR = '#f3f5f9';
+export const DARK_CANVAS_COLOR = '#09090b';
+export const LIGHT_CANVAS_COLOR = '#f8fafc';
 
 export interface MinimalWindowLike {
   matchMedia?: (query: string) => { matches: boolean };

@@ -131,3 +131,63 @@ export function getStackedBarSegments<T>(
 
   return segments;
 }
+
+export const DASHBOARD_MODEL_PALETTE: readonly string[] = [
+  '#6366F1',
+  '#0EA5E9',
+  '#10B981',
+  '#F59E0B',
+  '#8B5CF6',
+  '#14B8A6',
+  '#F43F5E',
+];
+
+export interface StackedHoverMarker {
+  y: number;
+  color: string;
+}
+
+/**
+ * Resolves the hover marker dot position and color on a stacked bar or total volume bar.
+ * Returns null when total <= 0 and segments are empty, or when the focused model is absent in the bucket.
+ */
+export function resolveStackedHoverMarker(
+  segments: StackedSegment[],
+  total: number,
+  focusedModel: string | null,
+  getYVolume: (value: number) => number,
+  getModelColor: (model: string, index: number) => string,
+  allModels: string[]
+): StackedHoverMarker | null {
+  if (total <= 0 && segments.length === 0) {
+    return null;
+  }
+
+  if (focusedModel !== null) {
+    const seg = segments.find((s) => s.model === focusedModel);
+    if (!seg) {
+      return null;
+    }
+    const idx = allModels.indexOf(focusedModel);
+    return {
+      y: seg.y,
+      color: getModelColor(focusedModel, idx >= 0 ? idx : 0),
+    };
+  }
+
+  if (segments.length > 0) {
+    return {
+      y: segments[segments.length - 1].y,
+      color: '#6366F1',
+    };
+  }
+
+  if (total > 0) {
+    return {
+      y: getYVolume(total),
+      color: '#6366F1',
+    };
+  }
+
+  return null;
+}

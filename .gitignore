@@ -14,4 +14,5 @@ coverage/
 *.tsbuildinfo
 .vite/
 .agents/
+.superpowers/
 /data/

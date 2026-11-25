@@ -4,7 +4,7 @@ import { useTranslation } from '../i18n/LanguageContext';
 
 export type EffortLevel = 'low' | 'medium' | 'high';
 export const EFFORT_LEVELS: EffortLevel[] = ['low', 'medium', 'high'];
-export type EffortModelMappings = Record<EffortLevel, Record<string, any>>;
+export type EffortModelMappings = Record<EffortLevel, Record<string, unknown>>;
 
 export interface EffortSelectorProps {
   effortLevel: EffortLevel;
@@ -70,17 +70,17 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
   const pillColorStyles: Record<EffortLevel, { badge: string; ring: string }> = {
     low: {
       badge:
-        'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+        'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
       ring: 'focus:ring-emerald-500/30',
     },
     medium: {
       badge:
-        'bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+        'bg-indigo-500/10 hover:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
       ring: 'focus:ring-indigo-500/30',
     },
     high: {
       badge:
-        'bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30',
+        'bg-amber-500/10 hover:bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
       ring: 'focus:ring-amber-500/30',
     },
   };
@@ -95,7 +95,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         type="button"
         disabled={disabled || isSwitching}
         onClick={() => setIsOpen(!isOpen)}
-        className={`inline-flex items-center space-x-1 sm:space-x-1.5 px-1.5 py-1 sm:px-2.5 sm:py-1 rounded-full text-xs font-medium border transition-all duration-150 focus:outline-none focus:ring-2 ${pillColorStyles[safeEffortLevel].badge} ${pillColorStyles[safeEffortLevel].ring} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer shadow-sm'}`}
+        className={`h-8 inline-flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus:ring-2 ${pillColorStyles[safeEffortLevel].badge} ${pillColorStyles[safeEffortLevel].ring} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         title={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
         aria-label={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
         data-testid="effort-selector-trigger"
@@ -138,8 +138,8 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                 }}
                 className={`flex items-start justify-between p-2 rounded-lg text-left transition-colors cursor-pointer w-full group ${
                   isActive
-                    ? 'bg-indigo-50/90 dark:bg-indigo-950/60 border border-indigo-500/30'
-                    : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border border-transparent'
+                    ? 'bg-[var(--bg-surface-sub)] border border-[var(--border-hover)]'
+                    : 'hover:bg-[var(--bg-surface-hover)] border border-transparent'
                 }`}
                 data-testid={`effort-option-${lvl}`}
               >
@@ -152,7 +152,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                       <span
                         className={`text-xs ${
                           isActive
-                            ? 'text-indigo-600 dark:text-indigo-300 font-bold'
+                            ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
                             : 'text-[var(--text-primary)] font-semibold'
                         }`}
                       >
@@ -161,7 +161,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                       <span
                         className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded border transition-colors shrink-0 ${
                           isActive
-                            ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border-indigo-500/40 font-semibold'
+                            ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 font-semibold'
                             : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                         }`}
                       >
@@ -186,7 +186,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
               setIsOpen(false);
               onOpenMappingsConfig();
             }}
-            className="w-full flex items-center justify-center space-x-1.5 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 rounded-lg transition-colors font-medium"
+            className="w-full flex items-center justify-center space-x-1.5 px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors font-medium cursor-pointer"
             data-testid="effort-configure-mappings-btn"
           >
             <ArrowRightLeft className="w-3.5 h-3.5" />

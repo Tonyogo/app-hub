@@ -106,7 +106,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       'utf-8'
     );
 
-    expect(configModal).toContain('md:bg-slate-900/30 md:dark:bg-black/60');
+    expect(configModal).toContain('md:bg-zinc-950/35 md:dark:bg-black/60');
     expect(discoverModal).toContain('bg-slate-900/30 dark:bg-black/60');
     expect(customAppModal).toContain('bg-slate-900/30 dark:bg-black/60');
   });

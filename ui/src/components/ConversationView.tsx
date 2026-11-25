@@ -123,8 +123,8 @@ export default function ConversationView({ log }: ConversationViewProps) {
 
   if (!log) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 text-slate-500 text-xs space-y-2 font-mono">
-        <MessageSquare className="w-8 h-8 text-slate-300 dark:text-slate-700" />
+      <div className="flex flex-col items-center justify-center h-96 text-[var(--text-muted)] text-xs space-y-2 font-mono">
+        <MessageSquare className="w-8 h-8 text-[var(--border-hover)]" />
         <span>
           {t('logs.selectPrompt', 'Select a log entry on the left to inspect conversation.')}
         </span>
@@ -134,8 +134,8 @@ export default function ConversationView({ log }: ConversationViewProps) {
 
   if (conversationMessages.length === 0 && !systemPrompt) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 text-slate-500 text-xs space-y-2 font-mono ui-card-sub rounded-2xl border border-[var(--border-subtle)] p-6">
-        <AlertCircle className="w-8 h-8 text-amber-500/60" />
+      <div className="flex flex-col items-center justify-center h-96 text-[var(--text-muted)] text-xs space-y-2 font-mono ui-card-sub rounded-2xl border border-[var(--border-subtle)] p-6">
+        <AlertCircle className="w-8 h-8 text-amber-600/70 dark:text-amber-400/70" />
         <span className="text-[var(--text-primary)] font-semibold">
           {t('logs.noMessages', 'No conversation messages in this log.')}
         </span>

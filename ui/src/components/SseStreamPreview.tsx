@@ -64,7 +64,9 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
 
   if (!streamData) {
     return (
-      <div className="text-slate-500 text-xs italic font-mono p-3">No stream data available</div>
+      <div className="text-[var(--text-muted)] text-xs italic font-mono p-3">
+        No stream data available
+      </div>
     );
   }
 
@@ -143,7 +145,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'message_start':
           return {
             type: 'message_start',
-            badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
+            badgeColor: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30',
             summary: `Model: ${chunk.message?.model || 'unknown'} (starts message)`,
             tokenDelta: chunk.message?.usage?.input_tokens
               ? `in: ${chunk.message.usage.input_tokens}`
@@ -152,7 +154,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'content_block_start':
           return {
             type: 'content_block_start',
-            badgeColor: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
+            badgeColor:
+              'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30',
             summary: `Block Start (type: ${chunk.content_block?.type || 'text'})`,
             tokenDelta: null,
           };
@@ -161,7 +164,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             const text = chunk.delta.text || '';
             return {
               type: 'text_delta',
-              badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+              badgeColor:
+                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
               summary: text.length > 60 ? `"${text.substring(0, 60)}..."` : `"${text}"`,
               tokenDelta: text.length > 0 ? `+${Math.max(1, Math.round(text.length / 3))}t` : null,
             };
@@ -170,29 +174,29 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             const thinking = chunk.delta.thinking || '';
             return {
               type: 'thinking_delta',
-              badgeColor: 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/30',
+              badgeColor:
+                'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
               summary: thinking.length > 60 ? `"${thinking.substring(0, 60)}..."` : `"${thinking}"`,
               tokenDelta: '+thought',
             };
           }
           return {
             type: 'content_block_delta',
-            badgeColor: 'bg-slate-500/10 text-slate-400 border-slate-500/30',
+            badgeColor: 'ui-badge-neutral',
             summary: 'Block Delta update',
             tokenDelta: null,
           };
         case 'content_block_stop':
           return {
             type: 'content_block_stop',
-            badgeColor:
-              'bg-slate-200/70 dark:bg-slate-700/30 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700/40',
+            badgeColor: 'ui-badge-neutral',
             summary: 'Block End',
             tokenDelta: null,
           };
         case 'message_delta':
           return {
             type: 'message_delta',
-            badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+            badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
             summary: `Stop Reason: ${chunk.delta?.stop_reason || 'none'} | Output: ${
               chunk.usage?.output_tokens || 0
             } tokens`,
@@ -201,14 +205,14 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'message_stop':
           return {
             type: 'message_stop',
-            badgeColor: 'bg-rose-500/10 text-rose-400 border-rose-500/30',
+            badgeColor: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30',
             summary: 'Stream Ended',
             tokenDelta: 'done',
           };
         default:
           return {
             type: chunk.type,
-            badgeColor: 'bg-slate-500/10 text-slate-400 border-slate-500/30',
+            badgeColor: 'ui-badge-neutral',
             summary: JSON.stringify(chunk).substring(0, 70),
             tokenDelta: null,
           };
@@ -225,7 +229,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         if (part.thought === true && part.text) {
           return {
             type: 'thinking_chunk',
-            badgeColor: 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/30',
+            badgeColor:
+              'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
             summary:
               part.text.length > 60 ? `"${part.text.substring(0, 60)}..."` : `"${part.text}"`,
             tokenDelta: '+thought',
@@ -234,7 +239,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         if (typeof part.thought === 'string') {
           return {
             type: 'thinking_chunk',
-            badgeColor: 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/30',
+            badgeColor:
+              'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
             summary:
               part.thought.length > 60
                 ? `"${part.thought.substring(0, 60)}..."`
@@ -245,7 +251,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         if (part.text) {
           return {
             type: 'text_chunk',
-            badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+            badgeColor:
+              'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
             summary:
               part.text.length > 60 ? `"${part.text.substring(0, 60)}..."` : `"${part.text}"`,
             tokenDelta: `+${Math.max(1, Math.round(part.text.length / 3))}t`,
@@ -254,7 +261,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         if (part.functionCall) {
           return {
             type: 'function_call',
-            badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
+            badgeColor: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30',
             summary: `Call: ${part.functionCall.name || 'unknown'}`,
             tokenDelta: 'tool',
           };
@@ -265,7 +272,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
       if (candidate.finishReason) {
         return {
           type: 'finish_chunk',
-          badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+          badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
           summary: `Finish Reason: ${candidate.finishReason}`,
           tokenDelta: chunk.usageMetadata?.candidatesTokenCount
             ? `${chunk.usageMetadata.candidatesTokenCount} total`
@@ -277,7 +284,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
     // Fallback classification
     return {
       type: 'stream_chunk',
-      badgeColor: 'bg-slate-500/10 text-slate-400 border-slate-500/30',
+      badgeColor: 'ui-badge-neutral',
       summary: JSON.stringify(chunk).substring(0, 70),
       tokenDelta: null,
     };
@@ -370,16 +377,16 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200 dark:border-emerald-800/30">
           <div className="flex items-center space-x-2 flex-wrap gap-y-1">
             <div className="flex items-center space-x-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               <span className="font-bold text-emerald-700 dark:text-emerald-300 text-xs uppercase tracking-wide">
                 Assembled Full Output
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ui-badge-success">
               {chunks.length} chunks
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 flex items-center space-x-1">
-              <Zap className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium ui-badge-success flex items-center space-x-1">
+              <Zap className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
               <span>{outputTokens} tokens</span>
             </span>
           </div>
@@ -393,12 +400,12 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             >
               {isPlayingTypewriter ? (
                 <>
-                  <Pause className="w-3 h-3 text-amber-500 dark:text-amber-400" />
+                  <Pause className="w-3 h-3 text-amber-700 dark:text-amber-400" />
                   <span>{typewriterProgress}%</span>
                 </>
               ) : (
                 <>
-                  <Play className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  <Play className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                   <span>Play Replay</span>
                 </>
               )}
@@ -422,7 +429,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             >
               {copiedText ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                   <span>Copied!</span>
                 </>
               ) : (
@@ -437,12 +444,12 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
 
         {/* Thinking Chain (if present) */}
         {fullThinking && (
-          <details className="bg-purple-50/50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/40 rounded-xl p-3 text-purple-900 dark:text-purple-200 transition-all">
-            <summary className="font-bold text-[11px] uppercase cursor-pointer text-purple-700 dark:text-purple-300 flex items-center space-x-1.5 select-none">
-              <Sparkles className="w-3.5 h-3.5 text-purple-500 dark:text-purple-400" />
+          <details className="bg-[var(--bg-surface-sub)] border border-[var(--accent-soft-border)] rounded-xl p-3 text-[var(--text-primary)] transition-all">
+            <summary className="font-bold text-[11px] uppercase cursor-pointer text-[var(--accent-text)] flex items-center space-x-1.5 select-none">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span>Thinking Chain ({fullThinking.length} chars)</span>
             </summary>
-            <div className="mt-2 font-mono text-[11px] text-purple-950 dark:text-purple-200 leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto bg-purple-100/50 dark:bg-purple-950/60 p-2.5 rounded-lg border border-purple-200 dark:border-purple-800/50">
+            <div className="mt-2 font-mono text-[11px] text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap max-h-48 overflow-y-auto bg-[var(--code-bg)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
               {fullThinking}
             </div>
           </details>
@@ -451,13 +458,13 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         {/* Final Text Message or Typewriter Simulator */}
         {isPlayingTypewriter || typewriterText ? (
           <div className="font-mono text-xs text-[var(--code-text)] leading-relaxed whitespace-pre-wrap bg-[var(--code-bg)] p-3.5 rounded-xl border border-[var(--border-subtle)] relative">
-            <div className="text-[10px] font-sans font-semibold text-emerald-600 dark:text-emerald-400 mb-1 flex items-center space-x-1">
+            <div className="text-[10px] font-sans font-semibold text-emerald-700 dark:text-emerald-400 mb-1 flex items-center space-x-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               <span>Simulated Stream Playback ({typewriterProgress}%):</span>
             </div>
             {typewriterText}
             {isPlayingTypewriter && (
-              <span className="inline-block w-1.5 h-3.5 bg-emerald-500 dark:bg-emerald-400 ml-0.5 animate-pulse" />
+              <span className="inline-block w-1.5 h-3.5 bg-emerald-600 dark:bg-emerald-400 ml-0.5 animate-pulse" />
             )}
           </div>
         ) : fullText ? (
@@ -465,7 +472,9 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             {fullText}
           </div>
         ) : (
-          <div className="text-slate-500 text-xs italic p-2">No text content in stream</div>
+          <div className="text-[var(--text-muted)] text-xs italic p-2">
+            No text content in stream
+          </div>
         )}
       </div>
 
@@ -473,7 +482,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
       <div className="ui-card-sub p-3.5 space-y-2.5">
         <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center justify-between pb-1 border-b border-[var(--border-subtle)]">
           <div className="flex items-center space-x-1.5 text-[var(--text-primary)]">
-            <Layers className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+            <Layers className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span>EventSource Timeline ({chunks.length} Events)</span>
           </div>
           <div className="flex items-center space-x-2">
@@ -496,12 +505,12 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
                   onClick={() => setSelectedChunkIndex(isSelected ? null : idx)}
                   className={`p-2 rounded-lg cursor-pointer transition-all font-mono text-[11px] flex items-center justify-between border ${
                     isSelected
-                      ? 'bg-indigo-600/20 border-indigo-500/80 text-indigo-200 shadow'
+                      ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--text-primary)] shadow'
                       : 'ui-card-sub hover:bg-[var(--bg-surface-hover)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
                   }`}
                 >
                   <div className="flex items-center space-x-2 min-w-0 pr-2">
-                    <span className="text-slate-500 font-normal w-6 shrink-0 text-[10px]">
+                    <span className="text-[var(--text-muted)] font-normal w-6 shrink-0 text-[10px]">
                       #{idx + 1}
                     </span>
                     <span
@@ -509,19 +518,21 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
                     >
                       {abstract.type}
                     </span>
-                    <span className="truncate text-slate-400 font-sans text-xs">
+                    <span className="truncate text-[var(--text-secondary)] font-sans text-xs">
                       {abstract.summary}
                     </span>
                   </div>
 
                   <div className="flex items-center space-x-2 shrink-0 text-[10px]">
                     {abstract.tokenDelta && (
-                      <span className="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/40 text-[9px]">
+                      <span className="ui-badge-success px-1.5 py-0.5 rounded text-[9px]">
                         {abstract.tokenDelta}
                       </span>
                     )}
-                    <span className="text-slate-500 font-mono text-[9px]">{timeDelta}</span>
-                    <span className="text-slate-500 text-[9px] w-3 text-center">
+                    <span className="text-[var(--text-muted)] font-mono text-[9px]">
+                      {timeDelta}
+                    </span>
+                    <span className="text-[var(--text-muted)] text-[9px] w-3 text-center">
                       {isSelected ? '▲' : '▼'}
                     </span>
                   </div>

@@ -170,10 +170,10 @@ function findColorViolations(relPath: string): string[] {
       violations.push(`${relPath}:${lineNo} bare/legacy text-zinc-400 -> ${line.trim()}`);
     }
     if (
-      /(?<![:\w-])text-(?:indigo|emerald|amber|rose|blue|purple|cyan|fuchsia)-(?:300|400)\b/.test(
-        line
+      /(?<![:\w-])(?:!)?text-(?:indigo|emerald|amber|rose|blue|purple|cyan|fuchsia)-(?:300|400)\b/.test(
+        line.replace(/dark:!?text-[a-z]+-\d+/g, '')
       ) &&
-      !/dark:text-/.test(line)
+      !/dark:!?text-/.test(line)
     ) {
       violations.push(`${relPath}:${lineNo} unpaired light pastel text -> ${line.trim()}`);
     }
@@ -215,5 +215,23 @@ describe('Task 3 — Shell, Header & Dashboard semantic color unification', () =
       'components/dashboard/ModelPerformanceMatrix.tsx',
     ];
     expect(targets.flatMap((file) => findColorViolations(file))).toEqual([]);
+  });
+});
+
+describe('Task 4 — Logs, SSE, Conversation & ConfigModal unification', () => {
+  it('LogsView, SseStreamPreview, ConfigModal, and ConversationView eliminate Slate utilities, text-zinc-400, and unpaired pastel text', () => {
+    const targets = [
+      'components/LogsView.tsx',
+      'components/SseStreamPreview.tsx',
+      'components/ConfigModal.tsx',
+      'components/ConversationView.tsx',
+    ];
+    expect(targets.flatMap((file) => findColorViolations(file))).toEqual([]);
+  });
+
+  it('ConfigModal removes header gradient box and uses neutral Zinc modal backdrop', () => {
+    const configModal = readUi('components/ConfigModal.tsx');
+    expect(configModal).not.toContain('from-indigo-600/30 to-purple-600/30');
+    expect(configModal).toContain('md:bg-zinc-950/35 md:dark:bg-black/60');
   });
 });

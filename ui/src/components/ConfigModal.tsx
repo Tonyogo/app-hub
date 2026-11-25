@@ -999,7 +999,7 @@ export default function ConfigModal({
   const CurrentTabIcon = currentTabObj.icon;
 
   return (
-    <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-slate-900/30 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
+    <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-zinc-950/35 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
       <div className="relative bg-[var(--bg-surface)] md:ui-card rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86vh] md:max-h-[880px]">
         {/* Mobile Drag Handle Pill */}
         <div className="w-10 h-1 bg-black/20 dark:bg-white/20 rounded-full mx-auto my-1.5 hidden shrink-0" />
@@ -1007,8 +1007,8 @@ export default function ConfigModal({
         {/* Header (Desktop only) */}
         <div className="hidden md:flex items-center justify-between px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-indigo-600/30 to-purple-600/30 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold shadow-inner shrink-0">
-              <Settings className="w-4 h-4 text-indigo-400" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ui-badge-accent flex items-center justify-center font-bold shadow-inner shrink-0">
+              <Settings className="w-4 h-4 text-[var(--accent-text)]" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-[var(--text-primary)] flex items-center space-x-2 truncate">
@@ -1055,7 +1055,7 @@ export default function ConfigModal({
                 }`}
               >
                 <Icon
-                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`}
+                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[var(--text-muted)]'}`}
                 />
                 <span className="text-xs">{tab.shortLabel}</span>
                 {hasTabDirty && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
@@ -1066,8 +1066,8 @@ export default function ConfigModal({
 
         {/* Modal Body / Dual Column Workbench Layout */}
         {loading ? (
-          <div className="p-16 text-center text-slate-400 text-xs flex flex-col items-center justify-center space-y-3 flex-1">
-            <RefreshCw className="w-6 h-6 animate-spin text-indigo-400" />
+          <div className="p-16 text-center text-[var(--text-muted)] text-xs flex flex-col items-center justify-center space-y-3 flex-1">
+            <RefreshCw className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
             <span>{t('config.loading')}</span>
           </div>
         ) : (
@@ -1099,15 +1099,15 @@ export default function ConfigModal({
                       onClick={() => handleTabChange(tab.id)}
                       className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-start space-x-2.5 group relative cursor-pointer ${
                         isActive
-                          ? 'bg-indigo-50 dark:bg-indigo-600/10 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 font-semibold shadow-2xs'
+                          ? 'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--accent-text)] font-semibold shadow-2xs'
                           : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                       }`}
                     >
                       <div
                         className={`mt-0.5 p-1.5 rounded-lg shrink-0 transition-colors ${
                           isActive
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'bg-[var(--bg-surface-sub)] text-slate-400 group-hover:text-[var(--text-primary)]'
+                            ? 'bg-[var(--accent-fill)] text-white shadow-xs'
+                            : 'bg-[var(--bg-surface-sub)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1118,16 +1118,14 @@ export default function ConfigModal({
                           <div className="flex items-center space-x-1 shrink-0">
                             {hasTabDirty && (
                               <span
-                                className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse"
+                                className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 animate-pulse"
                                 title="Unsaved changes"
                               />
                             )}
                             {badgeText && (
                               <span
                                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
-                                  isActive
-                                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                                    : 'bg-[var(--bg-surface)] text-slate-400 border border-[var(--border-subtle)]'
+                                  isActive ? 'ui-badge-accent' : 'ui-badge-neutral'
                                 }`}
                               >
                                 {badgeText}
@@ -1135,7 +1133,7 @@ export default function ConfigModal({
                             )}
                           </div>
                         </div>
-                        <p className="text-[10px] text-[var(--text-secondary)] opacity-70 truncate mt-0.5">
+                        <p className="text-[10px] text-[var(--text-secondary)] opacity-75 truncate mt-0.5">
                           {tab.desc}
                         </p>
                       </div>
@@ -1148,7 +1146,7 @@ export default function ConfigModal({
               <div className="pt-3 border-t border-[var(--border-subtle)] px-1">
                 <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
                   <span className="font-mono text-[10px]">App Hub</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-success">
                     Edge Native
                   </span>
                 </div>
@@ -1161,7 +1159,7 @@ export default function ConfigModal({
                 {/* Desktop Tab Header Banner */}
                 <div className="hidden sm:flex items-center justify-between pb-3.5 mb-1 border-b border-[var(--border-subtle)]">
                   <div className="flex items-center space-x-2.5">
-                    <div className="p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                    <div className="p-1.5 rounded-lg ui-badge-accent">
                       <CurrentTabIcon className="w-4 h-4" />
                     </div>
                     <div>
@@ -1174,7 +1172,7 @@ export default function ConfigModal({
                     </div>
                   </div>
                   {activeTab === 'upstream' && (
-                    <span className="text-[11px] font-mono text-slate-400 bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
+                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
                       {t('config.nodesBadge', '{count} 节点').replace(
                         '{count}',
                         String(upstreamServers.length)
@@ -1182,7 +1180,7 @@ export default function ConfigModal({
                     </span>
                   )}
                   {activeTab === 'mappings' && (
-                    <span className="text-[11px] font-mono text-slate-400 bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
+                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
                       {t('config.rulesBadge', '{count} 规则').replace(
                         '{count}',
                         String((effortMappingEntries[editingEffortTab] || []).length)
@@ -1208,7 +1206,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleExpandAllServers}
-                            className="text-[10px] font-mono text-indigo-500 hover:text-indigo-400 transition-colors flex items-center space-x-1 cursor-pointer whitespace-nowrap"
+                            className="text-[10px] font-mono text-[var(--accent-text)] hover:opacity-80 transition-opacity flex items-center space-x-1 cursor-pointer whitespace-nowrap"
                           >
                             <span>{t('config.expandAll', '全部展开')}</span>
                           </button>
@@ -1224,7 +1222,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleOfficialDefault}
-                            className="text-[10px] font-mono text-blue-500 hover:text-blue-400 transition-colors flex items-center space-x-1 flex-shrink-0 cursor-pointer whitespace-nowrap"
+                            className="text-[10px] font-mono text-sky-700 dark:text-sky-400 hover:opacity-80 transition-opacity flex items-center space-x-1 flex-shrink-0 cursor-pointer whitespace-nowrap"
                           >
                             <Zap className="w-2.5 h-2.5" />
                             <span>{t('config.useOfficialDefault', '填入官方默认')}</span>
@@ -1237,7 +1235,7 @@ export default function ConfigModal({
                         <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
-                              <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                              <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                               <span>{t('config.trafficSplitPreview', '实时流量分配预览')}</span>
                             </span>
                             <span className="text-[11px] text-[var(--text-secondary)] font-mono">
@@ -1247,7 +1245,7 @@ export default function ConfigModal({
                             </span>
                           </div>
 
-                          <div className="h-2.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
+                          <div className="h-2.5 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
                             {upstreamServers.map((server, idx) => {
                               const pct = getEffectivePercent(server);
                               if (!server.enabled || pct <= 0) return null;
@@ -1283,13 +1281,13 @@ export default function ConfigModal({
                                   className="flex items-center space-x-1.5 text-[11px] text-[var(--text-secondary)]"
                                 >
                                   <span
-                                    className={`w-2 h-2 rounded-full ${server.enabled ? color : 'bg-slate-500'}`}
+                                    className={`w-2 h-2 rounded-full ${server.enabled ? color : 'bg-zinc-400 dark:bg-zinc-600'}`}
                                   />
                                   <span className="font-medium truncate max-w-[140px] text-[var(--text-primary)]">
                                     {displayName}
                                   </span>
                                   <span
-                                    className={`font-mono ${server.enabled ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'}`}
+                                    className={`font-mono ${server.enabled ? 'text-sky-700 dark:text-sky-400' : 'text-[var(--text-muted)]'}`}
                                   >
                                     {pct}%
                                   </span>
@@ -1329,7 +1327,7 @@ export default function ConfigModal({
                               className={`relative p-3 rounded-xl border border-l-4 transition-all ${
                                 server.enabled
                                   ? `bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
-                                  : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] opacity-60 border-l-slate-400 dark:border-l-slate-600'
+                                  : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] opacity-60 border-l-zinc-400 dark:border-l-zinc-600'
                               }`}
                             >
                               <div
@@ -1344,7 +1342,7 @@ export default function ConfigModal({
                                       #{idx + 1}
                                     </span>
                                     <span
-                                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-slate-500'}`}
+                                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${server.enabled ? color : 'bg-zinc-400 dark:bg-zinc-600'}`}
                                     />
                                     <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
                                       {displayName}
@@ -1360,10 +1358,10 @@ export default function ConfigModal({
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
                                         server.type === 'proxy'
-                                          ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30'
+                                          ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
                                           : server.type === 'passthrough'
-                                            ? 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30'
-                                            : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
+                                            ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30'
+                                            : 'ui-badge-accent'
                                       }`}
                                     >
                                       {server.type === 'proxy'
@@ -1373,12 +1371,12 @@ export default function ConfigModal({
                                           : t('config.modeDirectShort', '直连')}
                                     </span>
                                     {currentModelCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0 hidden sm:inline">
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-info shrink-0 hidden sm:inline">
                                         模型 ×{currentModelCount}
                                       </span>
                                     )}
                                     {currentKeyCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0 hidden sm:inline">
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-success shrink-0 hidden sm:inline">
                                         Key ×{currentKeyCount}
                                       </span>
                                     )}
@@ -1413,7 +1411,7 @@ export default function ConfigModal({
                                       }
                                     >
                                       <div
-                                        className={`w-7 h-4 rounded-full transition-colors relative ${server.enabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'}`}
+                                        className={`w-7 h-4 rounded-full transition-colors relative ${server.enabled ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'}`}
                                       >
                                         <div
                                           className={`w-3 h-3 rounded-full bg-white absolute top-0.5 transition-transform ${server.enabled ? 'translate-x-3.5' : 'translate-x-0.5'}`}
@@ -1876,7 +1874,7 @@ export default function ConfigModal({
                         <button
                           type="button"
                           onClick={handleAddServer}
-                          className="w-full py-2.5 px-3 border border-dashed border-[var(--border-subtle)] hover:border-indigo-500/50 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-indigo-400 transition-colors flex items-center justify-center space-x-1.5 bg-[var(--bg-surface)] hover:bg-indigo-500/5 cursor-pointer"
+                          className="w-full py-2.5 px-3 border border-dashed border-[var(--border-subtle)] hover:border-[var(--accent-soft-border)] rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors flex items-center justify-center space-x-1.5 bg-[var(--bg-surface)] hover:bg-[var(--accent-soft-bg)] cursor-pointer"
                           title={t('config.addUpstreamServer', '添加上游节点')}
                         >
                           <Plus className="w-3.5 h-3.5" />
@@ -1888,7 +1886,7 @@ export default function ConfigModal({
                     {/* Section 2: Network & Token Counting Policy (Directly visible 2-column card) */}
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">
                       <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
-                        <Sliders className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+                        <Sliders className="w-4 h-4 text-[var(--accent-text)]" />
                         <span>{t('config.networkAndTokensSection', '网络超时与 Token 统计')}</span>
                       </div>
 
@@ -1942,11 +1940,11 @@ export default function ConfigModal({
                   <div className="space-y-4 animate-in fade-in duration-150">
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2 text-xs font-bold text-amber-400 uppercase tracking-wider">
-                          <ArrowRightLeft className="w-3.5 h-3.5 text-amber-400" />
+                        <div className="flex items-center space-x-2 text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                          <ArrowRightLeft className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                           <span className="hidden sm:inline">{t('config.modelMappingsGroup')}</span>
                           <span className="sm:hidden text-xs">模型映射规则</span>
-                          <span className="text-[11px] font-mono text-amber-400/80 lowercase">
+                          <span className="text-[11px] font-mono text-amber-700/80 dark:text-amber-400/80 lowercase">
                             ({(effortMappingEntries[editingEffortTab] || []).length})
                           </span>
                         </div>
@@ -1954,17 +1952,17 @@ export default function ConfigModal({
                         <button
                           type="button"
                           onClick={() => setShowAdvancedJson(!showAdvancedJson)}
-                          className="px-2.5 py-1 ui-btn-secondary text-[11px] font-semibold text-slate-300 hover:text-amber-300 flex items-center space-x-1.5 cursor-pointer"
+                          className="px-2.5 py-1 ui-btn-secondary text-[11px] font-semibold text-[var(--text-secondary)] hover:text-amber-700 dark:hover:text-amber-300 flex items-center space-x-1.5 cursor-pointer"
                         >
                           {showAdvancedJson ? (
                             <>
-                              <List className="w-3 h-3 text-amber-400" />
+                              <List className="w-3 h-3 text-amber-700 dark:text-amber-400" />
                               <span className="hidden sm:inline">{t('config.toggleKv')}</span>
                               <span className="sm:hidden">可视化</span>
                             </>
                           ) : (
                             <>
-                              <Code className="w-3 h-3 text-amber-400" />
+                              <Code className="w-3 h-3 text-amber-700 dark:text-amber-400" />
                               <span className="hidden sm:inline">{t('config.toggleJson')}</span>
                               <span className="sm:hidden">JSON</span>
                             </>
@@ -1987,7 +1985,7 @@ export default function ConfigModal({
                                   : lvl === 'medium'
                                     ? 'bg-indigo-500'
                                     : 'bg-amber-500';
-                              const dimColor = 'bg-slate-300 dark:bg-slate-700/60';
+                              const dimColor = 'bg-zinc-300 dark:bg-zinc-700/60';
 
                               return (
                                 <button
@@ -2079,7 +2077,7 @@ export default function ConfigModal({
 
                       {!showAdvancedJson && (
                         <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={mappingSearchQuery}
@@ -2103,11 +2101,11 @@ export default function ConfigModal({
                       ) : (
                         <div className="space-y-3">
                           {(effortMappingEntries[editingEffortTab] || []).length === 0 ? (
-                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-slate-500">
+                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-[var(--text-muted)]">
                               {t('config.emptyMappings')}
                             </div>
                           ) : filteredMappingEntries.length === 0 ? (
-                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-slate-500">
+                            <div className="p-6 text-center border border-dashed border-[var(--border-subtle)] rounded-xl text-xs text-[var(--text-muted)]">
                               未找到匹配的模型映射规则
                             </div>
                           ) : (
@@ -2131,7 +2129,7 @@ export default function ConfigModal({
                                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-y-2 sm:gap-y-0 sm:gap-x-1.5">
                                       {/* Index Badge */}
                                       <div className="order-1 flex items-center space-x-1 shrink-0">
-                                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)]">
+                                        <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)]">
                                           #{index + 1}
                                         </span>
                                       </div>
@@ -2167,12 +2165,12 @@ export default function ConfigModal({
                                                       : 'config.effortXhighTooltip';
                                               const activeClass =
                                                 lvl === 'low'
-                                                  ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
+                                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
                                                   : lvl === 'medium'
-                                                    ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/40 shadow-2xs'
+                                                    ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 shadow-2xs'
                                                     : lvl === 'high'
-                                                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border-amber-500/40 shadow-2xs'
-                                                      : 'bg-purple-500/20 text-purple-600 dark:text-purple-300 border-purple-500/40 shadow-2xs';
+                                                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-2xs'
+                                                      : 'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 shadow-2xs';
 
                                               return (
                                                 <button
@@ -2199,7 +2197,7 @@ export default function ConfigModal({
                                         <button
                                           type="button"
                                           onClick={() => handleRemoveMapping(entry.id)}
-                                          className="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center text-slate-500 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors text-xs shrink-0 active:scale-95 cursor-pointer"
+                                          className="h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center text-[var(--text-muted)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors text-xs shrink-0 active:scale-95 cursor-pointer"
                                           title="Remove mapping"
                                         >
                                           <Trash2 className="w-3.5 h-3.5" />
@@ -2209,7 +2207,7 @@ export default function ConfigModal({
                                       {/* Source -> Target Input Fields */}
                                       <div className="order-3 sm:order-2 w-full basis-full sm:basis-auto sm:w-auto sm:flex-1 min-w-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
                                         <div className="flex-[2] min-w-0">
-                                          <label className="text-[10px] text-slate-400 block sm:hidden mb-0.5 font-semibold">
+                                          <label className="text-[10px] text-[var(--text-muted)] block sm:hidden mb-0.5 font-semibold">
                                             {t('config.sourceModelShort', '源模型')}
                                           </label>
                                           <input
@@ -2225,11 +2223,11 @@ export default function ConfigModal({
                                             className="w-full ui-input p-1.5 sm:p-2 text-xs"
                                           />
                                         </div>
-                                        <span className="hidden sm:inline text-slate-500 font-bold text-xs shrink-0">
+                                        <span className="hidden sm:inline text-[var(--text-muted)] font-bold text-xs shrink-0">
                                           →
                                         </span>
                                         <div className="flex-[3] min-w-0">
-                                          <label className="text-[10px] text-slate-400 block sm:hidden mb-0.5 font-semibold">
+                                          <label className="text-[10px] text-[var(--text-muted)] block sm:hidden mb-0.5 font-semibold">
                                             {t('config.targetModelShort', '重定向至')}
                                           </label>
                                           <div className="relative flex items-center">
@@ -2249,7 +2247,7 @@ export default function ConfigModal({
                                                 'config.targetModelPlaceholder',
                                                 '如 gemini-2.5-pro'
                                               )}
-                                              className={`w-full ui-input p-1.5 sm:p-2 text-xs text-amber-500 dark:text-amber-300 ${
+                                              className={`w-full ui-input p-1.5 sm:p-2 text-xs text-amber-700 dark:text-amber-300 ${
                                                 isMultiTarget && focusedTargetId !== entry.id
                                                   ? 'pr-6'
                                                   : ''
@@ -2258,7 +2256,7 @@ export default function ConfigModal({
                                             {isMultiTarget && focusedTargetId !== entry.id && (
                                               <div className="absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none z-10 flex items-center">
                                                 <span
-                                                  className="text-[9px] font-mono font-bold text-amber-500 dark:text-amber-300 bg-[var(--bg-surface-sub)] border border-amber-500/60 shadow-sm px-1 py-0.5 rounded leading-none flex items-center select-none"
+                                                  className="text-[9px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-[var(--bg-surface-sub)] border border-amber-500/60 shadow-sm px-1 py-0.5 rounded leading-none flex items-center select-none"
                                                   title={`${targets.length} targets configured`}
                                                 >
                                                   ×{targets.length}
@@ -2278,7 +2276,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleAddMapping}
-                            className="w-full py-2 ui-btn-secondary text-amber-400/90 flex items-center justify-center space-x-1.5 cursor-pointer"
+                            className="w-full py-2 ui-btn-secondary text-amber-700 dark:text-amber-400 flex items-center justify-center space-x-1.5 cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>{t('config.addMapping')}</span>
@@ -2318,7 +2316,7 @@ export default function ConfigModal({
                           className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                             stripSystemFingerprints
                               ? 'bg-emerald-500'
-                              : 'bg-slate-300 dark:bg-slate-700'
+                              : 'bg-zinc-300 dark:bg-zinc-700'
                           }`}
                         >
                           <span
@@ -2344,7 +2342,7 @@ export default function ConfigModal({
                             <button
                               type="button"
                               onClick={handleResetDefaultTools}
-                              className="px-2.5 py-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 rounded-lg transition-colors flex items-center space-x-1 cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] font-medium ui-badge-accent hover:opacity-90 rounded-lg transition-opacity flex items-center space-x-1 cursor-pointer"
                               title={t('config.ignoredToolsResetDefault')}
                             >
                               <Sparkles className="w-3 h-3" />
@@ -2353,7 +2351,7 @@ export default function ConfigModal({
                             <button
                               type="button"
                               onClick={handleClearTools}
-                              className="px-2.5 py-1 text-[11px] font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-lg transition-colors flex items-center space-x-1 cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] font-medium ui-badge-danger hover:opacity-90 rounded-lg transition-opacity flex items-center space-x-1 cursor-pointer"
                               title={t('config.ignoredToolsClear')}
                             >
                               <Trash2 className="w-3 h-3" />
@@ -2368,20 +2366,20 @@ export default function ConfigModal({
                             ignoredTools.map((tool) => (
                               <span
                                 key={tool}
-                                className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-mono bg-indigo-500/15 border border-indigo-500/30 text-indigo-300"
+                                className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-mono ui-badge-accent"
                               >
                                 <span>{tool}</span>
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveTool(tool)}
-                                  className="hover:text-rose-400 p-0.5 rounded-full transition-colors ml-0.5 cursor-pointer"
+                                  className="hover:text-rose-700 dark:hover:text-rose-400 p-0.5 rounded-full transition-colors ml-0.5 cursor-pointer"
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
                               </span>
                             ))
                           ) : (
-                            <span className="text-[11px] text-slate-500 italic px-1">
+                            <span className="text-[11px] text-[var(--text-muted)] italic px-1">
                               {t('config.ignoredToolsEmpty')}
                             </span>
                           )}
@@ -2464,9 +2462,7 @@ export default function ConfigModal({
                           type="button"
                           onClick={() => setEnableTransactionLogs(!enableTransactionLogs)}
                           className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            enableTransactionLogs
-                              ? 'bg-indigo-600'
-                              : 'bg-slate-300 dark:bg-slate-700'
+                            enableTransactionLogs ? 'bg-indigo-600' : 'bg-zinc-300 dark:bg-zinc-700'
                           }`}
                         >
                           <span
@@ -2544,7 +2540,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleResetDefaultPlaygroundModels}
-                            className="px-2.5 py-1 text-[11px] font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 rounded-lg transition-colors flex items-center space-x-1 cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] font-medium ui-badge-accent hover:opacity-90 rounded-lg transition-opacity flex items-center space-x-1 cursor-pointer"
                             title={t('config.playgroundModelsLoadDefault', '加载预设')}
                           >
                             <Sparkles className="w-3 h-3" />
@@ -2553,7 +2549,7 @@ export default function ConfigModal({
                           <button
                             type="button"
                             onClick={handleClearPlaygroundModels}
-                            className="px-2.5 py-1 text-[11px] font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-lg transition-colors flex items-center space-x-1 cursor-pointer"
+                            className="px-2.5 py-1 text-[11px] font-medium ui-badge-danger hover:opacity-90 rounded-lg transition-opacity flex items-center space-x-1 cursor-pointer"
                             title={t('config.playgroundModelsClear', '清空')}
                           >
                             <Trash2 className="w-3 h-3" />
@@ -2568,20 +2564,20 @@ export default function ConfigModal({
                           playgroundModels.map((model) => (
                             <span
                               key={model}
-                              className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-mono bg-indigo-500/15 border border-indigo-500/30 text-indigo-300"
+                              className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-mono ui-badge-accent"
                             >
                               <span>{model}</span>
                               <button
                                 type="button"
                                 onClick={() => handleRemovePlaygroundModel(model)}
-                                className="hover:text-rose-400 p-0.5 rounded-full transition-colors ml-0.5 cursor-pointer"
+                                className="hover:text-rose-700 dark:hover:text-rose-400 p-0.5 rounded-full transition-colors ml-0.5 cursor-pointer"
                               >
                                 <X className="w-3 h-3" />
                               </button>
                             </span>
                           ))
                         ) : (
-                          <span className="text-[11px] text-slate-500 italic px-1">
+                          <span className="text-[11px] text-[var(--text-muted)] italic px-1">
                             {t('config.playgroundModelsEmpty')}
                           </span>
                         )}
@@ -2623,7 +2619,7 @@ export default function ConfigModal({
                       {/* Admin Key explanation */}
                       <div className="p-3 sm:p-4 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-1">
                         <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
-                          <Info className="w-4 h-4 text-indigo-400 shrink-0" />
+                          <Info className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                           <span>{t('config.adminSecretTitle')}</span>
                         </div>
                         <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
@@ -2633,8 +2629,8 @@ export default function ConfigModal({
 
                       {/* Factory Reset Danger Zone */}
                       <div className="bg-rose-500/[0.06] dark:bg-rose-950/20 border border-rose-500/25 p-3.5 sm:p-4 rounded-xl space-y-2 sm:space-y-3">
-                        <div className="flex items-center space-x-2 text-xs font-bold text-rose-600 dark:text-rose-300">
-                          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                        <div className="flex items-center space-x-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+                          <AlertCircle className="w-4 h-4 text-rose-700 dark:text-rose-400 shrink-0" />
                           <span>{t('config.factoryResetTitle')}</span>
                         </div>
                         <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
@@ -2644,7 +2640,7 @@ export default function ConfigModal({
                           type="button"
                           onClick={handleResetToEnv}
                           disabled={saving}
-                          className="px-3.5 sm:px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-300 rounded-xl font-semibold text-xs transition-colors flex items-center space-x-1.5 active:scale-95 cursor-pointer disabled:opacity-50"
+                          className="px-3.5 sm:px-4 py-2 ui-badge-danger hover:opacity-90 rounded-xl font-semibold text-xs transition-opacity flex items-center space-x-1.5 active:scale-95 cursor-pointer disabled:opacity-50"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>{t('config.resetDefault')}</span>
@@ -2667,14 +2663,14 @@ export default function ConfigModal({
                 <div className="flex items-center space-x-2.5 min-w-0">
                   {isDirty ? (
                     <div className="flex items-center space-x-2 text-xs">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 animate-pulse" />
-                      <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 animate-pulse" />
+                      <span className="text-amber-700 dark:text-amber-400 font-medium truncate">
                         {t('config.unsavedChanges').replace('{count}', String(dirtyCount))}
                       </span>
                       <button
                         type="button"
                         onClick={handleRevertChanges}
-                        className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors ml-1 border border-[var(--border-subtle)] cursor-pointer"
+                        className="hidden sm:inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors ml-1 border border-[var(--border-subtle)] cursor-pointer"
                         title={t('config.confirmRevert')}
                       >
                         <RotateCcw className="w-3 h-3" />
@@ -2682,12 +2678,12 @@ export default function ConfigModal({
                       </button>
                     </div>
                   ) : (
-                    <div className="flex items-center space-x-2 text-xs text-slate-400">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                      <span className="font-medium text-emerald-400/90">
+                    <div className="flex items-center space-x-2 text-xs text-[var(--text-secondary)]">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
                         {t('config.configSynced')}
                       </span>
-                      <span className="hidden md:inline text-[11px] text-slate-500 font-mono ml-2">
+                      <span className="hidden md:inline text-[11px] text-[var(--text-muted)] font-mono ml-2">
                         {t('config.shortcutSave')}
                       </span>
                     </div>
@@ -2700,7 +2696,7 @@ export default function ConfigModal({
                     <button
                       type="button"
                       onClick={handleRevertChanges}
-                      className="md:hidden px-2.5 py-1.5 text-xs text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-[var(--border-subtle)] flex items-center space-x-1 cursor-pointer"
+                      className="md:hidden px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors border border-[var(--border-subtle)] flex items-center space-x-1 cursor-pointer"
                       title={t('config.confirmRevert')}
                     >
                       <RotateCcw className="w-3 h-3" />

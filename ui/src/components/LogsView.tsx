@@ -551,14 +551,14 @@ export default function LogsView({
           {/* Header Bar (Desktop only, hidden on mobile to avoid duplicate header with App bar) */}
           <div className="hidden md:flex items-center justify-between pb-2.5 mb-2 border-b border-[var(--border-subtle)] shrink-0">
             <div className="flex items-center space-x-2">
-              <div className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+              <div className="w-6 h-6 rounded-lg ui-badge-accent flex items-center justify-center">
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <h3 className="font-bold text-[var(--text-primary)] text-xs uppercase tracking-wider">
                 {t('logs.title')}
               </h3>
               {hourCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ui-badge-accent">
                   {hourCount}
                 </span>
               )}
@@ -590,7 +590,7 @@ export default function LogsView({
                     onChange={(e) => setSearchFilter(e.target.value)}
                     className="w-full ui-input pl-7 pr-7 py-1 text-xs"
                   />
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   {searchFilter && (
                     <button
                       onClick={() => setSearchFilter('')}
@@ -606,7 +606,7 @@ export default function LogsView({
                     setSearchFilter('');
                     setIsMobileSearchOpen(false);
                   }}
-                  className="px-2 py-1 text-xs text-slate-400 hover:text-[var(--text-primary)] shrink-0"
+                  className="px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
                 >
                   {t('common.cancel', '取消')}
                 </button>
@@ -646,11 +646,11 @@ export default function LogsView({
                     menuClassName="w-36"
                     triggerClassName={
                       statusFilter === '2xx'
-                        ? '!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-600 dark:!text-emerald-300 font-semibold'
+                        ? '!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 font-semibold'
                         : statusFilter === '4xx'
-                          ? '!border-amber-500/40 !bg-amber-500/10 !text-amber-600 dark:!text-amber-300 font-semibold'
+                          ? '!border-amber-500/40 !bg-amber-500/10 !text-amber-700 dark:!text-amber-300 font-semibold'
                           : statusFilter === '5xx'
-                            ? '!border-rose-500/40 !bg-rose-500/10 !text-rose-600 dark:!text-rose-300 font-semibold'
+                            ? '!border-rose-500/40 !bg-rose-500/10 !text-rose-700 dark:!text-rose-300 font-semibold'
                             : ''
                     }
                     ariaLabel="Filter by HTTP status"
@@ -664,7 +664,7 @@ export default function LogsView({
                     onClick={() => setIsMobileSearchOpen(true)}
                     className={`p-1.5 rounded-lg border transition-all ${
                       searchFilter
-                        ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border-indigo-500/30'
+                        ? 'ui-badge-accent'
                         : 'bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
                     }`}
                     title={t('logs.searchPlaceholder', '搜索')}
@@ -682,7 +682,7 @@ export default function LogsView({
                     title="Refresh logs list"
                   >
                     <RefreshCw
-                      className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-400' : ''}`}
+                      className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[var(--accent-text)]' : ''}`}
                     />
                   </button>
                 </div>
@@ -726,19 +726,19 @@ export default function LogsView({
               </button>
               <button
                 onClick={() => setStatusFilter('2xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '2xx' ? 'bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/40 shadow-sm' : 'hover:text-emerald-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '2xx' ? 'ui-badge-success font-semibold shadow-sm' : 'hover:text-emerald-700 dark:hover:text-emerald-300'}`}
               >
                 2xx
               </button>
               <button
                 onClick={() => setStatusFilter('4xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '4xx' ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/40 shadow-sm' : 'hover:text-amber-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '4xx' ? 'ui-badge-warning font-semibold shadow-sm' : 'hover:text-amber-700 dark:hover:text-amber-300'}`}
               >
                 4xx
               </button>
               <button
                 onClick={() => setStatusFilter('5xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '5xx' ? 'bg-rose-500/20 text-rose-300 font-semibold border border-rose-500/40 shadow-sm' : 'hover:text-rose-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '5xx' ? 'ui-badge-danger font-semibold shadow-sm' : 'hover:text-rose-700 dark:hover:text-rose-300'}`}
               >
                 5xx
               </button>
@@ -752,7 +752,7 @@ export default function LogsView({
                 onChange={(e) => setSearchFilter(e.target.value)}
                 className="w-full ui-input pl-7 pr-2.5 py-1 text-[11px]"
               />
-              <Search className="w-3 h-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               {searchFilter && (
                 <button
                   onClick={() => setSearchFilter('')}
@@ -767,13 +767,13 @@ export default function LogsView({
           {/* Master Log Entries List */}
           <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 text-xs overscroll-contain">
             {loading ? (
-              <div className="flex flex-col items-center justify-center h-48 text-slate-400 text-xs space-y-2">
-                <RefreshCw className="w-5 h-5 animate-spin text-indigo-400" />
+              <div className="flex flex-col items-center justify-center h-48 text-[var(--text-muted)] text-xs space-y-2">
+                <RefreshCw className="w-5 h-5 animate-spin text-[var(--accent-text)]" />
                 <span>{t('logs.loadingLogs')}</span>
               </div>
             ) : filteredLogs.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-48 text-slate-500 text-xs text-center p-4">
-                <FileText className="w-8 h-8 text-slate-300 dark:text-slate-700 mb-2" />
+              <div className="flex flex-col items-center justify-center h-48 text-[var(--text-muted)] text-xs text-center p-4">
+                <FileText className="w-8 h-8 text-[var(--border-hover)] mb-2" />
                 <span>{t('logs.noLogsFound')}</span>
               </div>
             ) : (
@@ -783,30 +783,30 @@ export default function LogsView({
 
                 const statusColorClass =
                   card.statusTone === '2xx'
-                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                    ? 'ui-badge-success'
                     : card.statusTone === '4xx'
-                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                      ? 'ui-badge-warning'
                       : card.statusTone === '5xx'
-                        ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700/60';
+                        ? 'ui-badge-danger'
+                        : 'ui-badge-neutral';
 
                 const durationColorClass =
                   card.durationTone === 'fast'
-                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20'
+                    ? 'ui-badge-accent'
                     : card.durationTone === 'medium'
-                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20'
-                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/20';
+                      ? 'ui-badge-warning'
+                      : 'ui-badge-danger';
 
                 const pathBadgeColor =
                   card.pathBadgeTone === 'indigo'
-                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20'
+                    ? 'ui-badge-accent'
                     : card.pathBadgeTone === 'amber'
-                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/20'
+                      ? 'ui-badge-warning'
                       : card.pathBadgeTone === 'emerald'
-                        ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20'
+                        ? 'ui-badge-success'
                         : card.pathBadgeTone === 'cyan'
-                          ? 'bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60';
+                          ? 'ui-badge-info'
+                          : 'ui-badge-neutral';
 
                 return (
                   <div
@@ -814,7 +814,7 @@ export default function LogsView({
                     onClick={() => loadDetail(log, true)}
                     className={`p-2.5 rounded-xl cursor-pointer transition-all border relative overflow-hidden group ${
                       isSelected
-                        ? 'bg-indigo-50/90 border-indigo-300 text-slate-900 dark:bg-indigo-600/15 dark:border-indigo-500/80 dark:text-indigo-100 shadow-xs ring-1 ring-indigo-500/20'
+                        ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--text-primary)] shadow-xs ring-1 ring-indigo-500/20'
                         : 'ui-card-sub hover:bg-[var(--bg-surface-hover)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -860,7 +860,7 @@ export default function LogsView({
 
                     {/* Row 2 (Contextual Metadata) */}
                     <div className="flex items-center justify-between mt-1.5 font-mono text-[10px]">
-                      <div className="flex items-center space-x-1.5 min-w-0 flex-1 pr-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center space-x-1.5 min-w-0 flex-1 pr-2 text-[10px] font-mono text-[var(--text-secondary)]">
                         <span className="shrink-0 font-medium">{card.formattedTime}</span>
                         <span
                           className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold shrink-0 max-w-[120px] truncate ${pathBadgeColor}`}
@@ -870,14 +870,14 @@ export default function LogsView({
                         </span>
                         {card.serverName && (
                           <span
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 truncate max-w-[100px] shrink-0"
+                            className="px-1.5 py-0.5 rounded ui-badge-success truncate max-w-[100px] shrink-0"
                             title={card.serverName}
                           >
                             {card.serverName}
                           </span>
                         )}
                       </div>
-                      <span className="shrink-0 text-[10px] font-mono text-slate-400">
+                      <span className="shrink-0 text-[10px] font-mono text-[var(--text-muted)]">
                         {card.sizeText}
                       </span>
                     </div>
@@ -949,9 +949,7 @@ export default function LogsView({
             <button
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
               className={`hidden md:flex p-1.5 rounded-lg border text-xs transition-colors items-center justify-center ${
-                sidebarCollapsed
-                  ? 'bg-indigo-600/20 border-indigo-500/80 text-indigo-300'
-                  : 'ui-btn-secondary'
+                sidebarCollapsed ? 'ui-badge-accent' : 'ui-btn-secondary'
               }`}
               title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
             >
@@ -971,7 +969,7 @@ export default function LogsView({
                   activeTab === 'payload' ? 'ui-tab-pill-active font-semibold' : ''
                 }`}
               >
-                <ArrowUpRight className="w-3.5 h-3.5 text-indigo-400" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span className="text-[11px] sm:text-xs">{t('logs.payloadRequest')}</span>
               </button>
               <button
@@ -981,7 +979,7 @@ export default function LogsView({
                   activeTab === 'response' ? 'ui-tab-pill-active font-semibold' : ''
                 }`}
               >
-                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400" />
+                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span className="text-[11px] sm:text-xs">{t('logs.response')}</span>
               </button>
               <button
@@ -1008,8 +1006,8 @@ export default function LogsView({
               >
                 {copiedJson ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="text-emerald-400 font-semibold hidden sm:inline">
+                    <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold hidden sm:inline">
                       {t('logs.copied', '已复制')}
                     </span>
                   </>
@@ -1032,10 +1030,10 @@ export default function LogsView({
               <span
                 className={`px-2 py-0.5 rounded font-bold border text-[10px] shrink-0 ${
                   selectedLog.status >= 200 && selectedLog.status < 300
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                    ? 'ui-badge-success'
                     : selectedLog.status >= 400 && selectedLog.status < 500
-                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
-                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30'
+                      ? 'ui-badge-warning'
+                      : 'ui-badge-danger'
                 }`}
               >
                 {selectedLog.status} {selectedLog.status === 200 ? 'OK' : ''}
@@ -1045,7 +1043,7 @@ export default function LogsView({
             {/* 2. Method + Request Path */}
             {selectedLog.reqPath && (
               <span
-                className="bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-medium max-w-[280px] sm:max-w-[360px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
+                className="ui-badge-accent px-2 py-0.5 rounded font-medium max-w-[280px] sm:max-w-[360px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.reqPath}
               >
                 <span className="font-bold opacity-75 shrink-0">
@@ -1057,7 +1055,7 @@ export default function LogsView({
 
             {/* 3. Stream Badge */}
             {selectedLog.isStream && (
-              <span className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0">
+              <span className="ui-badge-info px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0">
                 STREAM
               </span>
             )}
@@ -1071,7 +1069,7 @@ export default function LogsView({
                 title={`${selectedLog.originalModel} → ${selectedLog.targetModel}`}
               >
                 <span className="truncate">{selectedLog.originalModel}</span>
-                <span className="text-purple-400 shrink-0">→</span>
+                <span className="text-purple-700 dark:text-purple-400 shrink-0">→</span>
                 <span className="truncate">{selectedLog.targetModel}</span>
               </span>
             ) : selectedLog.targetModel || selectedLog.originalModel ? (
@@ -1086,7 +1084,7 @@ export default function LogsView({
             {/* 5. Server Name Badge */}
             {selectedLog.serverName && (
               <span
-                className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
+                className="ui-badge-success px-2 py-0.5 rounded font-medium max-w-[140px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.serverName}
               >
                 <span className="truncate">{selectedLog.serverName}</span>
@@ -1096,7 +1094,7 @@ export default function LogsView({
             {/* 6. Account */}
             {selectedLog.account && (
               <span
-                className="bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20 px-2 py-0.5 rounded font-medium max-w-[200px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
+                className="ui-badge-info px-2 py-0.5 rounded font-medium max-w-[200px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={selectedLog.account}
               >
                 <User className="w-3 h-3 inline shrink-0" />
@@ -1109,10 +1107,10 @@ export default function LogsView({
               <span
                 className={`border px-2 py-0.5 rounded font-medium text-[11px] shrink-0 ${
                   selectedLog.durationMs < 1000
-                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/20'
+                    ? 'ui-badge-accent'
                     : selectedLog.durationMs < 3000
-                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/20'
-                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/20'
+                      ? 'ui-badge-warning'
+                      : 'ui-badge-danger'
                 }`}
               >
                 {selectedLog.durationMs < 1000
@@ -1124,7 +1122,7 @@ export default function LogsView({
             {/* 8. Payload Size */}
             {payloadSize && payloadSize.totalBytes > 0 && (
               <span
-                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 text-[11px] font-mono shrink-0"
+                className="ui-badge-neutral px-2 py-0.5 rounded inline-flex items-center gap-1 text-[11px] font-mono shrink-0"
                 title={t(
                   'logs.reqSizeTooltip',
                   `Req: ${payloadSize.formattedReq} / Res: ${payloadSize.formattedRes}`,
@@ -1134,7 +1132,7 @@ export default function LogsView({
                   }
                 )}
               >
-                <HardDrive className="w-3 h-3 text-slate-500 dark:text-slate-400 inline shrink-0" />
+                <HardDrive className="w-3 h-3 text-[var(--text-muted)] inline shrink-0" />
                 <span>{payloadSize.formattedTotal}</span>
               </span>
             )}
@@ -1142,10 +1140,10 @@ export default function LogsView({
             {/* 9. Timestamp */}
             {selectedLog.timestamp && (
               <span
-                className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400 text-[11px] shrink-0"
+                className="ui-badge-neutral px-2 py-0.5 rounded text-[11px] shrink-0"
                 title={new Date(selectedLog.timestamp).toLocaleString()}
               >
-                <Clock className="w-3 h-3 inline mr-1 text-slate-400 shrink-0" />
+                <Clock className="w-3 h-3 inline mr-1 text-[var(--text-muted)] shrink-0" />
                 {new Date(selectedLog.timestamp).toLocaleTimeString([], {
                   hour: '2-digit',
                   minute: '2-digit',
@@ -1159,17 +1157,17 @@ export default function LogsView({
             {selectedLog.filename && (
               <div
                 onClick={handleCopyDetailFilename}
-                className="flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded text-slate-700 dark:text-slate-300 cursor-pointer transition-colors text-[11px] shrink-0"
+                className="flex items-center space-x-1 ui-badge-neutral hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] px-2 py-0.5 rounded cursor-pointer transition-colors text-[11px] shrink-0"
                 title={`${t('logs.copyFilename', 'Copy filename')}: ${selectedLog.filename}`}
               >
-                <FileText className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                <FileText className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
                 <span className="max-w-[130px] truncate">
                   {selectedLog.filename.replace(/^transaction_/, '').replace(/\.json$/, '')}
                 </span>
                 {copiedDetailFile ? (
-                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 ) : (
-                  <Copy className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                  <Copy className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
                 )}
               </div>
             )}
@@ -1178,19 +1176,17 @@ export default function LogsView({
 
         {/* Content Inspector Panel */}
         {detailLoading ? (
-          <div className="flex flex-col items-center justify-center flex-1 text-slate-400 text-xs space-y-2">
-            <RefreshCw className="w-6 h-6 animate-spin text-indigo-400" />
+          <div className="flex flex-col items-center justify-center flex-1 text-[var(--text-muted)] text-xs space-y-2">
+            <RefreshCw className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
             <span>{t('logs.loadingDetail')}</span>
           </div>
         ) : detailError ? (
-          <div className="flex flex-col items-center justify-center flex-1 text-slate-400 text-xs space-y-2 p-6 text-center">
-            <div className="w-12 h-12 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 mb-2">
+          <div className="flex flex-col items-center justify-center flex-1 text-[var(--text-muted)] text-xs space-y-2 p-6 text-center">
+            <div className="w-12 h-12 rounded-xl ui-badge-danger flex items-center justify-center mb-2">
               <AlertCircle className="w-6 h-6" />
             </div>
-            <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-              {detailError}
-            </span>
-            <span className="text-slate-500 dark:text-slate-400 text-xs max-w-sm">
+            <span className="text-sm font-semibold text-[var(--text-primary)]">{detailError}</span>
+            <span className="text-[var(--text-secondary)] text-xs max-w-sm">
               {t('logs.detailLoadErrorDesc')}
             </span>
           </div>
@@ -1207,7 +1203,7 @@ export default function LogsView({
                 <div className="flex-1 min-h-0 h-full flex flex-col items-center justify-center p-6 text-center select-none">
                   <div className="max-w-md w-full ui-card-sub rounded-2xl border border-[var(--border-subtle)] p-6 sm:p-8 flex flex-col items-center space-y-4 shadow-xs">
                     <div className="px-3 py-1 rounded-full text-xs font-mono font-medium bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                      <span className="font-semibold text-emerald-500 mr-1.5">
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400 mr-1.5">
                         {selectedLog?.method || 'GET'}
                       </span>
                       <span>{selectedLog?.reqPath || '/v1/models'}</span>
@@ -1228,7 +1224,7 @@ export default function LogsView({
                       onClick={() => handleSelectTab('response')}
                       className="ui-btn-primary px-4 py-2 text-xs font-medium rounded-xl flex items-center space-x-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
                     >
-                      <ArrowDownLeft className="w-4 h-4 text-emerald-300" />
+                      <ArrowDownLeft className="w-4 h-4 text-white/90" />
                       <span>{t('logs.goToResponse', '查看响应数据')}</span>
                     </button>
                   </div>
@@ -1316,8 +1312,8 @@ export default function LogsView({
                     >
                       {/* VS Code Style Header Bar */}
                       <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-indigo-400 min-w-0 truncate pr-2">
-                          <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0" />
+                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-[var(--accent-text)] min-w-0 truncate pr-2">
+                          <span className="w-2 h-2 rounded-full bg-[var(--accent-text)] shrink-0" />
                           <span className="truncate">{t('logs.claudeClientReq')}</span>
                         </div>
                         <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
@@ -1346,7 +1342,7 @@ export default function LogsView({
                             title={t('logs.copy', '复制 JSON')}
                           >
                             {copiedClientReqJson ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
@@ -1390,9 +1386,9 @@ export default function LogsView({
                             title={t('logs.copyClaudeCurl', 'Client cURL')}
                           >
                             {copiedClaudeCurl ? (
-                              <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                             ) : (
-                              <Terminal className="w-3 h-3 text-indigo-400 shrink-0" />
+                              <Terminal className="w-3 h-3 text-[var(--accent-text)] shrink-0" />
                             )}
                             <span>cURL</span>
                           </button>
@@ -1440,8 +1436,8 @@ export default function LogsView({
                     >
                       {/* VS Code Style Header Bar */}
                       <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-400 min-w-0 truncate pr-2">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                        <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 min-w-0 truncate pr-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                           <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
                         </div>
                         <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0 whitespace-nowrap">
@@ -1472,7 +1468,7 @@ export default function LogsView({
                             title={t('logs.copy', '复制 JSON')}
                           >
                             {copiedUpstreamReqJson ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
@@ -1516,9 +1512,9 @@ export default function LogsView({
                             title={t('logs.copyGeminiCurl', 'Upstream cURL')}
                           >
                             {copiedGeminiCurl ? (
-                              <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                             ) : (
-                              <Terminal className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <Terminal className="w-3 h-3 text-emerald-700 dark:text-emerald-400 shrink-0" />
                             )}
                             <span>cURL</span>
                           </button>
@@ -1562,18 +1558,18 @@ export default function LogsView({
                 <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
                   {/* Unified Header */}
                   <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
-                    <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-amber-400 min-w-0 truncate pr-2">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                    <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 min-w-0 truncate pr-2">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                       <span className="truncate">
                         {responseMeta.protocolLabel === 'Gemini'
                           ? t('logs.geminiUpstreamRes', '上游响应')
                           : t('logs.claudeFinalRes', '客户端响应')}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 shrink-0">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ui-badge-accent shrink-0">
                         {responseMeta.protocolLabel}
                       </span>
                       {responseMeta.isStream && (
-                        <span className="text-[9px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 px-1.5 py-0.5 rounded border border-emerald-500/30 font-semibold font-mono shrink-0">
+                        <span className="text-[9px] ui-badge-success px-1.5 py-0.5 rounded font-semibold font-mono shrink-0">
                           SSE Stream
                         </span>
                       )}
@@ -1605,7 +1601,7 @@ export default function LogsView({
                         title={t('logs.copy', '复制 JSON')}
                       >
                         {copiedResponseJson ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}
@@ -1682,8 +1678,8 @@ export default function LogsView({
             {activeTab === 'chat' && <ConversationView log={selectedLog} />}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center flex-1 text-slate-500 text-xs space-y-2">
-            <FileText className="w-10 h-10 text-slate-300 dark:text-slate-700" />
+          <div className="flex flex-col items-center justify-center flex-1 text-[var(--text-muted)] text-xs space-y-2">
+            <FileText className="w-10 h-10 text-[var(--border-hover)]" />
             <span>{t('logs.selectPrompt')}</span>
           </div>
         )}

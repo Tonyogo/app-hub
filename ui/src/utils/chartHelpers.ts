@@ -94,9 +94,45 @@ export interface StackedSegment {
   height: number;
 }
 
+export interface NiceTicksResult {
+  max: number;
+  ticks: number[];
+}
+
+/**
+ * Computes human-readable axis ceiling and evenly spaced ticks for SVG charts.
+ */
+export function computeNiceTicks(
+  maxValue: number,
+  targetIntervals: number = 4,
+  minCeiling: number = 4
+): NiceTicksResult {
+  const safeIntervals =
+    Number.isFinite(targetIntervals) && targetIntervals >= 1 ? Math.round(targetIntervals) : 4;
+  const safeMin = Number.isFinite(minCeiling) && minCeiling > 0 ? minCeiling : 4;
+  const effectiveMax =
+    Number.isFinite(maxValue) && maxValue > 0 ? Math.max(maxValue, safeMin) : safeMin;
+
+  const rawStep = effectiveMax / safeIntervals;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const normalized = rawStep / magnitude;
+  const stepFactors = [1, 2, 2.5, 5, 10];
+  const factor = stepFactors.find((m) => m >= normalized - 1e-12) ?? 10;
+  const step = Number((factor * magnitude).toPrecision(12));
+  const stepCount = Math.max(1, Math.ceil(Number((effectiveMax / step).toPrecision(12))));
+  const max = Number((stepCount * step).toPrecision(12));
+
+  const ticks: number[] = [];
+  for (let i = 0; i <= stepCount; i++) {
+    ticks.push(Number((i * step).toPrecision(12)));
+  }
+
+  return { max, ticks };
+}
+
 /**
  * Calculates stacked bar segment offsets and heights for a single time bucket.
- * Base line is at y = 140 (bottom of plotting area).
+ * Base line defaults to y = 140 (legacy fixed canvas) or accepts dynamic yMax.
  * Segments are stacked from bottom (highest y) upwards (decreasing y).
  */
 export function getStackedBarSegments<T>(
@@ -104,12 +140,12 @@ export function getStackedBarSegments<T>(
   allModels: string[],
   getModelCount: (point: T, model: string) => number,
   yMax: number,
-  plottingHeight: number = 105
+  plottingHeight: number = 105,
+  baseY: number = 140
 ): StackedSegment[] {
   const segments: StackedSegment[] = [];
   let accumulatedCount = 0;
   const scale = yMax > 0 ? plottingHeight / yMax : 0;
-  const baseY = 140;
 
   for (const model of allModels) {
     const count = getModelCount(point, model);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { computeNiceTicks, getStackedBarSegments } from '../ui/src/utils/chartHelpers';
 
 const readUi = (relPath: string): string =>
   fs.readFileSync(path.resolve(__dirname, '../ui/src', relPath), 'utf-8');
@@ -75,5 +76,72 @@ describe('Task 2 — Decluttered 2-group header, active nav underline & menu The
     expect(switcher).toContain('data-testid={testId}');
     expect(switcher).toContain('role="menuitemradio"');
     expect(switcher).toContain('data-testid="theme-switcher-trigger"');
+  });
+});
+
+describe('Task 3 — Chart nice-ticks helper, dynamic baseY & Dashboard Metric Strip + responsive chart', () => {
+  it('computes clean human-readable axis ticks across zero, invalid, sub-unit, medium, and large inputs', () => {
+    expect(computeNiceTicks(0, 4, 4)).toEqual({ max: 4, ticks: [0, 1, 2, 3, 4] });
+    expect(computeNiceTicks(-10, 4, 100)).toEqual({ max: 100, ticks: [0, 25, 50, 75, 100] });
+    expect(computeNiceTicks(Number.NaN, 4, 100)).toEqual({
+      max: 100,
+      ticks: [0, 25, 50, 75, 100],
+    });
+    expect(computeNiceTicks(Number.POSITIVE_INFINITY, 4, 100)).toEqual({
+      max: 100,
+      ticks: [0, 25, 50, 75, 100],
+    });
+    expect(computeNiceTicks(73, 4, 4)).toEqual({ max: 80, ticks: [0, 20, 40, 60, 80] });
+    expect(computeNiceTicks(1350, 4, 4)).toEqual({ max: 1500, ticks: [0, 500, 1000, 1500] });
+
+    const decimalTicks = computeNiceTicks(0.3, 4, 0.4);
+    expect(decimalTicks.max).toBeGreaterThanOrEqual(0.4);
+    expect(decimalTicks.ticks[0]).toBe(0);
+    expect(decimalTicks.ticks[decimalTicks.ticks.length - 1]).toBe(decimalTicks.max);
+    expect(decimalTicks.ticks.every((tick) => Number.isFinite(tick))).toBe(true);
+
+    const largeTicks = computeNiceTicks(1_250_000, 4, 4);
+    expect(largeTicks.max).toBeGreaterThanOrEqual(1_250_000);
+    expect(largeTicks.ticks.length).toBeLessThanOrEqual(6);
+    expect(largeTicks.ticks.every((tick) => Number.isFinite(tick) && Number.isInteger(tick))).toBe(
+      true
+    );
+  });
+
+  it('supports optional 6th baseY argument in getStackedBarSegments while preserving 5-arg default', () => {
+    const bucket = { counts: { claude: 25, gemini: 25 } };
+    const defaultSegs = getStackedBarSegments(
+      bucket,
+      ['claude', 'gemini'],
+      (p, m) => p.counts[m as keyof typeof p.counts] || 0,
+      100,
+      100
+    );
+    expect(defaultSegs[0].y + defaultSegs[0].height).toBe(140);
+
+    const customSegs = getStackedBarSegments(
+      bucket,
+      ['claude', 'gemini'],
+      (p, m) => p.counts[m as keyof typeof p.counts] || 0,
+      100,
+      160,
+      212
+    );
+    expect(customSegs[0].y + customSegs[0].height).toBe(212);
+    expect(customSegs[1].y + customSegs[1].height).toBe(customSegs[0].y);
+  });
+
+  it('DashboardView renders seamless Metric Strip, distinct KPI icons, Page Header refresh, and ResizeObserver chart with Nice Ticks', () => {
+    const dash = readUi('components/DashboardView.tsx');
+    expect(dash).toContain('data-testid="dashboard-refresh-btn"');
+    expect(dash).toContain('data-testid="dashboard-metric-strip"');
+    expect(dash).toContain('ShieldCheck');
+    expect(dash).toContain('Activity');
+    expect(dash).toContain('ResizeObserver');
+    expect(dash).toContain('computeNiceTicks');
+    expect(dash).toMatch(/width:\s*920,\s*height:\s*240/);
+    expect(dash).toContain('nextWidth > 0 && nextHeight > 0');
+    expect(dash).not.toContain('const svgWidth = 1000;');
+    expect(dash).not.toContain('const svgHeight = 170;');
   });
 });

@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { Clock, Server, BarChart3, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { Clock, BarChart3, RefreshCw, ShieldCheck, Activity } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 import { useToast } from './ToastContext';
@@ -11,6 +11,7 @@ import {
   getBezierSplinePath,
   getBezierAreaPath,
   getStackedBarSegments,
+  computeNiceTicks,
   DASHBOARD_MODEL_PALETTES,
   getDashboardModelPalette,
   resolveStackedHoverMarker,
@@ -49,6 +50,11 @@ export default function DashboardView({
   const [probeData, setProbeData] = useState<UpstreamProbeSummary | null>(null);
   const [probing, setProbing] = useState<boolean>(false);
   const [togglingIndexes, setTogglingIndexes] = useState<Record<number, boolean>>({});
+  const chartWrapperRef = useRef<HTMLDivElement>(null);
+  const [chartSize, setChartSize] = useState<{ width: number; height: number }>({
+    width: 920,
+    height: 240,
+  });
 
   const fetchProbe = useCallback(
     (force = false) => {
@@ -159,6 +165,36 @@ export default function DashboardView({
   const cfg = status?.config || {};
   const timeSeries: TimeSeriesPoint[] = stats?.timeSeries || [];
   const N = timeSeries.length;
+
+  useEffect(() => {
+    const el = chartWrapperRef.current;
+    if (!el) return;
+
+    const updateSize = (width: number, height: number) => {
+      const nextWidth = Math.round(width);
+      const nextHeight = Math.round(height);
+      if (nextWidth > 0 && nextHeight > 0) {
+        setChartSize((prev) =>
+          prev.width === nextWidth && prev.height === nextHeight
+            ? prev
+            : { width: nextWidth, height: nextHeight }
+        );
+      }
+    };
+
+    const rect = el.getBoundingClientRect();
+    updateSize(rect.width, rect.height);
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        updateSize(entry.contentRect.width, entry.contentRect.height);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, N]);
+
   const upstreamServers =
     stats?.upstreamServers ||
     status?.upstreamStatus ||
@@ -288,15 +324,15 @@ export default function DashboardView({
     );
   }
 
-  // SVG dimensions & margins
-  const svgWidth = 1000;
-  const svgHeight = 170;
-  const paddingLeft = 50;
-  const paddingRight = 30;
-  const paddingTop = 35;
-  const paddingBottom = 30;
-  const plottingWidth = svgWidth - paddingLeft - paddingRight;
-  const plottingHeight = svgHeight - paddingTop - paddingBottom;
+  // Responsive pixel SVG dimensions & margins
+  const svgWidth = chartSize.width;
+  const svgHeight = chartSize.height;
+  const paddingLeft = 52;
+  const paddingRight = 24;
+  const paddingTop = 18;
+  const paddingBottom = 28;
+  const plottingWidth = Math.max(120, svgWidth - paddingLeft - paddingRight);
+  const plottingHeight = Math.max(80, svgHeight - paddingTop - paddingBottom);
   const yMin = paddingTop;
   const yMax = svgHeight - paddingBottom;
 
@@ -356,7 +392,8 @@ export default function DashboardView({
 
   // Volume Chart calculations
   const maxVolume = Math.max(...timeSeries.map((p) => p.total), 0);
-  const volumeLimit = maxVolume === 0 ? 10 : Math.ceil(maxVolume * 1.15);
+  const volumeTickSet = computeNiceTicks(maxVolume, 4, 4);
+  const volumeLimit = volumeTickSet.max;
   const getYVolume = (v: number) => yMax - (v / volumeLimit) * plottingHeight;
 
   // Latency Chart calculations
@@ -369,7 +406,8 @@ export default function DashboardView({
     }
     if (p.avgDurationMs > maxLatency) maxLatency = p.avgDurationMs;
   });
-  const latencyLimit = maxLatency === 0 ? 100 : Math.ceil(maxLatency * 1.15);
+  const latencyTickSet = computeNiceTicks(maxLatency, 4, 100);
+  const latencyLimit = latencyTickSet.max;
   const getYLatency = (v: number) => yMax - (v / latencyLimit) * plottingHeight;
 
   // Model Distribution Chart calculations (normalized base models)
@@ -431,14 +469,13 @@ export default function DashboardView({
       .trim();
   };
 
-  // Subtle dashed horizontal grid lines
-  const renderGridLines = (limit: number, formatVal?: (v: number) => string) => {
-    const ticks = [0, limit / 3, (limit * 2) / 3, limit];
+  // Subtle dashed horizontal grid lines using nice ticks
+  const renderGridLines = (ticks: number[], limit: number, formatVal?: (v: number) => string) => {
     return ticks.map((tick, i) => {
       const y = yMax - (tick / limit) * plottingHeight;
-      const formatted = formatVal ? formatVal(Math.round(tick)) : Math.round(tick);
+      const formatted = formatVal ? formatVal(tick) : tick.toLocaleString();
       return (
-        <g key={i} className="opacity-70">
+        <g key={i} className="opacity-75">
           <line
             x1={paddingLeft}
             y1={y}
@@ -449,11 +486,11 @@ export default function DashboardView({
             strokeWidth="1"
           />
           <text
-            x={paddingLeft - 8}
-            y={y + 3}
+            x={paddingLeft - 10}
+            y={y + 4}
             textAnchor="end"
             fill="var(--chart-axis)"
-            className="text-[10px] font-mono select-none"
+            className="text-[11px] font-mono tabular-nums select-none"
           >
             {formatted}
           </text>
@@ -487,107 +524,115 @@ export default function DashboardView({
         : 'ui-badge-danger';
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
-      {/* Control Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-        <div className="flex items-center space-x-3">
-          <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] tracking-tight">
+    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
+      {/* Unified Enterprise Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold text-[var(--text-primary)] tracking-tight">
             {t('dashboard.title')}
           </h2>
-          <div className="flex items-center space-x-1.5 text-xs text-[var(--text-secondary)] font-mono">
-            <span className={`w-2 h-2 rounded-full ${serverHealthState.dotColor}`} />
-            <span>{serverHealthState.label}</span>
+          <div className="flex items-center space-x-2 text-xs text-[var(--text-secondary)]">
+            <span className="inline-flex items-center space-x-1.5">
+              <span className={`w-2 h-2 rounded-full ${serverHealthState.dotColor}`} />
+              <span className="font-medium text-[var(--text-primary)]">
+                {serverHealthState.label}
+              </span>
+            </span>
             {probeData && (
-              <span className="text-[10px] text-[var(--text-muted)]">
-                ({probeData.healthyCount}/{probeData.total})
+              <span className="text-[var(--text-muted)] font-mono tabular-nums">
+                · {probeData.healthyCount}/{probeData.total}
+              </span>
+            )}
+            {probing && (
+              <span className="inline-flex items-center space-x-1 text-[var(--accent-text)]">
+                <RefreshCw className="w-3 h-3 animate-spin" />
+                <span>{t('dashboard.probing', '探测中...')}</span>
               </span>
             )}
           </div>
         </div>
 
-        {/* Time Range Selector */}
-        <div className="ui-tab-container w-full sm:w-auto justify-between sm:justify-start">
-          {(['today', 6, 12, 24, 48] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRange(r)}
-              className={`ui-tab-pill font-mono px-2 sm:px-3 py-1 text-xs flex-1 sm:flex-initial text-center ${
-                range === r ? 'ui-tab-pill-active' : ''
-              }`}
-            >
-              {r === 'today' ? t('dashboard.rangeToday') : t(`dashboard.range${r}h`)}
-            </button>
-          ))}
+        {/* Time Range Selector + Local Refresh */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="ui-tab-container flex-1 sm:flex-initial justify-between sm:justify-start">
+            {(['today', 6, 12, 24, 48] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`ui-tab-pill font-sans tabular-nums px-2.5 sm:px-3 py-1 text-xs flex-1 sm:flex-initial text-center ${
+                  range === r ? 'ui-tab-pill-active' : ''
+                }`}
+              >
+                {r === 'today' ? t('dashboard.rangeToday') : t(`dashboard.range${r}h`)}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            data-testid="dashboard-refresh-btn"
+            onClick={() => {
+              loadData(range);
+              fetchProbe(true);
+            }}
+            disabled={loading || probing}
+            title={t('logs.refresh', '刷新')}
+            aria-label={t('logs.refresh', '刷新')}
+            className="ui-btn-secondary h-8 w-8 inline-flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${probing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
+            />
+          </button>
         </div>
       </div>
 
-      {/* Tier 1: 4 APM KPI Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Server Status & Uptime */}
-        <div className="ui-card p-4 sm:p-5 transition-colors group">
+      {/* Tier 1: Seamless 4-Column Enterprise Metric Strip */}
+      <div
+        data-testid="dashboard-metric-strip"
+        className="ui-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]"
+      >
+        {/* Slot 1: Total Requests & Throughput */}
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[var(--text-secondary)] text-xs font-medium uppercase tracking-wider">
-              {t('dashboard.statusCard')}
-            </span>
-            <Server className="w-4 h-4 text-[var(--text-muted)]" />
-          </div>
-          <div className="flex items-center space-x-2">
-            <span className={`w-2 h-2 rounded-full ${serverHealthState.dotColor}`} />
-            <span className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-              {serverHealthState.label}
-            </span>
-          </div>
-          <div className="text-xs text-[var(--text-secondary)] font-mono mt-3 flex items-center justify-between">
-            <div className="flex items-center space-x-1.5">
-              <span>{t('dashboard.uptime')}:</span>
-              <span className="text-[var(--text-primary)] font-medium">
-                {status ? formatUptime(status.uptime) : 'N/A'}
-              </span>
-            </div>
-            {probing && (
-              <span className="text-[10px] text-[var(--accent-text)] flex items-center space-x-1">
-                <RefreshCw className="w-2.5 h-2.5 animate-spin" />
-                <span className="hidden sm:inline">{t('dashboard.probing', '探测中...')}</span>
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Card 2: Total Requests & Throughput */}
-        <div className="ui-card p-4 sm:p-5 transition-colors group">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[var(--text-secondary)] text-xs font-medium uppercase tracking-wider">
+            <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.totalTransactions')}
             </span>
-            <BarChart3 className="w-4 h-4 text-[var(--text-muted)]" />
+            <BarChart3 className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
             {totalLogsCount.toLocaleString()}
           </div>
-          <div className="text-xs text-[var(--text-secondary)] font-mono mt-3 flex items-center space-x-1.5">
+          <div className="text-xs text-[var(--text-secondary)] mt-2.5 flex items-center space-x-1.5 truncate">
             <span>{t('dashboard.avgThroughput')}:</span>
-            <span className="text-[var(--text-primary)] font-medium">
+            <span className="text-[var(--text-primary)] font-mono font-medium tabular-nums">
               {formatThroughput(totalLogsCount, range)}
             </span>
           </div>
         </div>
 
-        {/* Card 3: Average Latency */}
-        <div className="ui-card p-4 sm:p-5 transition-colors group">
+        {/* Slot 2: Average Latency */}
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[var(--text-secondary)] text-xs font-medium uppercase tracking-wider">
+            <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.averageLatency')}
             </span>
-            <Clock className="w-4 h-4 text-[var(--text-muted)]" />
+            <Clock className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="flex items-baseline space-x-1">
-            <span className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-              {avgLatency}
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline space-x-1">
+              <span className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+                {avgLatency}
+              </span>
+              <span className="text-xs font-mono text-[var(--text-muted)]">ms</span>
+            </div>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0 ${latencyQualityColor}`}
+            >
+              {latencyQuality}
             </span>
-            <span className="text-xs font-mono text-[var(--text-muted)]">ms</span>
           </div>
-          <div className="text-xs text-[var(--text-secondary)] font-mono mt-3 truncate">
+          <div className="text-xs text-[var(--text-secondary)] mt-2.5 truncate">
             {t('dashboard.upstreamTimeoutLimit').replace(
               '{limit}',
               String(cfg.upstreamTimeoutMs || 180000)
@@ -595,29 +640,57 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Card 4: Service Availability */}
-        <div className="ui-card p-4 sm:p-5 transition-colors group">
+        {/* Slot 3: Service Availability */}
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[var(--text-secondary)] text-xs font-medium uppercase tracking-wider">
+            <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.serviceAvailability')}
             </span>
-            <Server className="w-4 h-4 text-[var(--text-muted)]" />
+            <ShieldCheck className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-mono font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
             {availabilityRate}%
           </div>
-          <div className="w-full bg-zinc-200 dark:bg-white/[0.06] h-[3px] rounded-full overflow-hidden flex mt-3">
-            <div
-              className="bg-emerald-500 h-full rounded-full transition-all"
-              style={{ width: `${availabilityRate}%` }}
-            />
+          <div className="mt-2.5 space-y-1.5">
+            <div className="w-full bg-zinc-200 dark:bg-white/[0.06] h-[3px] rounded-full overflow-hidden flex">
+              <div
+                className="bg-emerald-500 h-full rounded-full transition-all"
+                style={{ width: `${availabilityRate}%` }}
+              />
+            </div>
+            <div className="flex justify-between items-center text-[11px] text-[var(--text-secondary)] tabular-nums">
+              <span>
+                {t('dashboard.successCountLabel')}: {totalSuccessCount}
+              </span>
+              <span
+                className={
+                  totalErrorCount > 0 ? 'text-rose-700 dark:text-rose-400 font-medium' : ''
+                }
+              >
+                {t('dashboard.errorCountLabel')}: {totalErrorCount}
+              </span>
+            </div>
           </div>
-          <div className="flex justify-between items-center text-[10px] font-mono text-[var(--text-secondary)] mt-2">
-            <span>
-              {t('dashboard.successCountLabel')}: {totalSuccessCount}
+        </div>
+
+        {/* Slot 4: Gateway Uptime */}
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[var(--text-secondary)] text-xs font-medium">
+              {t('dashboard.uptime')}
             </span>
-            <span className={totalErrorCount > 0 ? 'text-rose-700 dark:text-rose-400' : ''}>
-              {t('dashboard.errorCountLabel')}: {totalErrorCount}
+            <Activity className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums truncate">
+            {status ? formatUptime(status.uptime) : 'N/A'}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] mt-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-1.5 min-w-0">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${serverHealthState.dotColor}`} />
+              <span className="truncate">{serverHealthState.label}</span>
+            </div>
+            <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+              {serverHealthState.badgeText}
             </span>
           </div>
         </div>
@@ -737,9 +810,11 @@ export default function DashboardView({
             {t('dashboard.noData')}
           </div>
         ) : (
-          <div className="relative flex-1 w-full min-w-0">
-            <div className="w-full h-full relative">
+          <div className="relative flex-1 w-full min-w-0 min-h-0">
+            <div ref={chartWrapperRef} className="w-full h-full relative">
               <svg
+                width={svgWidth}
+                height={svgHeight}
                 viewBox={`0 0 ${svgWidth} ${svgHeight}`}
                 className="w-full h-full overflow-visible touch-none"
                 onMouseMove={handleMouseMove}
@@ -791,8 +866,8 @@ export default function DashboardView({
 
                 {/* Gridlines */}
                 {chartViewTab === 'volume'
-                  ? renderGridLines(volumeLimit)
-                  : renderGridLines(latencyLimit, (v) => `${v}ms`)}
+                  ? renderGridLines(volumeTickSet.ticks, volumeLimit)
+                  : renderGridLines(latencyTickSet.ticks, latencyLimit, (v) => `${v}ms`)}
 
                 {/* X-axis baseline */}
                 <line
@@ -816,7 +891,8 @@ export default function DashboardView({
                       allModels,
                       getModelHourlyCount,
                       volumeLimit,
-                      plottingHeight
+                      plottingHeight,
+                      yMax
                     );
 
                     return (
@@ -1020,7 +1096,8 @@ export default function DashboardView({
                         allModels,
                         getModelHourlyCount,
                         volumeLimit,
-                        plottingHeight
+                        plottingHeight,
+                        yMax
                       );
                       const marker = resolveStackedHoverMarker(
                         segments,

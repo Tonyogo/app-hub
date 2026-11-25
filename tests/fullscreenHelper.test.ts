@@ -109,6 +109,24 @@ describe('fullscreenHelper — resolveMainWorkspaceClass', () => {
         isMobileDetailActive: false,
       })
     ).toBe('p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain');
+
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: false,
+        isWorkbenchTab: true,
+        isMobileDetailActive: false,
+        isEdgeToEdge: true,
+      })
+    ).toBe('p-0 flex flex-col h-full overflow-hidden');
+
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: false,
+        isWorkbenchTab: true,
+        isMobileDetailActive: true,
+        isEdgeToEdge: true,
+      })
+    ).toBe('p-0 flex flex-col h-full overflow-hidden');
   });
 });
 

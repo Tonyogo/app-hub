@@ -1287,6 +1287,7 @@ export default function App() {
           isAppFullscreen,
           isWorkbenchTab,
           isMobileDetailActive,
+          isEdgeToEdge: activeTab === 'logs',
         })}`}
       >
         <AppErrorBoundary

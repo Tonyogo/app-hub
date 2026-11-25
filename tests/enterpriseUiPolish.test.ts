@@ -161,3 +161,16 @@ describe('Task 4 — UpstreamNodesOverview & ModelPerformanceMatrix typography a
     expect(matrix).not.toContain('font-bold text-[11px] tabular-nums text-[var(--accent-text)]');
   });
 });
+
+describe('Task 5 — LogsView Edge-to-Edge split pane & flat scannable list', () => {
+  it('passes isEdgeToEdge for logs tab in App.tsx and renders flush split panes with flat divide-y list rows in LogsView', () => {
+    const app = readUi('App.tsx');
+    const logs = readUi('components/LogsView.tsx');
+
+    expect(app).toContain("isEdgeToEdge: activeTab === 'logs'");
+    expect(logs).toContain('md:border-r md:border-[var(--border-subtle)]');
+    expect(logs).toContain('divide-y divide-[var(--border-subtle)]');
+    expect(logs).not.toContain('ui-card-sub hover:bg-[var(--bg-surface-hover)]');
+    expect(logs).not.toContain('md:ui-card p-2.5 sm:p-4');
+  });
+});

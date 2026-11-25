@@ -880,7 +880,7 @@ export default function LogsView({
 
           {/* Bottom Pagination Bar (Compact Single-Row) */}
           {totalLogs > 0 && (
-            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/40 flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
               <div className="flex items-center space-x-1.5 min-w-0">
                 <span className="truncate">
                   {t('logs.showingRange', `{start}-{end}/{total}`)

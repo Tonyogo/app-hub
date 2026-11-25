@@ -267,7 +267,11 @@
 
   /* 顶栏统一控件原语 */
   .ui-header-pill {
-    @apply h-8 rounded-lg bg-[var(--bg-surface-sub)]/80 hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors;
+    background-color: color-mix(in srgb, var(--bg-surface-sub) 80%, transparent);
+    @apply h-8 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors;
+  }
+  .ui-header-pill:hover {
+    background-color: var(--bg-surface-hover);
   }
   .ui-header-icon {
     @apply h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors active:scale-[0.98];

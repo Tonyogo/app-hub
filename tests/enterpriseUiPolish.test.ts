@@ -156,7 +156,8 @@ describe('Task 4 — UpstreamNodesOverview & ModelPerformanceMatrix typography a
   it('removes table-wide font-mono, adds subtle thead surface tint, and stops coloring total requests in accent blue in ModelPerformanceMatrix', () => {
     const matrix = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
     expect(matrix).not.toContain('<table className="w-full text-left text-xs font-mono');
-    expect(matrix).toContain('bg-[var(--bg-surface-sub)]/70');
+    expect(matrix).toContain('bg-[var(--bg-surface-sub)]');
+    expect(matrix).not.toContain('bg-[var(--bg-surface-sub)]/70');
     expect(matrix).not.toContain('font-bold tabular-nums text-[var(--accent-text)]');
     expect(matrix).not.toContain('font-bold text-[11px] tabular-nums text-[var(--accent-text)]');
   });
@@ -170,7 +171,20 @@ describe('Task 5 — LogsView Edge-to-Edge split pane & flat scannable list', ()
     expect(app).toContain("isEdgeToEdge: activeTab === 'logs'");
     expect(logs).toContain('md:border-r md:border-[var(--border-subtle)]');
     expect(logs).toContain('divide-y divide-[var(--border-subtle)]');
+    expect(logs).not.toContain('bg-[var(--bg-surface-sub)]/40');
     expect(logs).not.toContain('ui-card-sub hover:bg-[var(--bg-surface-hover)]');
     expect(logs).not.toContain('md:ui-card p-2.5 sm:p-4');
+  });
+});
+
+describe('Task 6 — DiscoverHubView enterprise directory alignment', () => {
+  it('aligns DiscoverHubView desktop header and cards without Sparkles chip or giant dashed add card', () => {
+    const discover = readUi('components/DiscoverHubView.tsx');
+    expect(discover).not.toContain('<Sparkles');
+    expect(discover).not.toContain('border-dashed border-2');
+    expect(discover).toContain('ui-card ui-card-interactive');
+    expect(discover).toContain('data-testid="discover-add-app-btn"');
+    expect(discover).toContain('data-testid="discover-manage-btn"');
+    expect(discover).toContain('w-10 h-10 rounded-lg');
   });
 });

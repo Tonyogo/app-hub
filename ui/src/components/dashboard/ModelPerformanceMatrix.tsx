@@ -277,7 +277,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           <div className="hidden md:block overflow-x-auto w-full no-scrollbar rounded-lg border border-[var(--border-subtle)]">
             <table className="w-full text-left text-[13px] font-sans border-collapse min-w-[720px]">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 text-[var(--text-secondary)] text-xs">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] text-xs">
                   {/* Model Name */}
                   <th
                     className="py-2.5 px-3 font-medium cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"

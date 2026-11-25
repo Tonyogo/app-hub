@@ -293,3 +293,151 @@ describe('Task 5 — Discover, Playground, AgentGroupChat & ThinkingBlock unific
     expect(targets.flatMap((file) => findColorViolations(file))).toEqual([]);
   });
 });
+
+function parseCssTokenBlock(css: string, selectorRegex: RegExp): Record<string, string> {
+  const match = css.match(selectorRegex);
+  if (!match?.[1]) return {};
+  const tokens: Record<string, string> = {};
+  const varRegex = /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi;
+  let m: RegExpExecArray | null;
+  while ((m = varRegex.exec(match[1])) !== null) {
+    tokens[m[1]] = m[2].trim();
+  }
+  return tokens;
+}
+
+function parseColorValue(raw: string, backdropHex: string): readonly [number, number, number] {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('#')) {
+    const h = trimmed.slice(1);
+    const hex =
+      h.length === 3
+        ? h
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : h;
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgbaMatch = trimmed.match(
+    /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i
+  );
+  if (rgbaMatch) {
+    const r = Number(rgbaMatch[1]);
+    const g = Number(rgbaMatch[2]);
+    const b = Number(rgbaMatch[3]);
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    const [br, bg, bb] = parseColorValue(backdropHex, backdropHex);
+    return [
+      Math.round(r * alpha + br * (1 - alpha)),
+      Math.round(g * alpha + bg * (1 - alpha)),
+      Math.round(b * alpha + bb * (1 - alpha)),
+    ];
+  }
+  throw new Error(`Unsupported color token format: ${raw}`);
+}
+
+function relativeLuminance([r, g, b]: readonly [number, number, number]): number {
+  const channel = (v: number): number => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(fgRaw: string, bgRaw: string, compositingBackdropHex: string): number {
+  const bgRgb = parseColorValue(bgRaw, compositingBackdropHex);
+  const bgHex = `#${bgRgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  const fgRgb = parseColorValue(fgRaw, bgHex);
+  const l1 = relativeLuminance(fgRgb);
+  const l2 = relativeLuminance(bgRgb);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function collectAllTsxFiles(dir: string): string[] {
+  const uiRoot = path.resolve(__dirname, '../ui/src');
+  const absDir = path.join(uiRoot, dir);
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectAllTsxFiles(rel));
+    } else if (entry.name.endsWith('.tsx')) {
+      out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails', () => {
+  it('enforces WCAG 2.1 AA (>= 4.5:1) across all Light & Dark CSS tokens and (>= 3.0:1) for chart palettes', () => {
+    const css = readUi('index.css');
+    const light = parseCssTokenBlock(css, /:root\s*\{([\s\S]*?)\}/);
+    const dark = parseCssTokenBlock(
+      css,
+      /:root\.dark,\s*:root\[data-theme='dark'\]\s*\{([\s\S]*?)\}/
+    );
+
+    for (const [modeName, tokens, palette] of [
+      ['light', light, DASHBOARD_MODEL_PALETTES.light],
+      ['dark', dark, DASHBOARD_MODEL_PALETTES.dark],
+    ] as const) {
+      const surface = tokens['--bg-surface'];
+      const sub = tokens['--bg-surface-sub'];
+      const canvas = tokens['--bg-canvas'];
+
+      expect(surface, `${modeName} --bg-surface`).toBeTruthy();
+      expect(sub, `${modeName} --bg-surface-sub`).toBeTruthy();
+      expect(canvas, `${modeName} --bg-canvas`).toBeTruthy();
+
+      for (const textKey of [
+        '--text-primary',
+        '--text-secondary',
+        '--text-muted',
+        '--accent-text',
+      ]) {
+        expect(contrastRatio(tokens[textKey], surface, surface)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(tokens[textKey], sub, sub)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrastRatio(tokens['--text-muted'], canvas, canvas)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio('#ffffff', tokens['--accent-fill'], surface)).toBeGreaterThanOrEqual(
+        4.5
+      );
+
+      for (const status of ['success', 'warning', 'danger', 'info'] as const) {
+        const fg = tokens[`--status-${status}-text`];
+        const bg = tokens[`--status-${status}-bg`];
+        expect(
+          contrastRatio(fg, bg, surface),
+          `${modeName} status ${status} on surface`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      for (const seriesHex of palette) {
+        expect(
+          contrastRatio(seriesHex, surface, surface),
+          `${modeName} chart series ${seriesHex}`
+        ).toBeGreaterThanOrEqual(3.0);
+      }
+    }
+  });
+
+  it('guarantees patch retirement in index.css, Obsidian monacoTheme, and zero regression utilities across every ui/src/**/*.tsx file', () => {
+    const css = readUi('index.css');
+    expect(css).not.toContain(':where(:root:not(.dark))');
+    expect(css).not.toContain('--color-primary-500');
+
+    const monaco = readUi('utils/monacoTheme.ts');
+    expect(monaco).not.toContain('#020617');
+    expect(monaco).not.toContain('#0f172a');
+
+    const allTsx = collectAllTsxFiles('.');
+    expect(allTsx.length).toBeGreaterThanOrEqual(30);
+    const violations = allTsx.flatMap((relFile) => findColorViolations(relFile));
+    expect(violations).toEqual([]);
+  });
+});

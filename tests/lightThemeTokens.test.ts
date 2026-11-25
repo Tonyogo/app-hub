@@ -84,15 +84,12 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--shadow-input:');
   });
 
-  it('calibrates pastel -300/-400 semantic text utilities to high-contrast -600/-700 shades in :root:not(.dark)', () => {
-    expect(cssContent).toContain(':root:not(.dark)');
-    expect(cssContent).toContain('.text-indigo-400');
-    expect(cssContent).toContain('.text-emerald-400');
-    expect(cssContent).toContain('.text-amber-400');
-    expect(cssContent).toContain('.text-rose-400');
+  it('completely retires the :where(:root:not(.dark)) light-mode CSS override patch', () => {
+    expect(cssContent).not.toContain(':where(:root:not(.dark))');
+    expect(cssContent).not.toContain(':root:not(.dark)');
   });
 
-  it('uses refined slate glass backdrop on modals in Light Mode instead of heavy black/60', () => {
+  it('uses refined neutral Zinc glass backdrop on modals in Light Mode instead of heavy black/60', () => {
     const configModal = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
       'utf-8'
@@ -125,11 +122,11 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(ssePreview).not.toContain('bg-slate-700/30 text-slate-400');
   });
 
-  it('uses crisp Obsidian Precision active nav styling without purple dark gradients and uses zero-specificity :where(:root:not(.dark))', () => {
+  it('uses crisp Obsidian Precision active nav styling without purple dark gradients or :where patch', () => {
     const appContent = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
     expect(appContent).toContain('bg-zinc-100 dark:bg-white/[0.08]');
     expect(appContent).not.toContain('dark:bg-gradient-to-r dark:from-indigo-500/15');
-    expect(cssContent).toContain(':where(:root:not(.dark))');
+    expect(cssContent).not.toContain(':where(:root:not(.dark))');
   });
 
   it('returns exact Obsidian solid surface and canvas hex colors for mobile browser chrome synchronization', () => {

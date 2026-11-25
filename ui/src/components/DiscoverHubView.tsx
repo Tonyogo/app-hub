@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Sparkles,
   ArrowUpRight,
+  ExternalLink,
   Globe,
   Plus,
   Settings2,
@@ -93,6 +94,12 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   };
 
   const visibleApps = apps.filter((app) => app.enabled).sort((a, b) => a.order - b.order);
+
+  const handleOpenExternalApp = (e: React.MouseEvent, rawUrl?: string): void => {
+    e.stopPropagation();
+    if (!rawUrl || typeof window === 'undefined') return;
+    window.open(rawUrl, '_blank', 'noopener,noreferrer');
+  };
 
   const handleLaunchApp = (app: DiscoverAppItem) => {
     if (app.type === 'builtin') {
@@ -207,11 +214,18 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
         {visibleApps.length > 0 ? (
           <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl overflow-hidden shadow-sm divide-y divide-black/[0.04] dark:divide-white/[0.04]">
             {visibleApps.map((app) => (
-              <button
+              <div
                 key={app.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => handleLaunchApp(app)}
-                className="w-full flex items-center justify-between p-3.5 text-left active:bg-black/[0.04] dark:active:bg-white/[0.05] transition-colors group"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleLaunchApp(app);
+                  }
+                }}
+                className="w-full flex items-center justify-between p-3.5 text-left active:bg-black/[0.04] dark:active:bg-white/[0.05] transition-colors group cursor-pointer"
               >
                 <div className="flex items-center space-x-3.5 min-w-0">
                   <div
@@ -235,8 +249,22 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 ml-2 group-active:translate-x-0.5 transition-transform" />
-              </button>
+                <div className="flex items-center space-x-1 shrink-0 ml-2">
+                  {app.type === 'custom' && app.url && (
+                    <button
+                      type="button"
+                      data-testid={`discover-mobile-open-external-${app.id}`}
+                      onClick={(e) => handleOpenExternalApp(e, app.url)}
+                      title={t('discover.openExternal', '在新窗口打开')}
+                      aria-label={t('discover.openExternal', '在新窗口打开')}
+                      className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </button>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 group-active:translate-x-0.5 transition-transform" />
+                </div>
+              </div>
             ))}
           </div>
         ) : (
@@ -321,9 +349,23 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     {getAppDesc(app)}
                   </p>
                 </div>
-                <div className="pt-5 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs font-medium text-indigo-500 dark:text-indigo-400">
+                <div className="pt-5 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-indigo-500 dark:text-indigo-400">
                   <span>{t('discover.launch', '立即启动')}</span>
-                  <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  {app.type === 'custom' && app.url ? (
+                    <button
+                      type="button"
+                      data-testid={`discover-open-external-${app.id}`}
+                      onClick={(e) => handleOpenExternalApp(e, app.url)}
+                      title={t('discover.openExternal', '在新窗口打开')}
+                      aria-label={t('discover.openExternal', '在新窗口打开')}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('discover.openExternal', '在新窗口打开')}</span>
+                    </button>
+                  ) : (
+                    <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  )}
                 </div>
               </div>
             ))}

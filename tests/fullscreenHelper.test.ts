@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   isNativeFullscreenActive,
   enterNativeFullscreen,
@@ -107,5 +109,24 @@ describe('fullscreenHelper — resolveMainWorkspaceClass', () => {
         isMobileDetailActive: false,
       })
     ).toBe('p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain');
+  });
+});
+
+describe('DiscoverHubView — external app card new-window action', () => {
+  const discoverPath = path.resolve(__dirname, '../ui/src/components/DiscoverHubView.tsx');
+
+  it('renders dedicated non-bubbling external-open buttons with noopener,noreferrer only for custom apps with url', () => {
+    const code = fs.readFileSync(discoverPath, 'utf-8');
+    expect(code).toContain('ExternalLink');
+    expect(code).toContain('discover-open-external-${app.id}');
+    expect(code).toContain('discover-mobile-open-external-${app.id}');
+    expect(code).toContain("app.type === 'custom' && app.url");
+    expect(code).toContain('e.stopPropagation()');
+    expect(code).toContain("'noopener,noreferrer'");
+  });
+
+  it('uses role="button" div for mobile app rows to avoid invalid nested <button> elements', () => {
+    const code = fs.readFileSync(discoverPath, 'utf-8');
+    expect(code).toMatch(/visibleApps\.map\(\(app\)\s*=>\s*\(\s*<div[\s\S]*?role="button"/);
   });
 });

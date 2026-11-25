@@ -450,16 +450,12 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         data-testid="header-quick-translate-btn"
         onClick={handleToggleOpen}
         title={t('quickTranslate.title')}
-        className={`h-8 px-2 sm:px-2.5 rounded-lg text-xs transition-colors items-center space-x-1.5 inline-flex border cursor-pointer ${
-          isOpen
-            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
-            : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        aria-label={t('quickTranslate.title')}
+        className={`ui-header-icon h-8 w-8 cursor-pointer ${
+          isOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
         }`}
       >
-        <Languages className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-        <span className="hidden sm:inline text-[11px] font-medium">
-          {t('quickTranslate.triggerLabel')}
-        </span>
+        <Languages className="w-4 h-4" />
       </button>
 
       {/* Click-outside backdrop (dimmed on mobile, transparent over iframes on desktop) */}

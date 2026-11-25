@@ -4,7 +4,7 @@ import { useTheme, ThemeMode } from '../theme/ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
 
 export interface ThemeSwitcherProps {
-  variant?: 'sidebar' | 'header' | 'login';
+  variant?: 'sidebar' | 'header' | 'login' | 'menu';
   isCollapsed?: boolean;
 }
 
@@ -89,6 +89,37 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
     { mode: 'light', testId: 'theme-option-light' },
     { mode: 'dark', testId: 'theme-option-dark' },
   ];
+
+  const getShortMenuLabel = (mode: ThemeMode) => getLabel(mode).replace(/ Default| Mode|模式/g, '');
+
+  if (variant === 'menu') {
+    return (
+      <div className="px-2 py-1.5" data-testid="theme-switcher-inline-menu">
+        <div className="ui-tab-container w-full grid grid-cols-3 gap-0.5">
+          {options.map(({ mode, testId }) => {
+            const isActive = theme === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isActive}
+                data-testid={testId}
+                title={getLabel(mode)}
+                onClick={() => setTheme(mode)}
+                className={`ui-tab-pill flex items-center justify-center space-x-1 px-1.5 py-1 text-[11px] cursor-pointer ${
+                  isActive ? 'ui-tab-pill-active' : ''
+                }`}
+              >
+                {renderIcon(mode, 'w-3 h-3')}
+                <span className="truncate">{getShortMenuLabel(mode)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   // Header button (compact desktop 3-state selector popover)
   return (

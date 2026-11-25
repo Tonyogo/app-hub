@@ -258,13 +258,12 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         data-testid="header-notifications-trigger"
         onClick={handleToggleOpen}
         title={t('notifications.title', '消息通知')}
-        className={`relative h-8 w-8 inline-flex items-center justify-center rounded-lg text-xs transition-colors border cursor-pointer ${
-          isOpen
-            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
-            : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        aria-label={t('notifications.title', '消息通知')}
+        className={`relative ui-header-icon h-8 w-8 text-xs cursor-pointer ${
+          isOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
         }`}
       >
-        <Bell className="w-3.5 h-3.5 shrink-0" />
+        <Bell className="w-4 h-4 shrink-0" />
         {unreadCount > 0 && (
           <span
             data-testid="header-notifications-badge"

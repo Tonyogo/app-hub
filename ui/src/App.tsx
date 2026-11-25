@@ -857,18 +857,24 @@ export default function App() {
                     type="button"
                     onClick={() => handleTabChange(item.id)}
                     title={`${title} (${item.shortcut})`}
-                    className={`px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors flex items-center space-x-2 cursor-pointer ${
+                    className={`relative h-[52px] px-3 text-[13px] transition-colors inline-flex items-center space-x-2 cursor-pointer ${
                       isActive
-                        ? 'bg-zinc-100 dark:bg-white/[0.08] text-[var(--text-primary)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                        ? 'text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                        isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
                       }`}
                     />
                     <span>{title}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-[var(--accent-fill)]"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -948,9 +954,9 @@ export default function App() {
           )}
         </div>
 
-        {/* Right Action Controls: Unified Global Header Bar */}
+        {/* Right Action Controls: Unified Global Header Bar (2 Quiet Groups) */}
         <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
-          {/* Group 1: Context (Desktop Effort Selector + Header Model Usage) */}
+          {/* Group 1: Runtime Context (Desktop Effort Selector + Header Model Usage) */}
           <div className="hidden md:inline-flex shrink-0">
             <EffortSelector
               effortLevel={effortLevel}
@@ -966,7 +972,13 @@ export default function App() {
           {/* Header Top 3 Model Usage */}
           <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
 
-          {/* Group 2: Quick Tools */}
+          {/* Group Divider */}
+          <div
+            data-testid="header-control-divider"
+            className="hidden md:block h-4 w-px bg-[var(--border-subtle)] mx-1 shrink-0"
+          />
+
+          {/* Group 2: Tools & System */}
           {/* AI Quick Translate */}
           <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
 
@@ -976,18 +988,6 @@ export default function App() {
             liveNotification={latestNotification}
             refreshTrigger={refreshTrigger}
           />
-
-          {/* Refresh Button (Desktop) */}
-          <button
-            type="button"
-            onClick={handleRefresh}
-            title={lang === 'zh' ? '刷新当前视图' : 'Refresh Active View'}
-            className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 text-[var(--text-secondary)] ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
-            />
-          </button>
 
           {/* Fullscreen Button (Desktop) */}
           <button
@@ -1004,30 +1004,27 @@ export default function App() {
                 ? t('discover.exitFullscreen', '退出全屏')
                 : t('discover.fullscreen', '全屏沉浸')
             }
-            className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className={`hidden md:inline-flex ui-header-icon ${
+              isAppFullscreen ? 'bg-[var(--bg-surface-sub)] text-[var(--accent-text)]' : ''
+            }`}
           >
             {isAppFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              <Minimize2 className="w-4 h-4 text-[var(--accent-text)]" />
             ) : (
-              <Maximize2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+              <Maximize2 className="w-4 h-4" />
             )}
           </button>
 
-          {/* Group 3: System & Session */}
           {/* Settings Button (Desktop) */}
           <button
             type="button"
             onClick={() => setIsConfigModalOpen(true)}
             title={t('nav.configTitle')}
-            className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            aria-label={t('nav.configTitle')}
+            className="hidden md:inline-flex ui-header-icon"
           >
-            <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+            <Settings className="w-4 h-4" />
           </button>
-
-          {/* Desktop Theme Switcher */}
-          <div className="hidden md:inline-flex">
-            <ThemeSwitcher variant="header" />
-          </div>
 
           {/* Desktop Utility Menu Popover */}
           <div className="relative hidden md:block" ref={desktopMenuRef}>
@@ -1037,19 +1034,21 @@ export default function App() {
               onClick={() => setIsDesktopMenuOpen((prev) => !prev)}
               aria-label={t('nav.more', '更多')}
               title={t('nav.more', '更多')}
-              className="flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className={`ui-header-icon ${
+                isDesktopMenuOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
+              }`}
             >
-              <MoreHorizontal className="w-3.5 h-3.5" />
+              <MoreHorizontal className="w-4 h-4" />
             </button>
 
             {isDesktopMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+              <div className="absolute right-0 top-full mt-1.5 w-60 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
                 {/* Gateway Health Row */}
                 <div
                   data-testid="gateway-health-row"
                   className="px-3 py-2 flex items-center justify-between text-xs font-mono border-b border-[var(--border-subtle)] mb-1"
                 >
-                  <span className="text-[var(--text-secondary)]">Gateway</span>
+                  <span className="font-sans text-[var(--text-secondary)]">Gateway</span>
                   <span className="flex items-center space-x-1.5">
                     <span
                       className={`w-2 h-2 rounded-full ${
@@ -1062,7 +1061,7 @@ export default function App() {
                               : 'bg-emerald-500'
                       }`}
                     />
-                    <span className="text-[var(--text-primary)] font-medium">
+                    <span className="font-sans text-[var(--text-primary)] font-medium">
                       {probeSummary?.summaryStatus === 'down'
                         ? t('dashboard.unhealthy', '服务异常')
                         : probeSummary?.summaryStatus === 'degraded'
@@ -1073,6 +1072,26 @@ export default function App() {
                     </span>
                   </span>
                 </div>
+
+                {/* Inline 3-State Theme Switcher */}
+                <ThemeSwitcher variant="menu" />
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  data-testid="desktop-menu-refresh-btn"
+                  onClick={() => {
+                    setIsDesktopMenuOpen(false);
+                    handleRefresh();
+                  }}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
+                  />
+                  <span>{lang === 'zh' ? '刷新当前视图' : 'Refresh Current View'}</span>
+                </button>
 
                 <button
                   type="button"

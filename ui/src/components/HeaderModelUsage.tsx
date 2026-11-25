@@ -126,10 +126,10 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
         data-testid="header-model-usage-trigger"
         onClick={() => setIsOpen((prev) => !prev)}
         title={triggerTitle}
-        className={`h-8 px-2 sm:px-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 border shrink-0 transition-colors cursor-pointer ${
+        className={`ui-header-pill h-8 px-2 sm:px-2.5 text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
           isOpen
             ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
-            : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            : ''
         }`}
       >
         <BarChart3 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />

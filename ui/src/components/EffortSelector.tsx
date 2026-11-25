@@ -67,24 +67,6 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
     };
   }, [isOpen]);
 
-  const pillColorStyles: Record<EffortLevel, { badge: string; ring: string }> = {
-    low: {
-      badge:
-        'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-      ring: 'focus:ring-emerald-500/30',
-    },
-    medium: {
-      badge:
-        'bg-blue-500/10 hover:bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30',
-      ring: 'focus:ring-blue-500/30',
-    },
-    high: {
-      badge:
-        'bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
-      ring: 'focus:ring-amber-500/30',
-    },
-  };
-
   const safeEffortLevel = (
     ['low', 'medium', 'high'].includes(effortLevel) ? effortLevel : 'medium'
   ) as EffortLevel;
@@ -95,7 +77,11 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         type="button"
         disabled={disabled || isSwitching}
         onClick={() => setIsOpen(!isOpen)}
-        className={`h-8 inline-flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus:ring-2 ${pillColorStyles[safeEffortLevel].badge} ${pillColorStyles[safeEffortLevel].ring} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        className={`ui-header-pill h-8 inline-flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
+          isOpen
+            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
+            : ''
+        } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         title={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
         aria-label={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
         data-testid="effort-selector-trigger"

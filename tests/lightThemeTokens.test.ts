@@ -129,7 +129,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
 
   it('uses crisp Obsidian Precision active nav styling without purple dark gradients or :where patch', () => {
     const appContent = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
-    expect(appContent).toContain('bg-zinc-100 dark:bg-white/[0.08]');
+    expect(appContent).toContain('bg-[var(--accent-fill)]');
     expect(appContent).not.toContain('dark:bg-gradient-to-r dark:from-indigo-500/15');
     expect(cssContent).not.toContain(':where(:root:not(.dark))');
   });

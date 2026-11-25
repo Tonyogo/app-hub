@@ -44,3 +44,36 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
     expect(css).toContain('.ui-header-icon');
   });
 });
+
+describe('Task 2 — Decluttered 2-group header, active nav underline & menu ThemeSwitcher', () => {
+  it('renders desktop active nav underline and 2-group right utility bar without standalone desktop refresh/theme triggers', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain('bg-[var(--accent-fill)]');
+    expect(app).toContain('data-testid="header-control-divider"');
+    expect(app).toContain('<ThemeSwitcher variant="menu" />');
+    expect(app).toContain('data-testid="desktop-menu-refresh-btn"');
+    expect(app).not.toContain('<ThemeSwitcher variant="header" />');
+  });
+
+  it('unifies status pills on .ui-header-pill and icon triggers on .ui-header-icon', () => {
+    const effort = readUi('components/EffortSelector.tsx');
+    const usage = readUi('components/HeaderModelUsage.tsx');
+    const translate = readUi('components/HeaderQuickTranslate.tsx');
+    const notify = readUi('components/HeaderNotifications.tsx');
+
+    expect(effort).toContain('ui-header-pill');
+    expect(effort).not.toContain('bg-emerald-500/10 hover:bg-emerald-500/15');
+    expect(usage).toContain('ui-header-pill');
+    expect(translate).toContain('ui-header-icon');
+    expect(notify).toContain('ui-header-icon');
+  });
+
+  it('supports inline 3-state segmented menu variant in ThemeSwitcher without breaking header/login variants', () => {
+    const switcher = readUi('components/ThemeSwitcher.tsx');
+    expect(switcher).toContain("variant?: 'sidebar' | 'header' | 'login' | 'menu'");
+    expect(switcher).toContain("if (variant === 'menu')");
+    expect(switcher).toContain('data-testid={testId}');
+    expect(switcher).toContain('role="menuitemradio"');
+    expect(switcher).toContain('data-testid="theme-switcher-trigger"');
+  });
+});

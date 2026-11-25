@@ -1,11 +1,21 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useCallback,
+} from 'react';
 import {
   ThemeMode,
   ResolvedTheme,
   THEME_STORAGE_KEY,
   getBrowserChromeColor,
   getBrowserCanvasColor,
-  getInitialTheme,
+  resolveSystemTheme,
+  getInitialThemeMode,
+  resolveEffectiveTheme,
+  cycleThemeMode,
 } from './themeHelpers';
 
 export type {
@@ -24,6 +34,9 @@ export {
   getBrowserChromeColor,
   getBrowserCanvasColor,
   resolveSystemTheme,
+  getInitialThemeMode,
+  resolveEffectiveTheme,
+  cycleThemeMode,
   getInitialTheme,
   buildEmbeddedThemeUrl,
   createEmbeddedThemeMessage,
@@ -66,15 +79,10 @@ export function applyThemeToRootDocument(resolved: ResolvedTheme): void {
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>(() => {
-    return getInitialTheme();
-  });
+  const [theme, setThemeState] = useState<ThemeMode>(() => getInitialThemeMode());
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => resolveSystemTheme());
 
-  const resolvedTheme: ResolvedTheme = theme;
-
-  if (typeof document !== 'undefined') {
-    applyThemeToRootDocument(resolvedTheme);
-  }
+  const resolvedTheme: ResolvedTheme = resolveEffectiveTheme(theme, systemTheme);
 
   const setTheme = useCallback((newTheme: ThemeMode) => {
     setThemeState(newTheme);
@@ -87,7 +95,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleTheme = useCallback(() => {
     setThemeState((current) => {
-      const next: ThemeMode = current === 'dark' ? 'light' : 'dark';
+      const next = cycleThemeMode(current);
       try {
         localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
@@ -97,23 +105,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyThemeToRootDocument(resolvedTheme);
   }, [resolvedTheme]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mql = window.matchMedia('(prefers-color-scheme: dark)');
+    setSystemTheme(mql.matches ? 'dark' : 'light');
+
     const handler = (e: MediaQueryListEvent) => {
-      try {
-        const stored = localStorage.getItem(THEME_STORAGE_KEY);
-        if (!stored) {
-          setThemeState(e.matches ? 'dark' : 'light');
-        }
-      } catch {
-        // Ignore storage errors
-      }
+      setSystemTheme(e.matches ? 'dark' : 'light');
     };
+
     const mqlWithLegacy = mql as MediaQueryList & {
       addListener?: (listener: (e: MediaQueryListEvent) => void) => void;
       removeListener?: (listener: (e: MediaQueryListEvent) => void) => void;

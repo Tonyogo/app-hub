@@ -1,11 +1,11 @@
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'app_hub_theme_mode';
-export const DARK_CHROME_COLOR = '#111114';
+export const DARK_CHROME_COLOR = '#121216';
 export const LIGHT_CHROME_COLOR = '#ffffff';
 export const DARK_CANVAS_COLOR = '#09090b';
-export const LIGHT_CANVAS_COLOR = '#f8fafc';
+export const LIGHT_CANVAS_COLOR = '#f4f4f5';
 
 export interface MinimalWindowLike {
   matchMedia?: (query: string) => { matches: boolean };
@@ -87,23 +87,37 @@ export function resolveSystemTheme(win?: MinimalWindowLike | null): ResolvedThem
   return 'dark';
 }
 
-export function getInitialTheme(
-  win?: MinimalWindowLike | null,
-  storage?: MinimalStorageLike | null
-): ResolvedTheme {
+export function getInitialThemeMode(storage?: MinimalStorageLike | null): ThemeMode {
   const globalScope = globalThis as unknown as GlobalScopeWithDOM;
   const currentStorage = storage !== undefined ? storage : globalScope.localStorage;
   if (currentStorage) {
     try {
       const saved = currentStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') {
+      if (saved === 'system' || saved === 'light' || saved === 'dark') {
         return saved;
       }
     } catch {
       // Ignore storage errors
     }
   }
-  return resolveSystemTheme(win);
+  return 'system';
+}
+
+export function resolveEffectiveTheme(mode: ThemeMode, systemTheme: ResolvedTheme): ResolvedTheme {
+  return mode === 'system' ? systemTheme : mode;
+}
+
+export function cycleThemeMode(current: ThemeMode): ThemeMode {
+  if (current === 'system') return 'light';
+  if (current === 'light') return 'dark';
+  return 'system';
+}
+
+export function getInitialTheme(
+  win?: MinimalWindowLike | null,
+  storage?: MinimalStorageLike | null
+): ResolvedTheme {
+  return resolveEffectiveTheme(getInitialThemeMode(storage), resolveSystemTheme(win));
 }
 
 export function buildEmbeddedThemeUrl(

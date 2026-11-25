@@ -6,9 +6,9 @@
   :root {
     --app-viewport-height: 100dvh;
     --app-viewport-offset-top: 0px;
-    --bg-canvas: #f8fafc;
+    --bg-canvas: #f4f4f5;
     --bg-surface: #ffffff;
-    --bg-surface-sub: #f4f4f5;
+    --bg-surface-sub: #f8f8fa;
     --bg-input: #ffffff;
     --bg-surface-hover: rgba(9, 9, 11, 0.04);
     --border-subtle: #e4e4e7;
@@ -16,12 +16,30 @@
     --border-input: #d4d4d8;
     --text-primary: #09090b;
     --text-secondary: #52525b;
-    --text-muted: #71717a;
+    --text-muted: #63636e;
     --accent-primary: #4f46e5;
+    --accent-fill: #4f46e5;
     --accent-hover: #4338ca;
-    --code-bg: #f4f4f5;
+    --accent-text: #4338ca;
+    --accent-soft-bg: rgba(79, 70, 229, 0.09);
+    --accent-soft-border: rgba(79, 70, 229, 0.24);
+    --status-success-text: #047857;
+    --status-success-bg: rgba(5, 150, 105, 0.09);
+    --status-success-border: rgba(5, 150, 105, 0.24);
+    --status-warning-text: #b45309;
+    --status-warning-bg: rgba(217, 119, 6, 0.08);
+    --status-warning-border: rgba(217, 119, 6, 0.25);
+    --status-danger-text: #be123c;
+    --status-danger-bg: rgba(225, 29, 72, 0.09);
+    --status-danger-border: rgba(225, 29, 72, 0.24);
+    --status-info-text: #0369a1;
+    --status-info-bg: rgba(2, 132, 199, 0.09);
+    --status-info-border: rgba(2, 132, 199, 0.24);
+    --code-bg: #f8f8fa;
     --code-text: #18181b;
-    --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.04);
+    --chart-grid: #e4e4e7;
+    --chart-axis: #63636e;
+    --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.05);
     --shadow-sub: 0 1px 2px rgba(9, 9, 11, 0.02);
     --shadow-input: inset 0 1px 2px rgba(9, 9, 11, 0.02);
     --shadow-popover: 0 12px 32px -4px rgba(9, 9, 11, 0.12), 0 4px 12px -2px rgba(9, 9, 11, 0.06);
@@ -37,21 +55,39 @@
   :root.dark,
   :root[data-theme='dark'] {
     --bg-canvas: #09090b;
-    --bg-surface: #111114;
-    --bg-surface-sub: #18181b;
-    --bg-input: #09090b;
+    --bg-surface: #121216;
+    --bg-surface-sub: #18181d;
+    --bg-input: #0d0d10;
     --bg-surface-hover: rgba(255, 255, 255, 0.05);
-    --border-subtle: rgba(255, 255, 255, 0.09);
+    --border-subtle: rgba(255, 255, 255, 0.08);
     --border-hover: rgba(255, 255, 255, 0.16);
     --border-input: rgba(255, 255, 255, 0.12);
     --text-primary: #fafafa;
     --text-secondary: #a1a1aa;
-    --text-muted: #71717a;
-    --accent-primary: #6366f1;
-    --accent-hover: #818cf8;
-    --code-bg: #09090b;
+    --text-muted: #8b8b97;
+    --accent-primary: #5b5ef0;
+    --accent-fill: #5b5ef0;
+    --accent-hover: #6366f1;
+    --accent-text: #818cf8;
+    --accent-soft-bg: rgba(99, 102, 241, 0.14);
+    --accent-soft-border: rgba(129, 140, 248, 0.28);
+    --status-success-text: #34d399;
+    --status-success-bg: rgba(16, 185, 129, 0.14);
+    --status-success-border: rgba(52, 211, 153, 0.28);
+    --status-warning-text: #fbbf24;
+    --status-warning-bg: rgba(245, 158, 11, 0.14);
+    --status-warning-border: rgba(251, 191, 36, 0.28);
+    --status-danger-text: #fb7185;
+    --status-danger-bg: rgba(244, 63, 94, 0.14);
+    --status-danger-border: rgba(251, 113, 133, 0.28);
+    --status-info-text: #38bdf8;
+    --status-info-bg: rgba(14, 165, 233, 0.14);
+    --status-info-border: rgba(56, 189, 248, 0.28);
+    --code-bg: #0d0d10;
     --code-text: #e4e4e7;
-    --shadow-card: none;
+    --chart-grid: rgba(255, 255, 255, 0.07);
+    --chart-axis: #8b8b97;
+    --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --shadow-sub: none;
     --shadow-input: none;
     --shadow-popover: 0 20px 48px -12px rgba(0, 0, 0, 0.75);
@@ -260,13 +296,45 @@
 
   /* 统一按钮系统 */
   .ui-btn-primary {
-    @apply bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium text-[13px] transition-colors active:scale-[0.98];
+    @apply bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white rounded-lg font-medium text-[13px] transition-colors active:scale-[0.98];
   }
   .ui-btn-secondary {
     @apply bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-lg text-[13px] font-medium transition-colors active:scale-[0.98];
   }
   .ui-btn-ghost {
     @apply p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors active:scale-[0.98];
+  }
+
+  /* 语义状态徽章 */
+  .ui-badge-success {
+    color: var(--status-success-text);
+    background-color: var(--status-success-bg);
+    border: 1px solid var(--status-success-border);
+  }
+  .ui-badge-warning {
+    color: var(--status-warning-text);
+    background-color: var(--status-warning-bg);
+    border: 1px solid var(--status-warning-border);
+  }
+  .ui-badge-danger {
+    color: var(--status-danger-text);
+    background-color: var(--status-danger-bg);
+    border: 1px solid var(--status-danger-border);
+  }
+  .ui-badge-info {
+    color: var(--status-info-text);
+    background-color: var(--status-info-bg);
+    border: 1px solid var(--status-info-border);
+  }
+  .ui-badge-accent {
+    color: var(--accent-text);
+    background-color: var(--accent-soft-bg);
+    border: 1px solid var(--accent-soft-border);
+  }
+  .ui-badge-neutral {
+    color: var(--text-secondary);
+    background-color: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
   }
 
   /* 统一输入框与下拉框 */
@@ -376,7 +444,7 @@
   height: 1em;
   margin-left: 2px;
   vertical-align: -0.15em;
-  background-color: var(--color-primary-500, #6366f1);
+  background-color: var(--accent-text);
   animation: chat-cursor-blink 0.9s infinite;
 }
 

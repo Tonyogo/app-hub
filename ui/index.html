@@ -7,7 +7,26 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#111114" />
+    <meta name="theme-color" content="#121216" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('app_hub_theme_mode');
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = mode === 'light' || mode === 'dark' ? mode : sysDark ? 'dark' : 'light';
+          var isDark = resolved === 'dark';
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme', resolved);
+          root.style.colorScheme = resolved;
+          var chrome = isDark ? '#121216' : '#ffffff';
+          root.style.backgroundColor = chrome;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', chrome);
+        } catch (e) {}
+      })();
+    </script>
     <title>App Hub Console</title>
     <link
       rel="icon"

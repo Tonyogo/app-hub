@@ -1,0 +1,111 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  isNativeFullscreenActive,
+  enterNativeFullscreen,
+  exitNativeFullscreen,
+  resolveMainWorkspaceClass,
+  type FullscreenDocumentLike,
+} from '../ui/src/utils/fullscreenHelper';
+
+describe('fullscreenHelper — Browser Fullscreen API & fallback', () => {
+  it('detects standard and webkit native fullscreen state cleanly', () => {
+    expect(isNativeFullscreenActive(null)).toBe(false);
+    expect(isNativeFullscreenActive({})).toBe(false);
+    expect(isNativeFullscreenActive({ fullscreenElement: {} })).toBe(true);
+    expect(isNativeFullscreenActive({ webkitFullscreenElement: {} })).toBe(true);
+  });
+
+  it('calls standard requestFullscreen and exitFullscreen when available', async () => {
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    const exitFullscreen = vi.fn().mockResolvedValue(undefined);
+    const doc: FullscreenDocumentLike = {
+      documentElement: { requestFullscreen },
+      exitFullscreen,
+      fullscreenElement: {},
+    };
+
+    expect(await enterNativeFullscreen(doc)).toBe(true);
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+
+    expect(await exitNativeFullscreen(doc)).toBe(true);
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to Safari webkitRequestFullscreen / webkitExitFullscreen', async () => {
+    const webkitRequestFullscreen = vi.fn();
+    const webkitExitFullscreen = vi.fn();
+    const doc: FullscreenDocumentLike = {
+      documentElement: { webkitRequestFullscreen },
+      webkitExitFullscreen,
+      webkitFullscreenElement: {},
+    };
+
+    expect(await enterNativeFullscreen(doc)).toBe(true);
+    expect(webkitRequestFullscreen).toHaveBeenCalledTimes(1);
+
+    expect(await exitNativeFullscreen(doc)).toBe(true);
+    expect(webkitExitFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns false without throwing when API is missing, inactive on exit, or rejects', async () => {
+    expect(await enterNativeFullscreen(null)).toBe(false);
+    expect(await enterNativeFullscreen({})).toBe(false);
+    expect(await exitNativeFullscreen({})).toBe(false);
+
+    const failingDoc: FullscreenDocumentLike = {
+      documentElement: {
+        requestFullscreen: vi.fn().mockRejectedValue(new Error('NotAllowedError')),
+      },
+      exitFullscreen: vi.fn().mockRejectedValue(new Error('ExitFailed')),
+      fullscreenElement: {},
+    };
+    expect(await enterNativeFullscreen(failingDoc)).toBe(false);
+    expect(await exitNativeFullscreen(failingDoc)).toBe(false);
+  });
+});
+
+describe('fullscreenHelper — resolveMainWorkspaceClass', () => {
+  it('uses edge-to-edge p-0 overflow-hidden for workbench tabs in fullscreen and preserves scrolling for non-workbench tabs', () => {
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: true,
+        isWorkbenchTab: true,
+        isMobileDetailActive: false,
+      })
+    ).toBe('p-0 flex flex-col h-full overflow-hidden');
+
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: true,
+        isWorkbenchTab: false,
+        isMobileDetailActive: false,
+      })
+    ).toBe('p-3 sm:p-4 overflow-y-auto overscroll-contain');
+  });
+
+  it('preserves standard non-fullscreen classes for mobile detail, workbench, and scrollable views', () => {
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: false,
+        isWorkbenchTab: true,
+        isMobileDetailActive: true,
+      })
+    ).toBe('p-0 md:p-6 flex flex-col h-full overflow-hidden');
+
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: false,
+        isWorkbenchTab: true,
+        isMobileDetailActive: false,
+      })
+    ).toBe('p-2 sm:p-4 md:p-6 flex flex-col h-full overflow-hidden');
+
+    expect(
+      resolveMainWorkspaceClass({
+        isAppFullscreen: false,
+        isWorkbenchTab: false,
+        isMobileDetailActive: false,
+      })
+    ).toBe('p-2.5 sm:p-4 md:p-6 overflow-y-auto overscroll-contain');
+  });
+});

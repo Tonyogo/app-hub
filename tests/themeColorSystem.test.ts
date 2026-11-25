@@ -157,3 +157,63 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
     expect(fallback).not.toContain('slate-');
   });
 });
+
+function findColorViolations(relPath: string): string[] {
+  const lines = readUi(relPath).split('\n');
+  const violations: string[] = [];
+  lines.forEach((line, idx) => {
+    const lineNo = idx + 1;
+    if (/\bslate-/.test(line)) {
+      violations.push(`${relPath}:${lineNo} slate utility -> ${line.trim()}`);
+    }
+    if (/\btext-zinc-400\b/.test(line)) {
+      violations.push(`${relPath}:${lineNo} bare/legacy text-zinc-400 -> ${line.trim()}`);
+    }
+    if (
+      /(?<![:\w-])text-(?:indigo|emerald|amber|rose|blue|purple|cyan|fuchsia)-(?:300|400)\b/.test(
+        line
+      ) &&
+      !/dark:text-/.test(line)
+    ) {
+      violations.push(`${relPath}:${lineNo} unpaired light pastel text -> ${line.trim()}`);
+    }
+  });
+  return violations;
+}
+
+describe('Task 3 — Shell, Header & Dashboard semantic color unification', () => {
+  it('App.tsx eliminates bare text-zinc-400, Slate utilities, supports 3-state mobile theme cycle, and guards fullscreen Escape against open menus', () => {
+    const app = readUi('App.tsx');
+    expect(findColorViolations('App.tsx')).toEqual([]);
+    expect(app).not.toContain('border-white/[');
+    expect(app).toContain('Monitor');
+    expect(app).toContain("t('nav.themeSystem'");
+    expect(app).toMatch(/onClick=\{\(\)\s*=>\s*\{\s*toggleTheme\(\);\s*\}\}/);
+    expect(app).toMatch(/\[role="dialog"\],\s*\[role="menu"\]/);
+  });
+
+  it('DashboardView uses dual-theme chart palettes, semantic CSS grid/axis tokens, and clean hover markers', () => {
+    const dash = readUi('components/DashboardView.tsx');
+    expect(findColorViolations('components/DashboardView.tsx')).toEqual([]);
+    expect(dash).toContain('useTheme');
+    expect(dash).toContain('getDashboardModelPalette(resolvedTheme)');
+    expect(dash).toContain('stroke="var(--chart-grid)"');
+    expect(dash).toContain('fill="var(--chart-axis)"');
+    expect(dash).toMatch(/resolveStackedHoverMarker\([\s\S]*?chartPrimaryColor/);
+    expect(dash).not.toContain('fill-slate-');
+  });
+
+  it('Header utilities and Dashboard subcomponents contain zero Slate classes, zero text-zinc-400, and zero unpaired pastel text', () => {
+    const targets = [
+      'components/EffortSelector.tsx',
+      'components/HeaderModelUsage.tsx',
+      'components/HeaderNotifications.tsx',
+      'components/HeaderQuickTranslate.tsx',
+      'components/CustomSelect.tsx',
+      'components/ToastContext.tsx',
+      'components/dashboard/UpstreamNodesOverview.tsx',
+      'components/dashboard/ModelPerformanceMatrix.tsx',
+    ];
+    expect(targets.flatMap((file) => findColorViolations(file))).toEqual([]);
+  });
+});

@@ -26,6 +26,7 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  Monitor,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -81,8 +82,8 @@ const EmbeddedWebView = lazy(() => import('./components/EmbeddedWebView'));
 const ConfigModal = lazy(() => import('./components/ConfigModal'));
 
 const ViewLoadingFallback: React.FC = () => (
-  <div className="flex-1 flex flex-col items-center justify-center min-h-[200px] h-full text-slate-400 gap-3">
-    <div className="w-7 h-7 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
+  <div className="flex-1 flex flex-col items-center justify-center min-h-[200px] h-full text-[var(--text-muted)] gap-3">
+    <div className="w-7 h-7 border-2 border-[var(--accent-soft-border)] border-t-[var(--accent-fill)] rounded-full animate-spin" />
   </div>
 );
 
@@ -453,7 +454,10 @@ export default function App() {
         !isConfigModalOpen &&
         !isDesktopMenuOpen &&
         !isMoreOpen &&
-        !(typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) &&
+        !(
+          typeof document !== 'undefined' &&
+          document.querySelector('[role="dialog"], [role="menu"]')
+        ) &&
         !isNativeFullscreenActive(document)
       ) {
         setIsAppFullscreen(false);
@@ -710,7 +714,7 @@ export default function App() {
             </div>
 
             {authError && (
-              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 dark:text-rose-400 text-xs flex items-center space-x-2 font-medium">
+              <div className="p-2.5 rounded-lg ui-badge-danger text-xs flex items-center space-x-2 font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
                 <span className="truncate">{authError}</span>
               </div>
@@ -752,7 +756,7 @@ export default function App() {
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[11px] text-[var(--text-muted)] hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors flex items-center space-x-1 font-mono"
+              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-text)] transition-colors flex items-center space-x-1 font-mono"
               title={t('nav.github')}
             >
               <Github className="w-3.5 h-3.5" />
@@ -900,7 +904,7 @@ export default function App() {
                 type="button"
                 data-testid="embed-back-btn"
                 onClick={handleMobileBack}
-                className="flex items-center space-x-1 py-1 px-2 -ml-1 rounded-lg text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/15 border border-indigo-500/20 font-medium text-xs active:scale-95 transition-all shrink-0 shadow-xs"
+                className="flex items-center space-x-1 py-1 px-2 -ml-1 rounded-lg ui-badge-accent font-medium text-xs active:scale-95 transition-all shrink-0 shadow-xs"
               >
                 <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
                 <span>{t('nav.back', '返回')}</span>
@@ -981,7 +985,7 @@ export default function App() {
             className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 text-zinc-400 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+              className={`w-3.5 h-3.5 text-[var(--text-secondary)] ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
             />
           </button>
 
@@ -1003,9 +1007,9 @@ export default function App() {
             className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
             {isAppFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+              <Minimize2 className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             ) : (
-              <Maximize2 className="w-3.5 h-3.5 text-zinc-400" />
+              <Maximize2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             )}
           </button>
 
@@ -1017,7 +1021,7 @@ export default function App() {
             title={t('nav.configTitle')}
             className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
-            <Settings className="w-3.5 h-3.5 text-zinc-400" />
+            <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
           </button>
 
           {/* Desktop Theme Switcher */}
@@ -1054,7 +1058,7 @@ export default function App() {
                           : probeSummary?.summaryStatus === 'degraded'
                             ? 'bg-amber-500'
                             : probeSummary?.summaryStatus === 'no_nodes'
-                              ? 'bg-zinc-400'
+                              ? 'bg-zinc-400 dark:bg-zinc-500'
                               : 'bg-emerald-500'
                       }`}
                     />
@@ -1076,9 +1080,9 @@ export default function App() {
                     setLang(lang === 'zh' ? 'en' : 'zh');
                     setIsDesktopMenuOpen(false);
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
-                  <Globe className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <Globe className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   <span>{lang === 'zh' ? 'English (EN)' : '中文 (ZH)'}</span>
                 </button>
 
@@ -1087,13 +1091,13 @@ export default function App() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsDesktopMenuOpen(false)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
                   <div className="flex items-center space-x-2.5">
-                    <Github className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <Github className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                     <span>{t('nav.github')}</span>
                   </div>
-                  <ExternalLink className="w-3 h-3 text-zinc-400 opacity-60" />
+                  <ExternalLink className="w-3 h-3 text-[var(--text-muted)]" />
                 </a>
 
                 <div className="my-1 border-t border-[var(--border-subtle)]" />
@@ -1104,7 +1108,7 @@ export default function App() {
                     setIsDesktopMenuOpen(false);
                     handleLogout();
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
                 >
                   <LogOut className="w-4 h-4 shrink-0" />
                   <span>{t('nav.logout')}</span>
@@ -1123,7 +1127,7 @@ export default function App() {
                 className="p-1.5 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all md:hidden active:scale-95"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 text-zinc-400 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+                  className={`w-3.5 h-3.5 text-[var(--text-secondary)] ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
                 />
               </button>
 
@@ -1133,7 +1137,7 @@ export default function App() {
                 title={t('nav.configTitle')}
                 className="p-1.5 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all md:hidden active:scale-95"
               >
-                <Settings className="w-3.5 h-3.5 text-zinc-400" />
+                <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
               </button>
             </>
           )}
@@ -1148,7 +1152,7 @@ export default function App() {
               title={t('nav.more', '更多')}
               className="p-1.5 ui-btn-ghost rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all flex items-center active:scale-95"
             >
-              <MoreHorizontal className="w-3.5 h-3.5 text-zinc-400" />
+              <MoreHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             </button>
 
             {isMoreOpen && (
@@ -1162,10 +1166,10 @@ export default function App() {
                         setIsMoreOpen(false);
                         handleRefresh();
                       }}
-                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                     >
                       <RefreshCw
-                        className={`w-4 h-4 text-zinc-400 shrink-0 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`}
+                        className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
                       />
                       <span>{lang === 'zh' ? '刷新' : 'Refresh'}</span>
                     </button>
@@ -1176,9 +1180,9 @@ export default function App() {
                         setIsMoreOpen(false);
                         setIsConfigModalOpen(true);
                       }}
-                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                     >
-                      <Settings className="w-4 h-4 text-zinc-400 shrink-0" />
+                      <Settings className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                       <span>{t('nav.configTitle')}</span>
                     </button>
 
@@ -1186,21 +1190,28 @@ export default function App() {
                   </>
                 )}
 
-                {/* Theme Toggle */}
+                {/* Theme Toggle (3-state cycle in place) */}
                 <button
                   type="button"
                   onClick={() => {
                     toggleTheme();
-                    setIsMoreOpen(false);
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
                   {theme === 'light' ? (
-                    <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+                    <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  ) : theme === 'dark' ? (
+                    <Moon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   ) : (
-                    <Moon className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <Monitor className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   )}
-                  <span>{theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}</span>
+                  <span>
+                    {theme === 'light'
+                      ? t('nav.themeLight')
+                      : theme === 'dark'
+                        ? t('nav.themeDark')
+                        : t('nav.themeSystem')}
+                  </span>
                 </button>
 
                 {/* Language Switch */}
@@ -1210,9 +1221,9 @@ export default function App() {
                     setLang(lang === 'zh' ? 'en' : 'zh');
                     setIsMoreOpen(false);
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
-                  <Globe className="w-4 h-4 text-zinc-400 shrink-0" />
+                  <Globe className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   <span>{lang === 'zh' ? 'English (EN)' : '中文 (ZH)'}</span>
                 </button>
 
@@ -1222,13 +1233,13 @@ export default function App() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setIsMoreOpen(false)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] rounded-lg transition-colors text-left"
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
                   <div className="flex items-center space-x-2.5">
-                    <Github className="w-4 h-4 text-zinc-400 shrink-0" />
+                    <Github className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                     <span>{t('nav.github')}</span>
                   </div>
-                  <ExternalLink className="w-3 h-3 text-zinc-400 opacity-60" />
+                  <ExternalLink className="w-3 h-3 text-[var(--text-muted)]" />
                 </a>
 
                 <div className="my-1 border-t border-[var(--border-subtle)]" />
@@ -1240,7 +1251,7 @@ export default function App() {
                     setIsMoreOpen(false);
                     handleLogout();
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors text-left"
                 >
                   <LogOut className="w-4 h-4 shrink-0" />
                   <span>{t('nav.logout')}</span>
@@ -1340,24 +1351,24 @@ export default function App() {
                 onClick={() => handleTabChange(item.id)}
                 className={`relative flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-xl transition-all ${
                   isActive
-                    ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                    ? 'text-[var(--accent-text)] font-semibold'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <div
                   className={`p-1 rounded-lg transition-colors ${
-                    isActive ? 'bg-indigo-500/10' : ''
+                    isActive ? 'bg-[var(--accent-soft-bg)]' : ''
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-zinc-400'}`}
+                    className={`w-4 h-4 ${isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}`}
                   />
                 </div>
                 <span className="text-[10px] mt-0.5 tracking-tight truncate max-w-[56px]">
                   {title}
                 </span>
                 {isActive && (
-                  <span className="w-1 h-1 rounded-full bg-indigo-600 dark:bg-indigo-400 mt-0.5" />
+                  <span className="w-1 h-1 rounded-full bg-[var(--accent-text)] mt-0.5" />
                 )}
               </button>
             );

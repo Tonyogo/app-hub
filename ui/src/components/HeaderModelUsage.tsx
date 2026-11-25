@@ -112,9 +112,9 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
       : t('modelUsage.todayTop3Title', '今日 Top 3 模型调用');
 
   const rankBadges = [
-    'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-    'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30',
-    'bg-amber-700/15 text-amber-700 dark:text-amber-600 border-amber-700/30',
+    'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+    'bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/30',
+    'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
   ];
   const rankLabels = ['#1', '#2', '#3'];
 
@@ -167,7 +167,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] text-indigo-600 dark:text-indigo-400 border border-[var(--border-subtle)] tabular-nums font-semibold">
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded ui-badge-accent tabular-nums font-semibold">
                 {t('modelUsage.totalCalls', '今日总计 {count} 次').replace(
                   '{count}',
                   totalRequests.toLocaleString()
@@ -176,17 +176,17 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
               <button
                 type="button"
                 onClick={() => void fetchTodayStats()}
-                className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                 title={t('modelUsage.refresh', '刷新统计')}
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-indigo-500' : ''}`}
+                  className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[var(--accent-text)]' : ''}`}
                 />
               </button>
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -246,16 +246,16 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
                       >
                         {item.nodes.map((node) => {
                           const styleClass = node.isIsolated
-                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+                            ? 'ui-badge-danger'
                             : node.isLegacy
-                              ? 'bg-slate-500/10 text-slate-400 border-slate-500/25'
-                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25';
+                              ? 'ui-badge-neutral'
+                              : 'ui-badge-success';
 
                           const dotClass = node.isIsolated
-                            ? 'bg-rose-400'
+                            ? 'bg-rose-500'
                             : node.isLegacy
-                              ? 'bg-slate-400'
-                              : 'bg-emerald-400';
+                              ? 'bg-zinc-400 dark:bg-zinc-500'
+                              : 'bg-emerald-500';
 
                           return (
                             <div

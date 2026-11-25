@@ -18,7 +18,7 @@ function SignalBars({ level, className }: { level: EffortLevel; className?: stri
   const litCount = level === 'low' ? 1 : level === 'medium' ? 2 : 3;
   const barColor =
     level === 'low' ? 'bg-emerald-500' : level === 'medium' ? 'bg-indigo-500' : 'bg-amber-500';
-  const dimColor = 'bg-slate-300 dark:bg-slate-700/60';
+  const dimColor = 'bg-zinc-300 dark:bg-zinc-700/60';
 
   return (
     <div className={`flex items-end space-x-[2px] h-3.5 ${className || ''}`} aria-hidden="true">
@@ -70,17 +70,17 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
   const pillColorStyles: Record<EffortLevel, { badge: string; ring: string }> = {
     low: {
       badge:
-        'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+        'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
       ring: 'focus:ring-emerald-500/30',
     },
     medium: {
       badge:
-        'bg-indigo-500/10 hover:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+        'bg-indigo-500/10 hover:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/30',
       ring: 'focus:ring-indigo-500/30',
     },
     high: {
       badge:
-        'bg-amber-500/10 hover:bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+        'bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
       ring: 'focus:ring-amber-500/30',
     },
   };

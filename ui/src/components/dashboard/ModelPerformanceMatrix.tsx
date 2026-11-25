@@ -39,15 +39,15 @@ const UpstreamNodeCapsule: React.FC<UpstreamNodeCapsuleProps> = ({
   onClick,
 }) => {
   const styleClass = node.isIsolated
-    ? 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border-rose-500/20'
+    ? 'ui-badge-danger'
     : node.isLegacy
-      ? 'bg-zinc-500/10 text-zinc-500 dark:text-zinc-400 border-zinc-500/20'
-      : 'bg-zinc-100 dark:bg-white/[0.05] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10 hover:border-zinc-300 dark:hover:border-white/20';
+      ? 'ui-badge-neutral'
+      : 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--border-hover)]';
 
   const dotClass = node.isIsolated
     ? 'bg-rose-500'
     : node.isLegacy
-      ? 'bg-zinc-400'
+      ? 'bg-zinc-400 dark:bg-zinc-500'
       : 'bg-emerald-500';
 
   return (
@@ -213,9 +213,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
       );
     }
     return sortDirection === 'asc' ? (
-      <ArrowUp className="w-3 h-3 text-indigo-400 animate-in fade-in" />
+      <ArrowUp className="w-3 h-3 text-[var(--accent-text)] animate-in fade-in" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-indigo-400 animate-in fade-in" />
+      <ArrowDown className="w-3 h-3 text-[var(--accent-text)] animate-in fade-in" />
     );
   };
 
@@ -266,7 +266,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="text-[11px] text-indigo-400 hover:underline"
+            className="text-[11px] text-[var(--accent-text)] hover:underline"
           >
             {t('common.clearFilter', '清除过滤条件')}
           </button>
@@ -354,21 +354,18 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   const latencyTier =
                     item.avgLatency < 1000
                       ? {
-                          color:
-                            'text-emerald-500 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                          color: 'ui-badge-success',
                           barColor: 'bg-emerald-500',
                           label: t('dashboard.latencyScaleFast', '极速'),
                         }
                       : item.avgLatency < 3000
                         ? {
-                            color:
-                              'text-amber-500 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+                            color: 'ui-badge-warning',
                             barColor: 'bg-amber-500',
                             label: t('dashboard.latencyScaleModerate', '正常'),
                           }
                         : {
-                            color:
-                              'text-rose-500 dark:text-rose-400 bg-rose-500/10 border-rose-500/20',
+                            color: 'ui-badge-danger',
                             barColor: 'bg-rose-500',
                             label: t('dashboard.latencyScaleSlow', '较慢'),
                           };
@@ -381,7 +378,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       {/* Model Name & Rank */}
                       <td className="py-3 px-3 font-medium text-[var(--text-primary)]">
                         <div className="flex items-center space-x-2">
-                          <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 w-5 shrink-0 tabular-nums">
+                          <span className="font-mono text-xs text-[var(--text-muted)] w-5 shrink-0 tabular-nums">
                             #{index + 1}
                           </span>
                           <span
@@ -390,7 +387,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                               backgroundColor: color,
                             }}
                           />
-                          <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
+                          <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                             {family.label}
                           </span>
                           <span
@@ -402,7 +399,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleCopy(item.model, e)}
-                            className="opacity-0 group-hover/row:opacity-100 p-1 hover:bg-[var(--bg-surface-sub)] rounded text-[var(--text-secondary)] hover:text-indigo-400 transition-all shrink-0"
+                            className="opacity-0 group-hover/row:opacity-100 p-1 hover:bg-[var(--bg-surface-sub)] rounded text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-all shrink-0"
                             title={
                               copiedModel === item.model
                                 ? t('dashboard.modelCopied', '已复制')
@@ -410,7 +407,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                             }
                           >
                             {copiedModel === item.model ? (
-                              <Check className="w-3 h-3 text-emerald-400" />
+                              <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                             ) : (
                               <Copy className="w-3 h-3" />
                             )}
@@ -419,7 +416,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       </td>
 
                       {/* Total Requests */}
-                      <td className="py-3 px-3 font-bold tabular-nums text-indigo-400">
+                      <td className="py-3 px-3 font-bold tabular-nums text-[var(--accent-text)]">
                         {item.requests.toLocaleString()}
                       </td>
 
@@ -469,7 +466,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           <span className="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums">
                             ~{item.avgLatency}ms
                           </span>
-                          <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">
+                          <span className="text-[10px] text-[var(--text-muted)] font-mono">
                             {latencyTier.label}
                           </span>
                         </div>
@@ -494,10 +491,10 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
               const latencyTier =
                 item.avgLatency < 1000
-                  ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+                  ? 'ui-badge-success'
                   : item.avgLatency < 3000
-                    ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
-                    : 'text-rose-400 bg-rose-500/10 border-rose-500/20';
+                    ? 'ui-badge-warning'
+                    : 'ui-badge-danger';
 
               return (
                 <div
@@ -507,7 +504,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   {/* Header: Rank + Model Name + Latency Badge */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-1.5 min-w-0 flex-1 mr-2">
-                      <span className="font-mono text-xs text-zinc-400 dark:text-zinc-500 shrink-0 tabular-nums">
+                      <span className="font-mono text-xs text-[var(--text-muted)] shrink-0 tabular-nums">
                         #{index + 1}
                       </span>
                       <span
@@ -516,7 +513,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           backgroundColor: color,
                         }}
                       />
-                      <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500 shrink-0">
+                      <span className="text-[10px] font-mono font-medium uppercase tracking-wider text-[var(--text-muted)] shrink-0">
                         {family.label}
                       </span>
                       <span
@@ -528,7 +525,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleCopy(item.model, e)}
-                        className="p-1 text-[var(--text-secondary)] hover:text-indigo-400 transition-colors shrink-0"
+                        className="p-1 text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors shrink-0"
                         title={
                           copiedModel === item.model
                             ? t('dashboard.modelCopied', '已复制')
@@ -536,7 +533,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                         }
                       >
                         {copiedModel === item.model ? (
-                          <Check className="w-3 h-3 text-emerald-400" />
+                          <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <Copy className="w-3 h-3" />
                         )}
@@ -554,7 +551,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                     <span className="text-[10px] text-[var(--text-secondary)] uppercase tracking-wider font-medium">
                       {t('dashboard.totalTransactions', '总调用量')}
                     </span>
-                    <span className="text-[var(--text-primary)] font-bold text-[11px] tabular-nums text-indigo-400">
+                    <span className="font-bold text-[11px] tabular-nums text-[var(--accent-text)]">
                       {item.requests.toLocaleString()} reqs ({item.percentage.toFixed(0)}%)
                     </span>
                   </div>
@@ -609,9 +606,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           <div className="mt-3 sm:mt-4 pt-3 border-t border-[var(--border-subtle)] grid grid-cols-1 sm:grid-cols-3 sm:divide-x sm:divide-[var(--border-subtle)] text-xs">
             {/* Top Model */}
             <div className="flex items-center space-x-2.5 py-2 px-3">
-              <TrendingUp className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+              <TrendingUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-medium">
                   {t('dashboard.insightsPrimaryModel', '主力模型')}
                 </div>
                 <div
@@ -622,7 +619,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                 </div>
               </div>
               {topModel && (
-                <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
+                <span className="text-xs font-mono font-semibold text-[var(--text-primary)] shrink-0 tabular-nums">
                   {topModel.percentage.toFixed(1)}%
                 </span>
               )}
@@ -630,9 +627,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
             {/* Fastest Model */}
             <div className="flex items-center space-x-2.5 py-2 px-3">
-              <Clock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+              <Clock className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-medium">
                   {t('dashboard.insightsFastest', '最快响应')}
                 </div>
                 <div
@@ -643,7 +640,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                 </div>
               </div>
               {fastestModel && (
-                <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
+                <span className="text-xs font-mono font-semibold text-[var(--text-primary)] shrink-0 tabular-nums">
                   ~{fastestModel.avgLatency}ms
                 </span>
               )}
@@ -651,16 +648,16 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
             {/* Total Combined Throughput */}
             <div className="flex items-center space-x-2.5 py-2 px-3">
-              <Activity className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+              <Activity className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] text-zinc-400 dark:text-zinc-500 uppercase tracking-wider font-medium">
+                <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-medium">
                   {t('dashboard.insightsTotalThroughput', '系统总吞吐')}
                 </div>
                 <div className="font-mono font-medium text-[var(--text-primary)] truncate text-xs tabular-nums">
                   {totalThroughput}
                 </div>
               </div>
-              <span className="text-xs font-mono font-semibold text-zinc-900 dark:text-zinc-100 shrink-0 tabular-nums">
+              <span className="text-xs font-mono font-semibold text-[var(--text-primary)] shrink-0 tabular-nums">
                 {(modelStats?.totalRequests || 0).toLocaleString()} reqs
               </span>
             </div>
@@ -688,7 +685,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
             <div className="flex items-center space-x-1.5 min-w-0">
-              <Server className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <Server className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
               <span
                 className="font-bold text-[var(--text-primary)] truncate max-w-[150px]"
                 title={activeTooltip.node.nodeName}
@@ -698,20 +695,20 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
             </div>
             <div className="flex items-center space-x-1 shrink-0">
               {activeTooltip.node.type && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] uppercase font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                <span className="px-1.5 py-0.5 rounded text-[9px] uppercase font-semibold ui-badge-accent">
                   {activeTooltip.node.type}
                 </span>
               )}
               {activeTooltip.node.isIsolated ? (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold ui-badge-danger">
                   {t('dashboard.upstreamNodeIsolated', '已熔断')}
                 </span>
               ) : activeTooltip.node.isLegacy ? (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold ui-badge-neutral">
                   Legacy
                 </span>
               ) : (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold ui-badge-success">
                   正常
                 </span>
               )}
@@ -745,7 +742,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               </div>
               <div className="flex justify-between items-center mt-0.5">
                 <span
-                  className={`font-bold text-[11px] ${activeTooltip.node.successRate >= 98 ? 'text-emerald-500 dark:text-emerald-400' : 'text-amber-500 dark:text-amber-400'}`}
+                  className={`font-bold text-[11px] ${activeTooltip.node.successRate >= 98 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}
                 >
                   {activeTooltip.node.successRate.toFixed(1)}%
                 </span>

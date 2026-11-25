@@ -31,25 +31,25 @@ const TOAST_TYPE_CONFIG: Record<
 > = {
   success: {
     icon: CheckCircle2,
-    iconClass: 'text-emerald-500 dark:text-emerald-400',
+    iconClass: 'text-emerald-700 dark:text-emerald-400',
     borderClass: 'border-emerald-500/30',
     bgTintClass: 'bg-emerald-500/10',
   },
   error: {
     icon: AlertCircle,
-    iconClass: 'text-rose-500 dark:text-rose-400',
+    iconClass: 'text-rose-700 dark:text-rose-400',
     borderClass: 'border-rose-500/30',
     bgTintClass: 'bg-rose-500/10',
   },
   warning: {
     icon: AlertTriangle,
-    iconClass: 'text-amber-500 dark:text-amber-400',
+    iconClass: 'text-amber-700 dark:text-amber-400',
     borderClass: 'border-amber-500/30',
     bgTintClass: 'bg-amber-500/10',
   },
   info: {
     icon: Info,
-    iconClass: 'text-indigo-500 dark:text-indigo-400',
+    iconClass: 'text-indigo-700 dark:text-indigo-400',
     borderClass: 'border-indigo-500/30',
     bgTintClass: 'bg-indigo-500/10',
   },

@@ -456,7 +456,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
             : 'bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-input)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
         }`}
       >
-        <Languages className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+        <Languages className="w-3.5 h-3.5 text-[var(--accent-text)]" />
         <span className="hidden sm:inline text-[11px] font-medium">
           {t('quickTranslate.triggerLabel')}
         </span>
@@ -485,7 +485,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
             <div className="flex items-center gap-1.5 shrink-0">
               <div
-                className="w-6 h-6 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 dark:text-indigo-400 shrink-0"
+                className="w-6 h-6 rounded-lg ui-badge-accent flex items-center justify-center shrink-0"
                 title={t('quickTranslate.title')}
               >
                 <Languages className="w-3.5 h-3.5" />
@@ -494,7 +494,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                 type="button"
                 onClick={handleSwapDirection}
                 title={t('quickTranslate.swapDirection')}
-                className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 transition-colors shrink-0 cursor-pointer"
+                className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-[11px] font-medium ui-badge-accent hover:opacity-90 transition-opacity shrink-0 cursor-pointer"
               >
                 <span>{directionBadgeLabel}</span>
                 <ArrowRightLeft className="w-3 h-3 ml-0.5 opacity-75 shrink-0" />
@@ -509,7 +509,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                 value={selectModelValue}
                 options={modelOptions}
                 onChange={handleModelDropdownChange}
-                icon={<Sparkles className="w-3 h-3 text-indigo-500" />}
+                icon={<Sparkles className="w-3 h-3 text-[var(--accent-text)]" />}
                 className="w-full max-w-[155px] sm:max-w-[190px] min-w-0"
                 menuClassName="w-64 max-w-[85vw]"
                 title={t('playground.model', 'Model')}
@@ -522,7 +522,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   stopTranslation();
                   setIsOpen(false);
                 }}
-                className="p-1 rounded-md text-slate-400 hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0 cursor-pointer"
+                className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0 cursor-pointer"
                 title={t('quickTranslate.clear')}
               >
                 <X className="w-3.5 h-3.5" />
@@ -566,7 +566,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                 <button
                   type="button"
                   onClick={handleManualPasteClipboard}
-                  className="inline-flex items-center space-x-1 text-indigo-500 hover:text-indigo-600 dark:text-indigo-400 dark:hover:text-indigo-300 font-medium hover:underline cursor-pointer"
+                  className="inline-flex items-center space-x-1 text-[var(--accent-text)] font-medium hover:underline cursor-pointer"
                 >
                   <ClipboardPaste className="w-3 h-3" />
                   <span>{t('quickTranslate.readClipboard')}</span>
@@ -575,7 +575,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   <button
                     type="button"
                     onClick={handleClear}
-                    className="inline-flex items-center space-x-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    className="inline-flex items-center space-x-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     <RotateCcw className="w-2.5 h-2.5" />
                     <span>{t('quickTranslate.clear')}</span>
@@ -594,11 +594,11 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
               }}
               onKeyDown={handleKeyDownTextarea}
               placeholder={t('quickTranslate.sourcePlaceholder')}
-              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 text-[var(--text-primary)] resize-none transition-colors"
+              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/30 text-[var(--text-primary)] resize-none transition-colors"
             />
 
             {clipboardErrorHint && !sourceText && (
-              <p className="text-[10px] text-amber-500 dark:text-amber-400 leading-tight">
+              <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
                 {t('quickTranslate.clipboardPermissionHint')}
               </p>
             )}
@@ -610,10 +610,12 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
               <div className="flex items-center space-x-2">
                 <span className="font-medium">{t('quickTranslate.resultLabel')}</span>
                 {latencyMs !== null && !isTranslating && (
-                  <span className="text-[10px] text-slate-400 font-mono">{latencyMs}ms</span>
+                  <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                    {latencyMs}ms
+                  </span>
                 )}
                 {isTranslating && (
-                  <span className="inline-flex items-center space-x-1 text-[10px] text-indigo-500 dark:text-indigo-400">
+                  <span className="inline-flex items-center space-x-1 text-[10px] text-[var(--accent-text)]">
                     <Loader2 className="w-2.5 h-2.5 animate-spin" />
                     <span>{t('quickTranslate.translating')}</span>
                   </span>
@@ -622,7 +624,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
 
               <div className="flex items-center space-x-2">
                 {showAutoCopiedBadge && (
-                  <span className="inline-flex items-center space-x-1 text-[10px] text-emerald-500 dark:text-emerald-400 font-medium">
+                  <span className="inline-flex items-center space-x-1 text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
                     <Check className="w-3 h-3" />
                     <span>{t('quickTranslate.autoCopiedBadge')}</span>
                   </span>
@@ -631,12 +633,14 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyResult}
-                    className="inline-flex items-center space-x-1 text-slate-400 hover:text-indigo-500 dark:hover:text-indigo-400 font-medium transition-colors cursor-pointer"
+                    className="inline-flex items-center space-x-1 text-[var(--text-muted)] hover:text-[var(--accent-text)] font-medium transition-colors cursor-pointer"
                   >
                     {isCopied ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-500" />
-                        <span className="text-emerald-500">{t('quickTranslate.copied')}</span>
+                        <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          {t('quickTranslate.copied')}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -649,15 +653,19 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
               </div>
             </div>
 
-            <div className="min-h-[72px] max-h-48 overflow-y-auto p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] whitespace-pre-wrap select-text leading-relaxed">
+            <div className="min-h-[72px] max-h-48 overflow-y-auto p-2.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] whitespace-pre-wrap select-text leading-relaxed">
               {errorMsg ? (
-                <div className="text-rose-500 dark:text-rose-400 text-xs">{errorMsg}</div>
+                <div className="text-rose-700 dark:text-rose-400 text-xs">{errorMsg}</div>
               ) : translatedText ? (
                 translatedText
               ) : isTranslating ? (
-                <span className="text-slate-400 italic">{t('quickTranslate.translating')}</span>
+                <span className="text-[var(--text-muted)] italic">
+                  {t('quickTranslate.translating')}
+                </span>
               ) : (
-                <span className="text-slate-400 italic">{t('quickTranslate.emptyResultHint')}</span>
+                <span className="text-[var(--text-muted)] italic">
+                  {t('quickTranslate.emptyResultHint')}
+                </span>
               )}
             </div>
           </div>
@@ -673,7 +681,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   setAutoCopy(val);
                   persistPrefs({ autoCopy: val });
                 }}
-                className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500/30 border-slate-300 dark:border-slate-700 dark:bg-slate-800"
+                className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500/30 border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800"
               />
               <span>{t('quickTranslate.autoCopyToggle')}</span>
             </label>
@@ -683,7 +691,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                 <button
                   type="button"
                   onClick={stopTranslation}
-                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-md text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/30 transition-all active:scale-95 cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-md text-xs font-medium ui-badge-danger hover:opacity-90 transition-all active:scale-95 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>{t('quickTranslate.stop')}</span>
@@ -693,7 +701,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   type="button"
                   onClick={() => runTranslation(sourceText, directionMode, effectiveModel)}
                   disabled={!sourceText.trim()}
-                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-md text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-all active:scale-95 cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-md text-xs font-medium ui-btn-primary disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{t('quickTranslate.retranslate')}</span>

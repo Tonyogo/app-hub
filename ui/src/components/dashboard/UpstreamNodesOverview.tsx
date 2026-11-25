@@ -74,7 +74,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
       {/* Top Section Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <Server className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+          <Server className="w-4 h-4 text-[var(--accent-text)]" />
           <h3 className="text-sm font-bold text-[var(--text-primary)] tracking-tight">
             {t('dashboard.upstreamNodesTitle', '上游节点')}
           </h3>
@@ -85,25 +85,23 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               type="button"
               onClick={onReprobe}
               disabled={probing}
-              className="inline-flex items-center space-x-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center space-x-1 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer disabled:opacity-50"
               title={t('dashboard.reprobe', '重新探测')}
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${probing ? 'animate-spin text-indigo-500' : ''}`}
+                className={`w-3.5 h-3.5 ${probing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
               />
               <span className="hidden sm:inline">
                 {probing ? t('dashboard.probing', '探测中...') : t('dashboard.reprobe', '重新探测')}
               </span>
             </button>
           )}
-          {onReprobe && onEditNodes && (
-            <span className="text-slate-300 dark:text-slate-600">|</span>
-          )}
+          {onReprobe && onEditNodes && <span className="text-[var(--border-hover)]">|</span>}
           {onEditNodes && (
             <button
               type="button"
               onClick={onEditNodes}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 transition-colors cursor-pointer"
+              className="text-xs font-semibold text-[var(--accent-text)] hover:opacity-80 transition-opacity cursor-pointer"
             >
               {t('dashboard.editClusterNodes', '系统配置')}
             </button>
@@ -173,7 +171,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       type="button"
                       onClick={onReprobe}
                       disabled={probing}
-                      className="inline-flex items-center space-x-0 sm:space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center space-x-0 sm:space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-danger shrink-0 hover:opacity-90 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
                       title={`${t('dashboard.nodesIsolated', '熔断隔离')} (${t('dashboard.clickToReprobe', '点击重新检测')})`}
                     >
                       <ShieldAlert className="hidden sm:inline-block w-3.5 h-3.5" />
@@ -183,11 +181,11 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       </span>
                     </button>
                   ) : visualState === 'disabled' ? (
-                    <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-500 dark:text-slate-400 border border-slate-500/30 shrink-0">
+                    <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-neutral shrink-0">
                       <span>{t('dashboard.nodeDisabled', '已禁用')}</span>
                     </span>
                   ) : visualState === 'probing' ? (
-                    <span className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 shrink-0">
+                    <span className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-accent shrink-0">
                       <RefreshCw className="hidden sm:inline-block w-3 h-3 animate-spin" />
                       <span className="sm:hidden">{t('dashboard.probingShort', '探测中')}</span>
                       <span className="hidden sm:inline">
@@ -199,7 +197,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       type="button"
                       onClick={onReprobe}
                       disabled={probing}
-                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0 hover:bg-amber-500/20 active:scale-95 transition-all cursor-pointer group"
+                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-warning shrink-0 hover:opacity-90 active:scale-95 transition-all cursor-pointer group"
                       title={`探测目标: ${probe.probeUrl}\n状态: 404\n说明: ${t('dashboard.probeNoHealthTooltip', '节点网络可达，仅未实现 /health 探测接口，不影响正常调用')}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
                     >
                       <ShieldAlert className="hidden sm:inline-block w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
@@ -220,7 +218,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       type="button"
                       onClick={onReprobe}
                       disabled={probing}
-                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 shrink-0 hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer group"
+                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-danger shrink-0 hover:opacity-90 active:scale-95 transition-all cursor-pointer group"
                       title={`探测目标: ${probe?.probeUrl ?? ''}\n状态: ${probe?.status ?? 'N/A'}\n错误: ${probe?.error ?? 'Unknown'}\nRTT: ${probe?.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
                     >
                       <ShieldAlert className="hidden sm:inline-block w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
@@ -239,7 +237,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       type="button"
                       onClick={onReprobe}
                       disabled={probing}
-                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                      className="inline-flex items-center space-x-0 sm:space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-success shrink-0 hover:opacity-90 active:scale-95 transition-all cursor-pointer group"
                       title={`探测目标: ${probe.probeUrl}\n状态: ${probe.status ?? 200}\nRTT: ${probe.latencyMs ?? 0}ms\n${t('dashboard.clickToReprobe', '点击重新检测')}`}
                     >
                       <ShieldCheck className="hidden sm:inline-block w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
@@ -260,7 +258,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                       type="button"
                       onClick={onReprobe}
                       disabled={probing}
-                      className="inline-flex items-center space-x-0 sm:space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0 hover:bg-emerald-500/20 active:scale-95 transition-all cursor-pointer group"
+                      className="inline-flex items-center space-x-0 sm:space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium ui-badge-success shrink-0 hover:opacity-90 active:scale-95 transition-all cursor-pointer group"
                       title={t('dashboard.clickToReprobe', '点击重新检测')}
                     >
                       <ShieldCheck className="hidden sm:inline-block w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
@@ -323,7 +321,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               {/* Divider + Bottom Row: Key Pool & Average Latency */}
               <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
                 <div className="flex items-center space-x-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                   <span>
                     {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
                       '{count}',

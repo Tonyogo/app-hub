@@ -161,7 +161,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-subtle)]">
             <div className="flex items-center gap-1.5 min-w-0">
-              <BarChart3 className="w-4 h-4 text-indigo-500 dark:text-indigo-400 shrink-0" />
+              <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
               <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                 {t('modelUsage.todayTop3Title', '今日 Top 3 模型调用')}
               </span>

@@ -273,9 +273,8 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
     expect(headerModelUsageCode).toContain('statsData.upstreamServers');
     expect(headerModelUsageCode).toContain('data-testid="header-model-nodes"');
-    expect(headerModelUsageCode).toContain(
-      'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-    );
+    expect(headerModelUsageCode).toContain('ui-badge-success');
+    expect(headerModelUsageCode).toContain('ui-badge-danger');
     expect(headerModelUsageCode).not.toContain('data-testid="header-node-usage-summary"');
     expect(headerModelUsageCode).not.toContain('sharePercent');
   });

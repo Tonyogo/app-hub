@@ -615,24 +615,13 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     );
   });
 
-  it('ui/src/App.tsx defaults embedded web apps to fullscreen on mobile and hides the fullscreen toggle button on mobile', () => {
+  it('ui/src/App.tsx uses a unified global header with desktop-only fullscreen toggle and edge-to-edge EmbeddedWebView on mobile', () => {
     const embeddedWebViewPath = path.resolve(__dirname, '../ui/src/components/EmbeddedWebView.tsx');
     const embeddedWebView = fs.readFileSync(embeddedWebViewPath, 'utf-8');
 
-    expect(appTsx).toMatch(
-      /import\s*\{[^}]*getInitialEmbeddedFullscreen[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
-    );
-    expect(appTsx).toContain('setIsEmbeddedFullscreen(getInitialEmbeddedFullscreen())');
-
-    expect(appTsx).toMatch(/data-testid="embed-refresh-btn"[\s\S]*?hidden md:inline-flex/);
-    expect(appTsx).toMatch(/data-testid="embed-open-external-btn"[\s\S]*?hidden md:inline-flex/);
-    expect(appTsx).toMatch(/data-testid="embed-fullscreen-btn"[\s\S]*?hidden md:inline-flex/);
-    expect(appTsx).toMatch(/data-testid="embed-edit-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(appTsx).toMatch(/data-testid="header-fullscreen-btn"[\s\S]*?hidden md:inline-flex/);
     expect(appTsx).toContain('data-testid="mobile-more-menu-trigger"');
-    expect(appTsx).toContain('data-testid="mobile-more-embed-refresh"');
-    expect(appTsx).toContain('data-testid="mobile-more-embed-external"');
     expect(appTsx).not.toContain('data-testid="mobile-more-embed-fullscreen"');
-    expect(appTsx).toContain('data-testid="mobile-more-embed-edit"');
 
     expect(embeddedWebView).toContain(
       'border-0 rounded-none md:border md:border-[var(--border-subtle)] md:rounded-2xl md:shadow-sm'

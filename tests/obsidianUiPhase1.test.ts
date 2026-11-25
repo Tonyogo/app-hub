@@ -50,10 +50,10 @@ describe('Obsidian Phase 1 — App Shell & Login', () => {
     expect(app).toMatch(/isDesktopMenuOpen[\s\S]*?Escape/);
   });
 
-  it('preserves desktop embedded fullscreen controls and edge-to-edge workspace without sidebar offsets', () => {
+  it('uses unified desktop fullscreen control and workspace layout without sidebar offsets', () => {
     const app = readUi('App.tsx');
-    expect(app).toContain('data-testid="embed-fullscreen-btn"');
-    expect(app).toMatch(/isEmbeddedFullscreen\s*\?\s*'p-0 flex flex-col h-full overflow-hidden'/);
+    expect(app).toContain('data-testid="header-fullscreen-btn"');
+    expect(app).toContain('resolveMainWorkspaceClass(');
     expect(app).not.toContain('md:pl-60');
   });
 
@@ -72,16 +72,12 @@ describe('Obsidian Phase 1 — App Shell & Login', () => {
     expect(app).toContain("t('dashboard.online'");
   });
 
-  it('includes desktop EffortSelector and Settings button in the embeddedWeb header bar branch as well as standard views', () => {
+  it('renders one unified desktop header bar with EffortSelector and Settings across both internal and external apps', () => {
     const app = readUi('App.tsx');
-    const embeddedBranchMatch = app.match(
-      /discoverSubView === 'embeddedWeb' && activeEmbeddedApp \? \(([\s\S]*?)\) : \(\s*<div className="flex items-center space-x-1/
-    );
-    expect(embeddedBranchMatch).not.toBeNull();
-    const embeddedBranch = embeddedBranchMatch?.[1] ?? '';
-    expect(embeddedBranch).toContain('<EffortSelector');
-    expect(embeddedBranch).toMatch(
-      /hidden md:inline-flex[\s\S]*?setIsConfigModalOpen\(true\)[\s\S]*?t\('nav\.configTitle'\)/
+    expect(app).not.toContain("discoverSubView === 'embeddedWeb' && activeEmbeddedApp ?");
+    expect(app).toContain('<EffortSelector');
+    expect(app).toMatch(
+      /setIsConfigModalOpen\(true\)[\s\S]*?t\('nav\.configTitle'\)[\s\S]*?hidden md:inline-flex/
     );
   });
 });

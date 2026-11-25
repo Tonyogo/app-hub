@@ -90,12 +90,14 @@ export interface PlaygroundViewProps {
   adminKey?: string;
   onMobileBack?: () => void;
   presetModels?: ReadonlyArray<string>;
+  isFullscreen?: boolean;
 }
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   adminKey,
   onMobileBack,
   presetModels,
+  isFullscreen = false,
 }) => {
   const { t } = useTranslation();
   const { info: showInfoToast, warning: showWarningToast } = useToast();
@@ -1250,7 +1252,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   ];
 
   return (
-    <div className="relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm">
+    <div
+      className={`relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden ${
+        isFullscreen
+          ? 'border-0 rounded-none'
+          : 'md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm'
+      }`}
+    >
       {/* Column 1: Left Chat History Sidebar (Collapsible Drawer on Mobile) */}
       {isHistoryOpen && (
         <>

@@ -130,3 +130,38 @@ describe('DiscoverHubView — external app card new-window action', () => {
     expect(code).toMatch(/visibleApps\.map\(\(app\)\s*=>\s*\(\s*<div[\s\S]*?role="button"/);
   });
 });
+
+describe('App.tsx — Unified global header & app-wide fullscreen', () => {
+  const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
+  const playgroundPath = path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx');
+
+  it('removes the embeddedWeb right-header branch and mounts one unified header-fullscreen-btn', () => {
+    const app = fs.readFileSync(appPath, 'utf-8');
+    expect(app).not.toContain('data-testid="embed-refresh-btn"');
+    expect(app).not.toContain('data-testid="embed-open-external-btn"');
+    expect(app).not.toContain('data-testid="embed-fullscreen-btn"');
+    expect(app).not.toContain('data-testid="embed-edit-btn"');
+    expect(app).not.toContain('data-testid="mobile-more-embed-refresh"');
+    expect(app).not.toContain('data-testid="mobile-more-embed-external"');
+    expect(app).not.toContain('data-testid="mobile-more-embed-edit"');
+    expect(app).toMatch(/data-testid="header-fullscreen-btn"[\s\S]*?hidden md:inline-flex/);
+    expect(app.match(/data-testid="desktop-utility-menu-trigger"/g)?.length).toBe(1);
+    expect(app.match(/data-testid="mobile-more-menu-trigger"/g)?.length).toBe(1);
+  });
+
+  it('wires fullscreenHelper, fullscreenchange sync, ConfigModal-safe Escape fallback, and embedded iframe refresh', () => {
+    const app = fs.readFileSync(appPath, 'utf-8');
+    expect(app).toContain("from './utils/fullscreenHelper'");
+    expect(app).toContain('fullscreenchange');
+    expect(app).toContain('webkitfullscreenchange');
+    expect(app).toMatch(/Escape[\s\S]*?!isConfigModalOpen/);
+    expect(app).toContain('resolveMainWorkspaceClass(');
+    expect(app).toMatch(/discoverSubView === 'embeddedWeb'[\s\S]*?setEmbeddedReloadKey/);
+  });
+
+  it('supports optional isFullscreen prop on PlaygroundView for edge-to-edge desktop fullscreen', () => {
+    const playground = fs.readFileSync(playgroundPath, 'utf-8');
+    expect(playground).toContain('isFullscreen?: boolean');
+    expect(playground).toMatch(/isFullscreen\s*\?/);
+  });
+});

@@ -23,12 +23,12 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
 
   it('defines distinct 4-tier Obsidian Precision semantic tokens and badge utilities for Light and Dark Mode', () => {
     // Light mode tokens
-    expect(cssContent).toContain('--bg-canvas: #f4f4f5');
+    expect(cssContent).toContain('--bg-canvas: #f7f8fa');
     expect(cssContent).toContain('--bg-surface: #ffffff');
     expect(cssContent).toContain('--bg-surface-sub: #f8f8fa');
     expect(cssContent).toContain('--bg-input: #ffffff');
-    expect(cssContent).toContain('--border-subtle: #e4e4e7');
-    expect(cssContent).toContain('--border-input: #d4d4d8');
+    expect(cssContent).toContain('--border-subtle: #e6e8ec');
+    expect(cssContent).toContain('--border-input: #d4d7dd');
     expect(cssContent).toContain('--text-muted: #63636e');
     expect(cssContent).toContain('--accent-primary: #2563eb');
     expect(cssContent).toContain('--accent-fill: #2563eb');
@@ -39,7 +39,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--status-danger-text: #be123c');
     expect(cssContent).toContain('--status-info-text: #0369a1');
     expect(cssContent).toContain('--code-bg: #f8f8fa');
-    expect(cssContent).toContain('--chart-grid: #e4e4e7');
+    expect(cssContent).toContain('--chart-grid: #e6e8ec');
     expect(cssContent).toContain('--chart-axis: #63636e');
 
     // Dark mode tokens
@@ -138,7 +138,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(getBrowserChromeColor('dark')).toBe('#121216');
     expect(getBrowserChromeColor('light')).toBe('#ffffff');
     expect(getBrowserCanvasColor('dark')).toBe('#09090b');
-    expect(getBrowserCanvasColor('light')).toBe('#f4f4f5');
+    expect(getBrowserCanvasColor('light')).toBe('#f7f8fa');
   });
 
   it('supports 3-state ThemeMode (system/light/dark) with safe fallback on invalid or throwing storage', () => {

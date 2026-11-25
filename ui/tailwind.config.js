@@ -6,6 +6,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
+          '"Inter Variable"',
           'Inter',
           '-apple-system',
           'BlinkMacSystemFont',
@@ -16,6 +17,7 @@ export default {
           'sans-serif',
         ],
         mono: [
+          '"JetBrains Mono Variable"',
           '"JetBrains Mono"',
           'ui-monospace',
           'SFMono-Regular',

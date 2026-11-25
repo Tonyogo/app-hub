@@ -71,6 +71,19 @@ describe('Obsidian Phase 1 — App Shell & Login', () => {
     expect(app).toContain("t('dashboard.probeNoNodes'");
     expect(app).toContain("t('dashboard.online'");
   });
+
+  it('includes desktop EffortSelector and Settings button in the embeddedWeb header bar branch as well as standard views', () => {
+    const app = readUi('App.tsx');
+    const embeddedBranchMatch = app.match(
+      /discoverSubView === 'embeddedWeb' && activeEmbeddedApp \? \(([\s\S]*?)\) : \(\s*<div className="flex items-center space-x-1/
+    );
+    expect(embeddedBranchMatch).not.toBeNull();
+    const embeddedBranch = embeddedBranchMatch?.[1] ?? '';
+    expect(embeddedBranch).toContain('<EffortSelector');
+    expect(embeddedBranch).toMatch(
+      /hidden md:inline-flex[\s\S]*?setIsConfigModalOpen\(true\)[\s\S]*?t\('nav\.configTitle'\)/
+    );
+  });
 });
 
 describe('Obsidian Phase 1 — Dashboard chart helper & view structure', () => {

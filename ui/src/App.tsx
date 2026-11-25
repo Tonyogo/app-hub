@@ -910,6 +910,19 @@ export default function App() {
         {/* Right Action Controls: Embedded Web Actions vs Standard Actions */}
         {activeTab === 'discover' && discoverSubView === 'embeddedWeb' && activeEmbeddedApp ? (
           <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+            {/* Group 1: Context (Desktop Effort Selector + Header Model Usage) */}
+            <div className="hidden md:inline-flex shrink-0">
+              <EffortSelector
+                effortLevel={effortLevel}
+                effortModelMappings={effortModelMappings}
+                onSelectEffort={handleSelectEffort}
+                onOpenMappingsConfig={() => {
+                  setConfigModalInitialTab('mappings');
+                  setIsConfigModalOpen(true);
+                }}
+              />
+            </div>
+
             {/* Header Top 3 Model Usage */}
             <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
 
@@ -975,6 +988,18 @@ export default function App() {
               title={t('discover.editCustomApp', '编辑应用')}
             >
               <Edit3 className="w-3.5 h-3.5" />
+            </button>
+
+            <div className="hidden md:block h-4 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0" />
+
+            {/* Settings Button (Desktop) */}
+            <button
+              type="button"
+              onClick={() => setIsConfigModalOpen(true)}
+              title={t('nav.configTitle')}
+              className="hidden md:inline-flex items-center justify-center h-8 w-8 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5 text-zinc-400" />
             </button>
 
             {/* Desktop Theme Switcher */}

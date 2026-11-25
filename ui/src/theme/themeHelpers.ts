@@ -88,17 +88,17 @@ export function resolveSystemTheme(win?: MinimalWindowLike | null): ResolvedThem
 }
 
 export function getInitialThemeMode(storage?: MinimalStorageLike | null): ThemeMode {
-  const globalScope = globalThis as unknown as GlobalScopeWithDOM;
-  const currentStorage = storage !== undefined ? storage : globalScope.localStorage;
-  if (currentStorage) {
-    try {
+  try {
+    const globalScope = globalThis as unknown as GlobalScopeWithDOM;
+    const currentStorage = storage !== undefined ? storage : globalScope.localStorage;
+    if (currentStorage) {
       const saved = currentStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'system' || saved === 'light' || saved === 'dark') {
         return saved;
       }
-    } catch {
-      // Ignore storage errors
     }
+  } catch {
+    // Ignore storage access or read errors
   }
   return 'system';
 }

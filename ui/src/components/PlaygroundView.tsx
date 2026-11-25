@@ -1818,11 +1818,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         />
                       </div>
                     ) : att.category === 'document' ? (
-                      <div className="w-8 h-8 rounded bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded ui-badge-danger flex items-center justify-center shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
                     ) : (
-                      <div className="w-8 h-8 rounded bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded ui-badge-accent flex items-center justify-center shrink-0">
                         <FileCode className="w-4 h-4" />
                       </div>
                     )}

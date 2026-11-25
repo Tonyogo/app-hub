@@ -161,6 +161,13 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
 function findColorViolations(relPath: string): string[] {
   const lines = readUi(relPath).split('\n');
   const violations: string[] = [];
+  const hueGroup =
+    '(?:indigo|emerald|amber|rose|blue|purple|cyan|fuchsia|sky|violet|teal|orange|pink|red|green|yellow)';
+  const darkPrefixedTextRegex = new RegExp(`dark:(?:[a-z-]+:)*!?text-${hueGroup}-\\d+`, 'g');
+  const barePastelTextRegex = new RegExp(`(?<![:\\w-])(?:!)?text-${hueGroup}-(?:300|400)\\b`);
+  const hoverPastelTextRegex = new RegExp(`(?<!dark:)hover:text-${hueGroup}-(?:300|400)\\b`);
+  const focusPastelTextRegex = new RegExp(`(?<!dark:)focus:text-${hueGroup}-(?:300|400)\\b`);
+
   lines.forEach((line, idx) => {
     const lineNo = idx + 1;
     if (/\bslate-/.test(line)) {
@@ -169,13 +176,15 @@ function findColorViolations(relPath: string): string[] {
     if (/(?<![:\w-])text-zinc-400\b/.test(line.replace(/dark:(?:[a-z-]+:)*text-zinc-\d+/g, ''))) {
       violations.push(`${relPath}:${lineNo} bare/legacy text-zinc-400 -> ${line.trim()}`);
     }
-    if (
-      /(?<![:\w-])(?:!)?text-(?:indigo|emerald|amber|rose|blue|purple|cyan|fuchsia)-(?:300|400)\b/.test(
-        line.replace(/dark:!?text-[a-z]+-\d+/g, '')
-      ) &&
-      !/dark:!?text-/.test(line)
-    ) {
+    const lineWithoutDarkText = line.replace(darkPrefixedTextRegex, '');
+    if (barePastelTextRegex.test(lineWithoutDarkText)) {
       violations.push(`${relPath}:${lineNo} unpaired light pastel text -> ${line.trim()}`);
+    }
+    if (hoverPastelTextRegex.test(lineWithoutDarkText)) {
+      violations.push(`${relPath}:${lineNo} unpaired hover pastel text -> ${line.trim()}`);
+    }
+    if (focusPastelTextRegex.test(lineWithoutDarkText)) {
+      violations.push(`${relPath}:${lineNo} unpaired focus pastel text -> ${line.trim()}`);
     }
   });
   return violations;
@@ -415,7 +424,19 @@ describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails'
           contrastRatio(fg, bg, surface),
           `${modeName} status ${status} on surface`
         ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(fg, bg, sub),
+          `${modeName} status ${status} on sub-surface`
+        ).toBeGreaterThanOrEqual(4.5);
       }
+      expect(
+        contrastRatio(tokens['--accent-text'], tokens['--accent-soft-bg'], surface),
+        `${modeName} accent badge on surface`
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens['--accent-text'], tokens['--accent-soft-bg'], sub),
+        `${modeName} accent badge on sub-surface`
+      ).toBeGreaterThanOrEqual(4.5);
 
       for (const seriesHex of palette) {
         expect(
@@ -424,6 +445,35 @@ describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails'
         ).toBeGreaterThanOrEqual(3.0);
       }
     }
+  });
+
+  it('prevents invisible active mobile ConfigModal tab icon and fixes all residual Light-mode contrast stragglers', () => {
+    const configModal = readUi('components/ConfigModal.tsx');
+    expect(configModal).not.toMatch(/ui-tab-pill-active[\s\S]{0,160}text-white/);
+    expect(configModal).not.toContain('text-red-500/80');
+    expect(configModal).not.toContain('bg-emerald-500/10 px-2 py-0.5 rounded-full');
+
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    expect(groupChat).not.toContain('text-rose-500 hover:text-rose-400');
+
+    const auditCard = readUi('components/chat/ParallelAuditGroupCard.tsx');
+    expect(auditCard).not.toContain('bg-rose-500/10 border border-rose-500/20 text-rose-500');
+
+    const customApp = readUi('components/CustomWebAppModal.tsx');
+    expect(customApp).not.toContain('text-rose-500 bg-rose-500/10');
+    expect(customApp).not.toContain('text-rose-500 hover:bg-rose-500/10');
+
+    const logsView = readUi('components/LogsView.tsx');
+    expect(logsView).not.toContain('bg-blue-500/10 text-blue-600 dark:text-blue-300');
+
+    const playground = readUi('components/PlaygroundView.tsx');
+    expect(playground).not.toContain('bg-rose-500/10 text-rose-500');
+    expect(playground).not.toContain('bg-indigo-500/10 text-indigo-500');
+
+    const errorBoundary = readUi('components/AppErrorBoundary.tsx');
+    expect(errorBoundary).not.toContain(
+      'bg-amber-500/10 border border-amber-500/20 text-amber-500'
+    );
   });
 
   it('guarantees patch retirement in index.css, Obsidian monacoTheme, and zero regression utilities across every ui/src/**/*.tsx file', () => {

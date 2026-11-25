@@ -32,7 +32,7 @@ const ErrorBoundaryFallbackCard: React.FC<FallbackCardProps> = ({ error, onRetry
   return (
     <div className="flex-1 flex items-center justify-center p-6 min-h-[260px] h-full w-full bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <div className="max-w-md w-full ui-card p-6 text-center space-y-4 shadow-lg">
-        <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center">
+        <div className="w-12 h-12 mx-auto rounded-2xl ui-badge-warning flex items-center justify-center">
           <AlertTriangle className="w-6 h-6" />
         </div>
         <div className="space-y-1.5">

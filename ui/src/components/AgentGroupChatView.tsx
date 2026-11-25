@@ -2621,7 +2621,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleDeleteMember(editingMember.id)}
-                  className="text-rose-500 hover:text-rose-400 text-xs font-medium"
+                  className="text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 text-xs font-medium"
                 >
                   {t('groupChat.deleteMember', '移除成员')}
                 </button>

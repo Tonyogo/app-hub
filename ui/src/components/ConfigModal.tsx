@@ -1055,7 +1055,7 @@ export default function ConfigModal({
                 }`}
               >
                 <Icon
-                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[var(--text-muted)]'}`}
+                  className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}`}
                 />
                 <span className="text-xs">{tab.shortLabel}</span>
                 {hasTabDirty && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />}
@@ -1743,7 +1743,7 @@ export default function ConfigModal({
                                             type="button"
                                             data-testid={`server-keys-clear-${idx}`}
                                             onClick={() => handleClearServerKeys(idx)}
-                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-red-500/80 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                                             title={t('config.serverApiKeysClearAll', '清空')}
                                           >
                                             <Trash2 className="w-3 h-3" />
@@ -2037,15 +2037,15 @@ export default function ConfigModal({
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/60 text-xs">
                           <div className="flex items-center space-x-2 min-w-0">
                             {activeEffortLevel === editingEffortTab ? (
-                              <span className="inline-flex items-center space-x-1 text-emerald-600 dark:text-emerald-400 font-medium text-[11px] bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                              <span className="inline-flex items-center space-x-1 font-medium text-[11px] ui-badge-success px-2 py-0.5 rounded-full">
+                                <Check className="w-3 h-3 shrink-0" />
                                 <span>{t('effort.isCurrentlyActive')}</span>
                               </span>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => setActiveEffortLevel(editingEffortTab)}
-                                className="px-2.5 py-0.5 rounded-full text-[11px] font-medium border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 transition-colors flex items-center space-x-1 cursor-pointer"
+                                className="px-2.5 py-0.5 rounded-full text-[11px] font-medium ui-badge-accent hover:opacity-90 transition-opacity flex items-center space-x-1 cursor-pointer"
                                 data-testid="set-active-effort-btn"
                               >
                                 <span>{t('effort.setActive')}</span>

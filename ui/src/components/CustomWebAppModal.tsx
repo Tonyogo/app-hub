@@ -182,7 +182,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           {error && (
-            <div className="flex items-center space-x-2 p-3 text-xs text-rose-500 bg-rose-500/10 border border-rose-500/20 rounded-xl">
+            <div className="flex items-center space-x-2 p-3 text-xs ui-badge-danger rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -320,7 +320,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
                 type="button"
                 data-testid="app-delete-btn"
                 onClick={handleDelete}
-                className="px-3 py-2 text-xs font-medium text-rose-500 hover:bg-rose-500/10 rounded-xl flex items-center space-x-1.5 transition-colors"
+                className="px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 rounded-xl flex items-center space-x-1.5 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{t('discover.deleteCustomApp', '删除应用')}</span>

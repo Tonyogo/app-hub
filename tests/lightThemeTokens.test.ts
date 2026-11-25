@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import {
   getBrowserChromeColor,
   getBrowserCanvasColor,
@@ -33,7 +34,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--accent-fill: #4f46e5');
     expect(cssContent).toContain('--accent-text: #4338ca');
     expect(cssContent).toContain('--status-success-text: #047857');
-    expect(cssContent).toContain('--status-warning-text: #b45309');
+    expect(cssContent).toContain('--status-warning-text: #92400e');
     expect(cssContent).toContain('--status-danger-text: #be123c');
     expect(cssContent).toContain('--status-info-text: #0369a1');
     expect(cssContent).toContain('--code-bg: #f8f8fa');
@@ -150,6 +151,24 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(getInitialThemeMode({ getItem: () => 'dark' })).toBe('dark');
     expect(getInitialThemeMode({ getItem: () => 'system' })).toBe('system');
 
+    // Throwing globalThis.localStorage property getter must not crash startup
+    const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError: localStorage disabled');
+      },
+    });
+    try {
+      expect(getInitialThemeMode()).toBe('system');
+    } finally {
+      if (origDesc) {
+        Object.defineProperty(globalThis, 'localStorage', origDesc);
+      } else {
+        delete (globalThis as Record<string, unknown>).localStorage;
+      }
+    }
+
     expect(resolveEffectiveTheme('system', 'light')).toBe('light');
     expect(resolveEffectiveTheme('system', 'dark')).toBe('dark');
     expect(resolveEffectiveTheme('light', 'dark')).toBe('light');
@@ -262,6 +281,61 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(htmlContent).toContain('#ffffff');
     expect(htmlContent).not.toContain('transition-colors');
     expect(cssContent).toContain('color-scheme: light dark;');
+
+    // Execute inline anti-FOUC bootstrap script under throwing localStorage in both Light & Dark OS modes
+    const scriptMatch = htmlContent.match(/<script>\s*([\s\S]*?)\s*<\/script>/i);
+    expect(scriptMatch?.[1]).toBeTruthy();
+    const runAntiFouc = (osDark: boolean) => {
+      const attrs: Record<string, string> = {};
+      const classes = new Set<string>();
+      const metaAttrs: Record<string, string> = { content: '#121216' };
+      const rootEl = {
+        classList: {
+          toggle: (cls: string, force?: boolean) => {
+            if (force) classes.add(cls);
+            else classes.delete(cls);
+          },
+        },
+        setAttribute: (k: string, v: string) => {
+          attrs[k] = v;
+        },
+        style: { colorScheme: '', backgroundColor: '' },
+      };
+      const ctx = {
+        window: {
+          matchMedia: (q: string) => ({ matches: q.includes('dark') ? osDark : !osDark }),
+        },
+        document: {
+          documentElement: rootEl,
+          querySelector: () => ({
+            setAttribute: (k: string, v: string) => {
+              metaAttrs[k] = v;
+            },
+          }),
+        },
+      };
+      Object.defineProperty(ctx, 'localStorage', {
+        get() {
+          throw new Error('SecurityError: blocked');
+        },
+      });
+      vm.runInNewContext(scriptMatch![1], ctx);
+      return { attrs, classes, style: rootEl.style, metaContent: metaAttrs.content };
+    };
+
+    const lightResult = runAntiFouc(false);
+    expect(lightResult.classes.has('dark')).toBe(false);
+    expect(lightResult.attrs['data-theme']).toBe('light');
+    expect(lightResult.style.colorScheme).toBe('light');
+    expect(lightResult.style.backgroundColor).toBe('#ffffff');
+    expect(lightResult.metaContent).toBe('#ffffff');
+
+    const darkResult = runAntiFouc(true);
+    expect(darkResult.classes.has('dark')).toBe(true);
+    expect(darkResult.attrs['data-theme']).toBe('dark');
+    expect(darkResult.style.colorScheme).toBe('dark');
+    expect(darkResult.style.backgroundColor).toBe('#121216');
+    expect(darkResult.metaContent).toBe('#121216');
   });
 
   it('synchronizes DOM via useLayoutEffect, tracks live systemTheme in ThemeContext, and provides 3-state ThemeSwitcher menu', () => {

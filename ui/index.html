@@ -10,12 +10,20 @@
     <meta name="theme-color" content="#121216" />
     <script>
       (function () {
+        var mode = null;
         try {
-          var mode = localStorage.getItem('app_hub_theme_mode');
-          var sysDark =
-            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var resolved = mode === 'light' || mode === 'dark' ? mode : sysDark ? 'dark' : 'light';
-          var isDark = resolved === 'dark';
+          mode = localStorage.getItem('app_hub_theme_mode');
+        } catch (e) {}
+        var sysDark = true;
+        try {
+          sysDark =
+            window.matchMedia && typeof window.matchMedia === 'function'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              : true;
+        } catch (e) {}
+        var resolved = mode === 'light' || mode === 'dark' ? mode : sysDark ? 'dark' : 'light';
+        var isDark = resolved === 'dark';
+        try {
           var root = document.documentElement;
           root.classList.toggle('dark', isDark);
           root.setAttribute('data-theme', resolved);

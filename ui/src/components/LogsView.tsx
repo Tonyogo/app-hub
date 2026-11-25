@@ -844,7 +844,7 @@ export default function LogsView({
                           {card.primaryModel}
                         </span>
                         {card.isStream && (
-                          <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20 shrink-0">
+                          <span className="px-1 py-0.5 rounded text-[9px] font-bold ui-badge-info shrink-0">
                             STREAM
                           </span>
                         )}

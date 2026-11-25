@@ -590,10 +590,10 @@ export default function DashboardView({
       {/* Tier 1: Seamless 4-Column Enterprise Metric Strip */}
       <div
         data-testid="dashboard-metric-strip"
-        className="ui-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]"
+        className="ui-card overflow-hidden grid grid-cols-2 lg:grid-cols-4"
       >
         {/* Slot 1: Total Requests & Throughput */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-r border-[var(--border-subtle)] lg:border-b-0">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.totalTransactions')}
@@ -612,7 +612,7 @@ export default function DashboardView({
         </div>
 
         {/* Slot 2: Average Latency */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.averageLatency')}
@@ -641,7 +641,7 @@ export default function DashboardView({
         </div>
 
         {/* Slot 3: Service Availability */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-r border-[var(--border-subtle)]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.serviceAvailability')}

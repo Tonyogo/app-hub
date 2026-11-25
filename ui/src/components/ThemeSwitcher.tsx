@@ -90,12 +90,19 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
     { mode: 'dark', testId: 'theme-option-dark' },
   ];
 
-  const getShortMenuLabel = (mode: ThemeMode) => getLabel(mode).replace(/ Default| Mode|模式/g, '');
+  const getShortMenuLabel = (mode: ThemeMode) =>
+    getLabel(mode)
+      .replace(/ Default|跟随/g, '')
+      .replace(/ Mode|模式/g, '');
 
   if (variant === 'menu') {
     return (
       <div className="px-2 py-1.5" data-testid="theme-switcher-inline-menu">
-        <div className="ui-tab-container w-full grid grid-cols-3 gap-0.5">
+        <div
+          role="group"
+          aria-label={t('nav.themeToggle', '切换主题')}
+          className="ui-tab-container w-full grid grid-cols-3 gap-0.5"
+        >
           {options.map(({ mode, testId }) => {
             const isActive = theme === mode;
             return (
@@ -107,7 +114,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
                 data-testid={testId}
                 title={getLabel(mode)}
                 onClick={() => setTheme(mode)}
-                className={`ui-tab-pill flex items-center justify-center space-x-1 px-1.5 py-1 text-[11px] cursor-pointer ${
+                className={`ui-tab-pill flex items-center justify-center space-x-1 px-1 py-1 text-[11px] cursor-pointer ${
                   isActive ? 'ui-tab-pill-active' : ''
                 }`}
               >

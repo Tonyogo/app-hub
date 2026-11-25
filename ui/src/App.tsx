@@ -1042,7 +1042,11 @@ export default function App() {
             </button>
 
             {isDesktopMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-60 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
+              <div
+                role="menu"
+                aria-label={t('nav.more', '更多')}
+                className="absolute right-0 top-full mt-1.5 w-64 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans"
+              >
                 {/* Gateway Health Row */}
                 <div
                   data-testid="gateway-health-row"

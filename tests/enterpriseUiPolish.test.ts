@@ -188,3 +188,20 @@ describe('Task 6 — DiscoverHubView enterprise directory alignment', () => {
     expect(discover).toContain('w-10 h-10 rounded-lg');
   });
 });
+
+describe('Final Review Fix Pass — Mobile Metric Strip borders & Desktop menu ThemeSwitcher ARIA/label width', () => {
+  it('avoids asymmetric divide-y in 2-column Metric Strip and uses explicit responsive slot borders', () => {
+    const dash = readUi('components/DashboardView.tsx');
+    expect(dash).not.toContain('grid-cols-2 lg:grid-cols-4 divide-y');
+    expect(dash).toContain('border-b border-r border-[var(--border-subtle)] lg:border-b-0');
+    expect(dash).toContain('border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r');
+  });
+
+  it('declares role="menu" on desktop utility popover (w-64) and keeps ThemeSwitcher menu labels compact without truncation risk', () => {
+    const app = readUi('App.tsx');
+    const switcher = readUi('components/ThemeSwitcher.tsx');
+    expect(app).toMatch(/isDesktopMenuOpen\s*&&\s*\(\s*<div\s+role="menu"[\s\S]{0,160}w-64/);
+    expect(switcher).toContain('role="group"');
+    expect(switcher).toContain('replace(/ Default|跟随/g');
+  });
+});

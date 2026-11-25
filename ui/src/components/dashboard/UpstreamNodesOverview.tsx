@@ -74,8 +74,8 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
       {/* Top Section Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <Server className="w-4 h-4 text-[var(--accent-text)]" />
-          <h3 className="text-sm font-bold text-[var(--text-primary)] tracking-tight">
+          <Server className="w-4 h-4 text-[var(--text-muted)]" />
+          <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
             {t('dashboard.upstreamNodesTitle', '上游节点')}
           </h3>
         </div>
@@ -129,7 +129,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
           return (
             <div
               key={node.serverIndex}
-              className={`ui-card p-4 sm:p-5 rounded-2xl transition-all ${
+              className={`ui-card p-4 sm:p-5 transition-all ${
                 node.isIsolated || visualState === 'down'
                   ? 'border-rose-500/30'
                   : visualState === 'no_health_endpoint'
@@ -141,13 +141,14 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-                  <span className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
+                  <span className="text-sm font-semibold text-[var(--text-primary)] truncate font-sans">
                     {node.name}
                   </span>
-                  <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
-                    {t('dashboard.nodeWeightLabel', '权重')}: {node.weight}
+                  <span className="text-xs text-[var(--text-secondary)] font-sans shrink-0">
+                    {t('dashboard.nodeWeightLabel', '权重')}:{' '}
+                    <span className="font-mono tabular-nums">{node.weight}</span>
                   </span>
-                  <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
+                  <span className="text-xs text-[var(--text-secondary)] font-sans shrink-0">
                     <span className="sm:hidden">
                       {node.type === 'proxy'
                         ? t('config.modeProxyShort', '代理')
@@ -319,10 +320,10 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
               </div>
 
               {/* Divider + Bottom Row: Key Pool & Average Latency */}
-              <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)] font-sans">
                 <div className="flex items-center space-x-1.5">
                   <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                  <span>
+                  <span className="tabular-nums">
                     {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
                       '{count}',
                       String(node.keyCount ?? 0)
@@ -330,7 +331,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center space-x-1.5 font-mono tabular-nums">
+                <div className="flex items-center space-x-1.5 tabular-nums">
                   <span>
                     {t('dashboard.nodeAvgLatencyItem', '平均延迟: {ms}ms').replace(
                       '{ms}',

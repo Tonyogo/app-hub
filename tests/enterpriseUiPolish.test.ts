@@ -145,3 +145,19 @@ describe('Task 3 — Chart nice-ticks helper, dynamic baseY & Dashboard Metric S
     expect(dash).not.toContain('const svgHeight = 170;');
   });
 });
+
+describe('Task 4 — UpstreamNodesOverview & ModelPerformanceMatrix typography and radius polish', () => {
+  it('unifies UpstreamNodesOverview card radius to rounded-xl without rounded-2xl', () => {
+    const nodes = readUi('components/dashboard/UpstreamNodesOverview.tsx');
+    expect(nodes).not.toContain('rounded-2xl');
+    expect(nodes).toContain('ui-card p-4 sm:p-5');
+  });
+
+  it('removes table-wide font-mono, adds subtle thead surface tint, and stops coloring total requests in accent blue in ModelPerformanceMatrix', () => {
+    const matrix = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
+    expect(matrix).not.toContain('<table className="w-full text-left text-xs font-mono');
+    expect(matrix).toContain('bg-[var(--bg-surface-sub)]/70');
+    expect(matrix).not.toContain('font-bold tabular-nums text-[var(--accent-text)]');
+    expect(matrix).not.toContain('font-bold text-[11px] tabular-nums text-[var(--accent-text)]');
+  });
+});

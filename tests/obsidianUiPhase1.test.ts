@@ -172,7 +172,7 @@ describe('Obsidian Phase 1 — UpstreamNodesOverview & ModelPerformanceMatrix', 
     expect(code).not.toContain('<Layers');
     expect(code).not.toContain('border-indigo-500/30 bg-indigo-500/10 text-indigo-300');
     expect(code).toMatch(
-      /<tr className="border-b border-\[var\(--border-subtle\)\] text-\[var\(--text-secondary\)\]/
+      /<tr className="border-b border-\[var\(--border-subtle\)\] bg-\[var\(--bg-surface-sub\)\]\/70 text-\[var\(--text-secondary\)\]/
     );
     expect(code).toMatch(/w-1\.5 h-1\.5 rounded-full shrink-0 \$\{latencyTier\.barColor\}/);
     expect(code).toContain('~{item.avgLatency}ms');

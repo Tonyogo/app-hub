@@ -48,13 +48,13 @@ export function detectModelFamily(modelName: string): ModelFamilyConfig {
   if (lower.includes('gemini')) {
     return {
       label: 'Gemini',
-      badgeClass: 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25',
+      badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/25',
     };
   }
   if (lower.includes('claude')) {
     return {
       label: 'Claude',
-      badgeClass: 'bg-amber-500/10 text-amber-500 dark:text-amber-400 border-amber-500/25',
+      badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
     };
   }
   if (
@@ -65,30 +65,30 @@ export function detectModelFamily(modelName: string): ModelFamilyConfig {
   ) {
     return {
       label: 'OpenAI',
-      badgeClass: 'bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 border-emerald-500/25',
+      badgeClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
     };
   }
   if (lower.includes('deepseek')) {
     return {
       label: 'DeepSeek',
-      badgeClass: 'bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 border-cyan-500/25',
+      badgeClass: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/25',
     };
   }
   if (lower.includes('qwen')) {
     return {
       label: 'Qwen',
-      badgeClass: 'bg-purple-500/10 text-purple-500 dark:text-purple-400 border-purple-500/25',
+      badgeClass: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/25',
     };
   }
   if (lower.includes('llama')) {
     return {
       label: 'Llama',
-      badgeClass: 'bg-indigo-500/10 text-indigo-500 dark:text-indigo-400 border-indigo-500/25',
+      badgeClass: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/25',
     };
   }
   return {
     label: 'LLM',
-    badgeClass: 'bg-slate-500/10 text-slate-500 dark:text-slate-400 border-slate-500/25',
+    badgeClass: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25',
   };
 }
 

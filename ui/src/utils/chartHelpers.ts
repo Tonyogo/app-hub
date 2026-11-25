@@ -142,6 +142,15 @@ export const DASHBOARD_MODEL_PALETTE: readonly string[] = [
   '#F43F5E',
 ];
 
+export const DASHBOARD_MODEL_PALETTES: Readonly<Record<'light' | 'dark', readonly string[]>> = {
+  light: ['#4F46E5', '#0284C7', '#059669', '#D97706', '#7C3AED', '#0D9488', '#E11D48'],
+  dark: ['#818CF8', '#38BDF8', '#34D399', '#FBBF24', '#A78BFA', '#2DD4BF', '#FB7185'],
+};
+
+export function getDashboardModelPalette(resolvedTheme: 'light' | 'dark'): readonly string[] {
+  return resolvedTheme === 'light' ? DASHBOARD_MODEL_PALETTES.light : DASHBOARD_MODEL_PALETTES.dark;
+}
+
 export interface StackedHoverMarker {
   y: number;
   color: string;
@@ -157,7 +166,8 @@ export function resolveStackedHoverMarker(
   focusedModel: string | null,
   getYVolume: (value: number) => number,
   getModelColor: (model: string, index: number) => string,
-  allModels: string[]
+  allModels: string[],
+  defaultMarkerColor: string = '#6366F1'
 ): StackedHoverMarker | null {
   if (total <= 0 && segments.length === 0) {
     return null;
@@ -178,14 +188,14 @@ export function resolveStackedHoverMarker(
   if (segments.length > 0) {
     return {
       y: segments[segments.length - 1].y,
-      color: '#6366F1',
+      color: defaultMarkerColor,
     };
   }
 
   if (total > 0) {
     return {
       y: getYVolume(total),
-      color: '#6366F1',
+      color: defaultMarkerColor,
     };
   }
 

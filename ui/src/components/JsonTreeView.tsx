@@ -38,31 +38,31 @@ export function JsonNode({
   const isExpanded = expandedKeys.has(path);
 
   if (!isObject) {
-    let valueColor = 'text-emerald-700 dark:text-emerald-300'; // string default
+    let valueColor = 'text-emerald-700 dark:text-emerald-400'; // string default
     let displayValue = JSON.stringify(value);
 
     if (typeof value === 'number') {
-      valueColor = 'text-blue-700 dark:text-blue-300 font-semibold';
+      valueColor = 'text-sky-700 dark:text-sky-400 font-semibold';
     } else if (typeof value === 'boolean') {
       valueColor = 'text-amber-700 dark:text-amber-400 font-semibold';
     } else if (value === null) {
-      valueColor = 'text-slate-400 dark:text-slate-500 italic';
+      valueColor = 'text-[var(--text-muted)] italic';
       displayValue = 'null';
     } else if (value === undefined) {
-      valueColor = 'text-slate-400 dark:text-slate-500 italic';
+      valueColor = 'text-[var(--text-muted)] italic';
       displayValue = 'undefined';
     }
 
     return (
-      <div className="font-mono text-[11px] leading-relaxed flex items-center justify-between hover:bg-black/[0.04] dark:hover:bg-slate-800/50 px-1.5 py-0.5 rounded transition-colors">
+      <div className="font-mono text-[11px] leading-relaxed flex items-center justify-between hover:bg-[var(--bg-surface-hover)] px-1.5 py-0.5 rounded transition-colors">
         <div className="flex items-start space-x-1.5 min-w-0 pr-2">
           {name && (
-            <span className="text-violet-700 dark:text-indigo-300 font-semibold shrink-0 select-none">
+            <span className="text-indigo-700 dark:text-indigo-300 font-semibold shrink-0 select-none">
               "{name}":
             </span>
           )}
           <span className={`break-all ${valueColor}`}>{displayValue}</span>
-          {!isLast && <span className="text-slate-400 dark:text-slate-600 select-none">,</span>}
+          {!isLast && <span className="text-[var(--text-muted)] select-none">,</span>}
         </div>
       </div>
     );
@@ -78,28 +78,28 @@ export function JsonNode({
     <div className="font-mono text-[11px] leading-relaxed">
       <div
         onClick={() => toggleKey(path)}
-        className="flex items-center justify-between cursor-pointer hover:bg-black/[0.04] dark:hover:bg-slate-800/50 px-1.5 py-0.5 rounded select-none transition-colors"
+        className="flex items-center justify-between cursor-pointer hover:bg-[var(--bg-surface-hover)] px-1.5 py-0.5 rounded select-none transition-colors"
       >
         <div className="flex items-center space-x-1.5 min-w-0 pr-2">
-          <span className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 w-3.5 h-3.5 flex items-center justify-center shrink-0 transition-transform">
+          <span className="text-[var(--text-muted)] hover:text-[var(--text-primary)] w-3.5 h-3.5 flex items-center justify-center shrink-0 transition-transform">
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400/80" />
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300" />
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]" />
             )}
           </span>
           {name && (
-            <span className="text-violet-700 dark:text-indigo-300 font-semibold shrink-0">
+            <span className="text-indigo-700 dark:text-indigo-300 font-semibold shrink-0">
               "{name}":
             </span>
           )}
-          <span className="text-slate-500 text-[10px]">
+          <span className="text-[var(--text-muted)] text-[10px]">
             {isArray ? `Array(${itemCount})` : `Object`}
           </span>
           {!isExpanded && (
-            <span className="text-slate-500 font-mono">
+            <span className="text-[var(--text-muted)] font-mono">
               {bracketOpen} ... {bracketClose}
-              {!isLast && <span className="text-slate-400 dark:text-slate-600">,</span>}
+              {!isLast && <span className="text-[var(--text-muted)]">,</span>}
             </span>
           )}
         </div>
@@ -193,7 +193,7 @@ export default function JsonTreeView({
   }, [expandCommand, data]);
 
   if (data === undefined || data === null) {
-    return <div className="text-slate-500 text-xs italic font-mono p-3">null</div>;
+    return <div className="text-[var(--text-muted)] text-xs italic font-mono p-3">null</div>;
   }
 
   const toggleKey = (path: string) => {
@@ -236,8 +236,8 @@ export default function JsonTreeView({
       {/* Action Toolbar Header (only when hideHeader is false) */}
       {!hideHeader && (
         <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] select-none text-[11px] shrink-0">
-          <div className="flex items-center space-x-1.5 text-slate-400">
-            <ChevronsUpDown className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+          <div className="flex items-center space-x-1.5 text-[var(--text-secondary)]">
+            <ChevronsUpDown className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span className="font-mono text-[10px] text-[var(--text-primary)] font-semibold">
               {t('logs.jsonInspector', 'JSON 检查器')}
             </span>
@@ -264,8 +264,8 @@ export default function JsonTreeView({
             >
               {copiedAll ? (
                 <>
-                  <Check className="w-2.5 h-2.5 text-emerald-500 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <Check className="w-2.5 h-2.5 text-emerald-700 dark:text-emerald-400" />
+                  <span className="text-emerald-700 dark:text-emerald-400">
                     {t('logs.copied', '已复制')}
                   </span>
                 </>

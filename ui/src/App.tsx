@@ -451,6 +451,9 @@ export default function App() {
         e.key === 'Escape' &&
         isAppFullscreen &&
         !isConfigModalOpen &&
+        !isDesktopMenuOpen &&
+        !isMoreOpen &&
+        !(typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) &&
         !isNativeFullscreenActive(document)
       ) {
         setIsAppFullscreen(false);
@@ -458,7 +461,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [isAppFullscreen, isConfigModalOpen]);
+  }, [isAppFullscreen, isConfigModalOpen, isDesktopMenuOpen, isMoreOpen]);
 
   const handleSelectDiscoverTool = (tool: DiscoverToolId) => {
     setDiscoverSubView(tool);

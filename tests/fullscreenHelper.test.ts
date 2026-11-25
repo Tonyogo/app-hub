@@ -125,15 +125,22 @@ describe('DiscoverHubView — external app card new-window action', () => {
     expect(code).toContain("'noopener,noreferrer'");
   });
 
-  it('uses role="button" div for mobile app rows to avoid invalid nested <button> elements', () => {
+  it('uses role="button" div for mobile app rows and guards keyboard bubbling from nested external-open buttons', () => {
     const code = fs.readFileSync(discoverPath, 'utf-8');
     expect(code).toMatch(/visibleApps\.map\(\(app\)\s*=>\s*\(\s*<div[\s\S]*?role="button"/);
+    expect(code).toMatch(
+      /onKeyDown=\{\(e\)\s*=>\s*\{\s*if \(e\.target !== e\.currentTarget\) return;/
+    );
+    expect(code).toMatch(
+      /discover-mobile-open-external-\$\{app\.id\}[\s\S]*?onKeyDown=\{\(e\)\s*=>\s*e\.stopPropagation\(\)\}/
+    );
   });
 });
 
 describe('App.tsx — Unified global header & app-wide fullscreen', () => {
   const appPath = path.resolve(__dirname, '../ui/src/App.tsx');
   const playgroundPath = path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx');
+  const embeddedPath = path.resolve(__dirname, '../ui/src/components/EmbeddedWebView.tsx');
 
   it('removes the embeddedWeb right-header branch and mounts one unified header-fullscreen-btn', () => {
     const app = fs.readFileSync(appPath, 'utf-8');
@@ -149,14 +156,22 @@ describe('App.tsx — Unified global header & app-wide fullscreen', () => {
     expect(app.match(/data-testid="mobile-more-menu-trigger"/g)?.length).toBe(1);
   });
 
-  it('wires fullscreenHelper, fullscreenchange sync, ConfigModal-safe Escape fallback, and embedded iframe refresh', () => {
+  it('wires fullscreenHelper, fullscreenchange sync, overlay-safe Escape fallback, and embedded iframe refresh', () => {
     const app = fs.readFileSync(appPath, 'utf-8');
     expect(app).toContain("from './utils/fullscreenHelper'");
     expect(app).toContain('fullscreenchange');
     expect(app).toContain('webkitfullscreenchange');
-    expect(app).toMatch(/Escape[\s\S]*?!isConfigModalOpen/);
+    expect(app).toMatch(
+      /e\.key === 'Escape'\s*&&\s*isAppFullscreen\s*&&\s*!isConfigModalOpen\s*&&\s*!isDesktopMenuOpen\s*&&\s*!isMoreOpen[\s\S]*?\[role="dialog"\]/
+    );
     expect(app).toContain('resolveMainWorkspaceClass(');
     expect(app).toMatch(/discoverSubView === 'embeddedWeb'[\s\S]*?setEmbeddedReloadKey/);
+  });
+
+  it('does not hardcode 480px minHeight in EmbeddedWebView so short mobile viewports never clip', () => {
+    const embedded = fs.readFileSync(embeddedPath, 'utf-8');
+    expect(embedded).not.toContain("'480px'");
+    expect(embedded).not.toContain('minHeight:');
   });
 
   it('supports optional isFullscreen prop on PlaygroundView for edge-to-edge desktop fullscreen', () => {

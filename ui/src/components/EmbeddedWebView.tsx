@@ -103,7 +103,6 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
         }`}
         style={{
           height: '100%',
-          minHeight: isFullscreen ? '100%' : '480px',
         }}
       >
         {/* Loading Overlay */}

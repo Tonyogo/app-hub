@@ -220,6 +220,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                 tabIndex={0}
                 onClick={() => handleLaunchApp(app)}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     handleLaunchApp(app);
@@ -255,6 +256,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                       type="button"
                       data-testid={`discover-mobile-open-external-${app.id}`}
                       onClick={(e) => handleOpenExternalApp(e, app.url)}
+                      onKeyDown={(e) => e.stopPropagation()}
                       title={t('discover.openExternal', '在新窗口打开')}
                       aria-label={t('discover.openExternal', '在新窗口打开')}
                       className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors shrink-0"

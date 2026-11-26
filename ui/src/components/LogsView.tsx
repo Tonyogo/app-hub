@@ -665,7 +665,7 @@ export default function LogsView({
                     className={`p-1.5 rounded-lg border transition-all ${
                       searchFilter
                         ? 'ui-badge-accent'
-                        : 'bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
+                        : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)]'
                     }`}
                     title={t('logs.searchPlaceholder', '搜索')}
                   >
@@ -678,7 +678,7 @@ export default function LogsView({
                       detailCacheRef.current.clear();
                       fetchLogs(true);
                     }}
-                    className="p-1.5 rounded-lg bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-all active:scale-95"
+                    className="p-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-subtle)] transition-all active:scale-95"
                     title="Refresh logs list"
                   >
                     <RefreshCw
@@ -880,7 +880,7 @@ export default function LogsView({
 
           {/* Bottom Pagination Bar (Compact Single-Row) */}
           {totalLogs > 0 && (
-            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
               <div className="flex items-center space-x-1.5 min-w-0">
                 <span className="truncate">
                   {t('logs.showingRange', `{start}-{end}/{total}`)
@@ -1302,7 +1302,7 @@ export default function LogsView({
                       }`}
                     >
                       {/* VS Code Style Header Bar */}
-                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                         <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-[var(--accent-text)] min-w-0 truncate pr-2">
                           <span className="w-2 h-2 rounded-full bg-[var(--accent-text)] shrink-0" />
                           <span className="truncate">{t('logs.claudeClientReq')}</span>
@@ -1426,7 +1426,7 @@ export default function LogsView({
                       }`}
                     >
                       {/* VS Code Style Header Bar */}
-                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                         <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 min-w-0 truncate pr-2">
                           <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                           <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
@@ -1548,7 +1548,7 @@ export default function LogsView({
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
                 <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                   {/* Unified Header */}
-                  <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                  <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                     <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 min-w-0 truncate pr-2">
                       <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                       <span className="truncate">

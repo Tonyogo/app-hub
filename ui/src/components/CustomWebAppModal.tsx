@@ -152,7 +152,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="flex items-center space-x-2.5">
             <div
               className={`w-8 h-8 rounded-xl ${resolveTintedTone(color).container} flex items-center justify-center shadow-2xs`}
@@ -275,7 +275,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
           </div>
 
           {/* SSO Auth Pass-Through Toggle */}
-          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <label
                 htmlFor="app-sso-toggle"

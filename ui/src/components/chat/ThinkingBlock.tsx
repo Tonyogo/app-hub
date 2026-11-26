@@ -48,7 +48,7 @@ export default function ThinkingBlock({
   };
 
   return (
-    <div className="my-2 rounded-xl border border-[var(--accent-soft-border)] bg-[var(--bg-surface-sub)] shadow-2xs overflow-hidden transition-all text-xs font-mono w-full min-w-0">
+    <div className="my-2 rounded-xl border border-[var(--accent-soft-border)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] shadow-2xs overflow-hidden transition-all text-xs font-mono w-full min-w-0">
       {/* Top Header Bar */}
       <div
         role="button"

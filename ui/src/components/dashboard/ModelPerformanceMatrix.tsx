@@ -42,7 +42,7 @@ const UpstreamNodeCapsule: React.FC<UpstreamNodeCapsuleProps> = ({
     ? 'ui-badge-danger'
     : node.isLegacy
       ? 'ui-badge-neutral'
-      : 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--border-hover)]';
+      : 'bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--border-hover)]';
 
   const dotClass = node.isIsolated
     ? 'bg-rose-500'
@@ -499,7 +499,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               return (
                 <div
                   key={item.model}
-                  className="p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] space-y-2.5 transition-all hover:border-[var(--border-hover)]"
+                  className="p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2.5 transition-all hover:border-[var(--border-hover)]"
                 >
                   {/* Header: Rank + Model Name + Latency Badge */}
                   <div className="flex items-center justify-between">
@@ -717,7 +717,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
           {/* Metric Grid */}
           <div className="grid grid-cols-2 gap-2 text-[10px]">
-            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
+            <div className="bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
               <div className="text-[var(--text-secondary)] text-[9px] uppercase">
                 {t('dashboard.upstreamNodeShare', '流量占比')}
               </div>
@@ -725,7 +725,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                 {activeTooltip.node.percentage.toFixed(1)}%
               </div>
             </div>
-            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
+            <div className="bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)]">
               <div className="text-[var(--text-secondary)] text-[9px] uppercase">
                 {t('dashboard.upstreamNodeLatency', '平均延迟')}
               </div>
@@ -733,7 +733,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                 ~{activeTooltip.node.avgLatency}ms
               </div>
             </div>
-            <div className="bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)] col-span-2">
+            <div className="bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] p-1.5 rounded-lg border border-[var(--border-subtle)] col-span-2">
               <div className="flex justify-between items-center text-[var(--text-secondary)] text-[9px] uppercase">
                 <span>{t('dashboard.upstreamNodeSuccessRate', '成功率')}</span>
                 <span className="text-[var(--text-secondary)]">
@@ -772,7 +772,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
           )}
 
           {activeTooltip.node.isLegacy && (
-            <div className="text-[9px] text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] p-1.5 rounded border border-[var(--border-subtle)]">
+            <div className="text-[9px] text-[var(--text-secondary)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] p-1.5 rounded border border-[var(--border-subtle)]">
               升级前或未绑定上游节点索引的历史请求
             </div>
           )}

@@ -1270,7 +1270,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
           <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
             {/* History Header */}
-            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]">
+            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface)]">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
                   <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
@@ -1387,7 +1387,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             {/* Clear All History Footer */}
             {sessions.length > 0 && (
-              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface-sub)]">
+              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface)]">
                 <button
                   onClick={handleClearAllHistory}
                   className="w-full flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all cursor-pointer"
@@ -1497,7 +1497,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
 
         {/* Top Header Bar (AI Studio v3 PlaygroundToolbar style) */}
-        <div className="hidden md:flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none shrink-0 gap-2">
+        <div className="hidden md:flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none shrink-0 gap-2">
           {/* Left: History Toggle + Editable Title + Total Tokens Badge */}
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button
@@ -1505,7 +1505,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isHistoryOpen
                   ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                  : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
               }`}
               title={t('playground.toggleHistory', 'Toggle history sidebar')}
             >
@@ -1540,7 +1540,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             {/* Total Tokens Badge */}
             {totalTokens !== null && (
-              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-secondary)] border border-[var(--border-subtle)] shrink-0">
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-[var(--bg-surface)] dark:bg-white/[0.05] text-[var(--text-secondary)] border border-[var(--border-subtle)] shrink-0">
                 {t('playground.totalTokensBadge', '{count} tokens').replace(
                   '{count}',
                   totalTokens.toLocaleString()
@@ -1555,7 +1555,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             <button
               onClick={handleNewChat}
               disabled={turns.length === 0 && !inputPrompt && stagedAttachments.length === 0}
-              className="p-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] border border-[var(--border-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-surface)] dark:bg-white/[0.04] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)] border border-[var(--border-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               title={t('playground.newChat', 'New Chat')}
             >
               <Plus className="w-4 h-4" />
@@ -1568,8 +1568,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
                 className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                   isMoreMenuOpen
-                    ? 'bg-black/[0.08] dark:bg-white/[0.1] text-[var(--text-primary)] border-[var(--border-subtle)]'
-                    : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                    ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] border-[var(--border-hover)]'
+                    : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
                 }`}
                 title="More actions"
               >
@@ -1629,7 +1629,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isSettingsOpen
                   ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                  : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
               }`}
               title={t('playground.runSettings', 'Run Settings')}
             >
@@ -1703,7 +1703,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       setInputPrompt(s.prompt);
                       textareaRef.current?.focus();
                     }}
-                    className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] transition-all group cursor-pointer text-left flex flex-col justify-between"
+                    className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] transition-all group cursor-pointer text-left flex flex-col justify-between"
                   >
                     <span className="text-[11px] font-semibold text-[var(--accent-text)] mb-1">
                       {s.title}
@@ -1788,7 +1788,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )}
 
         {/* Bottom Centered Floating PromptBox (PromptBox.vue style) */}
-        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] composer-safe-bottom shrink-0 relative">
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] composer-safe-bottom shrink-0 relative">
           <ScrollToBottomPill
             visible={!isPinnedToBottom}
             hasNewContent={hasUnreadBelow}
@@ -1803,7 +1803,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 {stagedAttachments.map((att) => (
                   <div
                     key={att.id}
-                    className="h-14 flex items-center gap-2 px-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs shrink-0 max-w-[220px] relative group"
+                    className="h-14 flex items-center gap-2 px-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs shrink-0 max-w-[220px] relative group"
                   >
                     {att.category === 'image' && att.dataUrl ? (
                       <div
@@ -1934,7 +1934,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
 
             {/* Desktop Row 3: Action Buttons & Removable Tool Chips */}
-            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none gap-2">
+            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 {/* Hidden File Input */}
                 <input
@@ -2106,7 +2106,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
           <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
             {/* RunSettings Header */}
-            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0">
+            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-xs text-[var(--text-primary)]">
@@ -2149,7 +2149,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             <div className="p-4 space-y-4 flex-1 overflow-y-auto">
               {/* Top Cards: Model Card */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
                     {t('playground.model', 'Model')}
@@ -2180,7 +2180,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               </div>
 
               {/* Top Cards: System Instructions Card (Sliding/Accordion Panel) */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-hidden transition-all">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden transition-all">
                 <div
                   role="button"
                   tabIndex={0}
@@ -2369,7 +2369,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                             className={`px-2 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                               activeSamplingPreset === preset.value
                                 ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                                : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                                : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                             }`}
                           >
                             {preset.label}
@@ -2467,7 +2467,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-sm text-[var(--text-primary)]">
@@ -2507,7 +2507,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             {/* Code Preview */}
             <div className="flex-1 p-4 overflow-y-auto min-h-0 bg-[var(--bg-canvas)]">
-              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] selection:bg-blue-500/30">
+              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--code-bg)] border border-[var(--border-subtle)] selection:bg-blue-500/30">
                 {
                   generatePlaygroundCodeSnippet(
                     codeLanguage,
@@ -2523,7 +2523,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
               <span className="font-mono text-xs text-[var(--text-muted)]">
                 {
                   generatePlaygroundCodeSnippet(

@@ -205,7 +205,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
                 return (
                   <div
                     key={item.model}
-                    className="p-2 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] space-y-1.5"
+                    className="p-2 rounded-lg bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">

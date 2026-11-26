@@ -17,7 +17,7 @@ export const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ me
   if (count === 0) return null;
 
   return (
-    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] text-xs overflow-hidden">
+    <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] text-xs overflow-hidden">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}

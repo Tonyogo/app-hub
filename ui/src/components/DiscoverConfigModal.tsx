@@ -168,7 +168,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-xl ui-badge-accent flex items-center justify-center shadow-sm">
               <Settings2 className="w-4 h-4" />
@@ -328,7 +328,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
           <button
             type="button"
             onClick={handleReset}

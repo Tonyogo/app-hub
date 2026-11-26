@@ -116,7 +116,7 @@ describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers
 });
 
 describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model family badges', () => {
-  it('defines Obsidian dark (#0d0d10) and aligned light (#f7f7f8) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
+  it('defines Obsidian dark (#0d0d10) and aligned light (#ffffff) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
     const defineTheme = vi.fn();
     const mockMonaco: MonacoEditorLike = {
       editor: { defineTheme },
@@ -134,8 +134,8 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
       foreground: '93c5fd',
       fontStyle: 'bold',
     });
-    expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#f7f7f8');
-    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#efefef');
+    expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#ffffff');
+    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f5f5f5');
     expect(lightCall?.[1]?.rules).toContainEqual({
       token: 'string.key.json',
       foreground: '1d4ed8',

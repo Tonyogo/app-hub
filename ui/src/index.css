@@ -8,7 +8,7 @@
     --app-viewport-offset-top: 0px;
     --bg-canvas: #ffffff;
     --bg-surface: #ffffff;
-    --bg-surface-sub: #f6f6f7;
+    --bg-surface-sub: #fafafa;
     --bg-input: #ffffff;
     --bg-surface-hover: rgba(0, 0, 0, 0.035);
     --border-subtle: #e6e6e6;
@@ -35,7 +35,7 @@
     --status-info-text: #0369a1;
     --status-info-bg: #f0f9ff;
     --status-info-border: #bae6fd;
-    --code-bg: #f7f7f8;
+    --code-bg: #ffffff;
     --code-text: #171717;
     --chart-grid: #efefef;
     --chart-axis: #6b6b6b;
@@ -237,12 +237,12 @@
   /* 内嵌子卡片 / 表格行 */
   .ui-card-sub {
     box-shadow: var(--shadow-sub);
-    @apply rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-primary)];
+    @apply rounded-lg bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-primary)];
   }
 
   /* 胶囊 Tab 切换容器与按键 */
   .ui-tab-container {
-    @apply inline-flex items-center p-0.5 bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-lg;
+    @apply inline-flex items-center p-0.5 bg-zinc-100 dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-lg;
   }
   .ui-tab-pill {
     @apply px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)];
@@ -313,8 +313,12 @@
   }
   .ui-badge-neutral {
     color: var(--text-secondary);
-    background-color: var(--bg-surface-sub);
+    background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
+  }
+  :root.dark .ui-badge-neutral,
+  :root[data-theme='dark'] .ui-badge-neutral {
+    background-color: var(--bg-surface-sub);
   }
 
   /* 统一输入框与下拉框 */

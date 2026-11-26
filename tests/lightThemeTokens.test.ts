@@ -25,7 +25,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     // Light mode tokens (Stripe / OpenAI / Cloudflare pure-white airy hierarchy)
     expect(cssContent).toContain('--bg-canvas: #ffffff');
     expect(cssContent).toContain('--bg-surface: #ffffff');
-    expect(cssContent).toContain('--bg-surface-sub: #f6f6f7');
+    expect(cssContent).toContain('--bg-surface-sub: #fafafa');
     expect(cssContent).toContain('--bg-input: #ffffff');
     expect(cssContent).toContain('--border-subtle: #e6e6e6');
     expect(cssContent).toContain('--border-input: #d9d9d9');
@@ -46,7 +46,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--status-danger-bg: #fff1f2');
     expect(cssContent).toContain('--status-info-text: #0369a1');
     expect(cssContent).toContain('--status-info-bg: #f0f9ff');
-    expect(cssContent).toContain('--code-bg: #f7f7f8');
+    expect(cssContent).toContain('--code-bg: #ffffff');
     expect(cssContent).toContain('--chart-grid: #efefef');
     expect(cssContent).toContain('--chart-axis: #6b6b6b');
 

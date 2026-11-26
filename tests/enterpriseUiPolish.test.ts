@@ -31,7 +31,8 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
   it('defines multi-layer Stripe/Cloudflare elevation tokens and reusable header/card primitives in index.css', () => {
     const css = readUi('index.css');
     expect(css).toContain('--bg-canvas: #ffffff');
-    expect(css).toContain('--bg-surface-sub: #f6f6f7');
+    expect(css).toContain('--bg-surface-sub: #fafafa');
+    expect(css).toContain('--code-bg: #ffffff');
     expect(css).toContain('--border-subtle: #e6e6e6');
     expect(css).toContain('--border-hover: #cccccc');
     expect(css).toContain('--border-input: #d9d9d9');
@@ -256,5 +257,43 @@ describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero B
       'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
     );
     expect(matrix).toContain('bg-[var(--bg-input)] border border-[var(--border-input)]');
+  });
+
+  it('eliminates gray surfaces across LogsView, SseStreamPreview, ConfigModal, PlaygroundView, Dashboard, and light-mode cards/badges', () => {
+    const css = readUi('index.css');
+    const logs = readUi('components/LogsView.tsx');
+    const sse = readUi('components/SseStreamPreview.tsx');
+    const config = readUi('components/ConfigModal.tsx');
+    const playground = readUi('components/PlaygroundView.tsx');
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    const dash = readUi('components/DashboardView.tsx');
+    const matrix = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
+
+    expect(css).toContain('bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)]');
+    expect(css).toMatch(/\.ui-badge-neutral\s*\{[\s\S]*?background-color:\s*var\(--bg-surface\)/);
+    expect(css).toMatch(
+      /\.ui-tab-container\s*\{[\s\S]*?bg-zinc-100 dark:bg-\[var\(--bg-surface-sub\)\]/
+    );
+
+    expect(logs).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(logs).not.toContain('bg-black/[0.04]');
+    expect(sse).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(dash).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(matrix).not.toContain('p-3 rounded-xl bg-[var(--bg-surface-sub)]');
+
+    for (const [name, src] of [
+      ['ConfigModal.tsx', config],
+      ['PlaygroundView.tsx', playground],
+      ['AgentGroupChatView.tsx', groupChat],
+    ] as const) {
+      expect(src, `${name} resting bg-black/[0.0x]`).not.toMatch(
+        /(?<![:\w-])bg-black\/\[0\.0\d+\]/
+      );
+    }
+
+    expect(playground).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(config).not.toContain(
+      'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border'
+    );
   });
 });

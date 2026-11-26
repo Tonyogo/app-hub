@@ -806,7 +806,7 @@ export default function DashboardView({
 
         {/* Chart Visualization Area */}
         {N === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] text-xs italic bg-[var(--bg-surface-sub)] rounded-lg border border-[var(--border-subtle)]">
+          <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] text-xs italic bg-[var(--bg-surface)] rounded-lg border border-[var(--border-subtle)]">
             {t('dashboard.noData')}
           </div>
         ) : (

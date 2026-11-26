@@ -48,9 +48,9 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       { token: 'null', foreground: '6b6b6b', fontStyle: 'italic' }, // Light muted
     ],
     colors: {
-      'editor.background': '#f7f7f8',
-      'editorGutter.background': '#f7f7f8',
-      'editor.lineHighlightBackground': '#efefef',
+      'editor.background': '#ffffff',
+      'editorGutter.background': '#ffffff',
+      'editor.lineHighlightBackground': '#f5f5f5',
       'editorLineNumber.foreground': '#a3a3a3',
       'editorLineNumber.activeForeground': '#525252',
     },

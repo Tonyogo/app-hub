@@ -1005,7 +1005,7 @@ export default function ConfigModal({
         <div className="w-10 h-1 bg-black/20 dark:bg-white/20 rounded-full mx-auto my-1.5 hidden shrink-0" />
 
         {/* Header (Desktop only) */}
-        <div className="hidden md:flex items-center justify-between px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0">
+        <div className="hidden md:flex items-center justify-between px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ui-badge-accent flex items-center justify-center font-bold shadow-inner shrink-0">
               <Settings className="w-4 h-4 text-[var(--accent-text)]" />
@@ -1040,7 +1040,7 @@ export default function ConfigModal({
         </div>
 
         {/* Mobile Linear Styled Tab Pills */}
-        <div className="flex md:hidden items-center space-x-1 px-2 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-x-auto scrollbar-none shrink-0 w-full">
+        <div className="flex md:hidden items-center space-x-1 px-2 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-x-auto scrollbar-none shrink-0 w-full">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1107,7 +1107,7 @@ export default function ConfigModal({
                         className={`mt-0.5 p-1.5 rounded-lg shrink-0 transition-colors ${
                           isActive
                             ? 'bg-[var(--accent-fill)] text-white shadow-xs'
-                            : 'bg-[var(--bg-surface-sub)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
+                            : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
                         }`}
                       >
                         <Icon className="w-3.5 h-3.5" />
@@ -1172,7 +1172,7 @@ export default function ConfigModal({
                     </div>
                   </div>
                   {activeTab === 'upstream' && (
-                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
+                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
                       {t('config.nodesBadge', '{count} 节点').replace(
                         '{count}',
                         String(upstreamServers.length)
@@ -1180,7 +1180,7 @@ export default function ConfigModal({
                     </span>
                   )}
                   {activeTab === 'mappings' && (
-                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface-sub)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
+                    <span className="text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface)] px-2 py-0.5 rounded border border-[var(--border-subtle)]">
                       {t('config.rulesBadge', '{count} 规则').replace(
                         '{count}',
                         String((effortMappingEntries[editingEffortTab] || []).length)
@@ -1232,7 +1232,7 @@ export default function ConfigModal({
 
                       {/* Traffic Split Preview Bar */}
                       {shouldShowTrafficSplitPreview(upstreamServers) && (
-                        <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
+                        <div className="space-y-2 p-3 rounded-lg bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]">
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
                               <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
@@ -1326,8 +1326,8 @@ export default function ConfigModal({
                               key={idx}
                               className={`relative p-3 rounded-xl border border-l-4 transition-all ${
                                 server.enabled
-                                  ? `bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
-                                  : 'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] opacity-60 border-l-zinc-400 dark:border-l-zinc-600'
+                                  ? `bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
+                                  : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] opacity-60 border-l-zinc-400 dark:border-l-zinc-600'
                               }`}
                             >
                               <div
@@ -1338,7 +1338,7 @@ export default function ConfigModal({
                                 <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2">
                                   {/* Order 1: Node Identity (Left on Mobile Row 1 & Desktop) */}
                                   <div className="order-1 flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
-                                    <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
+                                    <span className="text-[10px] font-mono font-bold text-[var(--text-secondary)] bg-[var(--bg-surface)] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)] shrink-0">
                                       #{idx + 1}
                                     </span>
                                     <span
@@ -1546,7 +1546,7 @@ export default function ConfigModal({
                                         className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
                                           server.enabled
                                             ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
-                                            : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
+                                            : 'bg-[var(--bg-surface)] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
                                         }`}
                                       >
                                         {server.enabled
@@ -1811,7 +1811,7 @@ export default function ConfigModal({
                                           return (
                                             <div
                                               key={`${idx}-${kIdx}-${keyStr.slice(-6)}`}
-                                              className="inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-colors text-xs font-mono shadow-xs group max-w-full min-w-0"
+                                              className="inline-flex items-center space-x-1.5 px-2 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-hover)] transition-colors text-xs font-mono shadow-xs group max-w-full min-w-0"
                                             >
                                               <span className="text-[10px] text-[var(--text-muted)] select-none shrink-0">
                                                 #{kIdx + 1}
@@ -1857,7 +1857,7 @@ export default function ConfigModal({
                                         })}
                                       </div>
                                     ) : (
-                                      <div className="py-2 px-2.5 rounded-lg bg-[var(--bg-surface-sub)] border border-dashed border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                                      <div className="py-2 px-2.5 rounded-lg bg-[var(--bg-surface)] border border-dashed border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                                         {t(
                                           'config.serverApiKeysEmpty',
                                           '未配置专属密钥，将默认透传客户端请求携带的 API Key'
@@ -1971,7 +1971,7 @@ export default function ConfigModal({
                       </div>
 
                       {/* Effort Level Switcher Bar */}
-                      <div className="p-2 sm:p-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
+                      <div className="p-2 sm:p-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
                         <div className="flex items-center justify-between gap-1 sm:gap-2">
                           <div className="grid grid-cols-3 gap-1 sm:gap-1.5 flex-1">
                             {(['low', 'medium', 'high'] as EffortLevel[]).map((lvl) => {
@@ -2017,7 +2017,7 @@ export default function ConfigModal({
                                     <span className="truncate">{t(`effort.${lvl}`)}</span>
                                   </div>
                                   <div className="flex items-center space-x-1 shrink-0">
-                                    <span className="text-[10px] font-mono text-[var(--text-secondary)] bg-black/5 dark:bg-white/10 px-1 py-0.2 rounded">
+                                    <span className="text-[10px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface)] dark:bg-white/10 border border-[var(--border-subtle)] px-1 py-0.2 rounded">
                                       {ruleCount}
                                     </span>
                                     {isActiveEffort && (
@@ -2063,7 +2063,7 @@ export default function ConfigModal({
                                   key={sourceLvl}
                                   type="button"
                                   onClick={() => handleCopyFromEffort(sourceLvl)}
-                                  className="px-2 py-0.5 rounded bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors border border-transparent hover:border-[var(--border-subtle)] cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-[var(--bg-surface)] dark:bg-white/5 hover:bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors border border-[var(--border-subtle)] hover:border-[var(--border-hover)] cursor-pointer"
                                   title={t('effort.copyFromLevel', {
                                     level: t(`effort.${sourceLvl}`),
                                   })}
@@ -2129,7 +2129,7 @@ export default function ConfigModal({
                                     <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-y-2 sm:gap-y-0 sm:gap-x-1.5">
                                       {/* Index Badge */}
                                       <div className="order-1 flex items-center space-x-1 shrink-0">
-                                        <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] bg-black/[0.04] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)]">
+                                        <span className="text-[10px] font-mono font-bold text-[var(--text-muted)] bg-[var(--bg-surface)] dark:bg-white/[0.06] px-1.5 py-0.5 rounded border border-[var(--border-subtle)]">
                                           #{index + 1}
                                         </span>
                                       </div>
@@ -2137,7 +2137,7 @@ export default function ConfigModal({
                                       {/* Compact Action Buttons */}
                                       <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-1 shrink-0 ml-auto sm:ml-0">
                                         <div
-                                          className="inline-flex items-center rounded-lg p-0.5 bg-black/[0.04] dark:bg-white/[0.05] border border-[var(--border-subtle)] shrink-0"
+                                          className="inline-flex items-center rounded-lg p-0.5 bg-zinc-100 dark:bg-white/[0.05] border border-[var(--border-subtle)] shrink-0"
                                           role="group"
                                           aria-label="Thinking effort level"
                                         >
@@ -2256,7 +2256,7 @@ export default function ConfigModal({
                                             {isMultiTarget && focusedTargetId !== entry.id && (
                                               <div className="absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none z-10 flex items-center">
                                                 <span
-                                                  className="text-[9px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-[var(--bg-surface-sub)] border border-amber-500/60 shadow-sm px-1 py-0.5 rounded leading-none flex items-center select-none"
+                                                  className="text-[9px] font-mono font-bold text-amber-700 dark:text-amber-300 bg-[var(--bg-surface)] border border-amber-500/60 shadow-sm px-1 py-0.5 rounded leading-none flex items-center select-none"
                                                   title={`${targets.length} targets configured`}
                                                 >
                                                   ×{targets.length}
@@ -2619,7 +2619,7 @@ export default function ConfigModal({
                       </div>
 
                       {/* Admin Key explanation */}
-                      <div className="p-3 sm:p-4 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-1">
+                      <div className="p-3 sm:p-4 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-1">
                         <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
                           <Info className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                           <span>{t('config.adminSecretTitle')}</span>
@@ -2658,7 +2658,7 @@ export default function ConfigModal({
                 className={`sticky bottom-0 backdrop-blur-xl border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
                   isDirty
                     ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-950/25'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
                 }`}
               >
                 {/* Left Status Area */}

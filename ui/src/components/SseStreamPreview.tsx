@@ -373,7 +373,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
   return (
     <div className="space-y-4 text-xs font-sans">
       {/* Assembled Response Card */}
-      <div className="bg-emerald-50/40 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-3.5 space-y-3 shadow-inner">
+      <div className="bg-[var(--bg-surface)] dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200 dark:border-emerald-800/30">
           <div className="flex items-center space-x-2 flex-wrap gap-y-1">
             <div className="flex items-center space-x-1.5">
@@ -444,7 +444,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
 
         {/* Thinking Chain (if present) */}
         {fullThinking && (
-          <details className="bg-[var(--bg-surface-sub)] border border-[var(--accent-soft-border)] rounded-xl p-3 text-[var(--text-primary)] transition-all">
+          <details className="bg-[var(--bg-surface)] border border-[var(--accent-soft-border)] rounded-xl p-3 text-[var(--text-primary)] transition-all">
             <summary className="font-bold text-[11px] uppercase cursor-pointer text-[var(--accent-text)] flex items-center space-x-1.5 select-none">
               <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span>Thinking Chain ({fullThinking.length} chars)</span>

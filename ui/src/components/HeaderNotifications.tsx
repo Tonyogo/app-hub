@@ -355,7 +355,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-all group"
+                    className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] hover:border-[var(--border-hover)] transition-all group"
                   >
                     <div className="flex items-start gap-2">
                       <div className="mt-0.5 shrink-0">

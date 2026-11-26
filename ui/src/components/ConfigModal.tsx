@@ -1039,8 +1039,8 @@ export default function ConfigModal({
           </div>
         </div>
 
-        {/* Mobile Linear Styled Tab Pills */}
-        <div className="flex md:hidden items-center space-x-1 px-2 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-x-auto scrollbar-none shrink-0 w-full">
+        {/* Mobile Linear Styled Tab Bar */}
+        <div role="tablist" className="ui-tab-underline-bar md:hidden px-3 gap-4 shrink-0 w-full">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1049,10 +1049,10 @@ export default function ConfigModal({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => handleTabChange(tab.id)}
-                className={`ui-tab-pill flex-1 justify-center px-1.5 py-1 flex items-center space-x-1 whitespace-nowrap text-center relative ${
-                  isActive ? 'ui-tab-pill-active font-semibold' : ''
-                }`}
+                className={`ui-tab-underline ${isActive ? 'ui-tab-underline-active' : ''}`}
               >
                 <Icon
                   className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}`}
@@ -1971,7 +1971,7 @@ export default function ConfigModal({
                       </div>
 
                       {/* Effort Level Switcher Bar */}
-                      <div className="p-2 sm:p-2.5 rounded-xl bg-zinc-100 dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
+                      <div className="p-2 sm:p-2.5 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-2.5">
                         <div className="flex items-center justify-between gap-1 sm:gap-2">
                           <div className="grid grid-cols-3 gap-1 sm:gap-1.5 flex-1">
                             {(['low', 'medium', 'high'] as EffortLevel[]).map((lvl) => {
@@ -1994,8 +1994,8 @@ export default function ConfigModal({
                                   onClick={() => setEditingEffortTab(lvl)}
                                   className={`px-2 py-1.5 rounded-lg border text-xs font-medium transition-all flex items-center justify-between gap-1 cursor-pointer ${
                                     isEditing
-                                      ? 'bg-[var(--bg-surface)] border-[var(--accent-soft-border)] shadow-sm text-[var(--text-primary)] font-semibold ring-1 ring-[var(--accent-soft-border)]'
-                                      : 'border-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.05] text-[var(--text-secondary)]'
+                                      ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--accent-text)] font-semibold'
+                                      : 'border-transparent hover:bg-[var(--bg-surface-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                                   }`}
                                   data-testid={`config-effort-tab-${lvl}`}
                                 >
@@ -2017,7 +2017,13 @@ export default function ConfigModal({
                                     <span className="truncate">{t(`effort.${lvl}`)}</span>
                                   </div>
                                   <div className="flex items-center space-x-1 shrink-0">
-                                    <span className="text-[10px] font-mono text-[var(--text-secondary)] bg-[var(--bg-surface)] dark:bg-white/10 border border-[var(--border-subtle)] px-1 py-0.2 rounded">
+                                    <span
+                                      className={`text-[10px] font-mono border px-1 py-0.2 rounded ${
+                                        isEditing
+                                          ? 'bg-[var(--bg-surface)] dark:bg-white/10 border-[var(--accent-soft-border)] text-[var(--accent-text)]'
+                                          : 'bg-[var(--bg-surface)] dark:bg-white/10 border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                                      }`}
+                                    >
                                       {ruleCount}
                                     </span>
                                     {isActiveEffort && (
@@ -2137,7 +2143,7 @@ export default function ConfigModal({
                                       {/* Compact Action Buttons */}
                                       <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-1 shrink-0 ml-auto sm:ml-0">
                                         <div
-                                          className="inline-flex items-center rounded-lg p-0.5 bg-zinc-100 dark:bg-white/[0.05] border border-[var(--border-subtle)] shrink-0"
+                                          className="inline-flex items-center rounded-lg p-0.5 bg-[var(--bg-surface)] dark:bg-white/[0.05] border border-[var(--border-subtle)] shrink-0"
                                           role="group"
                                           aria-label="Thinking effort level"
                                         >
@@ -2165,12 +2171,12 @@ export default function ConfigModal({
                                                       : 'config.effortXhighTooltip';
                                               const activeClass =
                                                 lvl === 'low'
-                                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 shadow-2xs'
+                                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/40'
                                                   : lvl === 'medium'
-                                                    ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/35 shadow-2xs'
+                                                    ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/35'
                                                     : lvl === 'high'
-                                                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 shadow-2xs'
-                                                      : 'bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/40 shadow-2xs';
+                                                      ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+                                                      : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/40';
 
                                               return (
                                                 <button
@@ -2185,7 +2191,7 @@ export default function ConfigModal({
                                                   className={`h-6 sm:h-7 min-w-[1.5rem] sm:min-w-[1.75rem] px-1 text-[10px] sm:text-[11px] font-mono font-bold rounded-md transition-all border flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                                     isSelected
                                                       ? activeClass
-                                                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
+                                                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                                                   }`}
                                                 >
                                                   {shortText}

@@ -240,18 +240,55 @@
     @apply rounded-lg bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-primary)];
   }
 
-  /* 胶囊 Tab 切换容器与按键 */
+  /* 第一层：视图级下划线 Tab 导航栏与标签 */
+  .ui-tab-underline-bar {
+    @apply flex items-center gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-x-auto no-scrollbar;
+  }
+  .ui-tab-underline {
+    @apply relative inline-flex items-center gap-1.5 py-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap transition-colors cursor-pointer select-none shrink-0;
+  }
+  .ui-tab-underline-active {
+    color: var(--text-primary);
+    @apply font-semibold;
+  }
+  .ui-tab-underline-active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 9999px;
+    background-color: var(--accent-fill);
+  }
+
+  /* 第二层：纯白外壳 + 冰蓝选中态分段控件 */
   .ui-tab-container {
-    @apply inline-flex items-center p-0.5 bg-zinc-100 dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-lg;
+    @apply inline-flex items-center gap-0.5 p-0.5 bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-lg;
   }
   .ui-tab-pill {
-    @apply px-2.5 py-1 rounded-md text-xs font-medium transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)];
+    @apply px-2.5 py-1 rounded-md border border-transparent text-xs font-medium transition-colors text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer select-none;
   }
   .ui-tab-pill-active,
   .ui-tab-pill-active:hover,
   .ui-tab-pill-active:focus,
   .ui-tab-pill-active:active {
-    @apply !bg-[var(--bg-surface)] dark:!bg-zinc-800 !text-[var(--text-primary)] shadow-xs ring-1 ring-black/[0.08] dark:ring-white/[0.08] font-semibold;
+    background-color: var(--accent-soft-bg);
+    color: var(--accent-text);
+    border-color: var(--accent-soft-border);
+    @apply font-semibold;
+  }
+  .ui-tab-pill.ui-badge-success:hover {
+    color: var(--status-success-text);
+    background-color: var(--status-success-bg);
+  }
+  .ui-tab-pill.ui-badge-warning:hover {
+    color: var(--status-warning-text);
+    background-color: var(--status-warning-bg);
+  }
+  .ui-tab-pill.ui-badge-danger:hover {
+    color: var(--status-danger-text);
+    background-color: var(--status-danger-bg);
   }
 
   /* 统一按钮系统 */

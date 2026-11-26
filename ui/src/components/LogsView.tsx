@@ -717,28 +717,32 @@ export default function LogsView({
 
           {/* Desktop Status Filter Pills & Quick Search */}
           <div className="hidden md:block space-y-2 px-3.5 pb-2.5 border-b border-[var(--border-subtle)] shrink-0">
-            <div className="ui-tab-container p-0.5 text-[10px] font-medium space-x-0.5">
+            <div className="ui-tab-container flex w-full text-[10px] font-medium">
               <button
+                type="button"
                 onClick={() => setStatusFilter('all')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === 'all' ? 'ui-tab-pill-active font-semibold' : ''}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === 'all' ? 'ui-tab-pill-active' : ''}`}
               >
                 All
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('2xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '2xx' ? 'ui-badge-success font-semibold shadow-sm' : 'hover:text-emerald-700 dark:hover:text-emerald-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '2xx' ? 'ui-badge-success font-semibold' : 'hover:text-emerald-700 dark:hover:text-emerald-300'}`}
               >
                 2xx
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('4xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '4xx' ? 'ui-badge-warning font-semibold shadow-sm' : 'hover:text-amber-700 dark:hover:text-amber-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '4xx' ? 'ui-badge-warning font-semibold' : 'hover:text-amber-700 dark:hover:text-amber-300'}`}
               >
                 4xx
               </button>
               <button
+                type="button"
                 onClick={() => setStatusFilter('5xx')}
-                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '5xx' ? 'ui-badge-danger font-semibold shadow-sm' : 'hover:text-rose-700 dark:hover:text-rose-300'}`}
+                className={`ui-tab-pill flex-1 py-1 text-center ${statusFilter === '5xx' ? 'ui-badge-danger font-semibold' : 'hover:text-rose-700 dark:hover:text-rose-300'}`}
               >
                 5xx
               </button>
@@ -929,17 +933,18 @@ export default function LogsView({
 
       {/* Right Column (Detail Inspector) */}
       <div
-        className={`flex-1 min-w-0 bg-[var(--bg-surface)] px-3 sm:px-5 py-3 flex flex-col min-h-0 h-full overflow-hidden ${
+        className={`flex-1 min-w-0 bg-[var(--bg-surface)] px-3 sm:px-5 pt-1 sm:pt-1.5 pb-3 flex flex-col min-h-0 h-full overflow-hidden ${
           !mobileDetailOpen ? 'hidden md:flex' : 'flex'
         }`}
       >
         {/* Top Header & Navigation Bar */}
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border-subtle)] gap-2.5 shrink-0">
-          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
+        <div className="flex items-center justify-between mb-2.5 border-b border-[var(--border-subtle)] gap-2.5 shrink-0">
+          <div className="flex items-center space-x-2 sm:space-x-3.5 min-w-0">
             {/* Desktop Sidebar toggle button */}
             <button
+              type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className={`hidden md:flex p-1.5 rounded-lg border text-xs transition-colors items-center justify-center ${
+              className={`hidden md:flex h-7 w-7 rounded-lg border text-xs transition-colors items-center justify-center shrink-0 ${
                 sidebarCollapsed ? 'ui-badge-accent' : 'ui-btn-secondary'
               }`}
               title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
@@ -952,35 +957,46 @@ export default function LogsView({
             </button>
 
             {/* Subtabs: Payload vs Response vs Chat */}
-            <div className="ui-tab-container overflow-x-auto">
+            <div
+              role="tablist"
+              className="flex items-center gap-4 sm:gap-5 overflow-x-auto no-scrollbar"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'payload'}
                 onClick={() => handleSelectTab('payload')}
-                className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
-                  activeTab === 'payload' ? 'ui-tab-pill-active font-semibold' : ''
+                className={`ui-tab-underline py-3 ${
+                  activeTab === 'payload' ? 'ui-tab-underline-active' : ''
                 }`}
               >
-                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                 <span className="text-[11px] sm:text-xs">{t('logs.payloadRequest')}</span>
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'response'}
                 onClick={() => handleSelectTab('response')}
-                className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
-                  activeTab === 'response' ? 'ui-tab-pill-active font-semibold' : ''
+                className={`ui-tab-underline py-3 ${
+                  activeTab === 'response' ? 'ui-tab-underline-active' : ''
                 }`}
               >
-                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span className="text-[11px] sm:text-xs">{t('logs.response')}</span>
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'chat'}
                 onClick={() => handleSelectTab('chat')}
-                className={`ui-tab-pill flex items-center space-x-1.5 whitespace-nowrap ${
-                  activeTab === 'chat' ? 'ui-tab-pill-active font-semibold' : ''
+                className={`ui-tab-underline py-3 ${
+                  activeTab === 'chat' ? 'ui-tab-underline-active' : ''
                 }`}
               >
-                <MessageSquare className="w-3.5 h-3.5" />
+                <MessageSquare
+                  className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'chat' ? 'text-[var(--accent-text)]' : ''}`}
+                />
                 <span className="text-[11px] sm:text-xs">{t('logs.chatTab', '对话视图')}</span>
               </button>
             </div>

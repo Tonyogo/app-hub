@@ -271,9 +271,6 @@ describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero B
 
     expect(css).toContain('bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)]');
     expect(css).toMatch(/\.ui-badge-neutral\s*\{[\s\S]*?background-color:\s*var\(--bg-surface\)/);
-    expect(css).toMatch(
-      /\.ui-tab-container\s*\{[\s\S]*?bg-zinc-100 dark:bg-\[var\(--bg-surface-sub\)\]/
-    );
 
     expect(logs).not.toContain('bg-[var(--bg-surface-sub)]');
     expect(logs).not.toContain('bg-black/[0.04]');
@@ -295,5 +292,59 @@ describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero B
     expect(config).not.toContain(
       'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border'
     );
+  });
+
+  it('implements Stripe/Cloudflare two-tier tabs without gray grooves across CSS, LogsView, DashboardView, ConfigModal, and ParallelAuditGroupCard', () => {
+    const css = readUi('index.css');
+    const logs = readUi('components/LogsView.tsx');
+    const dash = readUi('components/DashboardView.tsx');
+    const config = readUi('components/ConfigModal.tsx');
+    const audit = readUi('components/chat/ParallelAuditGroupCard.tsx');
+
+    // 1. Two-tier CSS primitives in index.css: underline tabs + pure-white ice-blue segmented pills
+    expect(css).toContain('.ui-tab-underline-bar');
+    expect(css).toContain('.ui-tab-underline');
+    expect(css).toContain('.ui-tab-underline-active::after');
+    expect(css).toMatch(
+      /\.ui-tab-container\s*\{[\s\S]*?bg-\[var\(--bg-surface\)\]\s+dark:bg-\[var\(--bg-surface-sub\)\]/
+    );
+    expect(css).not.toContain('bg-zinc-100');
+    expect(css).toMatch(/\.ui-tab-pill-active[\s\S]*?background-color:\s*var\(--accent-soft-bg\)/);
+    expect(css).toMatch(/\.ui-tab-pill-active[\s\S]*?color:\s*var\(--accent-text\)/);
+    expect(css).toMatch(/\.ui-tab-pill-active[\s\S]*?border-color:\s*var\(--accent-soft-border\)/);
+    expect(css).toContain('.ui-tab-pill.ui-badge-success:hover');
+    expect(css).toContain('.ui-tab-pill.ui-badge-warning:hover');
+    expect(css).toContain('.ui-tab-pill.ui-badge-danger:hover');
+
+    // 2. No gray bg-zinc-100 tab/segmented shells anywhere in ConfigModal or ParallelAuditGroupCard
+    expect(config).not.toContain('bg-zinc-100');
+    expect(audit).not.toContain('bg-zinc-100');
+
+    // 3. LogsView: underline primary tabs + full-width white status filter without gray pill shadows
+    expect(logs).toContain('ui-tab-underline');
+    expect(logs).toContain('ui-tab-underline-active');
+    expect(logs).toContain('ui-tab-container flex w-full');
+    expect(logs).not.toContain('ui-badge-success font-semibold shadow-sm');
+
+    // 4. DashboardView: unified ui-tab-pill chart tabs
+    expect(dash).toContain("chartViewTab === 'volume' ? 'ui-tab-pill-active'");
+
+    // 5. ConfigModal: mobile underline tab bar + pure-white effort switcher & solid light L/M/H/XH pills
+    expect(config).toContain('ui-tab-underline-bar');
+    expect(config).toContain('ui-tab-underline-active');
+    expect(config).toContain(
+      "isEditing\n                                      ? 'bg-[var(--accent-soft-bg)]"
+    );
+    expect(config).toContain(
+      'bg-[var(--bg-surface)] dark:bg-white/[0.05] border border-[var(--border-subtle)]'
+    );
+    expect(config).toContain('bg-emerald-50 text-emerald-700 border-emerald-200');
+    expect(config).toContain('bg-blue-50 text-blue-700 border-blue-200');
+
+    // 6. ParallelAuditGroupCard: unified ui-tab-container layout toggle & underline specialist tabs
+    expect(audit).toContain('ui-tab-container');
+    expect(audit).toContain('ui-tab-pill-active');
+    expect(audit).toContain('ui-tab-underline-bar');
+    expect(audit).toContain('ui-tab-underline-active');
   });
 });

@@ -702,17 +702,15 @@ export default function DashboardView({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-4 gap-3">
           {/* Left: View Switcher Tabs & Active Metric Preview */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="ui-tab-container p-0.5 text-xs font-medium">
+            <div className="ui-tab-container text-xs font-medium">
               <button
                 type="button"
                 onClick={() => {
                   setChartViewTab('volume');
                   setFocusedModel(null);
                 }}
-                className={`px-3 py-1 rounded-md flex items-center space-x-1.5 transition-all ${
-                  chartViewTab === 'volume'
-                    ? 'ui-tab-pill-active font-semibold shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                className={`ui-tab-pill px-3 py-1 flex items-center space-x-1.5 ${
+                  chartViewTab === 'volume' ? 'ui-tab-pill-active' : ''
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
@@ -721,10 +719,8 @@ export default function DashboardView({
               <button
                 type="button"
                 onClick={() => setChartViewTab('latency')}
-                className={`px-3 py-1 rounded-md flex items-center space-x-1.5 transition-all ${
-                  chartViewTab === 'latency'
-                    ? 'ui-tab-pill-active font-semibold shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                className={`ui-tab-pill px-3 py-1 flex items-center space-x-1.5 ${
+                  chartViewTab === 'latency' ? 'ui-tab-pill-active' : ''
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />

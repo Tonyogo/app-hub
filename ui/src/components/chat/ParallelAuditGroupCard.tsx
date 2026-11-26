@@ -387,16 +387,14 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
               <div className="flex items-center space-x-1.5 shrink-0">
                 {expanded && isWideCanvas && (
                   <div
-                    className="hidden md:flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] p-0.5 text-[10px]"
+                    className="hidden md:inline-flex ui-tab-container text-[10px]"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       type="button"
                       onClick={() => setLayoutPreference('grid')}
-                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
-                        effectiveLayout === 'grid'
-                          ? 'bg-[var(--accent-fill)] text-white'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      className={`ui-tab-pill flex items-center gap-1 px-1.5 py-0.5 text-[10px] ${
+                        effectiveLayout === 'grid' ? 'ui-tab-pill-active' : ''
                       }`}
                     >
                       <Columns2 className="w-3 h-3" />
@@ -405,10 +403,8 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                     <button
                       type="button"
                       onClick={() => setLayoutPreference('tabs')}
-                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
-                        effectiveLayout === 'tabs'
-                          ? 'bg-[var(--accent-fill)] text-white'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      className={`ui-tab-pill flex items-center gap-1 px-1.5 py-0.5 text-[10px] ${
+                        effectiveLayout === 'tabs' ? 'ui-tab-pill-active' : ''
                       }`}
                     >
                       <PanelTop className="w-3 h-3" />
@@ -493,18 +489,18 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
               ) : (
                 <div className="flex flex-col">
                   {/* Horizontal Tab Strip */}
-                  <div className="flex items-center gap-1 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-x-auto no-scrollbar">
+                  <div role="tablist" className="ui-tab-underline-bar px-3.5 gap-4">
                     {messages.map((msg) => {
                       const isActive = msg.id === activeTabMessage?.id;
                       return (
                         <button
                           key={msg.id}
                           type="button"
+                          role="tab"
+                          aria-selected={isActive}
                           onClick={() => setActiveTabId(msg.id)}
-                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--accent-fill)] text-white shadow-2xs'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                          className={`ui-tab-underline text-[11px] ${
+                            isActive ? 'ui-tab-underline-active' : ''
                           }`}
                         >
                           <span
@@ -514,9 +510,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                           />
                           <span>{msg.senderName}</span>
                           {msg.isError && (
-                            <AlertTriangle
-                              className={`w-3 h-3 ${isActive ? 'text-rose-200' : 'text-rose-700 dark:text-rose-400'}`}
-                            />
+                            <AlertTriangle className="w-3 h-3 text-rose-700 dark:text-rose-400" />
                           )}
                         </button>
                       );

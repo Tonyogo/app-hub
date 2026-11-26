@@ -30,15 +30,13 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
 
   it('defines multi-layer Stripe/Cloudflare elevation tokens and reusable header/card primitives in index.css', () => {
     const css = readUi('index.css');
-    expect(css).toContain('--bg-canvas: #f2f4f7');
-    expect(css).toContain('--bg-surface-sub: #edf0f4');
-    expect(css).toContain('--border-subtle: #dfe3ea');
-    expect(css).toContain('--border-hover: #c5ccd8');
-    expect(css).toContain('--border-input: #cfd6e0');
-    expect(css).toContain('--chart-grid: #e3e7ee');
-    expect(css).toContain(
-      '--shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px -2px rgba(17, 24, 39, 0.05)'
-    );
+    expect(css).toContain('--bg-canvas: #ffffff');
+    expect(css).toContain('--bg-surface-sub: #f6f6f7');
+    expect(css).toContain('--border-subtle: #e6e6e6');
+    expect(css).toContain('--border-hover: #cccccc');
+    expect(css).toContain('--border-input: #d9d9d9');
+    expect(css).toContain('--chart-grid: #efefef');
+    expect(css).toContain('--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03)');
     expect(css).toContain('--shadow-card-hover:');
     expect(css).toContain('inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.35)');
     expect(css).toContain('.ui-card-interactive');
@@ -246,9 +244,17 @@ describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero B
     expect(toast).not.toContain("bgTintClass: 'bg-emerald-500/10'");
   });
 
-  it('frames the neon YT brand favicon inside a subtle dark-ink badge in Light Mode without altering Dark Mode', () => {
+  it('renders unboxed brand favicon without dark box wrapper and keeps header/inspector surfaces bright white instead of gray blocks', () => {
     const app = readUi('App.tsx');
-    const logoBadgeMatches = app.match(/bg-zinc-900 dark:bg-transparent/g) || [];
-    expect(logoBadgeMatches.length).toBeGreaterThanOrEqual(4);
+    const css = readUi('index.css');
+    const logs = readUi('components/LogsView.tsx');
+    const matrix = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
+
+    expect(app).not.toContain('bg-zinc-900 dark:bg-transparent');
+    expect(css).toMatch(/\.ui-header-pill\s*\{[\s\S]*?background-color:\s*var\(--bg-surface\)/);
+    expect(logs).not.toContain(
+      'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
+    );
+    expect(matrix).toContain('bg-[var(--bg-input)] border border-[var(--border-input)]');
   });
 });

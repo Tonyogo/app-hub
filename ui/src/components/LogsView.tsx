@@ -1293,7 +1293,7 @@ export default function LogsView({
                   >
                     {/* Left Column / Full-Width: Claude Client Request */}
                     <div
-                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex-1 ${
                         mobilePayloadSubtab === 'client' ? 'flex' : 'hidden'
                       } ${
                         desktopPayloadLayout === 'split' || desktopPayloadLayout === 'client'
@@ -1302,7 +1302,7 @@ export default function LogsView({
                       }`}
                     >
                       {/* VS Code Style Header Bar */}
-                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                         <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-[var(--accent-text)] min-w-0 truncate pr-2">
                           <span className="w-2 h-2 rounded-full bg-[var(--accent-text)] shrink-0" />
                           <span className="truncate">{t('logs.claudeClientReq')}</span>
@@ -1417,7 +1417,7 @@ export default function LogsView({
 
                     {/* Right Column / Full-Width: Gemini Upstream Request */}
                     <div
-                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex-1 ${
+                      className={`min-h-0 h-full flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex-1 ${
                         mobilePayloadSubtab === 'upstream' ? 'flex' : 'hidden'
                       } ${
                         desktopPayloadLayout === 'split' || desktopPayloadLayout === 'upstream'
@@ -1426,7 +1426,7 @@ export default function LogsView({
                       }`}
                     >
                       {/* VS Code Style Header Bar */}
-                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                         <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 min-w-0 truncate pr-2">
                           <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                           <span className="truncate">{t('logs.geminiUpstreamReq')}</span>
@@ -1546,9 +1546,9 @@ export default function LogsView({
 
             {activeTab === 'response' && (
               <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
-                <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
+                <div className="flex-1 min-h-0 h-full flex flex-col overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
                   {/* Unified Header */}
-                  <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0 select-none">
+                  <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] shrink-0 select-none">
                     <div className="flex items-center space-x-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 min-w-0 truncate pr-2">
                       <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
                       <span className="truncate">

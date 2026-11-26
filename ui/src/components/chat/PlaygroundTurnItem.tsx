@@ -396,7 +396,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                     <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                       <Maximize2 className="w-4 h-4 text-white drop-shadow" />
                     </div>
-                    <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)]/90 border-t border-[var(--border-subtle)]/50">
+                    <div className="p-1 text-[10px] text-[var(--text-muted)] truncate bg-[var(--bg-surface-sub)] border-t border-[var(--border-subtle)]">
                       {att.name} ({formatFileSize(att.size)})
                     </div>
                   </div>
@@ -467,7 +467,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             <span>{turn.content}</span>
           </div>
         ) : isRawMode ? (
-          <pre className="font-mono text-xs whitespace-pre-wrap break-words text-[var(--text-primary)] bg-[var(--bg-surface-sub)]/50 p-2.5 rounded-lg border border-[var(--border-subtle)]">
+          <pre className="font-mono text-xs whitespace-pre-wrap break-words text-[var(--text-primary)] bg-[var(--code-bg)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
             {turn.content}
           </pre>
         ) : turn.content ? (

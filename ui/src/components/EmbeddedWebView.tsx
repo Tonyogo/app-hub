@@ -107,7 +107,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
       >
         {/* Loading Overlay */}
         {isLoading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--bg-surface)]/90 backdrop-blur-sm space-y-3 animate-fadeIn">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center ui-frosted-surface backdrop-blur-sm space-y-3 animate-fadeIn">
             <Loader2 className="w-8 h-8 text-[var(--accent-text)] animate-spin" />
             <div className="text-xs text-[var(--text-secondary)] font-medium">
               {t('discover.loadingApp', '正在加载应用...')}

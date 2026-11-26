@@ -192,7 +192,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           }`}
         >
           {/* Specialist Sub-Header */}
-          <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--border-subtle)]/70 shrink-0">
+          <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--border-subtle)] shrink-0">
             <div className="flex items-center space-x-2 min-w-0">
               <div
                 className={`w-6 h-6 rounded-lg ${
@@ -268,7 +268,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           </div>
 
           {/* Per-Specialist Action Bar */}
-          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[var(--border-subtle)]/60 text-[10px] text-[var(--text-muted)] shrink-0 select-none">
+          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[var(--border-subtle)] text-[10px] text-[var(--text-muted)] shrink-0 select-none">
             <span className="truncate">
               {msg.inputTokens !== undefined && msg.outputTokens !== undefined
                 ? t('groupChat.tokensInfo', '{inTokens} 输入 / {outTokens} 输出 tokens', {
@@ -338,7 +338,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 setExpanded((prev) => !prev);
               }
             }}
-            className="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--bg-surface)]/80 hover:bg-[var(--bg-surface)] cursor-pointer transition-colors select-none"
+            className="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors select-none"
           >
             {/* Top Row: Aggregate Title + Status + Desktop Grid/Tabs Switcher + Chevron */}
             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -481,7 +481,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
 
           {/* Expanded Area */}
           {expanded && (
-            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40">
+            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
               {effectiveLayout === 'grid' ? (
                 <div
                   className={`grid gap-3 p-3 ${
@@ -493,7 +493,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
               ) : (
                 <div className="flex flex-col">
                   {/* Horizontal Tab Strip */}
-                  <div className="flex items-center gap-1 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/60 overflow-x-auto no-scrollbar">
+                  <div className="flex items-center gap-1 px-3 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-x-auto no-scrollbar">
                     {messages.map((msg) => {
                       const isActive = msg.id === activeTabMessage?.id;
                       return (
@@ -529,7 +529,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
 
               {/* Regenerate Final Verdict Bar after partial error / retry */}
               {!isStreaming && hasSubsequentVerdict && (failedCount > 0 || hasRetried) && (
-                <div className="px-3.5 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 flex items-center justify-end">
+                <div className="px-3.5 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex items-center justify-end">
                   <button
                     type="button"
                     onClick={onRegenerateSynthesis}
@@ -555,7 +555,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 setExpanded((prev) => !prev);
               }
             }}
-            className="flex items-center justify-between px-3.5 py-1.5 border-t border-[var(--border-subtle)]/70 bg-[var(--bg-surface-sub)]/50 hover:bg-[var(--bg-surface-sub)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition-colors select-none"
+            className="flex items-center justify-between px-3.5 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition-colors select-none"
           >
             <span className="truncate mr-2">{livePreviewText}</span>
             <span className="text-[10px] text-[var(--accent-text)] font-medium shrink-0">

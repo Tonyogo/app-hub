@@ -135,7 +135,7 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   : visualState === 'no_health_endpoint'
                     ? 'border-amber-500/30'
                     : ''
-              } ${!node.enabled ? 'opacity-65 bg-[var(--bg-surface-sub)]/50' : ''}`}
+              } ${!node.enabled ? 'opacity-65 bg-[var(--bg-surface-sub)]' : ''}`}
             >
               {/* Row 1: Node Title, Weight & Status Pill */}
               <div className="flex items-center justify-between gap-2">

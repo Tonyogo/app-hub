@@ -661,7 +661,13 @@ export default function App() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] font-mono text-xs selection:bg-blue-600 selection:text-white">
         <div className="flex items-center justify-center mb-4">
-          <img src="/favicon.svg" alt="App Hub Logo" className="w-10 h-10 select-none" />
+          <span className="inline-flex items-center justify-center p-2 rounded-xl bg-zinc-900 dark:bg-transparent dark:p-0 shadow-xs dark:shadow-none">
+            <img
+              src="/favicon.svg"
+              alt="App Hub Logo"
+              className="w-8 h-8 dark:w-10 dark:h-10 select-none"
+            />
+          </span>
         </div>
         <div className="flex items-center space-x-2 text-[var(--text-secondary)]">
           <div className="w-3.5 h-3.5 border-2 border-[var(--border-subtle)] border-t-[var(--accent-fill)] rounded-full animate-spin" />
@@ -679,7 +685,13 @@ export default function App() {
           {/* Header & Brand Logo */}
           <div className="text-center space-y-2.5">
             <div className="inline-flex items-center justify-center mb-0.5">
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-10 h-10 select-none" />
+              <span className="inline-flex items-center justify-center p-2 rounded-xl bg-zinc-900 dark:bg-transparent dark:p-0 shadow-xs dark:shadow-none">
+                <img
+                  src="/favicon.svg"
+                  alt="App Hub Logo"
+                  className="w-8 h-8 dark:w-10 dark:h-10 select-none"
+                />
+              </span>
             </div>
             <div>
               <h1 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight">
@@ -823,7 +835,7 @@ export default function App() {
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
       <header
-        className={`h-12 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:bg-[var(--bg-surface)]/95 border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
+        className={`h-12 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:ui-frosted-surface border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
           isMobileImmersiveChat ? 'hidden md:flex' : 'flex'
         } items-center justify-between sticky top-0 z-40 shrink-0 select-none shadow-xs`}
       >
@@ -837,7 +849,9 @@ export default function App() {
               className="flex items-center space-x-2 py-1 px-1 rounded-lg hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
               title="App Hub"
             >
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-6 h-6 select-none" />
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-zinc-900 dark:bg-transparent p-0.5 dark:p-0 shrink-0">
+                <img src="/favicon.svg" alt="App Hub Logo" className="w-full h-full select-none" />
+              </span>
               <span className="font-semibold text-sm text-[var(--text-primary)] tracking-tight">
                 App Hub
               </span>
@@ -935,7 +949,9 @@ export default function App() {
             </div>
           ) : (
             <div className="flex items-center space-x-2 min-w-0 md:hidden">
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-7 h-7 shrink-0 select-none" />
+              <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-zinc-900 dark:bg-transparent p-1 dark:p-0 shrink-0">
+                <img src="/favicon.svg" alt="App Hub Logo" className="w-full h-full select-none" />
+              </span>
               <span className="text-[var(--text-primary)] font-semibold text-xs truncate min-w-0">
                 {getActiveTabTitle()}
               </span>

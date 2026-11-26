@@ -22,25 +22,33 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   const cssContent = fs.readFileSync(cssPath, 'utf-8');
 
   it('defines distinct 4-tier Obsidian Precision semantic tokens and badge utilities for Light and Dark Mode', () => {
-    // Light mode tokens
-    expect(cssContent).toContain('--bg-canvas: #f7f8fa');
+    // Light mode tokens (Option A: clean modern neutral gray-white hierarchy)
+    expect(cssContent).toContain('--bg-canvas: #f2f4f7');
     expect(cssContent).toContain('--bg-surface: #ffffff');
-    expect(cssContent).toContain('--bg-surface-sub: #f8f8fa');
+    expect(cssContent).toContain('--bg-surface-sub: #edf0f4');
     expect(cssContent).toContain('--bg-input: #ffffff');
-    expect(cssContent).toContain('--border-subtle: #e6e8ec');
-    expect(cssContent).toContain('--border-input: #d4d7dd');
-    expect(cssContent).toContain('--text-muted: #63636e');
+    expect(cssContent).toContain('--border-subtle: #dfe3ea');
+    expect(cssContent).toContain('--border-input: #cfd6e0');
+    expect(cssContent).toContain('--text-primary: #111827');
+    expect(cssContent).toContain('--text-secondary: #4b5563');
+    expect(cssContent).toContain('--text-muted: #5f6878');
     expect(cssContent).toContain('--accent-primary: #2563eb');
     expect(cssContent).toContain('--accent-fill: #2563eb');
     expect(cssContent).toContain('--accent-hover: #1d4ed8');
     expect(cssContent).toContain('--accent-text: #1d4ed8');
+    expect(cssContent).toContain('--accent-soft-bg: #eff6ff');
+    expect(cssContent).toContain('--accent-soft-border: #bfdbfe');
     expect(cssContent).toContain('--status-success-text: #047857');
+    expect(cssContent).toContain('--status-success-bg: #ecfdf5');
     expect(cssContent).toContain('--status-warning-text: #92400e');
+    expect(cssContent).toContain('--status-warning-bg: #fffbeb');
     expect(cssContent).toContain('--status-danger-text: #be123c');
+    expect(cssContent).toContain('--status-danger-bg: #fff1f2');
     expect(cssContent).toContain('--status-info-text: #0369a1');
-    expect(cssContent).toContain('--code-bg: #f8f8fa');
-    expect(cssContent).toContain('--chart-grid: #e6e8ec');
-    expect(cssContent).toContain('--chart-axis: #63636e');
+    expect(cssContent).toContain('--status-info-bg: #f0f9ff');
+    expect(cssContent).toContain('--code-bg: #f4f6f9');
+    expect(cssContent).toContain('--chart-grid: #e3e7ee');
+    expect(cssContent).toContain('--chart-axis: #5f6878');
 
     // Dark mode tokens
     expect(cssContent).toContain('--bg-canvas: #09090b');
@@ -138,7 +146,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(getBrowserChromeColor('dark')).toBe('#121216');
     expect(getBrowserChromeColor('light')).toBe('#ffffff');
     expect(getBrowserCanvasColor('dark')).toBe('#09090b');
-    expect(getBrowserCanvasColor('light')).toBe('#f7f8fa');
+    expect(getBrowserCanvasColor('light')).toBe('#f2f4f7');
   });
 
   it('supports 3-state ThemeMode (system/light/dark) with safe fallback on invalid or throwing storage', () => {

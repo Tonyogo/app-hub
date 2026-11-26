@@ -242,7 +242,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
                     {item.nodes && item.nodes.length > 0 && (
                       <div
                         data-testid="header-model-nodes"
-                        className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]/60"
+                        className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]"
                       >
                         {item.nodes.map((node) => {
                           const styleClass = node.isIsolated

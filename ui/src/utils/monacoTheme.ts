@@ -45,14 +45,14 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       { token: 'string.value.json', foreground: '047857' }, // Emerald 700
       { token: 'number', foreground: '0369a1' }, // Sky 700
       { token: 'keyword.json', foreground: 'b45309' }, // Amber 700
-      { token: 'null', foreground: '63636e', fontStyle: 'italic' }, // Light muted
+      { token: 'null', foreground: '5f6878', fontStyle: 'italic' }, // Light muted
     ],
     colors: {
-      'editor.background': '#f8f8fa',
-      'editorGutter.background': '#f8f8fa',
-      'editor.lineHighlightBackground': '#f0f0f4',
-      'editorLineNumber.foreground': '#a1a1aa',
-      'editorLineNumber.activeForeground': '#52525b',
+      'editor.background': '#f4f6f9',
+      'editorGutter.background': '#f4f6f9',
+      'editor.lineHighlightBackground': '#e9edf4',
+      'editorLineNumber.foreground': '#9ca3af',
+      'editorLineNumber.activeForeground': '#4b5563',
     },
   });
 };

@@ -41,6 +41,8 @@ describe('Task 2 — Tinted iconography tone resolver (toneHelpers)', () => {
       expect(normalizeTintedToneKey(raw)).toBe(expectedKey);
       const tone = resolveTintedTone(raw);
       expect(tone.key).toBe(expectedKey);
+      expect(tone.container).toMatch(/bg-[a-z]+-50\b/);
+      expect(tone.container).not.toMatch(/(?<!dark:)bg-[a-z]+-500\/10/);
       expect(tone.container).toMatch(/text-[a-z]+-700/);
       expect(tone.container).toMatch(/dark:text-[a-z]+-300/);
       expect(tone.container).not.toContain('text-white');
@@ -114,7 +116,7 @@ describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers
 });
 
 describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model family badges', () => {
-  it('defines Obsidian dark (#0d0d10) and aligned light (#f8f8fa) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
+  it('defines Obsidian dark (#0d0d10) and aligned light (#f4f6f9) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
     const defineTheme = vi.fn();
     const mockMonaco: MonacoEditorLike = {
       editor: { defineTheme },
@@ -132,8 +134,8 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
       foreground: '93c5fd',
       fontStyle: 'bold',
     });
-    expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#f8f8fa');
-    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f0f0f4');
+    expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#f4f6f9');
+    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#e9edf4');
     expect(lightCall?.[1]?.rules).toContainEqual({
       token: 'string.key.json',
       foreground: '1d4ed8',

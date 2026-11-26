@@ -22,7 +22,7 @@ export const ScrollToBottomPill: React.FC<ScrollToBottomPillProps> = ({
         type="button"
         onClick={onClick}
         aria-label={label}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md bg-[var(--bg-surface)]/90 dark:bg-[var(--bg-surface)]/85 text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-md hover:bg-[var(--bg-surface-hover)] active:scale-95 transition-all text-xs font-medium"
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md ui-frosted-surface text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-md hover:bg-[var(--bg-surface-hover)] active:scale-95 transition-all text-xs font-medium"
       >
         {hasNewContent && (
           <span className="w-2 h-2 rounded-full bg-[var(--accent-fill)] animate-pulse shrink-0" />

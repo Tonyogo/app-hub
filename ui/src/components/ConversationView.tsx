@@ -208,7 +208,7 @@ export default function ConversationView({ log }: ConversationViewProps) {
       </div>
 
       {/* Floating Scroll Navigation */}
-      <div className="sticky bottom-4 self-end flex flex-col space-y-1.5 z-20 bg-[var(--bg-surface)]/85 backdrop-blur-xl p-1.5 rounded-2xl border border-[var(--border-subtle)] shadow-xl">
+      <div className="sticky bottom-4 self-end flex flex-col space-y-1.5 z-20 ui-frosted-surface-soft backdrop-blur-xl p-1.5 rounded-2xl border border-[var(--border-subtle)] shadow-xl">
         <button
           onClick={scrollToTop}
           className="p-2 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-all active:scale-95"

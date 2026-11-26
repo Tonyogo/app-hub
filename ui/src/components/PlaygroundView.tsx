@@ -1270,7 +1270,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
           <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
             {/* History Header */}
-            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]/60">
+            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface-sub)]">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
                   <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
@@ -1387,7 +1387,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             {/* Clear All History Footer */}
             {sessions.length > 0 && (
-              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface-sub)]/40">
+              <div className="p-2 border-t border-[var(--border-subtle)] shrink-0 bg-[var(--bg-surface-sub)]">
                 <button
                   onClick={handleClearAllHistory}
                   className="w-full flex items-center justify-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all cursor-pointer"
@@ -1497,7 +1497,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
 
         {/* Top Header Bar (AI Studio v3 PlaygroundToolbar style) */}
-        <div className="hidden md:flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 select-none shrink-0 gap-2">
+        <div className="hidden md:flex items-center justify-between px-2.5 sm:px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none shrink-0 gap-2">
           {/* Left: History Toggle + Editable Title + Total Tokens Badge */}
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button
@@ -1764,7 +1764,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         {/* ItemsScrollbar Navigation along right edge */}
         {scrollbarItems.length > 0 && (
           <div className="absolute right-2 top-16 bottom-28 w-5 flex flex-col items-center justify-center pointer-events-none z-10 hidden sm:flex">
-            <div className="flex flex-col items-center gap-2 py-2 px-1 rounded-full bg-[var(--bg-surface)]/80 backdrop-blur-xs border border-[var(--border-subtle)] shadow-2xs pointer-events-auto">
+            <div className="flex flex-col items-center gap-2 py-2 px-1 rounded-full ui-frosted-surface-soft backdrop-blur-sm border border-[var(--border-subtle)] shadow-2xs pointer-events-auto">
               {scrollbarItems.map((item) => (
                 <button
                   key={item.id}
@@ -1788,7 +1788,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )}
 
         {/* Bottom Centered Floating PromptBox (PromptBox.vue style) */}
-        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/40 composer-safe-bottom shrink-0 relative">
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] composer-safe-bottom shrink-0 relative">
           <ScrollToBottomPill
             visible={!isPinnedToBottom}
             hasNewContent={hasUnreadBelow}
@@ -1934,7 +1934,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
 
             {/* Desktop Row 3: Action Buttons & Removable Tool Chips */}
-            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)]/40 bg-[var(--bg-surface-sub)]/30 select-none gap-2">
+            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] select-none gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 {/* Hidden File Input */}
                 <input
@@ -2106,7 +2106,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
           <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
             {/* RunSettings Header */}
-            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70 shrink-0">
+            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-xs text-[var(--text-primary)]">
@@ -2149,7 +2149,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
             <div className="p-4 space-y-4 flex-1 overflow-y-auto">
               {/* Top Cards: Model Card */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--text-primary)]">
                     {t('playground.model', 'Model')}
@@ -2180,7 +2180,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               </div>
 
               {/* Top Cards: System Instructions Card (Sliding/Accordion Panel) */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 overflow-hidden transition-all">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-hidden transition-all">
                 <div
                   role="button"
                   tabIndex={0}
@@ -2459,7 +2459,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       {/* GetCodeDialog Modal (GetCodeDialog.vue style) */}
       {isCodeModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+          className="fixed inset-0 z-50 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 select-none"
           onClick={() => setIsCodeModalOpen(false)}
         >
           <div
@@ -2467,7 +2467,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/70">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-sm text-[var(--text-primary)]">
@@ -2523,7 +2523,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50">
+            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
               <span className="font-mono text-xs text-[var(--text-muted)]">
                 {
                   generatePlaygroundCodeSnippet(

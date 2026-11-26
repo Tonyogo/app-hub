@@ -25,33 +25,33 @@ const TOAST_TYPE_CONFIG: Record<
   {
     icon: React.ComponentType<{ className?: string }>;
     iconClass: string;
+    iconWrapClass: string;
     borderClass: string;
-    bgTintClass: string;
   }
 > = {
   success: {
     icon: CheckCircle2,
     iconClass: 'text-emerald-700 dark:text-emerald-400',
-    borderClass: 'border-emerald-500/30',
-    bgTintClass: 'bg-emerald-500/10',
+    iconWrapClass: 'bg-emerald-50 dark:bg-emerald-500/15',
+    borderClass: 'border-emerald-200 dark:border-emerald-500/35',
   },
   error: {
     icon: AlertCircle,
     iconClass: 'text-rose-700 dark:text-rose-400',
-    borderClass: 'border-rose-500/30',
-    bgTintClass: 'bg-rose-500/10',
+    iconWrapClass: 'bg-rose-50 dark:bg-rose-500/15',
+    borderClass: 'border-rose-200 dark:border-rose-500/35',
   },
   warning: {
     icon: AlertTriangle,
     iconClass: 'text-amber-700 dark:text-amber-400',
-    borderClass: 'border-amber-500/30',
-    bgTintClass: 'bg-amber-500/10',
+    iconWrapClass: 'bg-amber-50 dark:bg-amber-500/15',
+    borderClass: 'border-amber-200 dark:border-amber-500/35',
   },
   info: {
     icon: Info,
     iconClass: 'text-blue-700 dark:text-blue-400',
-    borderClass: 'border-blue-500/30',
-    bgTintClass: 'bg-blue-500/10',
+    iconWrapClass: 'bg-blue-50 dark:bg-blue-500/15',
+    borderClass: 'border-blue-200 dark:border-blue-500/35',
   },
 };
 
@@ -77,10 +77,13 @@ const ToastCard: React.FC<ToastCardProps> = ({ item, onDismiss }) => {
   return (
     <div
       role="alert"
-      className={`pointer-events-auto bg-[var(--bg-surface)]/95 backdrop-blur-md shadow-lg rounded-xl px-3.5 py-2.5 border flex items-start gap-2.5 text-xs text-[var(--text-primary)] animate-in fade-in duration-150 ${config.borderClass} ${config.bgTintClass}`}
+      style={{ boxShadow: 'var(--shadow-popover)' }}
+      className={`pointer-events-auto bg-[var(--bg-surface)] rounded-xl px-3.5 py-2.5 border flex items-start gap-2.5 text-xs text-[var(--text-primary)] animate-in fade-in duration-150 ${config.borderClass}`}
     >
-      <IconComponent className={`w-4 h-4 shrink-0 mt-0.5 ${config.iconClass}`} />
-      <span className="flex-1 break-words leading-relaxed select-text">{item.message}</span>
+      <span className={`p-1 rounded-lg shrink-0 ${config.iconWrapClass}`}>
+        <IconComponent className={`w-3.5 h-3.5 ${config.iconClass}`} />
+      </span>
+      <span className="flex-1 break-words leading-relaxed select-text pt-0.5">{item.message}</span>
       <button
         type="button"
         onClick={() => onDismiss(item.id)}

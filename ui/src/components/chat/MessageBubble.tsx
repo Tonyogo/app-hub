@@ -111,8 +111,8 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
       <div
         className={`rounded-2xl p-4 sm:p-5 border transition-all min-w-0 ${
           isRightAligned
-            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-blue-50/90 dark:bg-blue-950/35 border-blue-200/80 dark:border-blue-500/25 rounded-tr-xs text-[var(--text-primary)] shadow-xs backdrop-blur-xs selection:bg-blue-600 selection:text-white'
-            : 'w-full bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-xs text-[var(--text-primary)] shadow-xs'
+            ? 'w-fit max-w-[92%] sm:max-w-[85%] bg-blue-50 dark:bg-blue-950/35 border-blue-200 dark:border-blue-500/25 rounded-tr-sm text-[var(--text-primary)] shadow-xs selection:bg-blue-600 selection:text-white'
+            : 'w-full bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] rounded-tl-sm text-[var(--text-primary)] shadow-xs'
         }`}
       >
         <div className="space-y-3 min-w-0">

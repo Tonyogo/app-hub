@@ -1040,7 +1040,7 @@ export default function ConfigModal({
         </div>
 
         {/* Mobile Linear Styled Tab Pills */}
-        <div className="flex md:hidden items-center space-x-1 px-2 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/80 overflow-x-auto scrollbar-none shrink-0 w-full">
+        <div className="flex md:hidden items-center space-x-1 px-2 py-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] overflow-x-auto scrollbar-none shrink-0 w-full">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1073,7 +1073,7 @@ export default function ConfigModal({
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* Desktop Vertical Sidebar Navigation */}
-            <aside className="hidden md:flex flex-col w-60 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]/50 shrink-0 select-none p-3 justify-between">
+            <aside className="hidden md:flex flex-col w-60 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0 select-none p-3 justify-between">
               <div className="space-y-1">
                 {TABS.map((tab) => {
                   const Icon = tab.icon;
@@ -1327,7 +1327,7 @@ export default function ConfigModal({
                               className={`relative p-3 rounded-xl border border-l-4 transition-all ${
                                 server.enabled
                                   ? `bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] hover:border-[var(--border-hover)] ${borderColor}`
-                                  : 'bg-[var(--bg-surface-sub)]/60 border-[var(--border-subtle)] opacity-60 border-l-zinc-400 dark:border-l-zinc-600'
+                                  : 'bg-[var(--bg-surface-sub)] border-[var(--border-subtle)] opacity-60 border-l-zinc-400 dark:border-l-zinc-600'
                               }`}
                             >
                               <div
@@ -1469,7 +1469,7 @@ export default function ConfigModal({
 
                                   {/* Order 3 on Mobile (Full-Width Row 2), Order 2 on Desktop: Mobile Badges + Weight Stepper + Share Pill */}
                                   <div
-                                    className="order-3 sm:order-2 w-full basis-full sm:w-auto sm:basis-auto flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-[var(--border-subtle)]/60 sm:border-t-0 shrink-0"
+                                    className="order-3 sm:order-2 w-full basis-full sm:w-auto sm:basis-auto flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t border-[var(--border-subtle)] sm:border-t-0 shrink-0"
                                     onClick={(e) => e.stopPropagation()}
                                   >
                                     {/* Mobile-only summary badges on left of Row 2 */}
@@ -2034,7 +2034,7 @@ export default function ConfigModal({
                         </div>
 
                         {/* Editing Toolbar: Set Active & Copy From */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/60 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
                           <div className="flex items-center space-x-2 min-w-0">
                             {activeEffortLevel === editingEffortTab ? (
                               <span className="inline-flex items-center space-x-1 font-medium text-[11px] ui-badge-success px-2 py-0.5 rounded-full">
@@ -2655,10 +2655,10 @@ export default function ConfigModal({
 
               {/* Modal Sticky Footer */}
               <div
-                className={`sticky bottom-0 bg-[var(--bg-surface-sub)]/95 backdrop-blur-xl border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
+                className={`sticky bottom-0 backdrop-blur-xl border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
                   isDirty
-                    ? 'border-amber-500/40 bg-amber-500/[0.06] dark:bg-amber-950/15'
-                    : 'border-[var(--border-subtle)]'
+                    ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-950/25'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
                 }`}
               >
                 {/* Left Status Area */}

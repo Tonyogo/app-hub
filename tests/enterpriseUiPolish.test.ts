@@ -30,19 +30,21 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
 
   it('defines multi-layer Stripe/Cloudflare elevation tokens and reusable header/card primitives in index.css', () => {
     const css = readUi('index.css');
-    expect(css).toContain('--bg-canvas: #f7f8fa');
-    expect(css).toContain('--border-subtle: #e6e8ec');
-    expect(css).toContain('--border-hover: #d4d7dd');
-    expect(css).toContain('--border-input: #d4d7dd');
-    expect(css).toContain('--chart-grid: #e6e8ec');
+    expect(css).toContain('--bg-canvas: #f2f4f7');
+    expect(css).toContain('--bg-surface-sub: #edf0f4');
+    expect(css).toContain('--border-subtle: #dfe3ea');
+    expect(css).toContain('--border-hover: #c5ccd8');
+    expect(css).toContain('--border-input: #cfd6e0');
+    expect(css).toContain('--chart-grid: #e3e7ee');
     expect(css).toContain(
-      '--shadow-card: 0 1px 2px rgba(9, 9, 11, 0.04), 0 4px 12px -2px rgba(9, 9, 11, 0.04)'
+      '--shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px -2px rgba(17, 24, 39, 0.05)'
     );
     expect(css).toContain('--shadow-card-hover:');
     expect(css).toContain('inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.35)');
     expect(css).toContain('.ui-card-interactive');
     expect(css).toContain('.ui-header-pill');
     expect(css).toContain('.ui-header-icon');
+    expect(css).toContain('.ui-frosted-surface');
   });
 });
 
@@ -203,5 +205,50 @@ describe('Final Review Fix Pass — Mobile Metric Strip borders & Desktop menu T
     expect(app).toMatch(/isDesktopMenuOpen\s*&&\s*\(\s*<div\s+role="menu"[\s\S]{0,160}w-64/);
     expect(switcher).toContain('role="group"');
     expect(switcher).toContain('replace(/ Default|跟随/g');
+  });
+});
+
+function collectAllUiSourceFiles(dir: string): string[] {
+  const uiRoot = path.resolve(__dirname, '../ui/src');
+  const absDir = path.join(uiRoot, dir);
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectAllUiSourceFiles(rel));
+    } else if (/\.(?:ts|tsx|css)$/.test(entry.name)) {
+      out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero Broken var()/opacity Classes', () => {
+  it('forbids Tailwind v3 unsupported var(--...)/opacity arbitrary classes across the entire ui/src tree', () => {
+    const brokenVarOpacityRegex = /(?:bg|border|text|ring|divide)-\[var\(--[a-z0-9-]+\)\]\//;
+    const hits: string[] = [];
+    for (const relFile of collectAllUiSourceFiles('.')) {
+      readUi(relFile)
+        .split('\n')
+        .forEach((line, idx) => {
+          if (brokenVarOpacityRegex.test(line)) {
+            hits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+          }
+        });
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('gives ToastContext a solid opaque surface background instead of translucent dropped var()/95', () => {
+    const toast = readUi('components/ToastContext.tsx');
+    expect(toast).toContain('bg-[var(--bg-surface)]');
+    expect(toast).not.toContain('bg-[var(--bg-surface)]/95');
+    expect(toast).not.toContain("bgTintClass: 'bg-emerald-500/10'");
+  });
+
+  it('frames the neon YT brand favicon inside a subtle dark-ink badge in Light Mode without altering Dark Mode', () => {
+    const app = readUi('App.tsx');
+    const logoBadgeMatches = app.match(/bg-zinc-900 dark:bg-transparent/g) || [];
+    expect(logoBadgeMatches.length).toBeGreaterThanOrEqual(4);
   });
 });

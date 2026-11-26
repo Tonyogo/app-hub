@@ -6,46 +6,47 @@
   :root {
     --app-viewport-height: 100dvh;
     --app-viewport-offset-top: 0px;
-    --bg-canvas: #f7f8fa;
+    --bg-canvas: #f2f4f7;
     --bg-surface: #ffffff;
-    --bg-surface-sub: #f8f8fa;
+    --bg-surface-sub: #edf0f4;
     --bg-input: #ffffff;
-    --bg-surface-hover: rgba(9, 9, 11, 0.04);
-    --border-subtle: #e6e8ec;
-    --border-hover: #d4d7dd;
-    --border-input: #d4d7dd;
-    --text-primary: #09090b;
-    --text-secondary: #52525b;
-    --text-muted: #63636e;
+    --bg-surface-hover: rgba(17, 24, 39, 0.045);
+    --border-subtle: #dfe3ea;
+    --border-hover: #c5ccd8;
+    --border-input: #cfd6e0;
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+    --text-muted: #5f6878;
     --accent-primary: #2563eb;
     --accent-fill: #2563eb;
     --accent-hover: #1d4ed8;
     --accent-text: #1d4ed8;
-    --accent-soft-bg: rgba(37, 99, 235, 0.09);
-    --accent-soft-border: rgba(37, 99, 235, 0.24);
+    --accent-soft-bg: #eff6ff;
+    --accent-soft-border: #bfdbfe;
     --status-success-text: #047857;
-    --status-success-bg: rgba(5, 150, 105, 0.09);
-    --status-success-border: rgba(5, 150, 105, 0.24);
+    --status-success-bg: #ecfdf5;
+    --status-success-border: #a7f3d0;
     --status-warning-text: #92400e;
-    --status-warning-bg: rgba(217, 119, 6, 0.08);
-    --status-warning-border: rgba(217, 119, 6, 0.25);
+    --status-warning-bg: #fffbeb;
+    --status-warning-border: #fde68a;
     --status-danger-text: #be123c;
-    --status-danger-bg: rgba(225, 29, 72, 0.09);
-    --status-danger-border: rgba(225, 29, 72, 0.24);
+    --status-danger-bg: #fff1f2;
+    --status-danger-border: #fecdd3;
     --status-info-text: #0369a1;
-    --status-info-bg: rgba(2, 132, 199, 0.09);
-    --status-info-border: rgba(2, 132, 199, 0.24);
-    --code-bg: #f8f8fa;
-    --code-text: #18181b;
-    --chart-grid: #e6e8ec;
-    --chart-axis: #63636e;
-    --shadow-card: 0 1px 2px rgba(9, 9, 11, 0.04), 0 4px 12px -2px rgba(9, 9, 11, 0.04);
-    --shadow-card-hover: 0 2px 4px rgba(9, 9, 11, 0.05), 0 8px 20px -4px rgba(9, 9, 11, 0.07);
-    --shadow-sub: 0 1px 2px rgba(9, 9, 11, 0.02);
-    --shadow-input: inset 0 1px 2px rgba(9, 9, 11, 0.02);
-    --shadow-popover: 0 12px 32px -4px rgba(9, 9, 11, 0.12), 0 4px 12px -2px rgba(9, 9, 11, 0.06);
-    --scrollbar-thumb: rgba(9, 9, 11, 0.16);
-    --scrollbar-thumb-hover: rgba(9, 9, 11, 0.28);
+    --status-info-bg: #f0f9ff;
+    --status-info-border: #bae6fd;
+    --code-bg: #f4f6f9;
+    --code-text: #111827;
+    --chart-grid: #e3e7ee;
+    --chart-axis: #5f6878;
+    --shadow-card: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px -2px rgba(17, 24, 39, 0.05);
+    --shadow-card-hover: 0 2px 4px rgba(17, 24, 39, 0.06), 0 10px 24px -4px rgba(17, 24, 39, 0.09);
+    --shadow-sub: 0 1px 2px rgba(17, 24, 39, 0.03);
+    --shadow-input: 0 1px 2px rgba(17, 24, 39, 0.03);
+    --shadow-popover:
+      0 12px 32px -4px rgba(17, 24, 39, 0.14), 0 4px 12px -2px rgba(17, 24, 39, 0.07);
+    --scrollbar-thumb: rgba(17, 24, 39, 0.16);
+    --scrollbar-thumb-hover: rgba(17, 24, 39, 0.28);
     color-scheme: light dark;
   }
 
@@ -251,7 +252,7 @@
   .ui-tab-pill-active:hover,
   .ui-tab-pill-active:focus,
   .ui-tab-pill-active:active {
-    @apply !bg-[var(--bg-surface)] dark:!bg-zinc-800 !text-[var(--text-primary)] shadow-2xs ring-1 ring-black/[0.06] dark:ring-white/[0.08] font-semibold;
+    @apply !bg-[var(--bg-surface)] dark:!bg-zinc-800 !text-[var(--text-primary)] shadow-xs ring-1 ring-black/[0.08] dark:ring-white/[0.08] font-semibold;
   }
 
   /* 统一按钮系统 */
@@ -267,7 +268,7 @@
 
   /* 顶栏统一控件原语 */
   .ui-header-pill {
-    background-color: color-mix(in srgb, var(--bg-surface-sub) 80%, transparent);
+    background-color: var(--bg-surface-sub);
     @apply h-8 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors;
   }
   .ui-header-pill:hover {
@@ -275,6 +276,14 @@
   }
   .ui-header-icon {
     @apply h-8 w-8 rounded-lg inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors active:scale-[0.98];
+  }
+
+  /* 跨主题安全磨砂玻璃表面（避免 Tailwind v3 丢弃 var(--...)/opacity） */
+  .ui-frosted-surface {
+    background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  }
+  .ui-frosted-surface-soft {
+    background-color: color-mix(in srgb, var(--bg-surface) 84%, transparent);
   }
 
   /* 语义状态徽章 */

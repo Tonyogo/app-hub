@@ -226,7 +226,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     handleLaunchApp(app);
                   }
                 }}
-                className="w-full flex items-center justify-between p-3.5 text-left active:bg-black/[0.04] dark:active:bg-white/[0.05] transition-colors group cursor-pointer"
+                className="w-full flex items-center justify-between p-3.5 text-left active:bg-[var(--bg-surface-hover)] transition-colors group cursor-pointer"
               >
                 <div className="flex items-center space-x-3.5 min-w-0">
                   <div
@@ -240,7 +240,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
                       <span className="truncate">{getAppTitle(app)}</span>
                       {getAppBadge(app) && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.2 rounded ui-badge-accent shrink-0">
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded ui-badge-accent shrink-0">
                           {getAppBadge(app)}
                         </span>
                       )}

@@ -145,7 +145,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'message_start':
           return {
             type: 'message_start',
-            badgeColor: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30',
+            badgeColor:
+              'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
             summary: `Model: ${chunk.message?.model || 'unknown'} (starts message)`,
             tokenDelta: chunk.message?.usage?.input_tokens
               ? `in: ${chunk.message.usage.input_tokens}`
@@ -155,7 +156,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
           return {
             type: 'content_block_start',
             badgeColor:
-              'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30',
+              'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30',
             summary: `Block Start (type: ${chunk.content_block?.type || 'text'})`,
             tokenDelta: null,
           };
@@ -165,7 +166,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             return {
               type: 'text_delta',
               badgeColor:
-                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+                'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
               summary: text.length > 60 ? `"${text.substring(0, 60)}..."` : `"${text}"`,
               tokenDelta: text.length > 0 ? `+${Math.max(1, Math.round(text.length / 3))}t` : null,
             };
@@ -175,7 +176,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
             return {
               type: 'thinking_delta',
               badgeColor:
-                'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
+                'bg-fuchsia-50 dark:bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-500/30',
               summary: thinking.length > 60 ? `"${thinking.substring(0, 60)}..."` : `"${thinking}"`,
               tokenDelta: '+thought',
             };
@@ -196,7 +197,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'message_delta':
           return {
             type: 'message_delta',
-            badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
+            badgeColor:
+              'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
             summary: `Stop Reason: ${chunk.delta?.stop_reason || 'none'} | Output: ${
               chunk.usage?.output_tokens || 0
             } tokens`,
@@ -205,7 +207,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         case 'message_stop':
           return {
             type: 'message_stop',
-            badgeColor: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30',
+            badgeColor:
+              'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30',
             summary: 'Stream Ended',
             tokenDelta: 'done',
           };
@@ -230,7 +233,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
           return {
             type: 'thinking_chunk',
             badgeColor:
-              'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
+              'bg-fuchsia-50 dark:bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-500/30',
             summary:
               part.text.length > 60 ? `"${part.text.substring(0, 60)}..."` : `"${part.text}"`,
             tokenDelta: '+thought',
@@ -240,7 +243,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
           return {
             type: 'thinking_chunk',
             badgeColor:
-              'bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
+              'bg-fuchsia-50 dark:bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-500/30',
             summary:
               part.thought.length > 60
                 ? `"${part.thought.substring(0, 60)}..."`
@@ -252,7 +255,7 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
           return {
             type: 'text_chunk',
             badgeColor:
-              'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+              'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
             summary:
               part.text.length > 60 ? `"${part.text.substring(0, 60)}..."` : `"${part.text}"`,
             tokenDelta: `+${Math.max(1, Math.round(part.text.length / 3))}t`,
@@ -261,7 +264,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
         if (part.functionCall) {
           return {
             type: 'function_call',
-            badgeColor: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30',
+            badgeColor:
+              'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
             summary: `Call: ${part.functionCall.name || 'unknown'}`,
             tokenDelta: 'tool',
           };
@@ -272,7 +276,8 @@ export default function SseStreamPreview({ streamData }: SseStreamPreviewProps) 
       if (candidate.finishReason) {
         return {
           type: 'finish_chunk',
-          badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30',
+          badgeColor:
+            'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
           summary: `Finish Reason: ${candidate.finishReason}`,
           tokenDelta: chunk.usageMetadata?.candidatesTokenCount
             ? `${chunk.usageMetadata.candidatesTokenCount} total`

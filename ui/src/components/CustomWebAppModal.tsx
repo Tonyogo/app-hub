@@ -173,7 +173,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors"
+            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>

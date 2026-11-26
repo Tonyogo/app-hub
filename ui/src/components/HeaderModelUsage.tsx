@@ -112,9 +112,9 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
       : t('modelUsage.todayTop3Title', '今日 Top 3 模型调用');
 
   const rankBadges = [
-    'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
-    'bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/30',
-    'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
+    'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+    'ui-badge-neutral',
+    'bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-500/30',
   ];
   const rankLabels = ['#1', '#2', '#3'];
 
@@ -127,9 +127,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
         onClick={() => setIsOpen((prev) => !prev)}
         title={triggerTitle}
         className={`ui-header-pill h-8 px-2 sm:px-2.5 text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
-          isOpen
-            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
-            : ''
+          isOpen ? 'ui-header-pill-active' : ''
         }`}
       >
         <BarChart3 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
@@ -156,7 +154,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
           role="dialog"
           aria-modal="true"
           data-testid="header-model-usage-popover"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 shadow-2xl flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
         >
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-subtle)]">

@@ -73,7 +73,7 @@ export default function MessageBubble({ message }: { message: ChatMessage }) {
           className={`w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs ${
             isRightAligned
               ? 'bg-[var(--accent-soft-bg)] border-[var(--accent-soft-border)] text-[var(--accent-text)]'
-              : 'bg-purple-500/15 border-purple-500/30 text-purple-600 dark:text-purple-400'
+              : 'bg-purple-50 dark:bg-purple-500/15 border-purple-200 dark:border-purple-500/30 text-purple-700 dark:text-purple-400'
           }`}
         >
           {isSystem ? (

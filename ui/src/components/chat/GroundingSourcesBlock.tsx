@@ -21,7 +21,7 @@ export const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ me
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer select-none"
+        className="w-full flex items-center justify-between px-3 py-1.5 text-left text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer select-none"
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Search className="w-3 h-3 text-blue-500 shrink-0" />
@@ -45,7 +45,7 @@ export const GroundingSourcesBlock: React.FC<GroundingSourcesBlockProps> = ({ me
               {queries.map((q, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono ui-badge-accent"
                 >
                   <Search className="w-2.5 h-2.5 opacity-60" />
                   <span>{q}</span>

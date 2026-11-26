@@ -125,7 +125,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                       key={att.id}
                       className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px]"
                     >
-                      <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                      <FileText className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
                       <span className="font-medium truncate max-w-[120px]">{att.name}</span>
                     </div>
                   );
@@ -230,7 +230,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
               className="mr-auto max-w-[92%] rounded-2xl rounded-tl-sm bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-2xs break-words active:opacity-95"
             >
               {turn.isError ? (
-                <div className="flex items-start space-x-2 text-rose-600 dark:text-rose-400 font-mono text-xs whitespace-pre-wrap break-all">
+                <div className="flex items-start space-x-2 text-[var(--status-danger-text)] font-mono text-xs whitespace-pre-wrap break-all">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{turn.content}</span>
                 </div>
@@ -271,7 +271,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   className="flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
                 >
                   {isCopied ? (
-                    <Check className="w-3 h-3 text-emerald-500" />
+                    <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
@@ -289,7 +289,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   <button
                     type="button"
                     onClick={() => onDelete(turn.id)}
-                    className="flex items-center gap-1 hover:text-rose-500 transition-colors"
+                    className="flex items-center gap-1 hover:text-rose-700 dark:hover:text-rose-400 transition-colors"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>{t('playground.deleteTurn', 'Delete')}</span>
@@ -408,7 +408,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)]"
                 >
                   {att.category === 'document' ? (
-                    <FileText className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <FileText className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
                   ) : (
                     <FileCode className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                   )}
@@ -455,14 +455,14 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                className="px-2.5 py-1 rounded-md text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
               >
                 {t('common.cancel', 'Cancel')}
               </button>
             </div>
           </div>
         ) : turn.isError ? (
-          <div className="flex items-start space-x-2 text-rose-600 dark:text-rose-400 font-mono text-xs p-2 rounded bg-rose-500/10 border border-rose-500/20 whitespace-pre-wrap break-all">
+          <div className="flex items-start space-x-2 ui-badge-danger font-mono text-xs p-2 rounded whitespace-pre-wrap break-all">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{turn.content}</span>
           </div>

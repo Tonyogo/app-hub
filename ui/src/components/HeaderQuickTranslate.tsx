@@ -451,9 +451,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         onClick={handleToggleOpen}
         title={t('quickTranslate.title')}
         aria-label={t('quickTranslate.title')}
-        className={`ui-header-icon h-8 w-8 cursor-pointer ${
-          isOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
-        }`}
+        className={`ui-header-icon h-8 w-8 cursor-pointer ${isOpen ? 'ui-header-icon-active' : ''}`}
       >
         <Languages className="w-4 h-4" />
       </button>
@@ -475,7 +473,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:inset-x-auto sm:top-full sm:mt-2 sm:w-[430px] z-50 ui-popover p-3.5 shadow-2xl flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:inset-x-auto sm:top-full sm:mt-2 sm:w-[430px] z-50 ui-popover p-3.5 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
         >
           {/* Popover Top Bar */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
@@ -590,7 +588,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
               }}
               onKeyDown={handleKeyDownTextarea}
               placeholder={t('quickTranslate.sourcePlaceholder')}
-              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500/30 text-[var(--text-primary)] resize-none transition-colors"
+              className="w-full text-base md:text-xs p-2 rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 text-[var(--text-primary)] resize-none transition-colors"
             />
 
             {clipboardErrorHint && !sourceText && (
@@ -677,7 +675,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
                   setAutoCopy(val);
                   persistPrefs({ autoCopy: val });
                 }}
-                className="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500/30 border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800"
+                className="w-3.5 h-3.5 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 border-[var(--border-input)] dark:bg-zinc-800 cursor-pointer"
               />
               <span>{t('quickTranslate.autoCopyToggle')}</span>
             </label>

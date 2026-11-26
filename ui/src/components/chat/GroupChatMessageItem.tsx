@@ -111,31 +111,31 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] select-none">
           <span className="font-semibold text-[var(--text-primary)]">{msg.senderName}</span>
           {msg.senderRole && (
-            <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-black/5 dark:bg-white/5 text-[var(--text-secondary)]">
+            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-[var(--bg-surface)] dark:bg-white/5 border border-[var(--border-subtle)] text-[var(--text-secondary)]">
               {msg.senderRole}
             </span>
           )}
           {msg.model && (
-            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded ui-badge-accent">
+            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded ui-badge-accent">
               {msg.model}
             </span>
           )}
           {msg.isSummary ? (
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium">
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/25 font-medium">
               {t('groupChat.summaryBadge', '📝 总结')}
             </span>
           ) : msg.phase === 'synthesis' ? (
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium">
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/25 font-medium">
               {t('groupChat.synthesisBadge', '📝 终审收口')}
             </span>
           ) : null}
           {msg.passed && (
-            <span className="text-[9px] px-1.5 py-0.2 rounded ui-badge-neutral font-medium">
+            <span className="text-[9px] px-1.5 py-0.5 rounded ui-badge-neutral font-medium">
               {t('groupChat.passedBadge', '⏭️ 无补充')}
             </span>
           )}
           {(msg.searchEnabled || msg.groundingMetadata) && (
-            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded ui-badge-info font-medium">
+            <span className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded ui-badge-info font-medium">
               <Globe className="w-2.5 h-2.5" />
               <span>{t('groupChat.webSearchBadge', '联网搜索')}</span>
             </span>

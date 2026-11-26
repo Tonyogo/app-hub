@@ -195,7 +195,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors"
+              className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -258,7 +258,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                             : app.name}
                       </span>
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded font-medium shrink-0 ${
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${
                           app.type === 'builtin' ? 'ui-badge-info' : 'ui-badge-warning'
                         }`}
                       >

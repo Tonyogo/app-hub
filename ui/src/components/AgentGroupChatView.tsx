@@ -1652,7 +1652,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsLeftDrawerOpen(false)}
           />
-          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
@@ -1869,7 +1869,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               title={t('groupChat.rosterTitle', '在席成员阵容')}
             >
               <Users className="w-4 h-4" />
-              <span className="text-[10px] font-semibold px-1 py-0.2 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)]">
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)] leading-none">
                 {activeSession.members.filter((m) => m.enabled).length}
               </span>
             </button>
@@ -1947,7 +1947,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               title={t('groupChat.rosterTitle', '在席成员阵容')}
             >
               <Users className="w-4 h-4" />
-              <span className="text-[10px] font-semibold px-1 py-0.2 rounded-full ui-badge-accent">
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ui-badge-accent leading-none">
                 {activeSession.members.filter((m) => m.enabled).length}
               </span>
             </button>
@@ -2233,7 +2233,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsRightDrawerOpen(false)}
           />
-          <div className="fixed right-0 top-0 bottom-0 z-30 w-76 max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div className="fixed right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
@@ -2341,7 +2341,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                                   {m.name}
                                 </span>
                                 {m.id === activeSynthesizer?.id && (
-                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 font-medium shrink-0">
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/25 font-medium shrink-0">
                                     {t('groupChat.synthesizerRoleBadge', '收口')}
                                   </span>
                                 )}
@@ -2536,7 +2536,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         thinkingEnabled: e.target.checked,
                       })
                     }
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
                   />
                 </div>
 
@@ -2561,7 +2561,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                         searchEnabled: e.target.checked,
                       })
                     }
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                    className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
                   />
                 </div>
               </div>

@@ -47,20 +47,20 @@ export default function ToolCallCard({
     <div
       className={`my-2 rounded-xl border overflow-hidden font-mono text-xs transition-all shadow-xs w-full min-w-0 ${
         isCall
-          ? 'border-blue-200/80 dark:border-blue-500/25 bg-blue-50/40 dark:bg-blue-950/15'
+          ? 'border-blue-200 dark:border-blue-500/25 bg-[var(--bg-surface)] dark:bg-blue-950/15'
           : isError
-            ? 'border-rose-200/80 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/15'
-            : 'border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/40 dark:bg-emerald-950/15'
+            ? 'border-rose-200 dark:border-rose-500/30 bg-[var(--bg-surface)] dark:bg-rose-950/15'
+            : 'border-emerald-200 dark:border-emerald-500/25 bg-[var(--bg-surface)] dark:bg-emerald-950/15'
       }`}
     >
       <div
         onClick={() => setExpanded(!expanded)}
         className={`flex items-center justify-between px-3 py-2 cursor-pointer transition-colors select-none ${
           isCall
-            ? 'bg-blue-100/50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-500/15'
+            ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-blue-500/15'
             : isError
-              ? 'bg-rose-100/50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 dark:hover:bg-rose-500/15'
-              : 'bg-emerald-100/50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-500/15'
+              ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-500/15'
+              : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-500/15'
         }`}
       >
         <div className="flex items-center space-x-2 min-w-0">
@@ -72,9 +72,9 @@ export default function ToolCallCard({
           {isCall ? (
             <Wrench className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
           ) : isError ? (
-            <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+            <AlertCircle className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
           ) : (
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
           )}
           <span className="font-semibold truncate text-[11px]">{headerTitle}</span>
           {id && (
@@ -90,7 +90,7 @@ export default function ToolCallCard({
           title="Copy content"
         >
           {copied ? (
-            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+            <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
           ) : (
             <Copy className="w-3 h-3" />
           )}

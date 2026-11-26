@@ -348,3 +348,202 @@ describe('Light Mode Polish — Clean Neutral Hierarchy, Brand Contrast & Zero B
     expect(audit).toContain('ui-tab-underline-active');
   });
 });
+
+describe('Batch 1 Audit Fixes — Dead CSS Classes, Markdown Typography, Animations & WCAG Badge Contrast', () => {
+  it('forbids dead py-0.2 and w-76 spacing classes across the entire ui/src tree', () => {
+    const deadUtilityRegex = /\b(?:py-0\.2|w-76)\b/;
+    const hits: string[] = [];
+    for (const relFile of collectAllUiSourceFiles('.')) {
+      readUi(relFile)
+        .split('\n')
+        .forEach((line, idx) => {
+          if (deadUtilityRegex.test(line)) {
+            hits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+          }
+        });
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('replaces uncompiled prose classes in MarkdownContent with explicit h1-h4, hr, and strong renderers', () => {
+    const md = readUi('components/chat/MarkdownContent.tsx');
+    expect(md).not.toContain('prose dark:prose-invert');
+    expect(md).toContain('h1:');
+    expect(md).toContain('h2:');
+    expect(md).toContain('h3:');
+    expect(md).toContain('h4:');
+    expect(md).toContain('hr:');
+    expect(md).toContain('strong:');
+    expect(md).not.toContain('text-emerald-600 dark:text-emerald-400');
+  });
+
+  it('defines lightweight CSS entrance animations (.animate-in, .fade-in, .zoom-in-95, .animate-fadeIn) with reduced-motion guard', () => {
+    const css = readUi('index.css');
+    expect(css).toContain('@keyframes ui-enter');
+    expect(css).toContain('.animate-in');
+    expect(css).toContain('.fade-in');
+    expect(css).toContain('.zoom-in-95');
+    expect(css).toContain('.animate-fadeIn');
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.animate-in[\s\S]*?\.animate-fadeIn/
+    );
+  });
+
+  it('upgrades all resting translucent Light-mode badges and low-contrast semantic text to crisp WCAG-compliant solid tints', () => {
+    const dash = readUi('components/DashboardView.tsx');
+    const modelHelpers = readUi('utils/modelHelpers.ts');
+    const sse = readUi('components/SseStreamPreview.tsx');
+    const usage = readUi('components/HeaderModelUsage.tsx');
+    const config = readUi('components/ConfigModal.tsx');
+    const logs = readUi('components/LogsView.tsx');
+    const msgBubble = readUi('components/chat/MessageBubble.tsx');
+    const grounding = readUi('components/chat/GroundingSourcesBlock.tsx');
+    const playground = readUi('components/PlaygroundView.tsx');
+    const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    const groupItem = readUi('components/chat/GroupChatMessageItem.tsx');
+    const toolCard = readUi('components/chat/ToolCallCard.tsx');
+
+    // DashboardView health summary uses unified .ui-badge-* instead of low-contrast text-*-600 + 500/10
+    expect(dash).not.toContain('bg-emerald-500/10 text-emerald-600');
+    expect(dash).not.toContain('bg-amber-500/10 text-amber-600');
+    expect(dash).not.toContain('bg-rose-500/10 text-rose-600');
+    expect(dash).not.toContain('bg-purple-500/10 px-1');
+
+    // modelHelpers & SseStreamPreview use solid light tints instead of bg-*-500/10
+    expect(modelHelpers).not.toMatch(/(?<![:\w-])bg-[a-z]+-500\/10/);
+    expect(modelHelpers).toContain('bg-blue-50 dark:bg-blue-500/15');
+    expect(sse).not.toMatch(/(?<![:\w-])bg-[a-z]+-500\/10/);
+    expect(sse).toContain('bg-emerald-50 dark:bg-emerald-500/15');
+
+    // HeaderModelUsage distinguishes #1/#2/#3 cleanly without zinc-500/10 or duplicate amber
+    expect(usage).not.toContain('bg-zinc-500/10');
+    expect(usage).not.toMatch(/(?<![:\w-])bg-amber-500\/15/);
+    expect(usage).toContain('bg-amber-50');
+    expect(usage).toContain('ui-badge-neutral');
+    expect(usage).toContain('bg-orange-50');
+
+    // ConfigModal & LogsView badges + high-contrast hover icons
+    expect(config).not.toMatch(/(?<![:\w-])bg-purple-500\/15/);
+    expect(config).not.toMatch(/(?<![:\w-])bg-cyan-500\/15/);
+    expect(config).not.toContain('bg-blue-500/15 text-blue-600');
+    expect(config).not.toContain('bg-emerald-500/15 text-emerald-600');
+    expect(config).not.toContain('bg-blue-500/20 text-blue-600');
+    expect(config).not.toContain('hover:text-red-500');
+    expect(config).not.toContain('hover:text-blue-500');
+
+    expect(logs).not.toContain('!bg-emerald-500/10');
+    expect(logs).not.toContain('!bg-amber-500/10');
+    expect(logs).not.toContain('!bg-rose-500/10');
+    expect(logs).not.toContain('bg-purple-500/10 text-purple-700');
+
+    // Chat components
+    expect(msgBubble).not.toContain('bg-purple-500/15 border-purple-500/30 text-purple-600');
+    expect(grounding).not.toContain('bg-blue-500/10 text-blue-600');
+    expect(playground).not.toContain('bg-amber-500/15 text-amber-800');
+    expect(playground).not.toContain('bg-blue-500/15 text-blue-800');
+    expect(turnItem).not.toContain('text-rose-500 shrink-0');
+    expect(turnItem).not.toContain('hover:text-rose-500');
+    expect(turnItem).not.toContain('bg-rose-500/10 border border-rose-500/20');
+    expect(groupChat).not.toContain('bg-purple-500/10 text-purple-700');
+    expect(groupItem).not.toContain('bg-purple-500/10 text-purple-700');
+    expect(toolCard).not.toContain('text-rose-600 dark:text-rose-400');
+    expect(toolCard).not.toContain('text-emerald-600 dark:text-emerald-400');
+  });
+});
+
+describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, Native Controls & Theme Contract', () => {
+  it('defines header active primitives, keyboard focus-visible outline, and theme-adaptive login backdrop in index.css and tailwind.config.js', () => {
+    const css = readUi('index.css');
+    const tailwindSrc = readUiRoot('tailwind.config.js');
+
+    expect(css).toContain('.ui-header-pill-active');
+    expect(css).toContain('.ui-header-icon-active');
+    expect(css).toContain('.ui-login-backdrop');
+    expect(css).toContain(':focus-visible');
+    expect(tailwindSrc).toContain('[data-theme="dark"]');
+  });
+
+  it('uses unmistakable ice-blue active states on dropdowns and header triggers instead of invisible bg-surface-sub', () => {
+    const effort = readUi('components/EffortSelector.tsx');
+    const switcher = readUi('components/ThemeSwitcher.tsx');
+    const usage = readUi('components/HeaderModelUsage.tsx');
+    const notify = readUi('components/HeaderNotifications.tsx');
+    const translate = readUi('components/HeaderQuickTranslate.tsx');
+    const app = readUi('App.tsx');
+
+    expect(effort).toContain('ui-header-pill-active');
+    expect(effort).toContain(
+      'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)]'
+    );
+    expect(effort).not.toContain('bg-[var(--bg-surface-sub)] border border-[var(--border-hover)]');
+
+    expect(switcher).toContain('ui-header-icon-active');
+    expect(switcher).toContain(
+      'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border border-[var(--accent-soft-border)]'
+    );
+    expect(switcher).not.toContain("? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]'");
+
+    expect(usage).toContain('ui-header-pill-active');
+    expect(notify).toContain('ui-header-icon-active');
+    expect(translate).toContain('ui-header-icon-active');
+    expect(app).toContain('ui-header-icon-active');
+    expect(app).not.toContain("isAppFullscreen ? 'bg-[var(--bg-surface-sub)]");
+    expect(app).not.toContain("isDesktopMenuOpen ? 'bg-[var(--bg-surface-sub)]");
+  });
+
+  it('unifies AgentGroupChat sidebars, hover tokens, popover shadows, native accent controls, and removes opaque blur & dead code', () => {
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    const notify = readUi('components/HeaderNotifications.tsx');
+    const usage = readUi('components/HeaderModelUsage.tsx');
+    const translate = readUi('components/HeaderQuickTranslate.tsx');
+    const dash = readUi('components/DashboardView.tsx');
+    const app = readUi('App.tsx');
+    const config = readUi('components/ConfigModal.tsx');
+    const playground = readUi('components/PlaygroundView.tsx');
+
+    // Sidebars unified on pure white bg-[var(--bg-surface)]
+    expect(groupChat).not.toContain(
+      'border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
+    );
+    expect(groupChat).not.toContain(
+      'border-l border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]'
+    );
+
+    // No hardcoded black hover/active or shadow-inner anywhere in ui/src
+    const hoverBlackHits: string[] = [];
+    const shadowInnerHits: string[] = [];
+    for (const relFile of collectAllUiSourceFiles('.')) {
+      const content = readUi(relFile);
+      if (/(?:hover|active):bg-black\//.test(content)) hoverBlackHits.push(relFile);
+      if (/\bshadow-inner\b/.test(content)) shadowInnerHits.push(relFile);
+    }
+    expect(hoverBlackHits).toEqual([]);
+    expect(shadowInnerHits).toEqual([]);
+
+    // Popovers rely on ui-popover shadow without stacked shadow-2xl; dead fields cleaned
+    expect(notify).not.toContain(
+      'ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans shadow-2xl'
+    );
+    expect(notify).not.toContain('bgTintClass');
+    expect(notify).not.toContain('borderClass');
+    expect(usage).not.toContain('ui-popover p-3 sm:p-3.5 z-50 shadow-2xl');
+    expect(translate).not.toContain('ui-popover p-3.5 shadow-2xl');
+
+    // Native form controls & focus rings + chart grid & opaque blur cleanup
+    expect(translate).toContain('accent-[var(--accent-fill)]');
+    expect(translate).not.toContain('text-blue-600 focus:ring-blue-500/30');
+    expect(groupChat).toContain('accent-[var(--accent-fill)]');
+    expect(groupChat).not.toContain('text-blue-600 focus:ring-blue-500');
+    expect(playground).toContain('accent-[var(--accent-fill)]');
+    expect(playground).not.toContain('accent-blue-600');
+
+    expect(dash).toContain('stroke="var(--chart-grid)"');
+    expect(dash).not.toContain('text-black/[0.08] dark:text-white/[0.08]');
+
+    expect(app).toContain('ui-login-backdrop');
+    expect(app).not.toContain('rgba(128,128,128,0.14)');
+    expect(app).not.toContain('md:hidden bg-[var(--bg-surface)] backdrop-blur-xl');
+    expect(config).not.toContain('sticky bottom-0 backdrop-blur-xl');
+  });
+});

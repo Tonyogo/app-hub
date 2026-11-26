@@ -139,11 +139,7 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
         onClick={() => setIsOpen((prev) => !prev)}
         title={`${t('nav.themeToggle', '切换主题')}: ${getLabel()}`}
         aria-label={`${t('nav.themeToggle', '切换主题')}: ${getLabel()}`}
-        className={`h-8 w-8 inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-          isOpen
-            ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
-        }`}
+        className={`ui-header-icon h-8 w-8 cursor-pointer ${isOpen ? 'ui-header-icon-active' : ''}`}
       >
         {renderIcon(theme, 'w-4 h-4')}
       </button>
@@ -169,8 +165,8 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
                 }}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)] font-semibold'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] font-medium'
+                    ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border border-[var(--accent-soft-border)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-transparent font-medium'
                 }`}
               >
                 <span className="flex items-center space-x-2 min-w-0">

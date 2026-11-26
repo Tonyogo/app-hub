@@ -48,13 +48,15 @@ export function detectModelFamily(modelName: string): ModelFamilyConfig {
   if (lower.includes('gemini')) {
     return {
       label: 'Gemini',
-      badgeClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/25',
+      badgeClass:
+        'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/30',
     };
   }
   if (lower.includes('claude')) {
     return {
       label: 'Claude',
-      badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
+      badgeClass:
+        'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/30',
     };
   }
   if (
@@ -65,30 +67,35 @@ export function detectModelFamily(modelName: string): ModelFamilyConfig {
   ) {
     return {
       label: 'OpenAI',
-      badgeClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
+      badgeClass:
+        'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30',
     };
   }
   if (lower.includes('deepseek')) {
     return {
       label: 'DeepSeek',
-      badgeClass: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/25',
+      badgeClass:
+        'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-200 dark:border-cyan-500/30',
     };
   }
   if (lower.includes('qwen')) {
     return {
       label: 'Qwen',
-      badgeClass: 'bg-violet-500/10 text-violet-700 dark:text-violet-400 border-violet-500/25',
+      badgeClass:
+        'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-500/30',
     };
   }
   if (lower.includes('llama')) {
     return {
       label: 'Llama',
-      badgeClass: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/25',
+      badgeClass:
+        'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-500/30',
     };
   }
   return {
     label: 'LLM',
-    badgeClass: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25',
+    badgeClass:
+      'bg-[var(--bg-surface)] dark:bg-white/[0.06] text-zinc-600 dark:text-zinc-400 border-[var(--border-subtle)]',
   };
 }
 

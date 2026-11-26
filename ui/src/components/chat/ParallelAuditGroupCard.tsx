@@ -207,7 +207,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                     {msg.senderName}
                   </span>
                   {msg.model && (
-                    <span className="text-[9px] font-mono px-1 py-0.2 rounded ui-badge-accent shrink-0">
+                    <span className="text-[9px] font-mono px-1 py-0.5 rounded ui-badge-accent shrink-0 leading-none">
                       {msg.model}
                     </span>
                   )}

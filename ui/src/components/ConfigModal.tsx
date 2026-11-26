@@ -1007,7 +1007,7 @@ export default function ConfigModal({
         {/* Header (Desktop only) */}
         <div className="hidden md:flex items-center justify-between px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ui-badge-accent flex items-center justify-center font-bold shadow-inner shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ui-badge-accent flex items-center justify-center font-bold shrink-0">
               <Settings className="w-4 h-4 text-[var(--accent-text)]" />
             </div>
             <div className="min-w-0">
@@ -1245,7 +1245,7 @@ export default function ConfigModal({
                             </span>
                           </div>
 
-                          <div className="h-2.5 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)] shadow-inner">
+                          <div className="h-2.5 w-full bg-zinc-200 dark:bg-zinc-800 rounded-full overflow-hidden flex border border-[var(--border-subtle)]">
                             {upstreamServers.map((server, idx) => {
                               const pct = getEffectivePercent(server);
                               if (!server.enabled || pct <= 0) return null;
@@ -1358,9 +1358,9 @@ export default function ConfigModal({
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
                                         server.type === 'proxy'
-                                          ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30'
+                                          ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
                                           : server.type === 'passthrough'
-                                            ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30'
+                                            ? 'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-500/30'
                                             : 'ui-badge-accent'
                                       }`}
                                     >
@@ -1431,7 +1431,7 @@ export default function ConfigModal({
                                         e.stopPropagation();
                                         handleDeleteServer(idx);
                                       }}
-                                      className={`p-1 text-[var(--text-secondary)] hover:text-red-500 transition-colors ${
+                                      className={`p-1 text-[var(--text-secondary)] hover:text-rose-700 dark:hover:text-rose-400 transition-colors ${
                                         upstreamServers.length <= 1
                                           ? 'opacity-30 cursor-not-allowed'
                                           : 'cursor-pointer'
@@ -1475,12 +1475,12 @@ export default function ConfigModal({
                                     {/* Mobile-only summary badges on left of Row 2 */}
                                     <div className="flex items-center space-x-1.5 sm:hidden min-w-0 overflow-hidden">
                                       {currentModelCount > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-600 dark:text-blue-300 border border-blue-500/30 shrink-0">
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-info shrink-0">
                                           模型 ×{currentModelCount}
                                         </span>
                                       )}
                                       {currentKeyCount > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-success shrink-0">
                                           Key ×{currentKeyCount}
                                         </span>
                                       )}
@@ -1510,7 +1510,7 @@ export default function ConfigModal({
                                             )
                                           }
                                           title={t('config.weightDecrease', '减小权重')}
-                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                         >
                                           <Minus className="w-2.5 h-2.5" />
                                         </button>
@@ -1536,7 +1536,7 @@ export default function ConfigModal({
                                             )
                                           }
                                           title={t('config.weightIncrease', '增加权重')}
-                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                          className="w-5 h-5 flex items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                         >
                                           <Plus className="w-2.5 h-2.5" />
                                         </button>
@@ -1545,7 +1545,7 @@ export default function ConfigModal({
                                       <span
                                         className={`px-1.5 py-0.5 text-[10px] rounded font-mono font-medium shrink-0 ${
                                           server.enabled
-                                            ? 'bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30'
+                                            ? 'ui-badge-accent'
                                             : 'bg-[var(--bg-surface)] dark:bg-white/[0.06] text-[var(--text-secondary)] border border-[var(--border-subtle)]'
                                         }`}
                                       >
@@ -1705,7 +1705,7 @@ export default function ConfigModal({
                                           )}
                                         </span>
                                         {currentKeyCount > 0 && (
-                                          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+                                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono ui-badge-success shrink-0">
                                             {t(
                                               'config.serverApiKeysHelp',
                                               '{count} 个密钥'
@@ -1720,7 +1720,7 @@ export default function ConfigModal({
                                             type="button"
                                             data-testid={`server-keys-toggle-visibility-${idx}`}
                                             onClick={() => toggleServerKeyVisibility(idx)}
-                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
                                             title={
                                               isRevealed
                                                 ? t('config.serverApiKeysHidePlain', '隐藏明文')
@@ -1827,7 +1827,7 @@ export default function ConfigModal({
                                                 onClick={() =>
                                                   handleCopyServerKey(idx, kIdx, keyStr)
                                                 }
-                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-blue-500 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
                                                 title={
                                                   isCopied
                                                     ? t('config.serverApiKeysCopied', '已复制')
@@ -1835,7 +1835,7 @@ export default function ConfigModal({
                                                 }
                                               >
                                                 {isCopied ? (
-                                                  <Check className="w-3 h-3 text-emerald-500" />
+                                                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
                                                 ) : (
                                                   <Copy className="w-3 h-3 opacity-60 group-hover:opacity-100" />
                                                 )}
@@ -1844,7 +1844,7 @@ export default function ConfigModal({
                                                 type="button"
                                                 data-testid={`server-key-remove-${idx}-${kIdx}`}
                                                 onClick={() => handleRemoveServerKey(idx, kIdx)}
-                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
+                                                className="p-0.5 rounded text-[var(--text-secondary)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
                                                 title={t(
                                                   'config.serverApiKeysRemove',
                                                   '删除此密钥'
@@ -2018,7 +2018,7 @@ export default function ConfigModal({
                                   </div>
                                   <div className="flex items-center space-x-1 shrink-0">
                                     <span
-                                      className={`text-[10px] font-mono border px-1 py-0.2 rounded ${
+                                      className={`text-[10px] font-mono border px-1 py-0.5 rounded leading-none ${
                                         isEditing
                                           ? 'bg-[var(--bg-surface)] dark:bg-white/10 border-[var(--accent-soft-border)] text-[var(--accent-text)]'
                                           : 'bg-[var(--bg-surface)] dark:bg-white/10 border-[var(--border-subtle)] text-[var(--text-secondary)]'
@@ -2661,7 +2661,7 @@ export default function ConfigModal({
 
               {/* Modal Sticky Footer */}
               <div
-                className={`sticky bottom-0 backdrop-blur-xl border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
+                className={`sticky bottom-0 border-t transition-colors p-3 sm:p-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shrink-0 ${
                   isDirty
                     ? 'border-amber-500/40 bg-amber-50 dark:bg-amber-950/25'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'

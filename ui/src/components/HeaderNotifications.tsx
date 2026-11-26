@@ -55,33 +55,23 @@ const NOTIFICATION_ICONS: Record<
   {
     icon: React.ComponentType<{ className?: string }>;
     iconClass: string;
-    bgTintClass: string;
-    borderClass: string;
   }
 > = {
   success: {
     icon: CheckCircle2,
     iconClass: 'text-emerald-700 dark:text-emerald-400',
-    bgTintClass: 'bg-emerald-500/10',
-    borderClass: 'border-emerald-500/30',
   },
   error: {
     icon: AlertCircle,
     iconClass: 'text-rose-700 dark:text-rose-400',
-    bgTintClass: 'bg-rose-500/10',
-    borderClass: 'border-rose-500/30',
   },
   warning: {
     icon: AlertTriangle,
     iconClass: 'text-amber-700 dark:text-amber-400',
-    bgTintClass: 'bg-amber-500/10',
-    borderClass: 'border-amber-500/30',
   },
   info: {
     icon: Info,
     iconClass: 'text-blue-700 dark:text-blue-400',
-    bgTintClass: 'bg-blue-500/10',
-    borderClass: 'border-blue-500/30',
   },
 };
 
@@ -260,7 +250,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         title={t('notifications.title', '消息通知')}
         aria-label={t('notifications.title', '消息通知')}
         className={`relative ui-header-icon h-8 w-8 text-xs cursor-pointer ${
-          isOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
+          isOpen ? 'ui-header-icon-active' : ''
         }`}
       >
         <Bell className="w-4 h-4 shrink-0" />
@@ -289,7 +279,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           role="dialog"
           aria-modal="true"
           data-testid="header-notifications-popover"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full mt-0 sm:mt-2 w-auto sm:w-96 ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans shadow-2xl flex flex-col space-y-2.5"
+          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full mt-0 sm:mt-2 w-auto sm:w-96 ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans flex flex-col space-y-2.5"
         >
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-2 border-b border-[var(--border-subtle)]">

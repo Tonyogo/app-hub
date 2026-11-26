@@ -78,9 +78,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         disabled={disabled || isSwitching}
         onClick={() => setIsOpen(!isOpen)}
         className={`ui-header-pill h-8 inline-flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-          isOpen
-            ? 'bg-[var(--bg-surface-sub)] border-[var(--border-hover)] text-[var(--text-primary)]'
-            : ''
+          isOpen ? 'ui-header-pill-active' : ''
         } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         title={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
         aria-label={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
@@ -124,7 +122,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                 }}
                 className={`flex items-start justify-between p-2 rounded-lg text-left transition-colors cursor-pointer w-full group ${
                   isActive
-                    ? 'bg-[var(--bg-surface-sub)] border border-[var(--border-hover)]'
+                    ? 'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)]'
                     : 'hover:bg-[var(--bg-surface-hover)] border border-transparent'
                 }`}
                 data-testid={`effort-option-${lvl}`}
@@ -145,7 +143,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
                         {t(`effort.${lvl}`)}
                       </span>
                       <span
-                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded border transition-colors shrink-0 ${
+                        className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded border transition-colors shrink-0 ${
                           isActive
                             ? 'ui-badge-accent font-semibold'
                             : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'

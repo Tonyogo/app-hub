@@ -90,7 +90,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         aria-label={ariaLabel || title}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        className={`w-full flex items-center justify-between font-mono bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-input)] hover:border-[var(--border-hover)] shadow-2xs dark:shadow-none text-[var(--text-primary)] transition-all focus:outline-none focus:ring-1 focus:ring-blue-500/40 focus:border-blue-500/80 select-none ${sizeStyles[size]} ${
+        className={`w-full flex items-center justify-between font-mono bg-[var(--bg-input)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-input)] hover:border-[var(--border-hover)] shadow-2xs dark:shadow-none text-[var(--text-primary)] transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 select-none ${sizeStyles[size]} ${
           isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
         } ${triggerClassName}`}
       >
@@ -102,7 +102,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         </div>
         <div className="flex items-center space-x-1 shrink-0">
           {selectedOption?.badge !== undefined && (
-            <span className="text-[9px] px-1 py-0.2 rounded ui-badge-accent hidden sm:inline-block">
+            <span className="text-[9px] px-1 py-0.5 rounded ui-badge-accent hidden sm:inline-block">
               {selectedOption.badge}
             </span>
           )}
@@ -148,7 +148,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 <div className="flex items-center space-x-1.5 shrink-0">
                   {opt.badge !== undefined && (
                     <span
-                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded border transition-colors ${
+                      className={`text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded border transition-colors ${
                         isActive
                           ? 'ui-badge-accent font-semibold'
                           : 'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]'

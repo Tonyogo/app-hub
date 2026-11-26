@@ -1275,7 +1275,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
                   <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
                   <span>{t('playground.historyTitle', 'Chat History')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)]">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)] leading-none">
                     {sessions.length}
                   </span>
                 </span>
@@ -1530,7 +1530,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             ) : (
               <button
                 onClick={handleStartRename}
-                className="group flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[140px] sm:max-w-[220px] lg:max-w-[320px] transition-colors text-left cursor-pointer"
+                className="group flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[var(--bg-surface-hover)] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[140px] sm:max-w-[220px] lg:max-w-[320px] transition-colors text-left cursor-pointer"
                 title={t('playground.renameSession', 'Rename chat')}
               >
                 <span className="truncate">{displayTitle}</span>
@@ -1587,7 +1587,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         setIsRawMode(!isRawMode);
                         setIsMoreMenuOpen(false);
                       }}
-                      className="w-full flex items-center justify-between px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2 hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
                     >
                       <span>{t('playground.rawMode', 'Raw Mode')}</span>
                       {isRawMode && <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
@@ -1597,7 +1597,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     <button
                       type="button"
                       onClick={handleMakeCopy}
-                      className="w-full flex items-center gap-2 px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
+                      className="w-full flex items-center gap-2 px-3 py-2 hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
                     >
                       <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                       <span>{t('playground.makeCopy', 'Make a copy')}</span>
@@ -1653,7 +1653,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           {turns.length === 0 ? (
             /* Empty State Canvas (ZeroState.vue style) */
             <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--accent-soft-bg)] text-[var(--accent-text)] flex items-center justify-center mb-3 shadow-inner">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--accent-soft-bg)] text-[var(--accent-text)] flex items-center justify-center mb-3">
                 <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
@@ -1955,7 +1955,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-all cursor-pointer shrink-0"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer shrink-0"
                   title={t('playground.attachFiles', 'Attach images or documents')}
                 >
                   <Paperclip className="w-3.5 h-3.5" />
@@ -1967,7 +1967,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsToolsPopoverOpen(!isToolsPopoverOpen)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-all cursor-pointer shrink-0"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer shrink-0"
                     title={t('playground.tools', 'Tools')}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -2031,8 +2031,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
                 {/* Removable Active Tool Chips */}
                 {thinkingEnabled && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30">
-                    <Sparkles className="w-3 h-3 text-amber-500" />
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ui-badge-warning">
+                    <Sparkles className="w-3 h-3 text-amber-700 dark:text-amber-400" />
                     <span>{t('playground.thinkingToolChip', 'Thinking')}</span>
                     <button
                       type="button"
@@ -2046,8 +2046,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 )}
 
                 {searchEnabled && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-800 dark:text-blue-200 border border-blue-500/30">
-                    <Globe className="w-3 h-3 text-blue-500" />
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ui-badge-accent">
+                    <Globe className="w-3 h-3 text-[var(--accent-text)]" />
                     <span>{t('playground.searchToolChip', 'Google Search')}</span>
                     <button
                       type="button"
@@ -2118,7 +2118,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCodeModalOpen(true)}
-                  className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   title={t('playground.getCode', 'Get Code')}
                 >
                   <Code2 className="w-3.5 h-3.5 text-[var(--accent-text)]" />
@@ -2129,7 +2129,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={handleResetSettings}
-                  className="px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                  className="px-2 py-1 rounded text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   title={t('playground.resetSettings', 'Reset')}
                 >
                   {t('playground.resetSettings', 'Reset')}
@@ -2191,7 +2191,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       setIsSystemOpen(!isSystemOpen);
                     }
                   }}
-                  className="flex items-center justify-between p-3 cursor-pointer hover:bg-black/[0.02] dark:hover:bg-white/[0.02] select-none"
+                  className="flex items-center justify-between p-3 cursor-pointer hover:bg-[var(--bg-surface-hover)] select-none"
                 >
                   <div className="min-w-0 flex-1 pr-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
@@ -2256,7 +2256,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   step="0.05"
                   value={temperature}
                   onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                  className="w-full accent-blue-600 cursor-pointer h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg"
+                  className="w-full accent-[var(--accent-fill)] cursor-pointer h-1.5 bg-zinc-200 dark:bg-zinc-700 rounded-lg"
                 />
                 <div className="flex justify-between text-[10px] text-[var(--text-muted)] font-mono mt-1">
                   <span>0.0 (Precise)</span>
@@ -2542,7 +2542,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadGeneratedCode}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.04] cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{t('playground.downloadCode', 'Download')}</span>

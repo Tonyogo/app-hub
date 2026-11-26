@@ -646,11 +646,11 @@ export default function LogsView({
                     menuClassName="w-36"
                     triggerClassName={
                       statusFilter === '2xx'
-                        ? '!border-emerald-500/40 !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 font-semibold'
+                        ? '!border-[var(--status-success-border)] !bg-[var(--status-success-bg)] !text-[var(--status-success-text)] font-semibold'
                         : statusFilter === '4xx'
-                          ? '!border-amber-500/40 !bg-amber-500/10 !text-amber-700 dark:!text-amber-300 font-semibold'
+                          ? '!border-[var(--status-warning-border)] !bg-[var(--status-warning-bg)] !text-[var(--status-warning-text)] font-semibold'
                           : statusFilter === '5xx'
-                            ? '!border-rose-500/40 !bg-rose-500/10 !text-rose-700 dark:!text-rose-300 font-semibold'
+                            ? '!border-[var(--status-danger-border)] !bg-[var(--status-danger-bg)] !text-[var(--status-danger-text)] font-semibold'
                             : ''
                     }
                     ariaLabel="Filter by HTTP status"
@@ -1072,7 +1072,7 @@ export default function LogsView({
             selectedLog.targetModel &&
             selectedLog.originalModel !== selectedLog.targetModel ? (
               <span
-                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
+                className="bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/25 px-2 py-0.5 rounded font-medium max-w-[260px] truncate inline-flex items-center gap-1 text-[11px] shrink-0"
                 title={`${selectedLog.originalModel} → ${selectedLog.targetModel}`}
               >
                 <span className="truncate">{selectedLog.originalModel}</span>
@@ -1081,7 +1081,7 @@ export default function LogsView({
               </span>
             ) : selectedLog.targetModel || selectedLog.originalModel ? (
               <span
-                className="bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20 px-2 py-0.5 rounded font-medium max-w-[180px] truncate text-[11px] shrink-0"
+                className="bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/25 px-2 py-0.5 rounded font-medium max-w-[180px] truncate text-[11px] shrink-0"
                 title={selectedLog.targetModel || selectedLog.originalModel}
               >
                 {selectedLog.targetModel || selectedLog.originalModel}

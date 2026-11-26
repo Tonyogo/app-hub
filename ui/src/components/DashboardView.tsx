@@ -116,8 +116,8 @@ export default function DashboardView({
       return {
         pingColor: 'bg-emerald-400',
         dotColor: 'bg-emerald-500',
-        badgeBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        iconBg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
+        badgeBg: 'ui-badge-success',
+        iconBg: 'ui-badge-success',
         label: t('dashboard.online', '在线'),
         badgeText: t('dashboard.healthy', 'HEALTHY'),
       };
@@ -126,8 +126,8 @@ export default function DashboardView({
       return {
         pingColor: 'bg-emerald-400',
         dotColor: 'bg-emerald-500',
-        badgeBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        iconBg: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400',
+        badgeBg: 'ui-badge-success',
+        iconBg: 'ui-badge-success',
         label: t('dashboard.online', '在线'),
         badgeText: `HEALTHY (${probeData.healthyCount}/${probeData.total})`,
       };
@@ -136,8 +136,8 @@ export default function DashboardView({
       return {
         pingColor: 'bg-amber-400',
         dotColor: 'bg-amber-500',
-        badgeBg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        iconBg: 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400',
+        badgeBg: 'ui-badge-warning',
+        iconBg: 'ui-badge-warning',
         label: t('dashboard.degraded', '部分降级'),
         badgeText: `DEGRADED (${probeData.healthyCount}/${probeData.total})`,
       };
@@ -146,8 +146,8 @@ export default function DashboardView({
       return {
         pingColor: 'bg-rose-400',
         dotColor: 'bg-rose-500',
-        badgeBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-        iconBg: 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400',
+        badgeBg: 'ui-badge-danger',
+        iconBg: 'ui-badge-danger',
         label: t('dashboard.unhealthy', '服务异常'),
         badgeText: `DOWN (0/${probeData.total})`,
       };
@@ -871,8 +871,7 @@ export default function DashboardView({
                   y1={yMax}
                   x2={svgWidth - paddingRight}
                   y2={yMax}
-                  stroke="currentColor"
-                  className="text-black/[0.08] dark:text-white/[0.08]"
+                  stroke="var(--chart-grid)"
                   strokeWidth="1"
                 />
 
@@ -1268,7 +1267,7 @@ export default function DashboardView({
                                   key={model}
                                   className={`flex items-center justify-between gap-3 text-[11px] transition-colors ${
                                     isFocused
-                                      ? 'bg-purple-500/10 px-1 py-0.5 rounded font-semibold'
+                                      ? 'bg-purple-50 dark:bg-purple-500/15 px-1 py-0.5 rounded font-semibold'
                                       : ''
                                   }`}
                                   title={model}

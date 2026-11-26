@@ -674,7 +674,7 @@ export default function App() {
   // Modern Linear-style Authentication Screen
   if (!isAuthenticated) {
     return (
-      <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white bg-[radial-gradient(rgba(128,128,128,0.14)_1px,transparent_1px)] [background-size:20px_20px]">
+      <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white ui-login-backdrop">
         <div className="relative w-full max-w-[380px] ui-card p-7 space-y-6">
           {/* Header & Brand Logo */}
           <div className="text-center space-y-2.5">
@@ -1005,7 +1005,7 @@ export default function App() {
                 : t('discover.fullscreen', '全屏沉浸')
             }
             className={`hidden md:inline-flex ui-header-icon ${
-              isAppFullscreen ? 'bg-[var(--bg-surface-sub)] text-[var(--accent-text)]' : ''
+              isAppFullscreen ? 'ui-header-icon-active' : ''
             }`}
           >
             {isAppFullscreen ? (
@@ -1034,9 +1034,7 @@ export default function App() {
               onClick={() => setIsDesktopMenuOpen((prev) => !prev)}
               aria-label={t('nav.more', '更多')}
               title={t('nav.more', '更多')}
-              className={`ui-header-icon ${
-                isDesktopMenuOpen ? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]' : ''
-              }`}
+              className={`ui-header-icon ${isDesktopMenuOpen ? 'ui-header-icon-active' : ''}`}
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -1363,7 +1361,7 @@ export default function App() {
 
       {/* Mobile Bottom Navigation Bar (Primary entry pages only) */}
       {mobileShellState.showBottomNav && (
-        <nav className="shrink-0 md:hidden bg-[var(--bg-surface)] backdrop-blur-xl border-t border-[var(--border-subtle)] px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.4)]">
+        <nav className="shrink-0 md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.4)]">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;

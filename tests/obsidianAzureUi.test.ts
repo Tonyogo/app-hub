@@ -389,3 +389,43 @@ describe('Task 5 — Recessed sidebar depth & unified workbench craft', () => {
     expect(groupChat).toContain('ui-btn-primary');
   });
 });
+
+describe('Bounded Fix — Viewport-pinned Discover modals & zero persistent transform on animate-fadeIn', () => {
+  it('ensures .animate-fadeIn uses a transform-free opacity keyframe and .animate-in clears transform after completion', () => {
+    const css = readUi('index.css');
+    expect(css).toContain('@keyframes ui-fade-in');
+    expect(css).toMatch(/\.animate-fadeIn\s*\{[^}]*?animation:\s*ui-fade-in\b/);
+    expect(css).not.toMatch(/\.animate-fadeIn\s*\{[^}]*?ui-enter\b/);
+    expect(css).toMatch(/\.animate-in\s*\{[^}]*?animation-fill-mode:\s*backwards/);
+    expect(css).toMatch(/@keyframes ui-enter\s*\{[\s\S]*?to\s*\{[^}]*?transform:\s*none;/);
+  });
+
+  it('mounts DiscoverConfigModal and CustomWebAppModal via document.body Portal with bounded viewport height and pinned footer', () => {
+    const discoverCfg = readUi('components/DiscoverConfigModal.tsx');
+    const customApp = readUi('components/CustomWebAppModal.tsx');
+
+    for (const [name, src] of [
+      ['DiscoverConfigModal.tsx', discoverCfg],
+      ['CustomWebAppModal.tsx', customApp],
+    ] as const) {
+      expect(src, `${name} should import createPortal`).toContain(
+        "import { createPortal } from 'react-dom'"
+      );
+      expect(src, `${name} should portal to document.body`).toContain(
+        'createPortal(modalContent, document.body)'
+      );
+      expect(src, `${name} should use ui-modal-shell`).toContain('ui-modal-shell');
+      expect(src, `${name} should bound height with max-h-[88dvh]`).toContain('max-h-[88dvh]');
+      expect(src, `${name} scrollable region needs min-h-0`).toContain('min-h-0');
+      expect(src, `${name} should close on backdrop click and Escape`).toContain(
+        'onClick={onClose}'
+      );
+      expect(src, `${name} should handle Escape key`).toContain("e.key === 'Escape'");
+    }
+
+    // CustomWebAppModal keeps submit/cancel footer pinned outside the scrollable form fields container
+    expect(customApp).toMatch(
+      /<form\s+onSubmit=\{handleSubmit\}\s+className="flex flex-col flex-1 min-h-0 overflow-hidden"[\s\S]*?overflow-y-auto overscroll-contain flex-1 min-h-0[\s\S]*?<div className="flex items-center justify-between px-5 py-3\.5 border-t border-\[var\(--border-subtle\)\] bg-\[var\(--bg-surface\)\] shrink-0">/
+    );
+  });
+});

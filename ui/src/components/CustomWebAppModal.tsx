@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Globe,
@@ -80,6 +81,18 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
     };
   }, [isOpen, appToEdit]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -95,8 +108,8 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
     let normalizedUrl = '';
     try {
       normalizedUrl = normalizeWebAppUrl(url);
-    } catch (err: any) {
-      setError(err.message || '无效的 URL 地址');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '无效的 URL 地址');
       return;
     }
 
@@ -121,8 +134,8 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
 
       onSave(saved);
       onClose();
-    } catch (err: any) {
-      setError(err.message || '保存失败');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '保存失败');
     }
   };
 
@@ -145,14 +158,20 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
+  const modalContent = (
+    <div
+      data-modal-layer="custom-webapp"
+      onClick={onClose}
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200"
+    >
       <div
-        className="w-full max-w-lg ui-card overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-lg ui-card ui-modal-shell overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
           <div className="flex items-center space-x-2.5">
             <div
               className={`w-8 h-8 rounded-xl ${resolveTintedTone(color).container} flex items-center justify-center shadow-2xs`}
@@ -179,142 +198,144 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="flex items-center space-x-2 p-3 text-xs ui-badge-danger rounded-xl">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        {/* Form Body + Pinned Footer */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="p-5 space-y-4 overflow-y-auto overscroll-contain flex-1 min-h-0">
+            {error && (
+              <div className="flex items-center space-x-2 p-3 text-xs ui-badge-danger rounded-xl">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-          {/* App Name */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
-              <span>{t('discover.appName', '应用名称')} *</span>
-            </label>
-            <input
-              type="text"
-              data-testid="app-name-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('discover.appNamePlaceholder', '如 Ubuntu Web UI')}
-              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
-              autoFocus
-            />
-          </div>
-
-          {/* Target URL */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
-              <span>{t('discover.appUrl', '目标链接 (URL)')} *</span>
-              <span className="text-[10px] text-[var(--text-muted)]">
-                支持 http / https，自动补全协议
-              </span>
-            </label>
-            <input
-              type="text"
-              data-testid="app-url-input"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder={t('discover.appUrlPlaceholder', '如 https://ubuntu.yatao.cc.cd/ui/')}
-              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm font-mono"
-            />
-          </div>
-
-          {/* App Description */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
-              <span>{t('discover.appDesc', '应用说明')}</span>
-              <span className="text-[10px] text-[var(--text-muted)]">选填</span>
-            </label>
-            <input
-              type="text"
-              data-testid="app-desc-input"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={t(
-                'discover.appDescPlaceholder',
-                '简要介绍该应用，留空时卡片默认显示域名'
-              )}
-              className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
-            />
-          </div>
-
-          {/* Theme Color Picker */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-[var(--text-primary)]">
-              {t('discover.colorTheme', '主题配色')}
-            </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {THEME_COLORS.map((item) => {
-                const isSelected = color === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => setColor(item.value)}
-                    className={`h-9 rounded-xl ${resolveTintedTone(item.value).swatch} flex items-center justify-center transition-all cursor-pointer ${
-                      isSelected
-                        ? 'ring-2 ring-offset-2 ring-blue-500 scale-105 shadow-md'
-                        : 'opacity-75 hover:opacity-100'
-                    }`}
-                    title={item.label}
-                  >
-                    {isSelected ? (
-                      <Check className="w-4 h-4" />
-                    ) : (
-                      <span
-                        className={`w-2 h-2 rounded-full ${resolveTintedTone(item.value).dot}`}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* SSO Auth Pass-Through Toggle */}
-          <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <label
-                htmlFor="app-sso-toggle"
-                className="text-xs font-medium text-[var(--text-primary)] block cursor-pointer"
-              >
-                {t('discover.useGatewayLabel', '透传系统认证凭证 (免登接入)')}
+            {/* App Name */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
+                <span>{t('discover.appName', '应用名称')} *</span>
               </label>
-              <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                {t(
-                  'discover.useGatewayDesc',
-                  '开启后通过 URL Hash 与安全 postMessage 自动向子应用同步当前管理员密钥'
-                )}
-              </p>
+              <input
+                type="text"
+                data-testid="app-name-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('discover.appNamePlaceholder', '如 Ubuntu Web UI')}
+                className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
+                autoFocus
+              />
             </div>
-            <button
-              id="app-sso-toggle"
-              type="button"
-              role="switch"
-              data-testid="app-sso-toggle"
-              aria-checked={useGateway}
-              onClick={() => setUseGateway((prev) => !prev)}
-              className="shrink-0 cursor-pointer focus:outline-none p-1"
-            >
-              <div
-                className={`w-9 h-5 rounded-full transition-colors relative ${
-                  useGateway ? 'bg-[var(--accent-fill)]' : 'bg-zinc-300 dark:bg-zinc-700'
-                }`}
+
+            {/* Target URL */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
+                <span>{t('discover.appUrl', '目标链接 (URL)')} *</span>
+                <span className="text-[10px] text-[var(--text-muted)]">
+                  支持 http / https，自动补全协议
+                </span>
+              </label>
+              <input
+                type="text"
+                data-testid="app-url-input"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder={t('discover.appUrlPlaceholder', '如 https://ubuntu.yatao.cc.cd/ui/')}
+                className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm font-mono"
+              />
+            </div>
+
+            {/* App Description */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[var(--text-primary)] flex items-center justify-between">
+                <span>{t('discover.appDesc', '应用说明')}</span>
+                <span className="text-[10px] text-[var(--text-muted)]">选填</span>
+              </label>
+              <input
+                type="text"
+                data-testid="app-desc-input"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder={t(
+                  'discover.appDescPlaceholder',
+                  '简要介绍该应用，留空时卡片默认显示域名'
+                )}
+                className="w-full ui-input px-3.5 py-2.5 text-xs sm:text-sm"
+              />
+            </div>
+
+            {/* Theme Color Picker */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[var(--text-primary)]">
+                {t('discover.colorTheme', '主题配色')}
+              </label>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {THEME_COLORS.map((item) => {
+                  const isSelected = color === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => setColor(item.value)}
+                      className={`h-9 rounded-xl ${resolveTintedTone(item.value).swatch} flex items-center justify-center transition-all cursor-pointer ${
+                        isSelected
+                          ? 'ring-2 ring-offset-2 ring-blue-500 scale-105 shadow-md'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                      title={item.label}
+                    >
+                      {isSelected ? (
+                        <Check className="w-4 h-4" />
+                      ) : (
+                        <span
+                          className={`w-2 h-2 rounded-full ${resolveTintedTone(item.value).dot}`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* SSO Auth Pass-Through Toggle */}
+            <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor="app-sso-toggle"
+                  className="text-xs font-medium text-[var(--text-primary)] block cursor-pointer"
+                >
+                  {t('discover.useGatewayLabel', '透传系统认证凭证 (免登接入)')}
+                </label>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                  {t(
+                    'discover.useGatewayDesc',
+                    '开启后通过 URL Hash 与安全 postMessage 自动向子应用同步当前管理员密钥'
+                  )}
+                </p>
+              </div>
+              <button
+                id="app-sso-toggle"
+                type="button"
+                role="switch"
+                data-testid="app-sso-toggle"
+                aria-checked={useGateway}
+                onClick={() => setUseGateway((prev) => !prev)}
+                className="shrink-0 cursor-pointer focus:outline-none p-1"
               >
                 <div
-                  className={`w-4 h-4 rounded-full bg-white shadow-sm absolute top-0.5 transition-transform ${
-                    useGateway ? 'translate-x-4' : 'translate-x-0.5'
+                  className={`w-9 h-5 rounded-full transition-colors relative ${
+                    useGateway ? 'bg-[var(--accent-fill)]' : 'bg-zinc-300 dark:bg-zinc-700'
                   }`}
-                />
-              </div>
-            </button>
+                >
+                  <div
+                    className={`w-4 h-4 rounded-full bg-white shadow-sm absolute top-0.5 transition-transform ${
+                      useGateway ? 'translate-x-4' : 'translate-x-0.5'
+                    }`}
+                  />
+                </div>
+              </button>
+            </div>
           </div>
 
-          {/* Modal Actions */}
-          <div className="flex items-center justify-between pt-4 border-t border-[var(--border-subtle)] mt-2">
+          {/* Modal Actions (Pinned Footer) */}
+          <div className="flex items-center justify-between px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
             {appToEdit && onDelete ? (
               <button
                 type="button"
@@ -347,6 +368,8 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default CustomWebAppModal;

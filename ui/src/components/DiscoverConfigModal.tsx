@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   ArrowUp,
@@ -83,6 +84,24 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     };
   }, [isOpen, initialApps, adminKey]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (
+          typeof document !== 'undefined' &&
+          document.querySelector('[data-modal-layer="custom-webapp"]')
+        ) {
+          return;
+        }
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleMove = async (id: string, direction: 'up' | 'down') => {
@@ -161,14 +180,19 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200">
+  const modalContent = (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200"
+    >
       <div
-        className="w-full max-w-2xl ui-card overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-2xl ui-card ui-modal-shell overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
           <div className="flex items-center space-x-2.5">
             <div className="w-8 h-8 rounded-xl ui-badge-accent flex items-center justify-center shadow-sm">
               <Settings2 className="w-4 h-4" />
@@ -203,7 +227,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         </div>
 
         {/* Modal Body: Scrollable App List */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-2.5 flex-1 divide-y divide-transparent">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-2.5 flex-1 min-h-0 divide-y divide-transparent">
           {apps.map((app, index) => {
             const isFirst = index === 0;
             const isLast = index === apps.length - 1;
@@ -328,7 +352,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
           <button
             type="button"
             onClick={handleReset}
@@ -350,6 +374,8 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default DiscoverConfigModal;

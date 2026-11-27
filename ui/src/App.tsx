@@ -675,11 +675,11 @@ export default function App() {
   if (!isAuthenticated) {
     return (
       <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white ui-login-backdrop">
-        <div className="relative w-full max-w-[380px] ui-card p-7 space-y-6">
+        <div className="relative w-full max-w-[380px] ui-card ui-modal-shell p-7 space-y-6">
           {/* Header & Brand Logo */}
           <div className="text-center space-y-2.5">
-            <div className="inline-flex items-center justify-center mb-0.5">
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-10 h-10 select-none" />
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl ui-brand-medallion mb-1">
+              <img src="/favicon.svg" alt="App Hub Logo" className="w-7 h-7 select-none" />
             </div>
             <div>
               <h1 className="text-lg font-semibold text-[var(--text-primary)] tracking-tight">
@@ -727,7 +727,7 @@ export default function App() {
             >
               {loading ? (
                 <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent opacity-80 rounded-full animate-spin" />
                   <span>{lang === 'zh' ? '正在认证...' : 'Authenticating...'}</span>
                 </>
               ) : (
@@ -814,6 +814,9 @@ export default function App() {
   const isWorkbenchTab =
     activeTab === 'logs' || (activeTab === 'discover' && discoverSubView !== 'hub');
 
+  const isAmbientOverviewPage =
+    activeTab === 'dashboard' || (activeTab === 'discover' && discoverSubView === 'hub');
+
   const isMobileImmersiveChat =
     activeTab === 'discover' &&
     (discoverSubView === 'playground' || discoverSubView === 'agentGroupChat') &&
@@ -872,7 +875,7 @@ export default function App() {
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-[var(--accent-fill)]"
+                        className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-[var(--accent-fill)] ui-nav-indicator"
                       />
                     )}
                   </button>
@@ -1285,7 +1288,9 @@ export default function App() {
 
       {/* Main View Workspace */}
       <main
-        className={`flex-1 min-h-0 min-w-0 ${resolveMainWorkspaceClass({
+        className={`flex-1 min-h-0 min-w-0 ${
+          isAmbientOverviewPage && !isAppFullscreen ? 'ui-ambient-stage' : ''
+        } ${resolveMainWorkspaceClass({
           isAppFullscreen,
           isWorkbenchTab,
           isMobileDetailActive,

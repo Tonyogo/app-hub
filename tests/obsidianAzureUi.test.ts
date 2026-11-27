@@ -256,3 +256,23 @@ describe('Task 1 — Obsidian Azure tokens, primitives, WCAG AA contrast & chrom
     expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f5f6f8');
   });
 });
+
+describe('Task 2 — App shell ambient stage, nav glow & focal Login spotlight', () => {
+  it('scopes ui-ambient-stage strictly to overview pages (dashboard & discover hub) without leaking into logs or workbenches', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain(
+      "const isAmbientOverviewPage =\n    activeTab === 'dashboard' || (activeTab === 'discover' && discoverSubView === 'hub');"
+    );
+    expect(app).toMatch(/<main[\s\S]{0,300}isAmbientOverviewPage && !isAppFullscreen \? 'ui-ambient-stage' : ''/);
+  });
+
+  it('adds ui-nav-indicator on desktop active nav underline and uses ui-brand-medallion, ui-modal-shell, and border-current spinner on Login', () => {
+    const app = readUi('App.tsx');
+    expect(app).toContain('bg-[var(--accent-fill)] ui-nav-indicator');
+    expect(app).toContain('ui-card ui-modal-shell p-7 space-y-6');
+    expect(app).toContain('ui-brand-medallion');
+    expect(app).toContain('border-current border-t-transparent opacity-80');
+    expect(app).not.toContain('border-white/30 border-t-white');
+    expect(app).not.toContain('border-white/[');
+  });
+});

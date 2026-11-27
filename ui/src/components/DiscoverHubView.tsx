@@ -94,6 +94,26 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   };
 
   const visibleApps = apps.filter((app) => app.enabled).sort((a, b) => a.order - b.order);
+  const builtinApps = visibleApps.filter((app) => app.type === 'builtin');
+  const customApps = visibleApps.filter((app) => app.type !== 'builtin');
+
+  const getAppCapabilities = (app: DiscoverAppItem): string[] => {
+    if (app.id === 'playground') {
+      return [
+        t('discover.playgroundCapProtocol', 'Claude / Gemini 双协议'),
+        t('discover.playgroundCapThinking', '思维链展开'),
+        t('discover.playgroundCapStream', '实时流式 SSE'),
+      ];
+    }
+    if (app.id === 'agentGroupChat') {
+      return [
+        t('discover.roundtableCapRelay', '多角色接力'),
+        t('discover.roundtableCapAudit', '并行审计'),
+        t('discover.roundtableCapSynthesis', '圆桌自动总结'),
+      ];
+    }
+    return [];
+  };
 
   const handleOpenExternalApp = (e: React.MouseEvent, rawUrl?: string): void => {
     e.stopPropagation();
@@ -279,9 +299,9 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. Desktop Unified Discover Hub Grid                                     */}
+      {/* 2. Desktop Two-Tier Discover Hub (Spotlight + Custom Directory)           */}
       {/* ========================================================================= */}
-      <div className="hidden md:block space-y-6">
+      <div className="hidden md:block space-y-7">
         {/* Unified Enterprise Page Header */}
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1">
@@ -313,7 +333,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
           </div>
         </div>
 
-        {/* Unified Card Grid or Empty State */}
+        {/* Two-Tier Card Directory or Empty State */}
         {visibleApps.length === 0 ? (
           <div className="ui-card p-12 text-center flex flex-col items-center justify-center space-y-3">
             <p className="text-sm text-[var(--text-muted)]">
@@ -328,56 +348,183 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {visibleApps.map((app) => (
-              <div
-                key={app.id}
-                data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
-                onClick={() => handleLaunchApp(app)}
-                className="ui-card ui-card-interactive p-5 flex flex-col justify-between group cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div
-                      className={`w-10 h-10 rounded-lg ${
-                        resolveTintedTone(app.color).container
-                      } flex items-center justify-center group-hover:scale-105 transition-transform`}
-                    >
-                      {renderAppIcon(app, 'w-5 h-5')}
-                    </div>
-                    {getAppBadge(app) && (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-md ui-badge-accent font-medium">
-                        {getAppBadge(app)}
-                      </span>
-                    )}
+          <div className="space-y-7">
+            {/* Tier 1: Featured Built-in AI Workbenches */}
+            {builtinApps.length > 0 && (
+              <section data-testid="discover-builtin-section" className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
+                      {t('discover.builtinSectionTitle', '内置 AI 工作台')}
+                    </h3>
+                    <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
+                      {builtinApps.length}
+                    </span>
                   </div>
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
-                    {getAppTitle(app)}
-                  </h3>
-                  <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
-                    {getAppDesc(app)}
-                  </p>
                 </div>
-                <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
-                  <span>{t('discover.launch', '立即启动')}</span>
-                  {app.type === 'custom' && app.url ? (
-                    <button
-                      type="button"
-                      data-testid={`discover-open-external-${app.id}`}
-                      onClick={(e) => handleOpenExternalApp(e, app.url)}
-                      title={t('discover.openExternal', '在新窗口打开')}
-                      aria-label={t('discover.openExternal', '在新窗口打开')}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('discover.openExternal', '在新窗口打开')}</span>
-                    </button>
-                  ) : (
-                    <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                  )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                  {builtinApps.map((app) => {
+                    const spotlightVariant =
+                      app.id === 'agentGroupChat' ? 'ui-spotlight-violet' : 'ui-spotlight-azure';
+                    const categoryPill =
+                      app.id === 'agentGroupChat'
+                        ? t('discover.builtinBadgeRoundtable', 'MULTI-AGENT')
+                        : t('discover.builtinBadgePlayground', 'CORE WORKBENCH');
+                    const ctaLabel =
+                      app.id === 'agentGroupChat'
+                        ? t('discover.startRoundtable', '开启圆桌讨论')
+                        : t('discover.enterWorkbench', '立即进入工作台');
+                    const capabilities = getAppCapabilities(app);
+
+                    return (
+                      <div
+                        key={app.id}
+                        data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
+                        onClick={() => handleLaunchApp(app)}
+                        className={`ui-card ui-card-interactive ui-spotlight-card ${spotlightVariant} p-5 sm:p-6 flex flex-col justify-between group cursor-pointer`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-3 mb-4">
+                            <div
+                              className={`w-11 h-11 rounded-xl ${
+                                resolveTintedTone(app.color).container
+                              } flex items-center justify-center group-hover:scale-105 transition-transform shrink-0`}
+                            >
+                              {renderAppIcon(app, 'w-5 h-5')}
+                            </div>
+                            <span className="text-[10px] font-mono tracking-wider px-2 py-0.5 rounded-md ui-badge-neutral font-medium shrink-0">
+                              {categoryPill}
+                            </span>
+                          </div>
+
+                          <h4 className="text-base font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
+                            {getAppTitle(app)}
+                          </h4>
+                          <p className="text-[13px] text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
+                            {getAppDesc(app)}
+                          </p>
+
+                          {capabilities.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-4">
+                              {capabilities.map((cap) => (
+                                <span key={cap} className="ui-capability-chip">
+                                  {cap}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-4 mt-5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
+                          <span>{ctaLabel}</span>
+                          <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Tier 2: Custom & Extended Web Apps Directory */}
+            <section data-testid="discover-custom-section" className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)] tracking-tight">
+                    {t('discover.customSectionTitle', '自定义与扩展应用')}
+                  </h3>
+                  <span className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] text-[var(--text-muted)]">
+                    {customApps.length}
+                  </span>
                 </div>
               </div>
-            ))}
+
+              {customApps.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {customApps.map((app) => (
+                    <div
+                      key={app.id}
+                      data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
+                      onClick={() => handleLaunchApp(app)}
+                      className="ui-card ui-card-interactive p-5 flex flex-col justify-between group cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-4">
+                          <div
+                            className={`w-10 h-10 rounded-lg ${
+                              resolveTintedTone(app.color).container
+                            } flex items-center justify-center group-hover:scale-105 transition-transform`}
+                          >
+                            {renderAppIcon(app, 'w-5 h-5')}
+                          </div>
+                          {getAppBadge(app) && (
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md ui-badge-accent font-medium">
+                              {getAppBadge(app)}
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
+                          {getAppTitle(app)}
+                        </h4>
+                        {app.description ? (
+                          <p className="text-xs text-[var(--text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
+                            {app.description}
+                          </p>
+                        ) : app.url ? (
+                          <p className="text-[11px] font-mono text-[var(--text-muted)] mt-1.5 truncate">
+                            {getHostname(app.url)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
+                        <span>{t('discover.openEmbedded', '内嵌打开')}</span>
+                        {app.url ? (
+                          <button
+                            type="button"
+                            data-testid={`discover-open-external-${app.id}`}
+                            onClick={(e) => handleOpenExternalApp(e, app.url)}
+                            title={t('discover.openExternal', '在新窗口打开')}
+                            aria-label={t('discover.openExternal', '在新窗口打开')}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('discover.openExternal', '在新窗口打开')}</span>
+                          </button>
+                        ) : (
+                          <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  data-testid="discover-custom-empty-bar"
+                  className="ui-card px-5 py-4 flex items-center justify-between gap-4"
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0 text-[var(--text-muted)]">
+                      <Globe className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] truncate">
+                      {t(
+                        'discover.emptyCustomPrompt',
+                        '将内部运维控制台或第三方 Web 工具接入同一网关视图，支持 SSO 凭证透传。'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddCustomApp}
+                    className="ui-btn-secondary inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{t('discover.addCustomApp', '添加应用')}</span>
+                  </button>
+                </div>
+              )}
+            </section>
           </div>
         )}
       </div>

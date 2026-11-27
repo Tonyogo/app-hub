@@ -301,3 +301,50 @@ describe('Task 3 — Dashboard luminance & UpstreamNodesOverview top-rim glow', 
     expect(nodes).toContain('opacity-70 border-dashed');
   });
 });
+
+describe('Task 4 — Discover Hub two-tier Spotlight + Custom Directory layout', () => {
+  it('partitions visibleApps into builtinApps and customApps with Spotlight cards, custom directory, and sleek empty bar', () => {
+    const discover = readUi('components/DiscoverHubView.tsx');
+    expect(discover).toContain("visibleApps.filter((app) => app.type === 'builtin')");
+    expect(discover).toContain("visibleApps.filter((app) => app.type !== 'builtin')");
+    expect(discover).toContain('data-testid="discover-builtin-section"');
+    expect(discover).toContain('data-testid="discover-custom-section"');
+    expect(discover).toContain('data-testid="discover-custom-empty-bar"');
+    expect(discover).toContain('lg:grid-cols-2');
+    expect(discover).toContain('ui-spotlight-card');
+    expect(discover).toContain('ui-spotlight-azure');
+    expect(discover).toContain('ui-spotlight-violet');
+    expect(discover).toContain('ui-capability-chip');
+    expect(discover).toContain('w-10 h-10 rounded-lg');
+    expect(discover).toContain('discover-app-card-${app.id}');
+    expect(discover).toContain('discover-open-external-${app.id}');
+    expect(discover).toContain('md:hidden');
+    expect(discover).not.toContain('border-dashed border-2');
+    expect(discover).not.toContain('<Sparkles');
+  });
+
+  it('defines all bilingual discover.* keys in zh.ts and en.ts', () => {
+    const zh = readUi('i18n/locales/zh.ts');
+    const en = readUi('i18n/locales/en.ts');
+    const keys = [
+      'builtinSectionTitle',
+      'customSectionTitle',
+      'builtinBadgePlayground',
+      'builtinBadgeRoundtable',
+      'playgroundCapProtocol',
+      'playgroundCapThinking',
+      'playgroundCapStream',
+      'roundtableCapRelay',
+      'roundtableCapAudit',
+      'roundtableCapSynthesis',
+      'enterWorkbench',
+      'startRoundtable',
+      'openEmbedded',
+      'emptyCustomPrompt',
+    ];
+    for (const key of keys) {
+      expect(zh, `zh.ts missing ${key}`).toContain(`${key}:`);
+      expect(en, `en.ts missing ${key}`).toContain(`${key}:`);
+    }
+  });
+});

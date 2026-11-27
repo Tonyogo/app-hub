@@ -172,7 +172,7 @@ export default function DashboardView({
     if (!probeData) {
       return {
         pingColor: 'bg-emerald-400',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-emerald-500 ui-dot-glow-emerald',
         badgeBg: 'ui-badge-success',
         iconBg: 'ui-badge-success',
         label: t('dashboard.online', '在线'),
@@ -182,7 +182,7 @@ export default function DashboardView({
     if (probeData.summaryStatus === 'healthy') {
       return {
         pingColor: 'bg-emerald-400',
-        dotColor: 'bg-emerald-500',
+        dotColor: 'bg-emerald-500 ui-dot-glow-emerald',
         badgeBg: 'ui-badge-success',
         iconBg: 'ui-badge-success',
         label: t('dashboard.online', '在线'),
@@ -192,7 +192,7 @@ export default function DashboardView({
     if (probeData.summaryStatus === 'degraded') {
       return {
         pingColor: 'bg-amber-400',
-        dotColor: 'bg-amber-500',
+        dotColor: 'bg-amber-500 ui-dot-glow-amber',
         badgeBg: 'ui-badge-warning',
         iconBg: 'ui-badge-warning',
         label: t('dashboard.degraded', '部分降级'),
@@ -202,7 +202,7 @@ export default function DashboardView({
     if (probeData.summaryStatus === 'down') {
       return {
         pingColor: 'bg-rose-400',
-        dotColor: 'bg-rose-500',
+        dotColor: 'bg-rose-500 ui-dot-glow-rose',
         badgeBg: 'ui-badge-danger',
         iconBg: 'ui-badge-danger',
         label: t('dashboard.unhealthy', '服务异常'),
@@ -668,7 +668,7 @@ export default function DashboardView({
         }`}
       >
         {/* Slot 1: Total Requests & Throughput */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-r border-[var(--border-subtle)] lg:border-b-0">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-r border-[var(--border-subtle)] lg:border-b-0 hover:bg-[var(--bg-surface-hover)] transition-colors">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.totalTransactions')}
@@ -687,7 +687,7 @@ export default function DashboardView({
         </div>
 
         {/* Slot 2: Average Latency */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r hover:bg-[var(--bg-surface-hover)] transition-colors">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.averageLatency')}
@@ -716,7 +716,7 @@ export default function DashboardView({
         </div>
 
         {/* Slot 3: Service Availability */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-r border-[var(--border-subtle)]">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-r border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.serviceAvailability')}
@@ -729,7 +729,7 @@ export default function DashboardView({
           <div className="mt-2.5 space-y-1.5">
             <div className="w-full bg-emerald-500/15 h-[3px] rounded-full overflow-hidden flex">
               <div
-                className="bg-emerald-500 h-full rounded-full transition-all"
+                className="bg-emerald-500 dark:bg-gradient-to-r dark:from-emerald-500 dark:to-emerald-400 dark:shadow-[0_0_8px_rgba(52,211,153,0.45)] h-full rounded-full transition-all"
                 style={{ width: `${availabilityRate}%` }}
               />
             </div>
@@ -749,7 +749,7 @@ export default function DashboardView({
         </div>
 
         {/* Slot 4: Gateway Uptime */}
-        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0">
+        <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 hover:bg-[var(--bg-surface-hover)] transition-colors">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[var(--text-secondary)] text-xs font-medium">
               {t('dashboard.uptime')}

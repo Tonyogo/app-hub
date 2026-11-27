@@ -276,3 +276,28 @@ describe('Task 2 — App shell ambient stage, nav glow & focal Login spotlight',
     expect(app).not.toContain('border-white/[');
   });
 });
+
+describe('Task 3 — Dashboard luminance & UpstreamNodesOverview top-rim glow', () => {
+  it('adds status dot glow, KPI hover luminance, and dark availability bar luminance in DashboardView without bg-[var(--bg-surface-sub)]', () => {
+    const dash = readUi('components/DashboardView.tsx');
+    expect(dash).toContain('ui-dot-glow-emerald');
+    expect(dash).toContain('ui-dot-glow-amber');
+    expect(dash).toContain('ui-dot-glow-rose');
+    expect(dash).toContain('hover:bg-[var(--bg-surface-hover)] transition-colors');
+    expect(dash).toContain("dark:shadow-[0_0_8px_rgba(52,211,153,0.45)]");
+    expect(dash).toContain('dashboard-metric-strip');
+    expect(dash).not.toContain('bg-[var(--bg-surface-sub)]');
+  });
+
+  it('adds top-rim status glow and glowing status dots in UpstreamNodesOverview while preserving ui-card p-4 sm:p-5 and disabled card dashes', () => {
+    const nodes = readUi('components/dashboard/UpstreamNodesOverview.tsx');
+    expect(nodes).toContain('ui-card p-4 sm:p-5 ui-card-interactive relative overflow-hidden');
+    expect(nodes).toContain('ui-node-topline-healthy');
+    expect(nodes).toContain('ui-node-topline-warning');
+    expect(nodes).toContain('ui-node-topline-danger');
+    expect(nodes).toContain('ui-dot-glow-emerald');
+    expect(nodes).toContain('ui-dot-glow-amber');
+    expect(nodes).toContain('ui-dot-glow-rose');
+    expect(nodes).toContain('opacity-70 border-dashed');
+  });
+});

@@ -115,21 +115,40 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
           const probe = probeMap.get(node.serverIndex);
           const visualState = resolveProbeNodeVisualState(node, probe, probing);
 
+          const dotGlowClass =
+            visualState === 'isolated' || visualState === 'down'
+              ? 'ui-dot-glow-rose'
+              : visualState === 'no_health_endpoint'
+                ? 'ui-dot-glow-amber'
+                : visualState === 'disabled' || visualState === 'probing'
+                  ? ''
+                  : 'ui-dot-glow-emerald';
+
+          const topLineClass = !node.enabled
+            ? ''
+            : visualState === 'isolated' || visualState === 'down'
+              ? 'ui-node-topline-danger'
+              : visualState === 'no_health_endpoint'
+                ? 'ui-node-topline-warning'
+                : visualState === 'probing'
+                  ? ''
+                  : 'ui-node-topline-healthy';
+
           const dotColor =
             visualState === 'isolated' || visualState === 'down'
-              ? 'bg-rose-500'
+              ? `bg-rose-500 ${dotGlowClass}`
               : visualState === 'disabled'
                 ? 'bg-zinc-400'
                 : visualState === 'probing'
                   ? 'bg-blue-500'
                   : visualState === 'no_health_endpoint'
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500';
+                    ? `bg-amber-500 ${dotGlowClass}`
+                    : `bg-emerald-500 ${dotGlowClass}`;
 
           return (
             <div
               key={node.serverIndex}
-              className={`ui-card p-4 sm:p-5 transition-all ${
+              className={`ui-card p-4 sm:p-5 ui-card-interactive relative overflow-hidden ${topLineClass} ${
                 node.isIsolated || visualState === 'down'
                   ? 'border-rose-500/30'
                   : visualState === 'no_health_endpoint'

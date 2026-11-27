@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { ModelStatItem, ModelNodeStatItem, detectModelFamily } from '../../utils/modelHelpers';
+import { formatThroughput } from '../../utils/chartHelpers';
 
 export type { ModelStatItem, ModelNodeStatItem };
 
@@ -143,18 +144,6 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
     }
   };
 
-  const getThroughput = (requests: number) => {
-    if (!requests || requests <= 0) return '0.00 req/s';
-    let hours = typeof range === 'number' ? range : 24;
-    if (range === 'today') {
-      const now = new Date();
-      const pstDate = new Date(now.getTime() - 8 * 3600 * 1000);
-      hours = Math.max(1, pstDate.getUTCHours() + pstDate.getUTCMinutes() / 60);
-    }
-    const qps = requests / (hours * 3600);
-    return `${qps.toFixed(2)} req/s`;
-  };
-
   // Safe latency benchmark computations
   const validLatencies = useMemo(() => {
     return (modelStats?.list || []).filter(
@@ -176,7 +165,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
   const totalThroughput = useMemo(() => {
     const total = modelStats?.totalRequests || 0;
-    return getThroughput(total);
+    return formatThroughput(total, range);
   }, [modelStats?.totalRequests, range]);
 
   // Sorted and filtered list
@@ -241,7 +230,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('dashboard.filterModelsPlaceholder', '搜索模型...')}
-              className="w-full bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-[var(--border-hover)] focus:border-blue-500/60 rounded-lg pl-8 pr-6 py-1.5 text-xs font-sans text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none transition-all"
+              className="w-full bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-[var(--border-hover)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 rounded-lg pl-8 pr-6 py-1.5 text-xs font-sans text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none transition-all"
             />
             {searchQuery && (
               <button
@@ -280,7 +269,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] text-xs">
                   {/* Model Name */}
                   <th
-                    className="py-2.5 px-3 font-medium cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className={`py-2.5 px-3 font-medium cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'model' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
                     onClick={() => handleSort('model')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
@@ -292,7 +283,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                   {/* Total Requests */}
                   <th
-                    className="py-2.5 px-3 font-medium cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className={`py-2.5 px-3 font-medium cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'requests' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
                     onClick={() => handleSort('requests')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
@@ -311,7 +304,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                   {/* Traffic Share */}
                   <th
-                    className="py-2.5 px-4 font-medium min-w-[170px] cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className={`py-2.5 px-4 font-medium min-w-[170px] cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'percentage' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
                     onClick={() => handleSort('percentage')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
@@ -323,7 +318,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                   {/* Average Latency */}
                   <th
-                    className="py-2.5 px-3 font-medium text-center min-w-[130px] cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className={`py-2.5 px-3 font-medium text-center min-w-[130px] cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'avgLatency' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
                     onClick={() => handleSort('avgLatency')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
@@ -335,12 +332,14 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                   {/* Throughput */}
                   <th
-                    className="py-2.5 px-3 font-medium text-right cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors"
+                    className={`py-2.5 px-3 font-medium text-right cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'throughput' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
                     onClick={() => handleSort('throughput')}
                     title={t('dashboard.sortBy', '点击排序')}
                   >
                     <div className="flex items-center justify-end space-x-1.5">
-                      <span>{t('dashboard.throughputRate', 'Throughput / 平均吞吐')}</span>
+                      <span>{t('dashboard.throughputRate', '平均吞吐')}</span>
                       {renderSortIcon('throughput')}
                     </div>
                   </th>
@@ -399,7 +398,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleCopy(item.model, e)}
-                            className="opacity-0 group-hover/row:opacity-100 p-1 hover:bg-[var(--bg-surface-sub)] rounded-md text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-all shrink-0"
+                            className="opacity-0 group-hover/row:opacity-100 p-1 hover:bg-[var(--bg-surface-hover)] rounded-md text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-all shrink-0"
                             title={
                               copiedModel === item.model
                                 ? t('dashboard.modelCopied', '已复制')
@@ -474,7 +473,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
 
                       {/* Throughput */}
                       <td className="py-3 px-3 text-right font-mono text-xs text-[var(--text-secondary)] tabular-nums">
-                        {getThroughput(item.requests)}
+                        {formatThroughput(item.requests, range)}
                       </td>
                     </tr>
                   );
@@ -594,7 +593,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                       </div>
                     </div>
                     <span className="shrink-0 font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                      {getThroughput(item.requests)}
+                      {formatThroughput(item.requests, range)}
                     </span>
                   </div>
                 </div>

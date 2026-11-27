@@ -135,34 +135,14 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   : visualState === 'no_health_endpoint'
                     ? 'border-amber-500/30'
                     : ''
-              } ${!node.enabled ? 'opacity-65 bg-[var(--bg-surface-sub)]' : ''}`}
+              } ${!node.enabled ? 'opacity-70 border-dashed' : ''}`}
             >
-              {/* Row 1: Node Title, Weight & Status Pill */}
+              {/* Row 1: Node Title & Status Pill / Switch */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center space-x-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                   <span className="text-sm font-semibold text-[var(--text-primary)] truncate font-sans">
                     {node.name}
-                  </span>
-                  <span className="text-xs text-[var(--text-secondary)] font-sans shrink-0">
-                    {t('dashboard.nodeWeightLabel', '权重')}:{' '}
-                    <span className="font-mono tabular-nums">{node.weight}</span>
-                  </span>
-                  <span className="text-xs text-[var(--text-secondary)] font-sans shrink-0">
-                    <span className="sm:hidden">
-                      {node.type === 'proxy'
-                        ? t('config.modeProxyShort', '代理')
-                        : node.type === 'passthrough'
-                          ? t('config.modePassthroughShort', '透传')
-                          : t('config.modeDirectShort', '直连')}
-                    </span>
-                    <span className="hidden sm:inline">
-                      {node.type === 'proxy'
-                        ? t('config.serverTypeProxy', '代理模式 (Proxy)')
-                        : node.type === 'passthrough'
-                          ? t('config.serverTypePassthrough', '透传模式 (Passthrough)')
-                          : t('config.serverTypeDirect', '直连模式 (Direct)')}
-                    </span>
                   </span>
                 </div>
 
@@ -311,19 +291,46 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Full URL */}
-              <div
-                className="mt-1.5 text-xs sm:text-sm font-mono text-[var(--text-secondary)] truncate"
-                title={node.url || node.host}
-              >
-                {node.url || node.host}
+              {/* Row 2: Full URL + Mode & Weight */}
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <div
+                  className="text-xs font-mono text-[var(--text-secondary)] truncate min-w-0"
+                  title={node.url || node.host}
+                >
+                  {node.url || node.host}
+                </div>
+                <div className="flex items-center space-x-1.5 text-[11px] text-[var(--text-secondary)] font-sans shrink-0">
+                  <span>
+                    <span className="sm:hidden">
+                      {node.type === 'proxy'
+                        ? t('config.modeProxyShort', '代理')
+                        : node.type === 'passthrough'
+                          ? t('config.modePassthroughShort', '透传')
+                          : t('config.modeDirectShort', '直连')}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {node.type === 'proxy'
+                        ? t('config.serverTypeProxy', '代理模式 (Proxy)')
+                        : node.type === 'passthrough'
+                          ? t('config.serverTypePassthrough', '透传模式 (Passthrough)')
+                          : t('config.serverTypeDirect', '直连模式 (Direct)')}
+                    </span>
+                  </span>
+                  <span className="text-[var(--text-muted)]">·</span>
+                  <span>
+                    {t('dashboard.nodeWeightLabel', '权重')}{' '}
+                    <span className="font-mono tabular-nums text-[var(--text-primary)]">
+                      {node.weight}
+                    </span>
+                  </span>
+                </div>
               </div>
 
-              {/* Divider + Bottom Row: Key Pool & Average Latency */}
-              <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)] font-sans">
-                <div className="flex items-center space-x-1.5">
+              {/* Divider + Bottom Row: Key Pool & Volume / Average Latency */}
+              <div className="mt-3 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)] font-sans">
+                <div className="flex items-center space-x-1.5 min-w-0">
                   <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                  <span className="tabular-nums">
+                  <span className="tabular-nums truncate">
                     {t('dashboard.nodeKeyPoolPolling', '密钥池: {count} 个轮询').replace(
                       '{count}',
                       String(node.keyCount ?? 0)
@@ -331,7 +338,15 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center space-x-1.5 tabular-nums">
+                <div className="flex items-center space-x-1.5 tabular-nums shrink-0">
+                  {node.requests > 0 && (
+                    <>
+                      <span className="font-mono font-medium text-[var(--text-primary)]">
+                        {node.requests.toLocaleString()} reqs
+                      </span>
+                      <span className="text-[var(--text-muted)]">·</span>
+                    </>
+                  )}
                   <span>
                     {t('dashboard.nodeAvgLatencyItem', '平均延迟: {ms}ms').replace(
                       '{ms}',

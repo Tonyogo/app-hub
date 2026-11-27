@@ -8,8 +8,8 @@ import UpstreamNodesOverview, { UpstreamProbeSummary } from './dashboard/Upstrea
 import {
   formatUptime,
   formatThroughput,
-  getBezierSplinePath,
-  getBezierAreaPath,
+  getSegmentedBezierPaths,
+  getSegmentedBezierAreaPaths,
   getStackedBarSegments,
   computeNiceTicks,
   DASHBOARD_MODEL_PALETTES,
@@ -20,6 +20,9 @@ import {
   computeAdaptiveBarWidth,
   computeXAxisLabelIndices,
   formatBucketRangeLabel,
+  formatCompactCount,
+  formatLatencyTick,
+  formatXAxisTimeLabel,
 } from '../utils/chartHelpers';
 import { aggregateModelStats, normalizeModelName } from '../utils/modelHelpers';
 
@@ -429,7 +432,14 @@ export default function DashboardView({
   };
 
   // Determine collision-free X-axis labels dynamically based on available width
-  const labelIndices = computeXAxisLabelIndices(N, plottingWidth);
+  const firstBucketDate =
+    N > 0 && timeSeries[0].time.includes(' ') ? timeSeries[0].time.split(' ')[0] : '';
+  const lastBucketDate =
+    N > 0 && timeSeries[N - 1].time.includes(' ') ? timeSeries[N - 1].time.split(' ')[0] : '';
+  const isMultiDaySeries = Boolean(
+    firstBucketDate && lastBucketDate && firstBucketDate !== lastBucketDate
+  );
+  const labelIndices = computeXAxisLabelIndices(N, plottingWidth, isMultiDaySeries ? 72 : 58);
 
   // Volume Chart calculations
   const maxVolume = Math.max(...timeSeries.map((p) => p.total), 0);
@@ -451,13 +461,17 @@ export default function DashboardView({
   const latencyLimit = latencyTickSet.max;
   const getYLatency = (v: number) => yMax - (v / latencyLimit) * plottingHeight;
 
-  // Model Distribution Chart calculations (normalized base models)
-  const allModels = Array.from(
-    new Set(
-      timeSeries.flatMap((p) => {
-        return Object.keys(p.models || {}).map((m) => normalizeModelName(m).baseModel);
-      })
-    )
+  // Model Distribution Chart calculations (normalized base models, sorted by volume desc)
+  const modelTotalsMap: Record<string, number> = {};
+  timeSeries.forEach((p) => {
+    if (!p.models) return;
+    for (const [rawModel, num] of Object.entries(p.models)) {
+      const baseModel = normalizeModelName(rawModel).baseModel;
+      modelTotalsMap[baseModel] = (modelTotalsMap[baseModel] || 0) + (Number(num) || 0);
+    }
+  });
+  const allModels = Object.keys(modelTotalsMap).sort(
+    (a, b) => (modelTotalsMap[b] || 0) - (modelTotalsMap[a] || 0) || a.localeCompare(b)
   );
   const chartPalette =
     getDashboardModelPalette(resolvedTheme) || DASHBOARD_MODEL_PALETTES[resolvedTheme];
@@ -510,20 +524,19 @@ export default function DashboardView({
       .trim();
   };
 
-  // Subtle dashed horizontal grid lines using nice ticks
-  const renderGridLines = (ticks: number[], limit: number, formatVal?: (v: number) => string) => {
+  // Hairline solid horizontal grid lines using nice ticks
+  const renderGridLines = (ticks: number[], limit: number, formatVal: (v: number) => string) => {
     return ticks.map((tick, i) => {
       const y = yMax - (tick / limit) * plottingHeight;
-      const formatted = formatVal ? formatVal(tick) : tick.toLocaleString();
+      const formatted = formatVal(tick);
       return (
-        <g key={i} className="opacity-75">
+        <g key={i}>
           <line
             x1={paddingLeft}
             y1={y}
             x2={svgWidth - paddingRight}
             y2={y}
             stroke="var(--chart-grid)"
-            strokeDasharray="4 4"
             strokeWidth="1"
           />
           <text
@@ -540,13 +553,13 @@ export default function DashboardView({
     });
   };
 
-  const getModelLatencyPath = (modelName: string) => {
-    if (N === 0) return '';
-    const points = timeSeries.map((p, i) => ({
-      x: getX(i),
-      y: getYLatency(getModelBucketLatency(p, modelName)),
-    }));
-    return getBezierSplinePath(points);
+  const getModelLatencyPaths = (modelName: string) => {
+    if (N === 0) return [];
+    const points = timeSeries.map((p, i) => {
+      const dur = getModelBucketLatency(p, modelName);
+      return dur > 0 ? { x: getX(i), y: getYLatency(dur) } : null;
+    });
+    return getSegmentedBezierPaths(points);
   };
 
   // Calculations for APM KPI Cards
@@ -556,13 +569,29 @@ export default function DashboardView({
   const availabilityRate =
     totalLogsCount > 0 ? ((totalSuccessCount / totalLogsCount) * 100).toFixed(2) : '100.00';
   const avgLatency = stats ? stats.avgDurationMs : 0;
-  const latencyQuality = avgLatency < 1000 ? 'EXCELLENT' : avgLatency < 3000 ? 'GOOD' : 'SLOW';
+  const latencyQuality =
+    avgLatency < 1000
+      ? t('dashboard.excellent', '极佳')
+      : avgLatency < 3000
+        ? t('dashboard.good', '良好')
+        : t('dashboard.slow', '缓慢');
   const latencyQualityColor =
     avgLatency < 1000
       ? 'ui-badge-success'
       : avgLatency < 3000
         ? 'ui-badge-warning'
         : 'ui-badge-danger';
+  const deployedAtLabel = (() => {
+    if (!status?.deployedAt) return null;
+    const ms = Date.parse(status.deployedAt);
+    if (!Number.isFinite(ms)) return null;
+    const d = new Date(ms);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}-${dd} ${hh}:${min}`;
+  })();
 
   return (
     <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto font-sans pb-8">
@@ -646,7 +675,7 @@ export default function DashboardView({
             </span>
             <BarChart3 className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)]">
             {totalLogsCount.toLocaleString()}
           </div>
           <div className="text-xs text-[var(--text-secondary)] mt-2.5 flex items-center space-x-1.5 truncate">
@@ -667,8 +696,8 @@ export default function DashboardView({
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <div className="flex items-baseline space-x-1">
-              <span className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
-                {avgLatency}
+              <span className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)]">
+                {avgLatency.toLocaleString()}
               </span>
               <span className="text-xs font-mono text-[var(--text-muted)]">ms</span>
             </div>
@@ -694,11 +723,11 @@ export default function DashboardView({
             </span>
             <ShieldCheck className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)]">
             {availabilityRate}%
           </div>
           <div className="mt-2.5 space-y-1.5">
-            <div className="w-full bg-zinc-200 dark:bg-white/[0.06] h-[3px] rounded-full overflow-hidden flex">
+            <div className="w-full bg-emerald-500/15 h-[3px] rounded-full overflow-hidden flex">
               <div
                 className="bg-emerald-500 h-full rounded-full transition-all"
                 style={{ width: `${availabilityRate}%` }}
@@ -727,23 +756,27 @@ export default function DashboardView({
             </span>
             <Activity className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           </div>
-          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] tabular-nums truncate">
+          <div className="text-[26px] sm:text-[28px] leading-tight font-semibold tracking-tight text-[var(--text-primary)] truncate">
             {status ? formatUptime(status.uptime) : 'N/A'}
           </div>
           <div className="text-xs text-[var(--text-secondary)] mt-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-1.5 min-w-0">
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${serverHealthState.dotColor}`} />
-              <span className="truncate">{serverHealthState.label}</span>
-            </div>
-            <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-              {serverHealthState.badgeText}
+            <span className="truncate">
+              {deployedAtLabel
+                ? `${t('dashboard.deployedAtLabel', '部署')}: ${deployedAtLabel}`
+                : t('dashboard.edgeGatewayRuntime', '边缘网关运行时')}
             </span>
+            {probeData && (
+              <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0 tabular-nums">
+                {probeData.healthyCount}/{probeData.total}{' '}
+                {t('dashboard.nodesHealthyShort', '节点在线')}
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Tier 2: Unified Full-Width Interactive APM Chart */}
-      <div className="ui-card p-3.5 sm:p-6 relative flex flex-col h-[300px] sm:h-[380px] transition-colors group">
+      <div className="ui-card p-3.5 sm:p-6 relative flex flex-col transition-colors group">
         {statsRefreshing && (
           <div
             data-testid="dashboard-stats-loading-bar"
@@ -827,12 +860,13 @@ export default function DashboardView({
             )}
 
             {/* Model Legend with Interactive Focus */}
-            {allModels.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 pl-2 border-l border-[var(--border-subtle)]">
+            {allModels.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 border-l border-[var(--border-subtle)]">
                 {allModels.map((model, idx) => {
                   const mColor = getModelColor(model, idx);
                   const isFocused = focusedModel === model;
                   const isDimmed = focusedModel !== null && !isFocused;
+                  const modelCount = modelTotalsMap[model] || 0;
                   return (
                     <button
                       key={model}
@@ -840,20 +874,25 @@ export default function DashboardView({
                       onMouseEnter={() => setFocusedModel(model)}
                       onMouseLeave={() => setFocusedModel(null)}
                       onClick={() => setFocusedModel(focusedModel === model ? null : model)}
-                      className={`flex items-center space-x-1.5 py-0.5 text-[10px] font-mono transition-opacity ${
+                      className={`flex items-center space-x-1.5 py-0.5 text-[11px] transition-opacity ${
                         isFocused
                           ? 'opacity-100 font-semibold text-[var(--text-primary)]'
                           : isDimmed
                             ? 'opacity-35 text-[var(--text-secondary)] hover:opacity-75'
-                            : 'opacity-80 text-[var(--text-secondary)] hover:opacity-100 hover:text-[var(--text-primary)]'
+                            : 'opacity-85 text-[var(--text-secondary)] hover:opacity-100 hover:text-[var(--text-primary)]'
                       }`}
-                      title={model}
+                      title={`${model} (${modelCount.toLocaleString()})`}
                     >
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: mColor }}
                       />
-                      <span className="truncate max-w-[110px] sm:max-w-[150px]">{model}</span>
+                      <span className="font-mono truncate max-w-[110px] sm:max-w-[150px]">
+                        {model}
+                      </span>
+                      <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                        {formatCompactCount(modelCount)}
+                      </span>
                     </button>
                   );
                 })}
@@ -862,14 +901,14 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Chart Visualization Area */}
+        {/* Chart Visualization Area (Dedicated plot height unaffected by legend wrap) */}
         {N === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] text-xs italic bg-[var(--bg-surface)] rounded-lg border border-[var(--border-subtle)]">
+          <div className="h-[210px] sm:h-[260px] flex items-center justify-center text-[var(--text-muted)] text-xs italic bg-[var(--bg-surface)] rounded-lg border border-[var(--border-subtle)]">
             {t('dashboard.noData')}
           </div>
         ) : (
           <div
-            className={`relative flex-1 w-full min-w-0 min-h-0 transition-opacity duration-150 ${
+            className={`relative w-full min-w-0 h-[210px] sm:h-[260px] transition-opacity duration-150 ${
               statsRefreshing ? 'opacity-65' : 'opacity-100'
             }`}
           >
@@ -928,8 +967,8 @@ export default function DashboardView({
 
                 {/* Gridlines */}
                 {chartViewTab === 'volume'
-                  ? renderGridLines(volumeTickSet.ticks, volumeLimit)
-                  : renderGridLines(latencyTickSet.ticks, latencyLimit, (v) => `${v}ms`)}
+                  ? renderGridLines(volumeTickSet.ticks, volumeLimit, formatCompactCount)
+                  : renderGridLines(latencyTickSet.ticks, latencyLimit, formatLatencyTick)}
 
                 {/* X-axis baseline */}
                 <line
@@ -952,7 +991,8 @@ export default function DashboardView({
                       getModelBucketCount,
                       volumeLimit,
                       plottingHeight,
-                      yMax
+                      yMax,
+                      2
                     );
 
                     return (
@@ -987,7 +1027,7 @@ export default function DashboardView({
                                     seg.y,
                                     barWidth,
                                     seg.height,
-                                    barRadius
+                                    Math.min(4, barRadius * 1.35)
                                   )}
                                   fill={color}
                                   className="transition-all duration-150"
@@ -1012,7 +1052,13 @@ export default function DashboardView({
                                 const y = yMax - h;
                                 return (
                                   <path
-                                    d={getRoundedTopBarPath(x, y, barWidth, h, barRadius)}
+                                    d={getRoundedTopBarPath(
+                                      x,
+                                      y,
+                                      barWidth,
+                                      h,
+                                      Math.min(4, barRadius * 1.35)
+                                    )}
                                     fill={
                                       isHovered ? 'url(#volumeBarHoverGrad)' : 'url(#volumeBarGrad)'
                                     }
@@ -1028,29 +1074,32 @@ export default function DashboardView({
                 {/* VIEW 2: Latency Mode */}
                 {chartViewTab === 'latency' && (
                   <>
-                    {/* Overall Average Latency Smooth Area & Baseline Spline */}
+                    {/* Overall Average Latency Smooth Area & Baseline Spline (gaps break cleanly) */}
                     {(() => {
-                      const overallLatencyPoints = timeSeries.map((p, i) => ({
-                        x: getX(i),
-                        y: getYLatency(p.avgDurationMs),
-                      }));
+                      const overallLatencyPoints = timeSeries.map((p, i) =>
+                        p.avgDurationMs > 0 ? { x: getX(i), y: getYLatency(p.avgDurationMs) } : null
+                      );
+                      const areaPaths = getSegmentedBezierAreaPaths(overallLatencyPoints, yMax);
+                      const splinePaths = getSegmentedBezierPaths(overallLatencyPoints);
                       return (
                         <g
                           className="transition-opacity duration-200"
                           style={{ opacity: focusedModel !== null ? 0.35 : 0.85 }}
                         >
-                          <path
-                            d={getBezierAreaPath(overallLatencyPoints, yMax)}
-                            fill="url(#latencyAreaGrad)"
-                          />
-                          <path
-                            d={getBezierSplinePath(overallLatencyPoints)}
-                            fill="none"
-                            stroke="var(--text-muted)"
-                            strokeOpacity="0.45"
-                            strokeWidth={focusedModel === null ? 1.5 : 1.25}
-                            strokeDasharray="4 4"
-                          />
+                          {areaPaths.map((d, idx) => (
+                            <path key={`lat-area-${idx}`} d={d} fill="url(#latencyAreaGrad)" />
+                          ))}
+                          {splinePaths.map((d, idx) => (
+                            <path
+                              key={`lat-base-${idx}`}
+                              d={d}
+                              fill="none"
+                              stroke="var(--text-muted)"
+                              strokeOpacity="0.45"
+                              strokeWidth={focusedModel === null ? 1.5 : 1.25}
+                              strokeDasharray="3 3"
+                            />
+                          ))}
                         </g>
                       );
                     })()}
@@ -1058,39 +1107,42 @@ export default function DashboardView({
                     {/* Polylines for each active model with interactive focus */}
                     {allModels.length > 0 ? (
                       allModels.map((model, idx) => {
-                        const mPath = getModelLatencyPath(model);
-                        if (!mPath) return null;
+                        const mPaths = getModelLatencyPaths(model);
                         const mColor = getModelColor(model, idx);
                         const isFocused = focusedModel === model;
 
                         return (
                           <g key={`latency-line-${model}`}>
-                            <path
-                              d={mPath}
-                              fill="none"
-                              stroke={mColor}
-                              strokeWidth={focusedModel === model ? 2.5 : 1.5}
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              className="transition-all duration-200"
-                              style={{
-                                opacity: focusedModel === null ? 0.85 : isFocused ? 1 : 0.2,
-                              }}
-                            />
+                            {mPaths.map((d, segIdx) => (
+                              <path
+                                key={`latency-seg-${model}-${segIdx}`}
+                                d={d}
+                                fill="none"
+                                stroke={mColor}
+                                strokeWidth={isFocused ? 2.5 : 2}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="transition-all duration-200"
+                                style={{
+                                  opacity: focusedModel === null ? 0.88 : isFocused ? 1 : 0.2,
+                                }}
+                              />
+                            ))}
                             {timeSeries.map((p, i) => {
                               const dur = getModelBucketLatency(p, model);
+                              if (dur <= 0) return null;
                               return (
                                 <circle
                                   key={`dot-${model}-${i}`}
                                   cx={getX(i)}
                                   cy={getYLatency(dur)}
-                                  r={isFocused ? 3 : 2}
+                                  r={isFocused ? 4 : 3}
                                   fill={mColor}
                                   stroke="var(--bg-surface)"
-                                  strokeWidth="1"
+                                  strokeWidth="2"
                                   className="transition-all duration-200"
                                   style={{
-                                    opacity: focusedModel === null ? 0.85 : isFocused ? 1 : 0.2,
+                                    opacity: focusedModel === null ? 0.9 : isFocused ? 1 : 0.2,
                                   }}
                                 />
                               );
@@ -1099,27 +1151,34 @@ export default function DashboardView({
                         );
                       })
                     ) : (
-                      <path
-                        d={getBezierSplinePath(
-                          timeSeries.map((p, i) => ({
-                            x: getX(i),
-                            y: getYLatency(p.avgDurationMs),
-                          }))
-                        )}
-                        fill="none"
-                        stroke={chartPrimaryColor}
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
+                      <>
+                        {getSegmentedBezierPaths(
+                          timeSeries.map((p, i) =>
+                            p.avgDurationMs > 0
+                              ? { x: getX(i), y: getYLatency(p.avgDurationMs) }
+                              : null
+                          )
+                        ).map((d, idx) => (
+                          <path
+                            key={`latency-fallback-${idx}`}
+                            d={d}
+                            fill="none"
+                            stroke={chartPrimaryColor}
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        ))}
+                      </>
                     )}
                   </>
                 )}
 
                 {/* Common X-axis labels */}
-                {labelIndices.map((idx) => {
+                {labelIndices.map((idx, pos) => {
                   const rawTime = timeSeries[idx].time;
-                  const displayLabel = rawTime.includes(' ') ? rawTime.split(' ')[1] : rawTime;
+                  const prevShown = pos > 0 ? timeSeries[labelIndices[pos - 1]].time : null;
+                  const displayLabel = formatXAxisTimeLabel(rawTime, prevShown, isMultiDaySeries);
                   return (
                     <text
                       key={idx}
@@ -1163,7 +1222,8 @@ export default function DashboardView({
                         getModelBucketCount,
                         volumeLimit,
                         plottingHeight,
-                        yMax
+                        yMax,
+                        2
                       );
                       const marker = resolveStackedHoverMarker(
                         segments,
@@ -1189,6 +1249,7 @@ export default function DashboardView({
                   ) : allModels.length > 0 ? (
                     allModels.map((model, mIdx) => {
                       const dur = getModelBucketLatency(timeSeries[hoveredIndex], model);
+                      if (dur <= 0) return null;
                       const mColor = getModelColor(model, mIdx);
                       const isFocused = focusedModel === model;
                       if (focusedModel !== null && !isFocused) return null;
@@ -1204,7 +1265,7 @@ export default function DashboardView({
                         />
                       );
                     })
-                  ) : (
+                  ) : timeSeries[hoveredIndex].avgDurationMs > 0 ? (
                     <circle
                       cx={getX(hoveredIndex)}
                       cy={getYLatency(timeSeries[hoveredIndex].avgDurationMs)}
@@ -1213,7 +1274,7 @@ export default function DashboardView({
                       stroke="var(--bg-surface)"
                       strokeWidth="2"
                     />
-                  ))}
+                  ) : null)}
               </svg>
 
               {/* Glassmorphic Hover Tooltip Overlay */}
@@ -1306,7 +1367,7 @@ export default function DashboardView({
                                       <span className="truncate max-w-[130px]">{model}:</span>
                                     </div>
                                     <div className="flex items-center space-x-1.5 shrink-0 tabular-nums">
-                                      <span className="font-bold" style={{ color: mColor }}>
+                                      <span className="font-semibold text-[var(--text-primary)]">
                                         {count}
                                       </span>
                                       <span className="text-[10px] text-[var(--text-muted)]">
@@ -1345,21 +1406,15 @@ export default function DashboardView({
                                   }`}
                                   title={model}
                                 >
-                                  <span
-                                    className="flex items-center space-x-1.5 min-w-0 text-[var(--text-secondary)]"
-                                    style={{ color: mColor }}
-                                  >
+                                  <span className="flex items-center space-x-1.5 min-w-0 text-[var(--text-secondary)]">
                                     <span
                                       className="w-1.5 h-1.5 rounded-full shrink-0"
                                       style={{ backgroundColor: mColor }}
                                     />
                                     <span className="truncate max-w-[130px]">{model}:</span>
                                   </span>
-                                  <span
-                                    className="font-bold shrink-0 tabular-nums"
-                                    style={{ color: mColor }}
-                                  >
-                                    {mDur} ms
+                                  <span className="font-semibold shrink-0 tabular-nums text-[var(--text-primary)]">
+                                    {mDur > 0 ? `${mDur} ms` : '-'}
                                   </span>
                                 </div>
                               );

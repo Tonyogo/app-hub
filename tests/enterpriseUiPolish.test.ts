@@ -578,3 +578,40 @@ describe('Dashboard partial range refresh & dynamic adaptive bar chart', () => {
     expect(dash).not.toContain('width={barWidth * 2.2}');
   });
 });
+
+describe('Dashboard full-section craft & data-viz refinement', () => {
+  it('polishes DashboardView KPI cards, independent plot height, hairline solid gridlines, segmented latency lines, and 2px stacked gaps', () => {
+    const dash = readUi('components/DashboardView.tsx');
+
+    expect(dash).not.toContain('h-[300px] sm:h-[380px]');
+    expect(dash).toContain('h-[210px] sm:h-[260px]');
+    expect(dash).not.toMatch(/renderGridLines[\s\S]{0,400}strokeDasharray="4 4"/);
+    expect(dash).toContain('formatCompactCount');
+    expect(dash).toContain('formatLatencyTick');
+    expect(dash).toContain('getSegmentedBezierPaths');
+    expect(dash).toContain('getSegmentedBezierAreaPaths');
+    expect(dash).toContain('formatXAxisTimeLabel');
+    expect(dash).toContain('bg-emerald-500/15');
+    expect(dash).toContain("t('dashboard.excellent'");
+    expect(dash).not.toContain("const latencyQuality = avgLatency < 1000 ? 'EXCELLENT'");
+  });
+
+  it('refines UpstreamNodesOverview 3-row card hierarchy and keeps disabled cards on pure surface without gray fill', () => {
+    const nodes = readUi('components/dashboard/UpstreamNodesOverview.tsx');
+
+    expect(nodes).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(nodes).toContain('border-dashed');
+    expect(nodes).toContain('node.requests');
+  });
+
+  it('unifies ModelPerformanceMatrix throughput helper, localized headers, hover tokens, and search focus ring', () => {
+    const matrix = readUi('components/dashboard/ModelPerformanceMatrix.tsx');
+
+    expect(matrix).toContain('formatThroughput');
+    expect(matrix).not.toContain('const getThroughput =');
+    expect(matrix).not.toContain('Throughput / 平均吞吐');
+    expect(matrix).not.toContain('hover:bg-[var(--bg-surface-sub)]');
+    expect(matrix).toContain('hover:bg-[var(--bg-surface-hover)]');
+    expect(matrix).toContain('focus:ring-2 focus:ring-blue-500/20');
+  });
+});

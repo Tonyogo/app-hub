@@ -87,6 +87,57 @@ export function getBezierAreaPath(points: Point[], yBase: number): string {
   return `${curvePath} L ${fmt(last.x)},${fmt(yBase)} L ${fmt(first.x)},${fmt(yBase)} Z`;
 }
 
+/**
+ * Splits a nullable point series into contiguous runs of >= 2 points and generates
+ * smooth Bezier spline SVG paths so missing/zero-request intervals break cleanly.
+ */
+export function getSegmentedBezierPaths(points: ReadonlyArray<Point | null>): string[] {
+  const paths: string[] = [];
+  let currentRun: Point[] = [];
+
+  for (const pt of points) {
+    if (pt !== null) {
+      currentRun.push(pt);
+    } else {
+      if (currentRun.length >= 2) {
+        paths.push(getBezierSplinePath(currentRun));
+      }
+      currentRun = [];
+    }
+  }
+  if (currentRun.length >= 2) {
+    paths.push(getBezierSplinePath(currentRun));
+  }
+  return paths;
+}
+
+/**
+ * Splits a nullable point series into contiguous runs of >= 2 points and generates
+ * closed area SVG paths anchored at yBase.
+ */
+export function getSegmentedBezierAreaPaths(
+  points: ReadonlyArray<Point | null>,
+  yBase: number
+): string[] {
+  const paths: string[] = [];
+  let currentRun: Point[] = [];
+
+  for (const pt of points) {
+    if (pt !== null) {
+      currentRun.push(pt);
+    } else {
+      if (currentRun.length >= 2) {
+        paths.push(getBezierAreaPath(currentRun, yBase));
+      }
+      currentRun = [];
+    }
+  }
+  if (currentRun.length >= 2) {
+    paths.push(getBezierAreaPath(currentRun, yBase));
+  }
+  return paths;
+}
+
 export interface StackedSegment {
   model: string;
   count: number;
@@ -133,7 +184,8 @@ export function computeNiceTicks(
 /**
  * Calculates stacked bar segment offsets and heights for a single time bucket.
  * Base line defaults to y = 140 (legacy fixed canvas) or accepts dynamic yMax.
- * Segments are stacked from bottom (highest y) upwards (decreasing y).
+ * Segments are stacked from bottom (highest y) upwards (decreasing y), optionally separated
+ * by a surface-colored gap so adjacent hues remain cleanly distinguishable.
  */
 export function getStackedBarSegments<T>(
   point: T,
@@ -141,28 +193,80 @@ export function getStackedBarSegments<T>(
   getModelCount: (point: T, model: string) => number,
   yMax: number,
   plottingHeight: number = 105,
-  baseY: number = 140
+  baseY: number = 140,
+  segmentGap: number = 0
 ): StackedSegment[] {
-  const segments: StackedSegment[] = [];
-  let accumulatedCount = 0;
-  const scale = yMax > 0 ? plottingHeight / yMax : 0;
-
+  const activeEntries: Array<{ model: string; count: number }> = [];
+  let totalActiveCount = 0;
   for (const model of allModels) {
     const count = getModelCount(point, model);
-    if (count <= 0) continue;
+    if (count > 0) {
+      activeEntries.push({ model, count });
+      totalActiveCount += count;
+    }
+  }
 
-    const segmentHeight = scale > 0 ? Math.max(1, count * scale) : 0;
-    const bottomY = baseY - accumulatedCount * scale;
-    const topY = bottomY - segmentHeight;
+  if (activeEntries.length === 0) return [];
 
+  const scale = yMax > 0 ? plottingHeight / yMax : 0;
+
+  if (segmentGap <= 0 || activeEntries.length === 1 || scale <= 0) {
+    const segments: StackedSegment[] = [];
+    let accumulatedCount = 0;
+
+    for (const entry of activeEntries) {
+      const segmentHeight = scale > 0 ? Math.max(1, entry.count * scale) : 0;
+      const bottomY = baseY - accumulatedCount * scale;
+      const topY = bottomY - segmentHeight;
+
+      segments.push({
+        model: entry.model,
+        count: entry.count,
+        y: topY,
+        height: segmentHeight,
+      });
+
+      accumulatedCount += entry.count;
+    }
+
+    return segments;
+  }
+
+  const totalActiveHeight = totalActiveCount * scale;
+  const maxGapSpace = Math.max(0, totalActiveHeight - activeEntries.length);
+  const effectiveGap = Math.min(segmentGap, maxGapSpace / (activeEntries.length - 1));
+  const remainingHeight = Math.max(
+    activeEntries.length,
+    totalActiveHeight - effectiveGap * (activeEntries.length - 1)
+  );
+
+  const rawHeights = activeEntries.map(
+    (entry) => (entry.count / totalActiveCount) * remainingHeight
+  );
+  const finalHeights = rawHeights.map((h) => Math.max(1, h));
+  const excess = finalHeights.reduce((sum, h) => sum + h, 0) - remainingHeight;
+  if (excess > 0.01) {
+    let maxIdx = 0;
+    for (let i = 1; i < finalHeights.length; i++) {
+      if (finalHeights[i] > finalHeights[maxIdx]) maxIdx = i;
+    }
+    if (finalHeights[maxIdx] - excess >= 1) {
+      finalHeights[maxIdx] -= excess;
+    }
+  }
+
+  const segments: StackedSegment[] = [];
+  let cursorY = baseY;
+  for (let i = 0; i < activeEntries.length; i++) {
+    const h = finalHeights[i];
+    const topY = cursorY - h;
     segments.push({
-      model,
-      count,
+      model: activeEntries[i].model,
+      count: activeEntries[i].count,
       y: topY,
-      height: segmentHeight,
+      height: h,
     });
-
-    accumulatedCount += count;
+    cursorY = topY - effectiveGap;
   }
 
   return segments;
@@ -273,7 +377,7 @@ export function computeAdaptiveBarWidth(plottingWidth: number, count: number): n
   const safeCount = Math.max(1, count);
   const safeWidth = Math.max(1, plottingWidth);
   const slotWidth = safeWidth / safeCount;
-  const maxWidth = safeCount <= 10 ? 32 : safeCount <= 24 ? 22 : 16;
+  const maxWidth = safeCount <= 10 ? 24 : safeCount <= 24 ? 20 : 16;
 
   if (slotWidth <= 3) {
     return Number(Math.max(1.5, slotWidth * 0.68).toFixed(2));
@@ -343,4 +447,55 @@ export function formatBucketRangeLabel(bucketTime: string, bucketMinutes?: numbe
   const endMins = String(endTotalMins % 60).padStart(2, '0');
   const prefix = datePart ? `${datePart} ` : '';
   return `${prefix}${timePart}–${endHours}:${endMins}`;
+}
+
+/**
+ * Formats Y-axis volume ticks compactly from 1,000 upwards (e.g. 1K, 1.2K, 1.5M).
+ */
+export function formatCompactCount(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return '0';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) {
+    return `${Number((value / 1_000_000).toFixed(1))}M`;
+  }
+  if (abs >= 1_000) {
+    return `${Number((value / 1_000).toFixed(1))}K`;
+  }
+  return Number.isInteger(value) ? value.toString() : Number(value.toFixed(1)).toString();
+}
+
+/**
+ * Formats Y-axis latency ticks cleanly in ms or s (for >= 1000ms).
+ */
+export function formatLatencyTick(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0ms';
+  if (ms >= 1000) {
+    return `${Number((ms / 1000).toFixed(1))}s`;
+  }
+  return `${Math.round(ms)}ms`;
+}
+
+/**
+ * Formats X-axis tick labels, annotating MM-DD on day boundaries in multi-day ranges.
+ */
+export function formatXAxisTimeLabel(
+  rawTime: string,
+  prevShownRawTime: string | null,
+  isMultiDay: boolean
+): string {
+  const trimmed = (rawTime || '').trim();
+  const spaceIdx = trimmed.indexOf(' ');
+  if (spaceIdx < 0) return trimmed;
+
+  const datePart = trimmed.slice(0, spaceIdx);
+  const timePart = trimmed.slice(spaceIdx + 1);
+  if (!isMultiDay) return timePart;
+
+  const prevDate =
+    prevShownRawTime && prevShownRawTime.includes(' ') ? prevShownRawTime.split(' ')[0] : null;
+  if (prevDate !== datePart) {
+    const mmdd = datePart.length >= 10 ? datePart.slice(5, 10) : datePart;
+    return `${mmdd} ${timePart}`;
+  }
+  return timePart;
 }

@@ -371,4 +371,70 @@ describe('chartHelpers - dynamic slot layout, adaptive bar width, X ticks, and b
     expect(formatBucketRangeLabel('2026-11-06 12:30', 30)).toBe('2026-11-06 12:30–13:00');
     expect(formatBucketRangeLabel('2026-11-06 23:00', 60)).toBe('2026-11-06 23:00–00:00');
   });
+
+  it('formats compact volume & latency Y-axis ticks, multi-day X-axis labels, segmented Bezier paths, and 2px stacked gaps', async () => {
+    const {
+      formatCompactCount,
+      formatLatencyTick,
+      formatXAxisTimeLabel,
+      getSegmentedBezierPaths,
+      getSegmentedBezierAreaPaths,
+      getStackedBarSegments,
+    } = await import('../ui/src/utils/chartHelpers');
+
+    expect(formatCompactCount(0)).toBe('0');
+    expect(formatCompactCount(420)).toBe('420');
+    expect(formatCompactCount(1000)).toBe('1K');
+    expect(formatCompactCount(1200)).toBe('1.2K');
+    expect(formatCompactCount(1_500_000)).toBe('1.5M');
+
+    expect(formatLatencyTick(0)).toBe('0ms');
+    expect(formatLatencyTick(450)).toBe('450ms');
+    expect(formatLatencyTick(1000)).toBe('1s');
+    expect(formatLatencyTick(1500)).toBe('1.5s');
+
+    // Segmented Bezier splits across null (zero-request) gaps
+    const paths = getSegmentedBezierPaths([
+      { x: 10, y: 100 },
+      { x: 30, y: 80 },
+      null,
+      { x: 70, y: 90 },
+      null,
+      { x: 110, y: 60 },
+      { x: 130, y: 50 },
+    ]);
+    expect(paths).toHaveLength(2);
+    expect(paths[0]).toContain('M 10,100');
+    expect(paths[1]).toContain('M 110,60');
+
+    const areaPaths = getSegmentedBezierAreaPaths(
+      [{ x: 10, y: 100 }, { x: 30, y: 80 }, null, { x: 70, y: 90 }],
+      200
+    );
+    expect(areaPaths).toHaveLength(1);
+    expect(areaPaths[0]).toContain('200 Z');
+
+    // Stacked bar 2px surface gap preserves exact top cap while separating adjacent segments
+    const segs = getStackedBarSegments(
+      { counts: { claude: 50, gemini: 50 } },
+      ['claude', 'gemini'],
+      (p, m) => p.counts[m as keyof typeof p.counts] || 0,
+      100,
+      100,
+      200,
+      2
+    );
+    expect(segs).toHaveLength(2);
+    expect(segs[0].y + segs[0].height).toBe(200);
+    expect(segs[0].y - (segs[1].y + segs[1].height)).toBeCloseTo(2, 5);
+    expect(segs[1].y).toBeCloseTo(100, 5);
+
+    // X-axis label formatting: intraday uses HH:mm, multi-day shows MM-DD HH:mm on day transitions
+    const singleDay = ['2026-11-06 16:00', '2026-11-06 17:00'];
+    expect(formatXAxisTimeLabel(singleDay[0], null, false)).toBe('16:00');
+
+    expect(formatXAxisTimeLabel('2026-11-05 16:00', null, true)).toBe('11-05 16:00');
+    expect(formatXAxisTimeLabel('2026-11-05 22:00', '2026-11-05 16:00', true)).toBe('22:00');
+    expect(formatXAxisTimeLabel('2026-11-06 04:00', '2026-11-05 22:00', true)).toBe('11-06 04:00');
+  });
 });

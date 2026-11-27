@@ -312,3 +312,63 @@ describe('chartHelpers - formatThroughput', () => {
     vi.useRealTimers();
   });
 });
+
+describe('chartHelpers - dynamic slot layout, adaptive bar width, X ticks, and bucket labels', () => {
+  it('centers bars within equal slots and resolves hover indices accurately across any count', async () => {
+    const { getSlotCenterX, resolveHoveredSlotIndex } =
+      await import('../ui/src/utils/chartHelpers');
+
+    expect(getSlotCenterX(0, 1, 52, 800)).toBe(452);
+    expect(getSlotCenterX(0, 2, 52, 800)).toBe(252);
+    expect(getSlotCenterX(1, 2, 52, 800)).toBe(652);
+
+    expect(resolveHoveredSlotIndex(-10, 4, 800)).toBe(0);
+    expect(resolveHoveredSlotIndex(50, 4, 800)).toBe(0);
+    expect(resolveHoveredSlotIndex(250, 4, 800)).toBe(1);
+    expect(resolveHoveredSlotIndex(799, 4, 800)).toBe(3);
+    expect(resolveHoveredSlotIndex(900, 4, 800)).toBe(3);
+  });
+
+  it('adapts bar width smoothly from sparse desktop charts to dense 48h mobile charts without overlap', async () => {
+    const { computeAdaptiveBarWidth } = await import('../ui/src/utils/chartHelpers');
+
+    const sparseDesktop = computeAdaptiveBarWidth(844, 3);
+    expect(sparseDesktop).toBeLessThanOrEqual(32);
+    expect(sparseDesktop).toBeGreaterThanOrEqual(24);
+
+    const twelveDesktop = computeAdaptiveBarWidth(844, 12);
+    expect(twelveDesktop).toBeLessThanOrEqual(24);
+    expect(twelveDesktop).toBeGreaterThanOrEqual(18);
+
+    const denseDesktop48 = computeAdaptiveBarWidth(844, 48);
+    expect(denseDesktop48).toBeGreaterThan(8);
+    expect(denseDesktop48).toBeLessThan(844 / 48);
+
+    // Narrow mobile viewport (260px plotting width, 48 bars -> 5.41px per slot): must stay strictly narrower than slotWidth
+    const denseMobile48 = computeAdaptiveBarWidth(260, 48);
+    expect(denseMobile48).toBeGreaterThanOrEqual(2);
+    expect(denseMobile48).toBeLessThan(260 / 48);
+  });
+
+  it('computes collision-free X-axis tick indices and formats bucket time intervals', async () => {
+    const { computeXAxisLabelIndices, formatBucketRangeLabel } =
+      await import('../ui/src/utils/chartHelpers');
+
+    expect(computeXAxisLabelIndices(7, 844)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+
+    const dense48Desktop = computeXAxisLabelIndices(48, 844);
+    expect(dense48Desktop[0]).toBe(0);
+    expect(dense48Desktop[dense48Desktop.length - 1]).toBe(47);
+    expect(dense48Desktop.length).toBeLessThanOrEqual(8);
+
+    const dense48Mobile = computeXAxisLabelIndices(48, 260);
+    expect(dense48Mobile[0]).toBe(0);
+    expect(dense48Mobile[dense48Mobile.length - 1]).toBe(47);
+    expect(dense48Mobile.length).toBeLessThanOrEqual(5);
+
+    expect(formatBucketRangeLabel('2026-11-06 16:00', 1)).toBe('2026-11-06 16:00');
+    expect(formatBucketRangeLabel('2026-11-06 16:00', 10)).toBe('2026-11-06 16:00–16:10');
+    expect(formatBucketRangeLabel('2026-11-06 12:30', 30)).toBe('2026-11-06 12:30–13:00');
+    expect(formatBucketRangeLabel('2026-11-06 23:00', 60)).toBe('2026-11-06 23:00–00:00');
+  });
+});

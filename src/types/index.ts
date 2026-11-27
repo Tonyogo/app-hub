@@ -100,6 +100,7 @@ export interface StatsResult {
   successCount: number;
   errorCount: number;
   avgDurationMs: number;
+  bucketMinutes?: number;
   timeSeries: TimeSeriesPoint[];
 }
 

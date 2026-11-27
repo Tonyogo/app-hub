@@ -237,3 +237,110 @@ export function resolveStackedHoverMarker(
 
   return null;
 }
+
+/**
+ * Computes the horizontal center X coordinate for a bucket slot so sparse and dense series
+ * are evenly distributed inside the plotting area without clipping against the Y axis.
+ */
+export function getSlotCenterX(
+  index: number,
+  count: number,
+  paddingLeft: number,
+  plottingWidth: number
+): number {
+  if (count <= 1) return paddingLeft + plottingWidth / 2;
+  return paddingLeft + ((index + 0.5) / count) * plottingWidth;
+}
+
+/**
+ * Resolves the hovered bucket index from an SVG X offset relative to paddingLeft.
+ */
+export function resolveHoveredSlotIndex(
+  relativeX: number,
+  count: number,
+  plottingWidth: number
+): number {
+  if (count <= 1 || relativeX <= 0 || plottingWidth <= 0) return 0;
+  if (relativeX >= plottingWidth) return count - 1;
+  return Math.max(0, Math.min(count - 1, Math.floor((relativeX / plottingWidth) * count)));
+}
+
+/**
+ * Computes an adaptive bar width that scales down smoothly for dense bucket counts and
+ * narrow viewports while capping sparse bars so they remain well-proportioned.
+ */
+export function computeAdaptiveBarWidth(plottingWidth: number, count: number): number {
+  const safeCount = Math.max(1, count);
+  const safeWidth = Math.max(1, plottingWidth);
+  const slotWidth = safeWidth / safeCount;
+  const maxWidth = safeCount <= 10 ? 32 : safeCount <= 24 ? 22 : 16;
+
+  if (slotWidth <= 3) {
+    return Number(Math.max(1.5, slotWidth * 0.68).toFixed(2));
+  }
+
+  const gap = Math.max(1.5, slotWidth * 0.22);
+  const raw = Math.min(slotWidth * 0.64, slotWidth - gap);
+  return Number(Math.min(maxWidth, Math.max(2, raw)).toFixed(2));
+}
+
+/**
+ * Computes evenly spaced X-axis tick indices based on available plotting width without overlap.
+ */
+export function computeXAxisLabelIndices(
+  count: number,
+  plottingWidth: number,
+  minLabelSpacingPx: number = 58
+): number[] {
+  if (count <= 0) return [];
+  if (count === 1) return [0];
+
+  const safeWidth = Math.max(1, plottingWidth);
+  const safeSpacing = Math.max(24, minLabelSpacingPx);
+  const maxLabels = Math.max(2, Math.min(8, Math.floor(safeWidth / safeSpacing)));
+
+  if (count <= maxLabels) {
+    return Array.from({ length: count }, (_, i) => i);
+  }
+
+  const step = Math.max(1, Math.ceil((count - 1) / (maxLabels - 1)));
+  const indices: number[] = [];
+  for (let i = 0; i < count; i += step) {
+    indices.push(i);
+  }
+
+  const lastIdx = indices[indices.length - 1];
+  if (lastIdx !== count - 1) {
+    const slotWidth = safeWidth / count;
+    if (indices.length > 1 && (count - 1 - lastIdx) * slotWidth < safeSpacing * 0.72) {
+      indices.pop();
+    }
+    indices.push(count - 1);
+  }
+
+  return indices;
+}
+
+/**
+ * Formats a bucket timestamp into a clear interval range string for chart tooltips.
+ */
+export function formatBucketRangeLabel(bucketTime: string, bucketMinutes?: number): string {
+  if (!bucketTime || !bucketMinutes || bucketMinutes <= 1) {
+    return bucketTime;
+  }
+
+  const trimmed = bucketTime.trim();
+  const spaceIdx = trimmed.lastIndexOf(' ');
+  const datePart = spaceIdx >= 0 ? trimmed.slice(0, spaceIdx) : '';
+  const timePart = spaceIdx >= 0 ? trimmed.slice(spaceIdx + 1) : trimmed;
+  const match = /^(\d{2}):(\d{2})$/.exec(timePart);
+  if (!match) return bucketTime;
+
+  const startHours = parseInt(match[1], 10);
+  const startMins = parseInt(match[2], 10);
+  const endTotalMins = (startHours * 60 + startMins + bucketMinutes) % (24 * 60);
+  const endHours = String(Math.floor(endTotalMins / 60)).padStart(2, '0');
+  const endMins = String(endTotalMins % 60).padStart(2, '0');
+  const prefix = datePart ? `${datePart} ` : '';
+  return `${prefix}${timePart}–${endHours}:${endMins}`;
+}

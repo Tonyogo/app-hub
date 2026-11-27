@@ -15,6 +15,11 @@ import {
   DASHBOARD_MODEL_PALETTES,
   getDashboardModelPalette,
   resolveStackedHoverMarker,
+  getSlotCenterX,
+  resolveHoveredSlotIndex,
+  computeAdaptiveBarWidth,
+  computeXAxisLabelIndices,
+  formatBucketRangeLabel,
 } from '../utils/chartHelpers';
 import { aggregateModelStats, normalizeModelName } from '../utils/modelHelpers';
 
@@ -42,7 +47,8 @@ export default function DashboardView({
   const toast = useToast();
   const [status, setStatus] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [statsRefreshing, setStatsRefreshing] = useState(false);
   const [range, setRange] = useState<number | 'today'>('today');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [chartViewTab, setChartViewTab] = useState<'volume' | 'latency'>('volume');
@@ -51,6 +57,8 @@ export default function DashboardView({
   const [probing, setProbing] = useState<boolean>(false);
   const [togglingIndexes, setTogglingIndexes] = useState<Record<number, boolean>>({});
   const chartWrapperRef = useRef<HTMLDivElement>(null);
+  const statsRequestIdRef = useRef(0);
+  const statsAbortRef = useRef<AbortController | null>(null);
   const [chartSize, setChartSize] = useState<{ width: number; height: number }>({
     width: 920,
     height: 240,
@@ -76,30 +84,76 @@ export default function DashboardView({
     [adminKey, onProbeDataChange]
   );
 
-  const loadData = (currentRange = range) => {
-    setLoading(true);
+  const fetchStatus = useCallback(async () => {
     const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
-    Promise.all([
-      fetch('/api/admin/status', { headers })
-        .then((r) => r.json())
-        .catch(() => null),
-      fetch(`/api/admin/stats?range=${currentRange}`, { headers })
-        .then((r) => r.json())
-        .catch(() => null),
-    ]).then(([statusData, statsData]) => {
+    try {
+      const res = await fetch('/api/admin/status', { headers });
+      if (!res.ok) return;
+      const statusData = await res.json();
       setStatus(statusData);
-      setStats(statsData);
-      setLoading(false);
-    });
-  };
+    } catch {
+      // Keep existing status snapshot if transient fetch fails
+    }
+  }, [adminKey]);
+
+  const fetchStats = useCallback(
+    async (targetRange: number | 'today') => {
+      statsAbortRef.current?.abort();
+      const controller = new AbortController();
+      statsAbortRef.current = controller;
+      const reqId = ++statsRequestIdRef.current;
+
+      setStatsRefreshing(true);
+      const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+
+      try {
+        const res = await fetch(`/api/admin/stats?range=${targetRange}`, {
+          headers,
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const statsData = await res.json();
+        if (controller.signal.aborted || reqId !== statsRequestIdRef.current) {
+          return;
+        }
+
+        setStats(statsData);
+        setHoveredIndex(null);
+
+        const nextSeries: TimeSeriesPoint[] = Array.isArray(statsData?.timeSeries)
+          ? statsData.timeSeries
+          : [];
+        const nextModels = new Set(
+          nextSeries.flatMap((p) =>
+            Object.keys(p.models || {}).map((m) => normalizeModelName(m).baseModel)
+          )
+        );
+        setFocusedModel((prev) => (prev && !nextModels.has(prev) ? null : prev));
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+      } finally {
+        if (reqId === statsRequestIdRef.current) {
+          setStatsRefreshing(false);
+          setInitialLoading(false);
+        }
+      }
+    },
+    [adminKey]
+  );
 
   useEffect(() => {
-    loadData(range);
-  }, [adminKey, range]);
-
-  useEffect(() => {
+    void fetchStatus();
     fetchProbe(false);
-  }, [fetchProbe]);
+  }, [fetchStatus, fetchProbe]);
+
+  useEffect(() => {
+    void fetchStats(range);
+    return () => {
+      statsAbortRef.current?.abort();
+    };
+  }, [fetchStats, range]);
 
   const serverHealthState = useMemo(() => {
     if (probing && !probeData) {
@@ -193,7 +247,7 @@ export default function DashboardView({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [loading, N]);
+  }, [initialLoading, N === 0]);
 
   const upstreamServers =
     stats?.upstreamServers ||
@@ -313,7 +367,7 @@ export default function DashboardView({
     [upstreamServers, status, stats, adminKey, t, fetchProbe, toast]
   );
 
-  if (loading) {
+  if (initialLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-72 text-[var(--text-muted)] space-y-3">
         <div className="w-8 h-8 border-2 border-[var(--accent-soft-border)] border-t-[var(--accent-fill)] rounded-full animate-spin"></div>
@@ -323,6 +377,13 @@ export default function DashboardView({
       </div>
     );
   }
+
+  const bucketMinutes =
+    typeof stats?.bucketMinutes === 'number' && stats.bucketMinutes > 0 ? stats.bucketMinutes : 60;
+  const bucketUnitLabel =
+    bucketMinutes >= 60
+      ? `${Math.round(bucketMinutes / 60)}${t('dashboard.bucketHourUnit', '小时')}`
+      : `${bucketMinutes}${t('dashboard.bucketMinuteUnit', '分钟')}`;
 
   // Responsive pixel SVG dimensions & margins
   const svgWidth = chartSize.width;
@@ -335,12 +396,13 @@ export default function DashboardView({
   const plottingHeight = Math.max(80, svgHeight - paddingTop - paddingBottom);
   const yMin = paddingTop;
   const yMax = svgHeight - paddingBottom;
+  const slotWidth = N > 0 ? plottingWidth / N : plottingWidth;
+  const barWidth = computeAdaptiveBarWidth(plottingWidth, N);
+  const barRadius = Math.min(3, barWidth * 0.25);
+  const guideWidth = Math.min(slotWidth, Math.max(barWidth + 6, slotWidth * 0.88));
 
-  // Helper: Get X coordinate for a timeSeries index
-  const getX = (index: number) => {
-    if (N <= 1) return paddingLeft + plottingWidth / 2;
-    return paddingLeft + (index / (N - 1)) * plottingWidth;
-  };
+  // Helper: Get slot-centered X coordinate for a timeSeries index
+  const getX = (index: number) => getSlotCenterX(index, N, paddingLeft, plottingWidth);
 
   // Synchronized hover calculations for Mouse & Touch
   const updateHoveredIndex = (clientX: number, target: SVGSVGElement) => {
@@ -349,15 +411,7 @@ export default function DashboardView({
     const mouseX = clientX - rect.left;
     const svgX = (mouseX / rect.width) * svgWidth;
     const relativeX = svgX - paddingLeft;
-
-    if (relativeX < 0) {
-      setHoveredIndex(0);
-    } else if (relativeX > plottingWidth) {
-      setHoveredIndex(N - 1);
-    } else {
-      const idx = Math.round((relativeX / plottingWidth) * (N - 1));
-      setHoveredIndex(Math.max(0, Math.min(N - 1, idx)));
-    }
+    setHoveredIndex(resolveHoveredSlotIndex(relativeX, N, plottingWidth));
   };
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -374,21 +428,8 @@ export default function DashboardView({
     setHoveredIndex(null);
   };
 
-  // Determine which X-axis labels to display
-  const getXLabelIndices = () => {
-    if (N <= 6) return Array.from({ length: N }, (_, i) => i);
-    const step = Math.max(1, Math.floor(N / 4));
-    const indices: number[] = [];
-    for (let i = 0; i < N; i += step) {
-      indices.push(i);
-    }
-    if (indices[indices.length - 1] !== N - 1) {
-      indices.push(N - 1);
-    }
-    return Array.from(new Set(indices)).sort((a, b) => a - b);
-  };
-
-  const labelIndices = getXLabelIndices();
+  // Determine collision-free X-axis labels dynamically based on available width
+  const labelIndices = computeXAxisLabelIndices(N, plottingWidth);
 
   // Volume Chart calculations
   const maxVolume = Math.max(...timeSeries.map((p) => p.total), 0);
@@ -425,7 +466,7 @@ export default function DashboardView({
     return chartPalette[index % chartPalette.length];
   };
 
-  const getModelHourlyCount = (p: TimeSeriesPoint, baseModel: string): number => {
+  const getModelBucketCount = (p: TimeSeriesPoint, baseModel: string): number => {
     if (!p.models) return 0;
     let count = 0;
     for (const [rawModel, num] of Object.entries(p.models)) {
@@ -436,7 +477,7 @@ export default function DashboardView({
     return count;
   };
 
-  const getModelHourlyLatency = (p: TimeSeriesPoint, baseModel: string): number => {
+  const getModelBucketLatency = (p: TimeSeriesPoint, baseModel: string): number => {
     if (!p.modelDurations) return 0;
     let totalDur = 0;
     let count = 0;
@@ -503,7 +544,7 @@ export default function DashboardView({
     if (N === 0) return '';
     const points = timeSeries.map((p, i) => ({
       x: getX(i),
-      y: getYLatency(getModelHourlyLatency(p, modelName)),
+      y: getYLatency(getModelBucketLatency(p, modelName)),
     }));
     return getBezierSplinePath(points);
   };
@@ -572,16 +613,19 @@ export default function DashboardView({
             type="button"
             data-testid="dashboard-refresh-btn"
             onClick={() => {
-              loadData(range);
+              void fetchStatus();
+              void fetchStats(range);
               fetchProbe(true);
             }}
-            disabled={loading || probing}
+            disabled={initialLoading || statsRefreshing || probing}
             title={t('logs.refresh', '刷新')}
             aria-label={t('logs.refresh', '刷新')}
             className="ui-btn-secondary h-8 w-8 inline-flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${probing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
+              className={`w-3.5 h-3.5 ${
+                statsRefreshing || probing ? 'animate-spin text-[var(--accent-text)]' : ''
+              }`}
             />
           </button>
         </div>
@@ -590,7 +634,9 @@ export default function DashboardView({
       {/* Tier 1: Seamless 4-Column Enterprise Metric Strip */}
       <div
         data-testid="dashboard-metric-strip"
-        className="ui-card overflow-hidden grid grid-cols-2 lg:grid-cols-4"
+        className={`ui-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 transition-opacity duration-150 ${
+          statsRefreshing ? 'opacity-70' : 'opacity-100'
+        }`}
       >
         {/* Slot 1: Total Requests & Throughput */}
         <div className="p-4 sm:p-5 flex flex-col justify-between min-w-0 border-b border-r border-[var(--border-subtle)] lg:border-b-0">
@@ -698,6 +744,15 @@ export default function DashboardView({
 
       {/* Tier 2: Unified Full-Width Interactive APM Chart */}
       <div className="ui-card p-3.5 sm:p-6 relative flex flex-col h-[300px] sm:h-[380px] transition-colors group">
+        {statsRefreshing && (
+          <div
+            data-testid="dashboard-stats-loading-bar"
+            aria-hidden="true"
+            className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent-soft-bg)] overflow-hidden rounded-t-xl z-20 pointer-events-none"
+          >
+            <div className="ui-indeterminate-bar" />
+          </div>
+        )}
         {/* Unified APM Toolbar Header */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-4 gap-3">
           {/* Left: View Switcher Tabs & Active Metric Preview */}
@@ -749,6 +804,13 @@ export default function DashboardView({
                   </span>
                 </>
               )}
+              <span
+                data-testid="dashboard-bucket-badge"
+                className="ui-badge-neutral px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums"
+                title={t('dashboard.bucketGranularity', '统计粒度')}
+              >
+                {bucketUnitLabel}
+              </span>
             </div>
           </div>
 
@@ -806,7 +868,11 @@ export default function DashboardView({
             {t('dashboard.noData')}
           </div>
         ) : (
-          <div className="relative flex-1 w-full min-w-0 min-h-0">
+          <div
+            className={`relative flex-1 w-full min-w-0 min-h-0 transition-opacity duration-150 ${
+              statsRefreshing ? 'opacity-65' : 'opacity-100'
+            }`}
+          >
             <div ref={chartWrapperRef} className="w-full h-full relative">
               <svg
                 width={svgWidth}
@@ -878,13 +944,12 @@ export default function DashboardView({
                 {/* VIEW 1: Volume Mode - Multi-Model Stacked Bars */}
                 {chartViewTab === 'volume' &&
                   timeSeries.map((p, i) => {
-                    const barWidth = Math.min(22, Math.max(6, (plottingWidth / N) * 0.55));
                     const x = getX(i) - barWidth / 2;
                     const isHovered = hoveredIndex === i;
                     const segments = getStackedBarSegments(
                       p,
                       allModels,
-                      getModelHourlyCount,
+                      getModelBucketCount,
                       volumeLimit,
                       plottingHeight,
                       yMax
@@ -895,9 +960,9 @@ export default function DashboardView({
                         {/* Column Hover Background Guide */}
                         {isHovered && (
                           <rect
-                            x={getX(i) - barWidth * 1.1}
+                            x={getX(i) - guideWidth / 2}
                             y={yMin}
-                            width={barWidth * 2.2}
+                            width={guideWidth}
                             height={plottingHeight}
                             fill="rgba(59, 130, 246, 0.06)"
                             rx="4"
@@ -917,7 +982,13 @@ export default function DashboardView({
                               return isTop ? (
                                 <path
                                   key={`seg-${seg.model}-${i}`}
-                                  d={getRoundedTopBarPath(x, seg.y, barWidth, seg.height, 3)}
+                                  d={getRoundedTopBarPath(
+                                    x,
+                                    seg.y,
+                                    barWidth,
+                                    seg.height,
+                                    barRadius
+                                  )}
                                   fill={color}
                                   className="transition-all duration-150"
                                   style={{ opacity }}
@@ -941,7 +1012,7 @@ export default function DashboardView({
                                 const y = yMax - h;
                                 return (
                                   <path
-                                    d={getRoundedTopBarPath(x, y, barWidth, h, 3)}
+                                    d={getRoundedTopBarPath(x, y, barWidth, h, barRadius)}
                                     fill={
                                       isHovered ? 'url(#volumeBarHoverGrad)' : 'url(#volumeBarGrad)'
                                     }
@@ -1007,7 +1078,7 @@ export default function DashboardView({
                               }}
                             />
                             {timeSeries.map((p, i) => {
-                              const dur = getModelHourlyLatency(p, model);
+                              const dur = getModelBucketLatency(p, model);
                               return (
                                 <circle
                                   key={`dot-${model}-${i}`}
@@ -1089,7 +1160,7 @@ export default function DashboardView({
                       const segments = getStackedBarSegments(
                         p,
                         allModels,
-                        getModelHourlyCount,
+                        getModelBucketCount,
                         volumeLimit,
                         plottingHeight,
                         yMax
@@ -1117,7 +1188,7 @@ export default function DashboardView({
                     })()
                   ) : allModels.length > 0 ? (
                     allModels.map((model, mIdx) => {
-                      const dur = getModelHourlyLatency(timeSeries[hoveredIndex], model);
+                      const dur = getModelBucketLatency(timeSeries[hoveredIndex], model);
                       const mColor = getModelColor(model, mIdx);
                       const isFocused = focusedModel === model;
                       if (focusedModel !== null && !isFocused) return null;
@@ -1149,7 +1220,7 @@ export default function DashboardView({
               {hoveredIndex !== null &&
                 timeSeries[hoveredIndex] &&
                 (() => {
-                  const ratio = N > 1 ? hoveredIndex / (N - 1) : 0.5;
+                  const ratio = N > 1 ? (hoveredIndex + 0.5) / N : 0.5;
                   const isRightHalf = ratio > 0.5;
                   const percentX = Math.round(
                     ((getX(hoveredIndex) - paddingLeft) / plottingWidth) * 100
@@ -1171,9 +1242,11 @@ export default function DashboardView({
                           : {}),
                       }}
                     >
-                      <div className="font-semibold text-[var(--text-primary)] font-mono border-b border-[var(--border-subtle)] pb-1.5 mb-1 flex items-center justify-between">
-                        <span>{timeSeries[hoveredIndex].time}</span>
-                        <span className="text-[10px] text-[var(--text-secondary)] tabular-nums">
+                      <div className="font-semibold text-[var(--text-primary)] font-mono border-b border-[var(--border-subtle)] pb-1.5 mb-1 flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {formatBucketRangeLabel(timeSeries[hoveredIndex].time, bucketMinutes)}
+                        </span>
+                        <span className="text-[10px] text-[var(--text-secondary)] tabular-nums shrink-0">
                           {chartViewTab === 'volume'
                             ? `${timeSeries[hoveredIndex].total} reqs`
                             : `${timeSeries[hoveredIndex].avgDurationMs} ms avg`}
@@ -1213,7 +1286,7 @@ export default function DashboardView({
                           {allModels.length > 0 && (
                             <div className="pt-1.5 border-t border-[var(--border-subtle)] space-y-1 max-h-36 overflow-y-auto no-scrollbar">
                               {allModels.map((model, mIdx) => {
-                                const count = getModelHourlyCount(timeSeries[hoveredIndex], model);
+                                const count = getModelBucketCount(timeSeries[hoveredIndex], model);
                                 const mColor = getModelColor(model, mIdx);
                                 const percent =
                                   timeSeries[hoveredIndex].total > 0
@@ -1259,7 +1332,7 @@ export default function DashboardView({
                           </div>
                           <div className="space-y-1 max-h-36 overflow-y-auto no-scrollbar">
                             {allModels.map((model, mIdx) => {
-                              const mDur = getModelHourlyLatency(timeSeries[hoveredIndex], model);
+                              const mDur = getModelBucketLatency(timeSeries[hoveredIndex], model);
                               const mColor = getModelColor(model, mIdx);
                               const isFocused = focusedModel === model;
                               return (

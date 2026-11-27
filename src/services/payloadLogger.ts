@@ -478,6 +478,14 @@ export async function collectSseStreamJsonPayload(
   return '[' + rawEvents.join(',') + ']';
 }
 
+export function resolveDynamicBucketMinutes(spanMinutes: number): number {
+  if (!Number.isFinite(spanMinutes) || spanMinutes <= 20) return 1;
+  if (spanMinutes <= 90) return 5;
+  if (spanMinutes <= 180) return 10;
+  if (spanMinutes <= 360) return 30;
+  return 60;
+}
+
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
 export function getSharedDateTimeFormatter(
@@ -1432,6 +1440,64 @@ export class PayloadLogger {
     return deletedCount;
   }
 
+  private getLocalParts(
+    dateObj: Date = new Date(),
+    timeZone: string = 'Asia/Shanghai'
+  ): {
+    year: string;
+    month: string;
+    day: string;
+    hour: string;
+    minute: string;
+    second: string;
+  } {
+    try {
+      const formatter = getSharedDateTimeFormatter('en-US', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      });
+      const parts = formatter.formatToParts(dateObj);
+      const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '00';
+      let hour = getPart('hour');
+      if (hour === '24') hour = '00';
+      return {
+        year: getPart('year'),
+        month: getPart('month'),
+        day: getPart('day'),
+        hour,
+        minute: getPart('minute').padStart(2, '0'),
+        second: getPart('second').padStart(2, '0'),
+      };
+    } catch {
+      let hours = String(dateObj.getHours()).padStart(2, '0');
+      if (hours === '24') hours = '00';
+      return {
+        year: String(dateObj.getFullYear()),
+        month: String(dateObj.getMonth() + 1).padStart(2, '0'),
+        day: String(dateObj.getDate()).padStart(2, '0'),
+        hour: hours,
+        minute: String(dateObj.getMinutes()).padStart(2, '0'),
+        second: String(dateObj.getSeconds()).padStart(2, '0'),
+      };
+    }
+  }
+
+  private getDateKey(dateObj: Date = new Date(), timeZone: string = 'Asia/Shanghai'): string {
+    const parts = this.getLocalParts(dateObj, timeZone);
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
+  private getMinuteKey(dateObj: Date = new Date(), timeZone: string = 'Asia/Shanghai'): string {
+    const parts = this.getLocalParts(dateObj, timeZone);
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  }
+
   private getHourKey(dateObj: Date = new Date(), timeZone: string = 'Asia/Shanghai'): string {
     try {
       const formatter = getSharedDateTimeFormatter('sv-SE', {
@@ -1498,24 +1564,17 @@ export class PayloadLogger {
     timeZone: string = 'Asia/Shanghai'
   ): Promise<StatsResult> {
     const now = new Date();
-    const trailingHours: string[] = [];
+    const nowMs = now.getTime();
+    // US Pacific Standard Time (PST, fixed UTC-8). Gemini quota resets at 00:00 PST.
+    const pstDate = new Date(nowMs - 8 * 3600 * 1000);
+    const pstMidnightMs =
+      Date.UTC(pstDate.getUTCFullYear(), pstDate.getUTCMonth(), pstDate.getUTCDate(), 0, 0, 0, 0) +
+      8 * 3600 * 1000;
 
-    if (rangeParam === 'today') {
-      // US Pacific Standard Time (PST, fixed UTC-8). Gemini quota resets at 00:00 PST.
-      const pstDate = new Date(now.getTime() - 8 * 3600 * 1000);
-      const hoursCount = pstDate.getUTCHours() + 1; // 1 to 24 hours elapsed today in PST
-
-      for (let i = hoursCount - 1; i >= 0; i--) {
-        const d = new Date(now.getTime() - i * 3600 * 1000);
-        trailingHours.push(this.getHourKey(d, timeZone));
-      }
-    } else {
-      const rangeHours = typeof rangeParam === 'number' ? rangeParam : 24;
-      for (let i = rangeHours - 1; i >= 0; i--) {
-        const d = new Date(now.getTime() - i * 3600 * 1000);
-        trailingHours.push(this.getHourKey(d, timeZone));
-      }
-    }
+    const bucketMinutes =
+      rangeParam === 'today'
+        ? resolveDynamicBucketMinutes(Math.max(1, Math.floor((nowMs - pstMidnightMs) / 60_000)))
+        : resolveDynamicBucketMinutes((typeof rangeParam === 'number' ? rangeParam : 24) * 60);
 
     interface BucketAccumulator {
       total: number;
@@ -1528,120 +1587,26 @@ export class PayloadLogger {
       modelNodes: Record<string, Record<string, ModelNodeMetrics>>;
     }
 
-    const bucketMap = new Map<string, BucketAccumulator>();
-    for (const time of trailingHours) {
-      bucketMap.set(time, {
-        total: 0,
-        success: 0,
-        error: 0,
-        totalDuration: 0,
-        durationCount: 0,
-        models: {},
-        modelDurations: {},
-        modelNodes: {},
-      });
-    }
+    const createEmptyBucket = (): BucketAccumulator => ({
+      total: 0,
+      success: 0,
+      error: 0,
+      totalDuration: 0,
+      durationCount: 0,
+      models: {},
+      modelDurations: {},
+      modelNodes: {},
+    });
 
-    const earliestDate = trailingHours.length > 0 ? trailingHours[0].slice(0, 10) : '1970-01-01';
-
-    interface AggregatedStatsRow {
-      date: string;
-      hour: string | number;
-      is_error: number;
-      model: string | null;
-      server_index: number | null;
-      req_count: number;
-      duration_count: number;
-      total_duration: number;
-    }
-
-    interface StatsRecordRow {
-      timestamp?: string;
-      date: string;
-      hour: string | number;
-      is_error: boolean;
-      model: string | null;
-      server_index: number | null;
-      req_count?: number;
-      duration_count?: number;
-      total_duration?: number;
-      duration?: number | null;
-    }
-
-    let records: StatsRecordRow[] = [];
-
-    const db = env?.DB ?? env?.LOGS_DB;
-
-    if (db) {
-      await this.ensureD1Schema(db);
-      const stmt = db
-        .prepare(
-          `SELECT date, hour,
-            CASE WHEN status >= 400 THEN 1 ELSE 0 END as is_error,
-            COALESCE(NULLIF(target_model, ''), NULLIF(original_model, ''), 'unknown') as model,
-            server_index,
-            COUNT(*) as req_count,
-            COUNT(duration_ms) as duration_count,
-            COALESCE(SUM(duration_ms), 0) as total_duration
-          FROM request_logs
-          WHERE date >= ?
-          GROUP BY date, hour, is_error, model, server_index`
-        )
-        .bind(earliestDate);
-      const res = await stmt.all<AggregatedStatsRow>();
-      records = (res.results || []).map((r) => ({
-        date: r.date,
-        hour: r.hour,
-        is_error: r.is_error === 1 || Boolean(r.is_error),
-        model: r.model && r.model !== 'unknown' ? r.model : null,
-        server_index: r.server_index,
-        req_count: r.req_count,
-        duration_count: r.duration_count,
-        total_duration: r.total_duration,
-      }));
-    } else {
-      records = this.memoryStore
-        .filter((r) => r.date >= earliestDate)
-        .map((r) => ({
-          timestamp: r.timestamp,
-          date: r.date,
-          hour: r.hour,
-          is_error: r.status >= 400,
-          duration: r.durationMs,
-          model: r.targetModel || r.originalModel || null,
-          server_index: r.serverIndex ?? null,
-        }));
-    }
-
-    for (const rec of records) {
-      const hourKey =
-        rec.date && rec.hour !== undefined && rec.hour !== null
-          ? `${rec.date} ${String(rec.hour).padStart(2, '0')}:00`
-          : this.getHourKey(rec.timestamp ? new Date(rec.timestamp) : new Date(), timeZone);
-      const bucket = bucketMap.get(hourKey);
-      if (!bucket) continue;
-
-      const isError = rec.is_error;
-      const reqCount = rec.req_count !== undefined ? rec.req_count : 1;
-      const durationCount =
-        rec.duration_count !== undefined
-          ? rec.duration_count
-          : isError ||
-              rec.duration === undefined ||
-              rec.duration === null ||
-              typeof rec.duration !== 'number'
-            ? 0
-            : 1;
-      const totalDuration =
-        rec.total_duration !== undefined
-          ? rec.total_duration
-          : isError ||
-              rec.duration === undefined ||
-              rec.duration === null ||
-              typeof rec.duration !== 'number'
-            ? 0
-            : rec.duration;
-
+    const accumulateBucket = (
+      bucket: BucketAccumulator,
+      isError: boolean,
+      reqCount: number,
+      durationCount: number,
+      totalDuration: number,
+      modelName: string | null,
+      serverIndexRaw: number | null
+    ): void => {
       bucket.total += reqCount;
       if (isError) {
         bucket.error += reqCount;
@@ -1651,7 +1616,6 @@ export class PayloadLogger {
         bucket.durationCount += durationCount;
       }
 
-      const modelName = rec.model || null;
       if (modelName) {
         if (!isError) {
           bucket.models[modelName] = (bucket.models[modelName] || 0) + reqCount;
@@ -1671,11 +1635,11 @@ export class PayloadLogger {
         }
 
         const nodeKey =
-          rec.server_index !== undefined &&
-          rec.server_index !== null &&
-          typeof rec.server_index === 'number' &&
-          !isNaN(rec.server_index)
-            ? `node_${rec.server_index}`
+          serverIndexRaw !== undefined &&
+          serverIndexRaw !== null &&
+          typeof serverIndexRaw === 'number' &&
+          !isNaN(serverIndexRaw)
+            ? `node_${serverIndexRaw}`
             : 'legacy';
 
         if (!bucket.modelNodes[baseModel][nodeKey]) {
@@ -1698,6 +1662,244 @@ export class PayloadLogger {
           nodeMetric.durationCount += durationCount;
         }
       }
+    };
+
+    const db = env?.DB ?? env?.LOGS_DB;
+    let bucketTimes: string[] = [];
+    let bucketAccumulators: BucketAccumulator[] = [];
+
+    if (bucketMinutes < 60) {
+      const bucketMs = bucketMinutes * 60_000;
+      let windowStartMs: number;
+      let bucketCount: number;
+
+      if (rangeParam === 'today') {
+        windowStartMs = pstMidnightMs;
+        bucketCount = Math.max(1, Math.floor((nowMs - windowStartMs) / bucketMs) + 1);
+      } else {
+        const rangeHours = typeof rangeParam === 'number' ? rangeParam : 24;
+        const parts = this.getLocalParts(now, timeZone);
+        const minNum = parseInt(parts.minute, 10) || 0;
+        const secNum = parseInt(parts.second, 10) || 0;
+        const remMinutes = minNum % bucketMinutes;
+        const currentBucketStartMs = nowMs - ((remMinutes * 60 + secNum) * 1000 + (nowMs % 1000));
+        bucketCount = Math.max(1, Math.round((rangeHours * 60) / bucketMinutes));
+        windowStartMs = currentBucketStartMs - (bucketCount - 1) * bucketMs;
+      }
+
+      for (let i = 0; i < bucketCount; i++) {
+        bucketTimes.push(this.getMinuteKey(new Date(windowStartMs + i * bucketMs), timeZone));
+        bucketAccumulators.push(createEmptyBucket());
+      }
+
+      if (db) {
+        await this.ensureD1Schema(db);
+        const indexDateBound = this.getDateKey(new Date(windowStartMs - 86_400_000), timeZone);
+        const earliestIso = new Date(windowStartMs).toISOString();
+
+        interface AggregatedMinuteRow {
+          minute_bucket: string;
+          is_error: number;
+          model: string | null;
+          server_index: number | null;
+          req_count: number;
+          duration_count: number;
+          total_duration: number;
+        }
+
+        const stmt = db
+          .prepare(
+            `SELECT substr(timestamp, 1, 16) as minute_bucket,
+              CASE WHEN status >= 400 THEN 1 ELSE 0 END as is_error,
+              COALESCE(NULLIF(target_model, ''), NULLIF(original_model, ''), 'unknown') as model,
+              server_index,
+              COUNT(*) as req_count,
+              COUNT(duration_ms) as duration_count,
+              COALESCE(SUM(duration_ms), 0) as total_duration
+            FROM request_logs
+            WHERE date >= ? AND timestamp >= ?
+            GROUP BY minute_bucket, is_error, model, server_index`
+          )
+          .bind(indexDateBound, earliestIso);
+        const res = await stmt.all<AggregatedMinuteRow>();
+
+        for (const r of res.results || []) {
+          const rawMb = String(r.minute_bucket || '').trim();
+          const isoCandidate =
+            rawMb.length === 16
+              ? `${rawMb.includes('T') ? rawMb : rawMb.replace(' ', 'T')}:00.000Z`
+              : rawMb;
+          const tsMs = Date.parse(isoCandidate);
+          if (!Number.isFinite(tsMs)) continue;
+          const idx = Math.floor((tsMs - windowStartMs) / bucketMs);
+          if (idx < 0 || idx >= bucketCount) continue;
+
+          accumulateBucket(
+            bucketAccumulators[idx],
+            r.is_error === 1 || Boolean(r.is_error),
+            r.req_count ?? 1,
+            r.duration_count ?? 0,
+            r.total_duration ?? 0,
+            r.model && r.model !== 'unknown' ? r.model : null,
+            r.server_index ?? null
+          );
+        }
+      } else {
+        for (const r of this.memoryStore) {
+          const tsMs = Date.parse(r.timestamp);
+          if (!Number.isFinite(tsMs)) continue;
+          const idx = Math.floor((tsMs - windowStartMs) / bucketMs);
+          if (idx < 0 || idx >= bucketCount) continue;
+
+          const isError = r.status >= 400;
+          const hasDuration =
+            !isError &&
+            r.durationMs !== undefined &&
+            r.durationMs !== null &&
+            typeof r.durationMs === 'number';
+          accumulateBucket(
+            bucketAccumulators[idx],
+            isError,
+            1,
+            hasDuration ? 1 : 0,
+            hasDuration ? r.durationMs! : 0,
+            r.targetModel || r.originalModel || null,
+            r.serverIndex ?? null
+          );
+        }
+      }
+    } else {
+      const trailingHours: string[] = [];
+      if (rangeParam === 'today') {
+        const hoursCount = pstDate.getUTCHours() + 1;
+        for (let i = hoursCount - 1; i >= 0; i--) {
+          const d = new Date(nowMs - i * 3600 * 1000);
+          trailingHours.push(this.getHourKey(d, timeZone));
+        }
+      } else {
+        const rangeHours = typeof rangeParam === 'number' ? rangeParam : 24;
+        for (let i = rangeHours - 1; i >= 0; i--) {
+          const d = new Date(nowMs - i * 3600 * 1000);
+          trailingHours.push(this.getHourKey(d, timeZone));
+        }
+      }
+
+      const bucketMap = new Map<string, BucketAccumulator>();
+      for (const time of trailingHours) {
+        const acc = createEmptyBucket();
+        bucketMap.set(time, acc);
+        bucketTimes.push(time);
+        bucketAccumulators.push(acc);
+      }
+
+      const earliestDate = trailingHours.length > 0 ? trailingHours[0].slice(0, 10) : '1970-01-01';
+
+      interface AggregatedStatsRow {
+        date: string;
+        hour: string | number;
+        is_error: number;
+        model: string | null;
+        server_index: number | null;
+        req_count: number;
+        duration_count: number;
+        total_duration: number;
+      }
+
+      interface StatsRecordRow {
+        timestamp?: string;
+        date: string;
+        hour: string | number;
+        is_error: boolean;
+        model: string | null;
+        server_index: number | null;
+        req_count?: number;
+        duration_count?: number;
+        total_duration?: number;
+        duration?: number | null;
+      }
+
+      let records: StatsRecordRow[] = [];
+
+      if (db) {
+        await this.ensureD1Schema(db);
+        const stmt = db
+          .prepare(
+            `SELECT date, hour,
+              CASE WHEN status >= 400 THEN 1 ELSE 0 END as is_error,
+              COALESCE(NULLIF(target_model, ''), NULLIF(original_model, ''), 'unknown') as model,
+              server_index,
+              COUNT(*) as req_count,
+              COUNT(duration_ms) as duration_count,
+              COALESCE(SUM(duration_ms), 0) as total_duration
+            FROM request_logs
+            WHERE date >= ?
+            GROUP BY date, hour, is_error, model, server_index`
+          )
+          .bind(earliestDate);
+        const res = await stmt.all<AggregatedStatsRow>();
+        records = (res.results || []).map((r) => ({
+          date: r.date,
+          hour: r.hour,
+          is_error: r.is_error === 1 || Boolean(r.is_error),
+          model: r.model && r.model !== 'unknown' ? r.model : null,
+          server_index: r.server_index,
+          req_count: r.req_count,
+          duration_count: r.duration_count,
+          total_duration: r.total_duration,
+        }));
+      } else {
+        records = this.memoryStore
+          .filter((r) => r.date >= earliestDate)
+          .map((r) => ({
+            timestamp: r.timestamp,
+            date: r.date,
+            hour: r.hour,
+            is_error: r.status >= 400,
+            duration: r.durationMs,
+            model: r.targetModel || r.originalModel || null,
+            server_index: r.serverIndex ?? null,
+          }));
+      }
+
+      for (const rec of records) {
+        const hourKey =
+          rec.date && rec.hour !== undefined && rec.hour !== null
+            ? `${rec.date} ${String(rec.hour).padStart(2, '0')}:00`
+            : this.getHourKey(rec.timestamp ? new Date(rec.timestamp) : new Date(), timeZone);
+        const bucket = bucketMap.get(hourKey);
+        if (!bucket) continue;
+
+        const isError = rec.is_error;
+        const reqCount = rec.req_count !== undefined ? rec.req_count : 1;
+        const durationCount =
+          rec.duration_count !== undefined
+            ? rec.duration_count
+            : isError ||
+                rec.duration === undefined ||
+                rec.duration === null ||
+                typeof rec.duration !== 'number'
+              ? 0
+              : 1;
+        const totalDuration =
+          rec.total_duration !== undefined
+            ? rec.total_duration
+            : isError ||
+                rec.duration === undefined ||
+                rec.duration === null ||
+                typeof rec.duration !== 'number'
+              ? 0
+              : rec.duration;
+
+        accumulateBucket(
+          bucket,
+          isError,
+          reqCount,
+          durationCount,
+          totalDuration,
+          rec.model || null,
+          rec.server_index ?? null
+        );
+      }
     }
 
     let rangeTotalLogs = 0;
@@ -1706,8 +1908,8 @@ export class PayloadLogger {
     let rangeTotalDurationMs = 0;
     let rangeDurationCount = 0;
 
-    const timeSeries: TimeSeriesPoint[] = trailingHours.map((time) => {
-      const bucket = bucketMap.get(time);
+    const timeSeries: TimeSeriesPoint[] = bucketTimes.map((time, idx) => {
+      const bucket = bucketAccumulators[idx];
       if (bucket) {
         rangeTotalLogs += bucket.total;
         rangeSuccessCount += bucket.success;
@@ -1733,18 +1935,17 @@ export class PayloadLogger {
           modelDurations: modelAvgDurations,
           modelNodes: bucket.modelNodes,
         };
-      } else {
-        return {
-          time,
-          total: 0,
-          success: 0,
-          error: 0,
-          avgDurationMs: 0,
-          models: {},
-          modelDurations: {},
-          modelNodes: {},
-        };
       }
+      return {
+        time,
+        total: 0,
+        success: 0,
+        error: 0,
+        avgDurationMs: 0,
+        models: {},
+        modelDurations: {},
+        modelNodes: {},
+      };
     });
 
     return {
@@ -1754,6 +1955,7 @@ export class PayloadLogger {
       errorCount: rangeErrorCount,
       avgDurationMs:
         rangeDurationCount > 0 ? Math.round(rangeTotalDurationMs / rangeDurationCount) : 0,
+      bucketMinutes,
       timeSeries,
     };
   }

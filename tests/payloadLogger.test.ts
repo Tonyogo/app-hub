@@ -351,7 +351,8 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(stats.successCount).toBe(1);
     expect(stats.errorCount).toBe(0);
     expect(stats.avgDurationMs).toBe(350);
-    expect(stats.timeSeries.length).toBe(6);
+    expect(stats.bucketMinutes).toBe(30);
+    expect(stats.timeSeries.length).toBe(12);
 
     const currentBucket = stats.timeSeries[stats.timeSeries.length - 1];
     expect(currentBucket.total).toBe(1);
@@ -845,34 +846,144 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(queryCount).toBe(2);
   });
 
-  it('computes "today" hourly buckets based on US Pacific Standard Time (PST, UTC-8)', async () => {
-    // Scenario A: 08:30 UTC -> 00:30 PST (16:30 Beijing time) -> 1 hour bucket
+  it('computes dynamic sub-hour and hourly buckets for "today" based on PST (UTC-8) elapsed time and supports 48h hourly buckets', async () => {
+    const { resolveDynamicBucketMinutes } = await import('../src/services/payloadLogger');
+    expect(resolveDynamicBucketMinutes(10)).toBe(1);
+    expect(resolveDynamicBucketMinutes(20)).toBe(1);
+    expect(resolveDynamicBucketMinutes(21)).toBe(5);
+    expect(resolveDynamicBucketMinutes(90)).toBe(5);
+    expect(resolveDynamicBucketMinutes(91)).toBe(10);
+    expect(resolveDynamicBucketMinutes(180)).toBe(10);
+    expect(resolveDynamicBucketMinutes(181)).toBe(30);
+    expect(resolveDynamicBucketMinutes(360)).toBe(30);
+    expect(resolveDynamicBucketMinutes(361)).toBe(60);
+    expect(resolveDynamicBucketMinutes(2880)).toBe(60);
+
+    // Scenario A0: 08:12 UTC -> 00:12 PST (16:12 Beijing time) -> 1-min buckets (13 buckets)
+    vi.setSystemTime(new Date('2026-11-06T08:12:00.000Z'));
+    payloadLogger.clearStatsCache();
+    const stats0012 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats0012.bucketMinutes).toBe(1);
+    expect(stats0012.timeSeries).toHaveLength(13);
+    expect(stats0012.timeSeries[0].time).toBe('2026-11-06 16:00');
+    expect(stats0012.timeSeries[12].time).toBe('2026-11-06 16:12');
+
+    // Scenario A: 08:30 UTC -> 00:30 PST (16:30 Beijing time) -> 5-min buckets (7 buckets)
     vi.setSystemTime(new Date('2026-11-06T08:30:00.000Z'));
     payloadLogger.clearStatsCache();
     const stats00 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
-    expect(stats00.timeSeries).toHaveLength(1);
-    expect(stats00.timeSeries[0].time).toBe('2026-11-06 16:00');
+    expect(stats00.bucketMinutes).toBe(5);
+    expect(stats00.timeSeries).toHaveLength(7);
+    expect(stats00.timeSeries.map((p) => p.time)).toEqual([
+      '2026-11-06 16:00',
+      '2026-11-06 16:05',
+      '2026-11-06 16:10',
+      '2026-11-06 16:15',
+      '2026-11-06 16:20',
+      '2026-11-06 16:25',
+      '2026-11-06 16:30',
+    ]);
 
-    // Scenario B: 10:15 UTC -> 02:15 PST (18:15 Beijing time) -> 3 hour buckets
+    // Scenario B: 10:15 UTC -> 02:15 PST (18:15 Beijing time) -> 10-min buckets (14 buckets)
     vi.setSystemTime(new Date('2026-11-06T10:15:00.000Z'));
     payloadLogger.clearStatsCache();
     const stats02 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
-    expect(stats02.timeSeries).toHaveLength(3);
-    expect(stats02.timeSeries.map((p) => p.time)).toEqual([
-      '2026-11-06 16:00',
-      '2026-11-06 17:00',
-      '2026-11-06 18:00',
-    ]);
+    expect(stats02.bucketMinutes).toBe(10);
+    expect(stats02.timeSeries).toHaveLength(14);
+    expect(stats02.timeSeries[0].time).toBe('2026-11-06 16:00');
+    expect(stats02.timeSeries[1].time).toBe('2026-11-06 16:10');
+    expect(stats02.timeSeries[13].time).toBe('2026-11-06 18:10');
 
-    // Scenario C: 07:45 UTC -> 23:45 PST (15:45 Beijing time) -> 24 hour buckets spanning across midnight
+    // Scenario B2: 12:30 UTC -> 04:30 PST (20:30 Beijing time, 270m elapsed) -> 30-min buckets (10 buckets)
+    vi.setSystemTime(new Date('2026-11-06T12:30:00.000Z'));
+    payloadLogger.clearStatsCache();
+    const stats0430 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats0430.bucketMinutes).toBe(30);
+    expect(stats0430.timeSeries).toHaveLength(10);
+    expect(stats0430.timeSeries[0].time).toBe('2026-11-06 16:00');
+    expect(stats0430.timeSeries[9].time).toBe('2026-11-06 20:30');
+
+    // Scenario C: 07:45 UTC -> 23:45 PST (15:45 Beijing time) -> 1-hour buckets (24 buckets across midnight)
     vi.setSystemTime(new Date('2026-11-06T07:45:00.000Z'));
     payloadLogger.clearStatsCache();
     const stats23 = await payloadLogger.getStats(undefined, 'today', 'Asia/Shanghai');
+    expect(stats23.bucketMinutes).toBe(60);
     expect(stats23.timeSeries).toHaveLength(24);
     expect(stats23.timeSeries[0].time).toBe('2026-11-05 16:00');
     expect(stats23.timeSeries[23].time).toBe('2026-11-06 15:00');
 
+    // Scenario D: 48h range remains strictly 1-hour granularity (48 buckets)
+    const stats48 = await payloadLogger.getStats(undefined, 48, 'Asia/Shanghai');
+    expect(stats48.bucketMinutes).toBe(60);
+    expect(stats48.timeSeries).toHaveLength(48);
+
     vi.useRealTimers();
+  });
+
+  it('aggregates sub-hour D1 minute buckets accurately into dynamic 30m and 10m series', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-06T10:15:20.000Z')); // 18:15:20 Asia/Shanghai
+    try {
+      let executedSql = '';
+      const mockDb = {
+        prepare: (sql: string) => {
+          executedSql = sql;
+          const stmt = {
+            bind: () => stmt,
+            run: async () => ({ meta: { changes: 0 } }),
+            all: async () => ({
+              results:
+                sql.includes('request_logs') && !sql.includes('PRAGMA')
+                  ? [
+                      {
+                        minute_bucket: '2026-11-06T08:04', // 16:04 Asia/Shanghai -> 16:00 bucket
+                        is_error: 0,
+                        model: 'claude-sonnet-4-5',
+                        server_index: 0,
+                        req_count: 3,
+                        duration_count: 3,
+                        total_duration: 900,
+                      },
+                      {
+                        minute_bucket: '2026-11-06T08:17', // 16:17 Asia/Shanghai -> 16:10 bucket (10m) or 16:00 bucket (30m)
+                        is_error: 1,
+                        model: 'gemini-2.5-pro',
+                        server_index: 1,
+                        req_count: 2,
+                        duration_count: 0,
+                        total_duration: 0,
+                      },
+                    ]
+                  : [],
+            }),
+          };
+          return stmt;
+        },
+      } as unknown as D1Database;
+
+      const env = { DB: mockDb };
+      payloadLogger.clearStatsCache();
+      const todayStats = await payloadLogger.getStats(env, 'today', 'Asia/Shanghai');
+      expect(executedSql).toContain('substr(timestamp, 1, 16)');
+      expect(todayStats.bucketMinutes).toBe(10);
+      expect(todayStats.totalLogs).toBe(5);
+      expect(todayStats.timeSeries[0].total).toBe(3);
+      expect(todayStats.timeSeries[1].total).toBe(2);
+      expect(todayStats.timeSeries[1].error).toBe(2);
+
+      payloadLogger.clearStatsCache();
+      const sixHourStats = await payloadLogger.getStats(env, 6, 'Asia/Shanghai');
+      expect(sixHourStats.bucketMinutes).toBe(30);
+      expect(sixHourStats.timeSeries).toHaveLength(12);
+      expect(sixHourStats.timeSeries[0].time).toBe('2026-11-06 12:30');
+      expect(sixHourStats.timeSeries[11].time).toBe('2026-11-06 18:00');
+      const bucket1600 = sixHourStats.timeSeries.find((p) => p.time === '2026-11-06 16:00');
+      expect(bucket1600?.total).toBe(5);
+      expect(bucket1600?.success).toBe(3);
+      expect(bucket1600?.error).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('memoizes shared object subtrees in sanitizeData and skips regex replacement on benign strings', async () => {

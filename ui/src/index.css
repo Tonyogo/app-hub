@@ -420,6 +420,30 @@
     box-shadow: var(--shadow-input);
     @apply rounded-lg bg-[var(--bg-input)] border border-[var(--border-input)] hover:border-[var(--border-hover)] focus:border-blue-500 px-3 py-2 text-base md:text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono transition-colors;
   }
+
+  /* 局部刷新顶部纤细进度条（避免整页刷新闪烁） */
+  @keyframes ui-indeterminate-slide {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+  .ui-indeterminate-bar {
+    height: 100%;
+    width: 32%;
+    background-color: var(--accent-fill);
+    border-radius: 9999px;
+    animation: ui-indeterminate-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-indeterminate-bar {
+      width: 100%;
+      opacity: 0.65;
+      animation: none;
+    }
+  }
 }
 
 /* Terminal Selection Mode: Disable all browser native text drag & magnifier callouts */

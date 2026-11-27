@@ -547,3 +547,34 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     expect(config).not.toContain('sticky bottom-0 backdrop-blur-xl');
   });
 });
+
+describe('Dashboard partial range refresh & dynamic adaptive bar chart', () => {
+  it('separates initialLoading from statsRefreshing, uses AbortController for range switching, and avoids unmounting the whole DashboardView', () => {
+    const dash = readUi('components/DashboardView.tsx');
+
+    expect(dash).toContain('initialLoading');
+    expect(dash).toContain('statsRefreshing');
+    expect(dash).toContain('AbortController');
+    expect(dash).toContain('statsRequestIdRef');
+    expect(dash).toContain('if (initialLoading)');
+    expect(dash).not.toContain('if (loading)');
+    expect(dash).toContain('data-testid="dashboard-stats-loading-bar"');
+    expect(dash).toContain('data-testid="dashboard-bucket-badge"');
+
+    // Range switching should not re-fetch /api/admin/status inside the range effect
+    expect(dash).toMatch(/fetchStatus/);
+    expect(dash).toMatch(/fetchStats/);
+  });
+
+  it('uses slot-centered coordinates, adaptive bar sizing, collision-free X ticks, and range-formatted bucket tooltips', () => {
+    const dash = readUi('components/DashboardView.tsx');
+
+    expect(dash).toContain('getSlotCenterX');
+    expect(dash).toContain('resolveHoveredSlotIndex');
+    expect(dash).toContain('computeAdaptiveBarWidth');
+    expect(dash).toContain('computeXAxisLabelIndices');
+    expect(dash).toContain('formatBucketRangeLabel');
+    expect(dash).not.toContain('Math.min(22, Math.max(6,');
+    expect(dash).not.toContain('width={barWidth * 2.2}');
+  });
+});

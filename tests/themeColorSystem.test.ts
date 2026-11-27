@@ -116,7 +116,7 @@ describe('Task 2 — Dual-theme chart palettes & marker resolution (chartHelpers
 });
 
 describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model family badges', () => {
-  it('defines Obsidian dark (#0d0d10) and aligned light (#ffffff) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
+  it('defines Obsidian Azure dark (#0b0d11) and aligned light (#ffffff) themes with Clean Blue JSON keys in monacoTheme.ts', () => {
     const defineTheme = vi.fn();
     const mockMonaco: MonacoEditorLike = {
       editor: { defineTheme },
@@ -127,15 +127,15 @@ describe('Task 2 — Obsidian Monaco theme, JsonTreeView alignment, and model fa
     const darkCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-dark');
     const lightCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-light');
 
-    expect(darkCall?.[1]?.colors?.['editor.background']).toBe('#0d0d10');
-    expect(darkCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#18181d');
+    expect(darkCall?.[1]?.colors?.['editor.background']).toBe('#0b0d11');
+    expect(darkCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#161920');
     expect(darkCall?.[1]?.rules).toContainEqual({
       token: 'string.key.json',
       foreground: '93c5fd',
       fontStyle: 'bold',
     });
     expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#ffffff');
-    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f5f5f5');
+    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f5f6f8');
     expect(lightCall?.[1]?.rules).toContainEqual({
       token: 'string.key.json',
       foreground: '1d4ed8',
@@ -426,9 +426,12 @@ describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails'
         expect(contrastRatio(tokens[textKey], sub, sub)).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrastRatio(tokens['--text-muted'], canvas, canvas)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio('#ffffff', tokens['--accent-fill'], surface)).toBeGreaterThanOrEqual(
-        4.5
-      );
+      expect(
+        contrastRatio(tokens['--cta-text'], tokens['--cta-bg'], surface)
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens['--accent-fill'], surface, surface)
+      ).toBeGreaterThanOrEqual(3.0);
 
       for (const status of ['success', 'warning', 'danger', 'info'] as const) {
         const fg = tokens[`--status-${status}-text`];

@@ -26,14 +26,14 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       { token: 'string.value.json', foreground: '34d399' }, // Emerald 400
       { token: 'number', foreground: '38bdf8' }, // Sky 400
       { token: 'keyword.json', foreground: 'fbbf24' }, // Amber 400
-      { token: 'null', foreground: '8b8b97', fontStyle: 'italic' }, // Dark muted
+      { token: 'null', foreground: '858d9e', fontStyle: 'italic' }, // Dark muted
     ],
     colors: {
-      'editor.background': '#0d0d10',
-      'editorGutter.background': '#0d0d10',
-      'editor.lineHighlightBackground': '#18181d',
-      'editorLineNumber.foreground': '#52525b',
-      'editorLineNumber.activeForeground': '#a1a1aa',
+      'editor.background': '#0b0d11',
+      'editorGutter.background': '#0b0d11',
+      'editor.lineHighlightBackground': '#161920',
+      'editorLineNumber.foreground': '#525a6a',
+      'editorLineNumber.activeForeground': '#a1a8b8',
     },
   });
 
@@ -45,14 +45,14 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       { token: 'string.value.json', foreground: '047857' }, // Emerald 700
       { token: 'number', foreground: '0369a1' }, // Sky 700
       { token: 'keyword.json', foreground: 'b45309' }, // Amber 700
-      { token: 'null', foreground: '6b6b6b', fontStyle: 'italic' }, // Light muted
+      { token: 'null', foreground: '646b7a', fontStyle: 'italic' }, // Light muted
     ],
     colors: {
       'editor.background': '#ffffff',
       'editorGutter.background': '#ffffff',
-      'editor.lineHighlightBackground': '#f5f5f5',
-      'editorLineNumber.foreground': '#a3a3a3',
-      'editorLineNumber.activeForeground': '#525252',
+      'editor.lineHighlightBackground': '#f5f6f8',
+      'editorLineNumber.foreground': '#949ba8',
+      'editorLineNumber.activeForeground': '#4b5262',
     },
   });
 };

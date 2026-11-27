@@ -28,18 +28,23 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
     expect(htmlSrc).not.toContain('%236366f1');
   });
 
-  it('defines multi-layer Stripe/Cloudflare elevation tokens and reusable header/card primitives in index.css', () => {
+  it('defines multi-layer Obsidian Azure elevation tokens and reusable header/card primitives in index.css', () => {
     const css = readUi('index.css');
-    expect(css).toContain('--bg-canvas: #ffffff');
-    expect(css).toContain('--bg-surface-sub: #fafafa');
+    expect(css).toContain('--bg-canvas: #f5f6f8');
+    expect(css).toContain('--bg-sidebar: #fafbfc');
+    expect(css).toContain('--bg-surface-sub: #f8f9fb');
     expect(css).toContain('--code-bg: #ffffff');
-    expect(css).toContain('--border-subtle: #e6e6e6');
-    expect(css).toContain('--border-hover: #cccccc');
-    expect(css).toContain('--border-input: #d9d9d9');
-    expect(css).toContain('--chart-grid: #efefef');
-    expect(css).toContain('--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03)');
+    expect(css).toContain('--border-subtle: #e2e5eb');
+    expect(css).toContain('--border-hover: #cfd5df');
+    expect(css).toContain('--border-input: #d5dbe4');
+    expect(css).toContain('--chart-grid: #e7eaef');
+    expect(css).toContain(
+      '--shadow-card: 0 1px 2px rgba(17, 19, 24, 0.04), 0 6px 16px -4px rgba(17, 19, 24, 0.05)'
+    );
     expect(css).toContain('--shadow-card-hover:');
-    expect(css).toContain('inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.35)');
+    expect(css).toContain(
+      'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px -12px rgba(0, 0, 0, 0.68)'
+    );
     expect(css).toContain('.ui-card-interactive');
     expect(css).toContain('.ui-header-pill');
     expect(css).toContain('.ui-header-icon');

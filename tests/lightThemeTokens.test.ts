@@ -21,17 +21,21 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   const cssPath = path.resolve(__dirname, '../ui/src/index.css');
   const cssContent = fs.readFileSync(cssPath, 'utf-8');
 
-  it('defines distinct 4-tier Obsidian Precision semantic tokens and badge utilities for Light and Dark Mode', () => {
-    // Light mode tokens (Stripe / OpenAI / Cloudflare pure-white airy hierarchy)
-    expect(cssContent).toContain('--bg-canvas: #ffffff');
+  it('defines distinct 4-tier Obsidian Azure semantic tokens and badge utilities for Light and Dark Mode', () => {
+    // Light mode tokens (Obsidian Azure crisp layered hierarchy)
+    expect(cssContent).toContain('--bg-canvas: #f5f6f8');
+    expect(cssContent).toContain('--bg-sidebar: #fafbfc');
     expect(cssContent).toContain('--bg-surface: #ffffff');
-    expect(cssContent).toContain('--bg-surface-sub: #fafafa');
+    expect(cssContent).toContain('--bg-surface-sub: #f8f9fb');
     expect(cssContent).toContain('--bg-input: #ffffff');
-    expect(cssContent).toContain('--border-subtle: #e6e6e6');
-    expect(cssContent).toContain('--border-input: #d9d9d9');
-    expect(cssContent).toContain('--text-primary: #171717');
-    expect(cssContent).toContain('--text-secondary: #525252');
-    expect(cssContent).toContain('--text-muted: #6b6b6b');
+    expect(cssContent).toContain('--border-subtle: #e2e5eb');
+    expect(cssContent).toContain('--border-input: #d5dbe4');
+    expect(cssContent).toContain('--text-primary: #111318');
+    expect(cssContent).toContain('--text-secondary: #4b5262');
+    expect(cssContent).toContain('--text-muted: #646b7a');
+    expect(cssContent).toContain('--cta-bg: #111318');
+    expect(cssContent).toContain('--cta-hover: #262b36');
+    expect(cssContent).toContain('--cta-text: #ffffff');
     expect(cssContent).toContain('--accent-primary: #2563eb');
     expect(cssContent).toContain('--accent-fill: #2563eb');
     expect(cssContent).toContain('--accent-hover: #1d4ed8');
@@ -47,18 +51,24 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--status-info-text: #0369a1');
     expect(cssContent).toContain('--status-info-bg: #f0f9ff');
     expect(cssContent).toContain('--code-bg: #ffffff');
-    expect(cssContent).toContain('--chart-grid: #efefef');
-    expect(cssContent).toContain('--chart-axis: #6b6b6b');
+    expect(cssContent).toContain('--chart-grid: #e7eaef');
+    expect(cssContent).toContain('--chart-axis: #646b7a');
 
     // Dark mode tokens
-    expect(cssContent).toContain('--bg-canvas: #09090b');
-    expect(cssContent).toContain('--bg-surface: #121216');
-    expect(cssContent).toContain('--bg-surface-sub: #18181d');
-    expect(cssContent).toContain('--bg-input: #0d0d10');
-    expect(cssContent).toContain('--text-muted: #8b8b97');
-    expect(cssContent).toContain('--accent-primary: #2f6feb');
-    expect(cssContent).toContain('--accent-fill: #2f6feb');
-    expect(cssContent).toContain('--accent-hover: #3b82f6');
+    expect(cssContent).toContain('--bg-canvas: #07080a');
+    expect(cssContent).toContain('--bg-sidebar: #0b0d11');
+    expect(cssContent).toContain('--bg-surface: #101216');
+    expect(cssContent).toContain('--bg-surface-sub: #161920');
+    expect(cssContent).toContain('--bg-input: #0b0d11');
+    expect(cssContent).toContain('--text-primary: #f4f6f9');
+    expect(cssContent).toContain('--text-secondary: #a1a8b8');
+    expect(cssContent).toContain('--text-muted: #858d9e');
+    expect(cssContent).toContain('--cta-bg: #f4f6f9');
+    expect(cssContent).toContain('--cta-hover: #e2e7f0');
+    expect(cssContent).toContain('--cta-text: #09090b');
+    expect(cssContent).toContain('--accent-primary: #3b82f6');
+    expect(cssContent).toContain('--accent-fill: #3b82f6');
+    expect(cssContent).toContain('--accent-hover: #60a5fa');
     expect(cssContent).toContain('--accent-text: #60a5fa');
     expect(cssContent).not.toContain('focus:border-indigo-500');
     expect(cssContent).not.toContain('focus:ring-indigo-500');
@@ -66,9 +76,9 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(cssContent).toContain('--status-warning-text: #fbbf24');
     expect(cssContent).toContain('--status-danger-text: #fb7185');
     expect(cssContent).toContain('--status-info-text: #38bdf8');
-    expect(cssContent).toContain('--code-bg: #0d0d10');
+    expect(cssContent).toContain('--code-bg: #0b0d11');
     expect(cssContent).toContain('--chart-grid: rgba(255, 255, 255, 0.07)');
-    expect(cssContent).toContain('--chart-axis: #8b8b97');
+    expect(cssContent).toContain('--chart-axis: #858d9e');
 
     // Semantic badge primitives & clean cursor token
     expect(cssContent).toContain('.ui-btn-ghost');
@@ -143,10 +153,10 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   });
 
   it('returns exact Obsidian solid surface and canvas hex colors for mobile browser chrome synchronization', () => {
-    expect(getBrowserChromeColor('dark')).toBe('#121216');
+    expect(getBrowserChromeColor('dark')).toBe('#101216');
     expect(getBrowserChromeColor('light')).toBe('#ffffff');
-    expect(getBrowserCanvasColor('dark')).toBe('#09090b');
-    expect(getBrowserCanvasColor('light')).toBe('#ffffff');
+    expect(getBrowserCanvasColor('dark')).toBe('#07080a');
+    expect(getBrowserCanvasColor('light')).toBe('#f5f6f8');
   });
 
   it('supports 3-state ThemeMode (system/light/dark) with safe fallback on invalid or throwing storage', () => {
@@ -285,11 +295,11 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
   it('declares color-scheme, theme-color meta tags, and anti-FOUC inline bootstrap script in index.html', () => {
     const htmlContent = fs.readFileSync(path.resolve(__dirname, '../ui/index.html'), 'utf-8');
     expect(htmlContent).toMatch(/<meta\s+name="color-scheme"\s+content="light dark"\s*\/?>/i);
-    expect(htmlContent).toMatch(/<meta\s+name="theme-color"\s+content="#121216"\s*\/?>/i);
+    expect(htmlContent).toMatch(/<meta\s+name="theme-color"\s+content="#101216"\s*\/?>/i);
     expect(htmlContent).toContain('app_hub_theme_mode');
     expect(htmlContent).toContain('prefers-color-scheme: dark');
     expect(htmlContent).toContain('meta[name="theme-color"]');
-    expect(htmlContent).toContain('#121216');
+    expect(htmlContent).toContain('#101216');
     expect(htmlContent).toContain('#ffffff');
     expect(htmlContent).not.toContain('transition-colors');
     expect(cssContent).toContain('color-scheme: light dark;');
@@ -300,7 +310,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     const runAntiFouc = (osDark: boolean) => {
       const attrs: Record<string, string> = {};
       const classes = new Set<string>();
-      const metaAttrs: Record<string, string> = { content: '#121216' };
+      const metaAttrs: Record<string, string> = { content: '#101216' };
       const rootEl = {
         classList: {
           toggle: (cls: string, force?: boolean) => {
@@ -346,8 +356,8 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(darkResult.classes.has('dark')).toBe(true);
     expect(darkResult.attrs['data-theme']).toBe('dark');
     expect(darkResult.style.colorScheme).toBe('dark');
-    expect(darkResult.style.backgroundColor).toBe('#121216');
-    expect(darkResult.metaContent).toBe('#121216');
+    expect(darkResult.style.backgroundColor).toBe('#101216');
+    expect(darkResult.metaContent).toBe('#101216');
   });
 
   it('synchronizes DOM via useLayoutEffect, tracks live systemTheme in ThemeContext, and provides 3-state ThemeSwitcher menu', () => {

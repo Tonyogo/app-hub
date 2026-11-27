@@ -1,0 +1,258 @@
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  DARK_CHROME_COLOR,
+  LIGHT_CHROME_COLOR,
+  DARK_CANVAS_COLOR,
+  LIGHT_CANVAS_COLOR,
+  getBrowserChromeColor,
+  getBrowserCanvasColor,
+} from '../ui/src/theme/themeHelpers';
+import { defineGeminiProxyTheme, type MonacoEditorLike } from '../ui/src/utils/monacoTheme';
+
+const readUi = (relPath: string): string =>
+  fs.readFileSync(path.resolve(__dirname, '../ui/src', relPath), 'utf-8');
+const readUiRoot = (relPath: string): string =>
+  fs.readFileSync(path.resolve(__dirname, '../ui', relPath), 'utf-8');
+
+function collectAllUiSourceFiles(dir: string): string[] {
+  const uiRoot = path.resolve(__dirname, '../ui/src');
+  const absDir = path.join(uiRoot, dir);
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectAllUiSourceFiles(rel));
+    } else if (/\.(?:ts|tsx|css)$/.test(entry.name)) {
+      out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+function parseCssTokenBlock(css: string, selectorRegex: RegExp): Record<string, string> {
+  const match = css.match(selectorRegex);
+  if (!match?.[1]) return {};
+  const tokens: Record<string, string> = {};
+  const varRegex = /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi;
+  let m: RegExpExecArray | null;
+  while ((m = varRegex.exec(match[1])) !== null) {
+    tokens[m[1]] = m[2].trim();
+  }
+  return tokens;
+}
+
+function parseColorValue(raw: string, backdropHex: string): readonly [number, number, number] {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('#')) {
+    const h = trimmed.slice(1);
+    const hex =
+      h.length === 3
+        ? h
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : h;
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgbaMatch = trimmed.match(
+    /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i
+  );
+  if (rgbaMatch) {
+    const r = Number(rgbaMatch[1]);
+    const g = Number(rgbaMatch[2]);
+    const b = Number(rgbaMatch[3]);
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    const [br, bg, bb] = parseColorValue(backdropHex, backdropHex);
+    return [
+      Math.round(r * alpha + br * (1 - alpha)),
+      Math.round(g * alpha + bg * (1 - alpha)),
+      Math.round(b * alpha + bb * (1 - alpha)),
+    ];
+  }
+  throw new Error(`Unsupported color token format: ${raw}`);
+}
+
+function relativeLuminance([r, g, b]: readonly [number, number, number]): number {
+  const channel = (v: number): number => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(fgRaw: string, bgRaw: string, compositingBackdropHex: string): number {
+  const bgRgb = parseColorValue(bgRaw, compositingBackdropHex);
+  const bgHex = `#${bgRgb.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+  const fgRgb = parseColorValue(fgRaw, bgHex);
+  const l1 = relativeLuminance(fgRgb);
+  const l2 = relativeLuminance(bgRgb);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+describe('Task 1 — Obsidian Azure tokens, primitives, WCAG AA contrast & chrome sync', () => {
+  it('enforces WCAG 2.1 AA (>= 4.5:1) across all Obsidian Azure Light & Dark token pairs', () => {
+    const css = readUi('index.css');
+    const light = parseCssTokenBlock(css, /:root\s*\{([\s\S]*?)\}/);
+    const dark = parseCssTokenBlock(
+      css,
+      /:root\.dark,\s*:root\[data-theme='dark'\]\s*\{([\s\S]*?)\}/
+    );
+
+    for (const [modeName, tokens] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const) {
+      const surface = tokens['--bg-surface'];
+      const sub = tokens['--bg-surface-sub'];
+      const canvas = tokens['--bg-canvas'];
+      const sidebar = tokens['--bg-sidebar'];
+
+      expect(surface, `${modeName} --bg-surface`).toBeTruthy();
+      expect(sub, `${modeName} --bg-surface-sub`).toBeTruthy();
+      expect(canvas, `${modeName} --bg-canvas`).toBeTruthy();
+      expect(sidebar, `${modeName} --bg-sidebar`).toBeTruthy();
+
+      for (const textKey of [
+        '--text-primary',
+        '--text-secondary',
+        '--text-muted',
+        '--accent-text',
+      ]) {
+        expect(
+          contrastRatio(tokens[textKey], surface, surface),
+          `${modeName} ${textKey} on surface`
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(tokens[textKey], sub, sub),
+          `${modeName} ${textKey} on sub`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      expect(
+        contrastRatio(tokens['--text-muted'], canvas, canvas),
+        `${modeName} --text-muted on canvas`
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens['--text-muted'], sidebar, sidebar),
+        `${modeName} --text-muted on sidebar`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      expect(
+        contrastRatio(tokens['--cta-text'], tokens['--cta-bg'], surface),
+        `${modeName} --cta-text on --cta-bg`
+      ).toBeGreaterThanOrEqual(4.5);
+
+      for (const status of ['success', 'warning', 'danger', 'info'] as const) {
+        const fg = tokens[`--status-${status}-text`];
+        const bg = tokens[`--status-${status}-bg`];
+        expect(
+          contrastRatio(fg, bg, surface),
+          `${modeName} status ${status} badge on surface`
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(fg, surface, surface),
+          `${modeName} status ${status} text directly on surface`
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('defines all Obsidian Azure CSS variables, atmospheric primitives, reduced-motion guards, and avoids ui-btn-primary + text-white conflicts', () => {
+    const css = readUi('index.css');
+    const light = parseCssTokenBlock(css, /:root\s*\{([\s\S]*?)\}/);
+    const dark = parseCssTokenBlock(
+      css,
+      /:root\.dark,\s*:root\[data-theme='dark'\]\s*\{([\s\S]*?)\}/
+    );
+
+    expect(light['--bg-canvas']).toBe('#f5f6f8');
+    expect(light['--bg-sidebar']).toBe('#fafbfc');
+    expect(light['--bg-surface']).toBe('#ffffff');
+    expect(light['--bg-surface-sub']).toBe('#f8f9fb');
+    expect(light['--cta-bg']).toBe('#111318');
+    expect(light['--cta-text']).toBe('#ffffff');
+
+    expect(dark['--bg-canvas']).toBe('#07080a');
+    expect(dark['--bg-sidebar']).toBe('#0b0d11');
+    expect(dark['--bg-surface']).toBe('#101216');
+    expect(dark['--bg-surface-sub']).toBe('#161920');
+    expect(dark['--cta-bg']).toBe('#f4f6f9');
+    expect(dark['--cta-text']).toBe('#09090b');
+
+    for (const cls of [
+      '.ui-ambient-stage',
+      '.ui-nav-indicator',
+      '.ui-spotlight-card',
+      '.ui-spotlight-azure',
+      '.ui-spotlight-violet',
+      '.ui-capability-chip',
+      '.ui-modal-shell',
+      '.ui-composer-shell',
+      '.ui-brand-medallion',
+      '.ui-row-indicator',
+      '.ui-dot-glow-emerald',
+      '.ui-dot-glow-amber',
+      '.ui-dot-glow-rose',
+      '.ui-node-topline-healthy',
+      '.ui-node-topline-warning',
+      '.ui-node-topline-danger',
+    ]) {
+      expect(css, `missing CSS primitive ${cls}`).toContain(cls);
+    }
+
+    expect(css).toMatch(/\.ui-btn-primary\s*\{[\s\S]*?var\(--cta-bg\)/);
+    expect(css).toMatch(/\.ui-btn-primary\s*\{[\s\S]*?var\(--cta-text\)/);
+    expect(css).toContain('prefers-reduced-motion: reduce');
+
+    // Check ui-btn-primary + text-white conflicts across all ui/src files
+    const conflictHits: string[] = [];
+    const brokenVarOpacityRegex = /(?:bg|border|text|ring|divide)-\[var\(--[a-z0-9-]+\)\]\//;
+    const varOpacityHits: string[] = [];
+    for (const relFile of collectAllUiSourceFiles('.')) {
+      const content = readUi(relFile);
+      content.split('\n').forEach((line, idx) => {
+        if (line.includes('ui-btn-primary') && /\btext-white\b/.test(line)) {
+          conflictHits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+        }
+        if (brokenVarOpacityRegex.test(line)) {
+          varOpacityHits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+        }
+      });
+    }
+    expect(conflictHits).toEqual([]);
+    expect(varOpacityHits).toEqual([]);
+  });
+
+  it('synchronizes themeHelpers, index.html anti-FOUC chrome, and Monaco editor themes', () => {
+    expect(DARK_CHROME_COLOR).toBe('#101216');
+    expect(LIGHT_CHROME_COLOR).toBe('#ffffff');
+    expect(DARK_CANVAS_COLOR).toBe('#07080a');
+    expect(LIGHT_CANVAS_COLOR).toBe('#f5f6f8');
+    expect(getBrowserChromeColor('dark')).toBe('#101216');
+    expect(getBrowserCanvasColor('dark')).toBe('#07080a');
+    expect(getBrowserCanvasColor('light')).toBe('#f5f6f8');
+
+    const html = readUiRoot('index.html');
+    expect(html).toContain('content="#101216"');
+    expect(html).toContain("var chrome = isDark ? '#101216' : '#ffffff';");
+
+    const defineTheme = vi.fn();
+    const mockMonaco: MonacoEditorLike = { editor: { defineTheme } };
+    defineGeminiProxyTheme(mockMonaco);
+
+    const darkCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-dark');
+    const lightCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-light');
+
+    expect(darkCall?.[1]?.colors?.['editor.background']).toBe('#0b0d11');
+    expect(darkCall?.[1]?.colors?.['editorGutter.background']).toBe('#0b0d11');
+    expect(darkCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#161920');
+    expect(lightCall?.[1]?.colors?.['editor.background']).toBe('#ffffff');
+    expect(lightCall?.[1]?.colors?.['editor.lineHighlightBackground']).toBe('#f5f6f8');
+  });
+});

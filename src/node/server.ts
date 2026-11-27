@@ -46,10 +46,8 @@ export function startScheduledLogCleanup(
 export function startLocalServer(
   options?: LocalEnvOptions & { port?: number; hostname?: string }
 ): { port: number; close: () => Promise<void> } {
-  const port = options?.port || (process.env.PORT ? parseInt(process.env.PORT, 10) : 8787);
-  const hostname = options?.hostname || process.env.HOST || '0.0.0.0';
-
   const envHandle = createLocalEnv(options);
+  const { port, hostname } = envHandle;
   const executionCtx = new LocalExecutionContext();
 
   const stopCleanup = startScheduledLogCleanup(envHandle.env, executionCtx);

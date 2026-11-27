@@ -17,12 +17,16 @@ export interface LocalEnvOptions {
   staticDir?: string;
   envVars?: Record<string, string | undefined>;
   envFilePath?: string;
+  port?: number;
+  hostname?: string;
 }
 
 export interface LocalEnvHandle {
   env: Env;
   dataDir: string;
   staticDir: string;
+  port: number;
+  hostname: string;
   close: () => void;
 }
 
@@ -80,6 +84,15 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
     ...options?.envVars,
   };
 
+  const parsedPort = mergedEnv.PORT ? parseInt(mergedEnv.PORT, 10) : NaN;
+  const port =
+    options?.port !== undefined
+      ? options.port
+      : Number.isFinite(parsedPort) && parsedPort > 0
+        ? parsedPort
+        : 8787;
+  const hostname = options?.hostname || mergedEnv.HOST || '0.0.0.0';
+
   const dataDir = path.resolve(options?.dataDir || mergedEnv.DATA_DIR || './data');
   const staticDir = path.resolve(options?.staticDir || mergedEnv.STATIC_DIR || './dist/ui');
 
@@ -127,6 +140,8 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
     env,
     dataDir,
     staticDir,
+    port,
+    hostname,
     close,
   };
 }

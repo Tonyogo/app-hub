@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import net from 'node:net';
 import app from '../src/index';
 import { createLocalEnv, parseDotEnvContent } from '../src/node/env';
 import { LocalExecutionContext } from '../src/node/context';
-import { startScheduledLogCleanup } from '../src/node/server';
+import { startLocalServer, startScheduledLogCleanup } from '../src/node/server';
 import { configManager } from '../src/config/configManager';
 import { payloadLogger } from '../src/services/payloadLogger';
 import { shouldCaptureResponsePayload } from '../src/utils/requestHelper';
@@ -321,6 +322,55 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
     } finally {
       fetchSpy.mockRestore();
       handle.close();
+    }
+  });
+
+  it('resolves PORT and HOST from .env file in createLocalEnv and startLocalServer', async () => {
+    const getFreePort = async (): Promise<number> =>
+      new Promise((resolve, reject) => {
+        const srv = net.createServer();
+        srv.listen(0, '127.0.0.1', () => {
+          const addr = srv.address();
+          const port = typeof addr === 'object' && addr ? addr.port : 0;
+          srv.close((err) => (err ? reject(err) : resolve(port)));
+        });
+      });
+
+    const envFilePath = path.join(tmpDir, '.env');
+    const freePort = await getFreePort();
+    await fs.writeFile(envFilePath, `PORT=${freePort}\nHOST=127.0.0.1\n`);
+
+    const origPort = process.env.PORT;
+    const origHost = process.env.HOST;
+    delete process.env.PORT;
+    delete process.env.HOST;
+
+    try {
+      const handle = createLocalEnv({ dataDir, staticDir, envFilePath });
+      expect(handle.port).toBe(freePort);
+      expect(handle.hostname).toBe('127.0.0.1');
+      handle.close();
+
+      // Invalid PORT falls back to 8787
+      const invalidEnvPath = path.join(tmpDir, '.env.invalid');
+      await fs.writeFile(invalidEnvPath, 'PORT=not-a-number\n');
+      const invalidHandle = createLocalEnv({ dataDir, staticDir, envFilePath: invalidEnvPath });
+      expect(invalidHandle.port).toBe(8787);
+      expect(invalidHandle.hostname).toBe('0.0.0.0');
+      invalidHandle.close();
+
+      // End-to-end startLocalServer binds to the .env port
+      const serverHandle = startLocalServer({ dataDir, staticDir, envFilePath });
+      try {
+        expect(serverHandle.port).toBe(freePort);
+        const res = await fetch(`http://127.0.0.1:${freePort}/health`);
+        expect(res.status).toBe(200);
+      } finally {
+        await serverHandle.close();
+      }
+    } finally {
+      if (origPort !== undefined) process.env.PORT = origPort;
+      if (origHost !== undefined) process.env.HOST = origHost;
     }
   });
 });

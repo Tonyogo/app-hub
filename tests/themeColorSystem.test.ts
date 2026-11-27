@@ -429,9 +429,7 @@ describe('Task 6 — Programmatic WCAG AA contrast & whole-UI static guardrails'
       expect(
         contrastRatio(tokens['--cta-text'], tokens['--cta-bg'], surface)
       ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrastRatio(tokens['--accent-fill'], surface, surface)
-      ).toBeGreaterThanOrEqual(3.0);
+      expect(contrastRatio(tokens['--accent-fill'], surface, surface)).toBeGreaterThanOrEqual(3.0);
 
       for (const status of ['success', 'warning', 'danger', 'info'] as const) {
         const fg = tokens[`--status-${status}-text`];

@@ -1652,7 +1652,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsLeftDrawerOpen(false)}
           />
-          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
@@ -1964,8 +1964,8 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-3 sm:space-y-4 min-w-0 bg-[var(--bg-canvas)] md:bg-[var(--bg-surface)]"
         >
           {activeSession.messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full min-h-[300px] text-center max-w-md mx-auto space-y-4">
-              <div className="w-14 h-14 rounded-2xl ui-badge-accent flex items-center justify-center">
+            <div className="flex flex-col items-center justify-center h-full min-h-[300px] ui-ambient-stage rounded-xl text-center max-w-md mx-auto space-y-4">
+              <div className="w-14 h-14 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center">
                 <Users className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -2101,7 +2101,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           </div>
 
           {/* Input Box & Action Buttons */}
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] md:bg-transparent overflow-hidden flex flex-col">
+          <div className="rounded-xl ui-composer-shell overflow-hidden flex flex-col">
             <div className="flex items-end gap-1.5 p-1.5 md:p-0 md:block">
               {/* Mobile [ + ] toggle */}
               <button
@@ -2136,7 +2136,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   'groupChat.inputPlaceholder',
                   '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
                 )}
-                className="flex-1 md:w-full p-2 md:p-2.5 text-base md:text-xs bg-transparent md:bg-[var(--bg-input)] border-0 md:border md:border-[var(--border-input)] md:rounded-xl text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none md:focus:ring-1 md:focus:ring-blue-500 resize-none leading-relaxed"
+                className="flex-1 md:w-full p-2 md:p-3 text-base md:text-xs bg-transparent border-0 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-relaxed"
               />
 
               {/* Mobile Circular Send / Stop */}
@@ -2169,7 +2169,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
               </div>
 
               {/* Desktop Send / Stop button */}
-              <div className="hidden md:flex justify-end pt-2">
+              <div className="hidden md:flex justify-end px-2.5 pb-2.5 pt-1">
                 {isStreaming ? (
                   <button
                     type="button"
@@ -2184,7 +2184,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     type="button"
                     disabled={!inputPrompt.trim()}
                     onClick={handleSendMessage}
-                    className="h-9 px-4 rounded-xl bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-40 transition-colors cursor-pointer"
+                    className="h-9 px-4 ui-btn-primary text-xs flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-40 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('common.send', '发送')}</span>
@@ -2233,7 +2233,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
             onClick={() => setIsRightDrawerOpen(false)}
           />
-          <div className="fixed right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div className="fixed right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">

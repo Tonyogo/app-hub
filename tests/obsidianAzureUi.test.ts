@@ -263,7 +263,9 @@ describe('Task 2 — App shell ambient stage, nav glow & focal Login spotlight',
     expect(app).toContain(
       "const isAmbientOverviewPage =\n    activeTab === 'dashboard' || (activeTab === 'discover' && discoverSubView === 'hub');"
     );
-    expect(app).toMatch(/<main[\s\S]{0,300}isAmbientOverviewPage && !isAppFullscreen \? 'ui-ambient-stage' : ''/);
+    expect(app).toMatch(
+      /<main[\s\S]{0,300}isAmbientOverviewPage && !isAppFullscreen \? 'ui-ambient-stage' : ''/
+    );
   });
 
   it('adds ui-nav-indicator on desktop active nav underline and uses ui-brand-medallion, ui-modal-shell, and border-current spinner on Login', () => {
@@ -284,7 +286,7 @@ describe('Task 3 — Dashboard luminance & UpstreamNodesOverview top-rim glow', 
     expect(dash).toContain('ui-dot-glow-amber');
     expect(dash).toContain('ui-dot-glow-rose');
     expect(dash).toContain('hover:bg-[var(--bg-surface-hover)] transition-colors');
-    expect(dash).toContain("dark:shadow-[0_0_8px_rgba(52,211,153,0.45)]");
+    expect(dash).toContain('dark:shadow-[0_0_8px_rgba(52,211,153,0.45)]');
     expect(dash).toContain('dashboard-metric-strip');
     expect(dash).not.toContain('bg-[var(--bg-surface-sub)]');
   });
@@ -346,5 +348,44 @@ describe('Task 4 — Discover Hub two-tier Spotlight + Custom Directory layout',
       expect(zh, `zh.ts missing ${key}`).toContain(`${key}:`);
       expect(en, `en.ts missing ${key}`).toContain(`${key}:`);
     }
+  });
+});
+
+describe('Task 5 — Recessed sidebar depth & unified workbench craft', () => {
+  it('upgrades LogsView with recessed --bg-sidebar, ui-row-indicator, and ui-brand-medallion empty state', () => {
+    const logs = readUi('components/LogsView.tsx');
+    expect(logs).toContain('bg-[var(--bg-sidebar)]');
+    expect(logs).toContain('ui-row-indicator');
+    expect(logs).toContain('ui-brand-medallion');
+    expect(logs).not.toContain('bg-[var(--bg-surface-sub)]');
+  });
+
+  it('upgrades ConfigModal with ui-modal-shell, recessed --bg-sidebar, ui-row-indicator, and neutral dirty highlight', () => {
+    const config = readUi('components/ConfigModal.tsx');
+    expect(config).toContain('md:bg-zinc-950/35 md:dark:bg-black/60');
+    expect(config).toContain('ui-modal-shell');
+    expect(config).toContain('bg-[var(--bg-sidebar)]');
+    expect(config).toContain('ui-row-indicator');
+    expect(config).toContain('ui-badge-accent');
+    expect(config).not.toContain('ring-blue-400/50 shadow-md shadow-blue-500/20');
+  });
+
+  it('upgrades PlaygroundView with recessed --bg-sidebar drawers, ui-btn-primary New Chat, ui-ambient-stage + ui-brand-medallion zero state, and ui-composer-shell', () => {
+    const playground = readUi('components/PlaygroundView.tsx');
+    expect(playground).toContain('bg-[var(--bg-sidebar)]');
+    expect(playground).toContain('ui-btn-primary');
+    expect(playground).toContain('ui-ambient-stage');
+    expect(playground).toContain('ui-brand-medallion');
+    expect(playground).toContain('ui-composer-shell');
+    expect(playground).not.toContain('bg-[var(--bg-surface-sub)]');
+  });
+
+  it('upgrades AgentGroupChatView with recessed --bg-sidebar drawers, ui-ambient-stage + ui-brand-medallion empty state, ui-composer-shell, and ui-btn-primary Send CTA', () => {
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    expect(groupChat).toContain('bg-[var(--bg-sidebar)]');
+    expect(groupChat).toContain('ui-ambient-stage');
+    expect(groupChat).toContain('ui-brand-medallion');
+    expect(groupChat).toContain('ui-composer-shell');
+    expect(groupChat).toContain('ui-btn-primary');
   });
 });

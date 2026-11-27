@@ -1268,9 +1268,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={() => setIsHistoryOpen(false)}
           />
 
-          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
+          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
             {/* History Header */}
-            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-surface)]">
+            <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-sidebar)]">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-xs text-[var(--text-primary)] flex items-center space-x-1.5">
                   <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
@@ -1291,7 +1291,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               {/* New Chat Button */}
               <button
                 onClick={handleNewChat}
-                className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] transition-all shadow-xs active:scale-95 cursor-pointer"
+                className="w-full flex items-center justify-center space-x-1.5 px-3 py-2 ui-btn-primary text-xs cursor-pointer"
                 title={t('playground.newChat', 'New Chat')}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1652,8 +1652,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         >
           {turns.length === 0 ? (
             /* Empty State Canvas (ZeroState.vue style) */
-            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[var(--accent-soft-bg)] text-[var(--accent-text)] flex items-center justify-center mb-3">
+            <div className="min-h-full ui-ambient-stage rounded-xl flex flex-col items-center justify-center text-center max-w-xl mx-auto px-2 sm:px-4 py-6 select-none">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center mb-3">
                 <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
@@ -1796,7 +1796,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={() => scrollToBottom('smooth')}
           />
 
-          <div className="max-w-[1000px] w-full mx-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xs focus-within:border-[var(--accent-fill)] focus-within:ring-1 focus-within:ring-blue-500/30 transition-all overflow-hidden flex flex-col">
+          <div className="max-w-[1000px] w-full mx-auto rounded-xl ui-composer-shell shadow-xs overflow-hidden flex flex-col">
             {/* Attachment Staging Cards (56px h-14) */}
             {stagedAttachments.length > 0 && (
               <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 overflow-x-auto scrollbar-thin">
@@ -2104,9 +2104,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={() => setIsSettingsOpen(false)}
           />
 
-          <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
+          <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-80 md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
             {/* RunSettings Header */}
-            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+            <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] shrink-0">
               <div className="flex items-center space-x-2">
                 <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="font-semibold text-xs text-[var(--text-primary)]">

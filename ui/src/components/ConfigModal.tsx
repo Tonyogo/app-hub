@@ -1000,7 +1000,7 @@ export default function ConfigModal({
 
   return (
     <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-zinc-950/35 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
-      <div className="relative bg-[var(--bg-surface)] md:ui-card rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86vh] md:max-h-[880px]">
+      <div className="relative bg-[var(--bg-surface)] md:ui-card ui-modal-shell rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86vh] md:max-h-[880px]">
         {/* Mobile Drag Handle Pill */}
         <div className="w-10 h-1 bg-black/20 dark:bg-white/20 rounded-full mx-auto my-1.5 hidden shrink-0" />
 
@@ -1073,7 +1073,7 @@ export default function ConfigModal({
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
             {/* Desktop Vertical Sidebar Navigation */}
-            <aside className="hidden md:flex flex-col w-60 border-r border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] shrink-0 select-none p-3 justify-between">
+            <aside className="hidden md:flex flex-col w-60 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] shrink-0 select-none p-3 justify-between">
               <div className="space-y-1">
                 {TABS.map((tab) => {
                   const Icon = tab.icon;
@@ -1097,16 +1097,17 @@ export default function ConfigModal({
                       key={tab.id}
                       type="button"
                       onClick={() => handleTabChange(tab.id)}
-                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-start space-x-2.5 group relative cursor-pointer ${
+                      className={`w-full text-left px-3 py-2.5 rounded-xl transition-all flex items-start space-x-2.5 group relative overflow-hidden cursor-pointer ${
                         isActive
                           ? 'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--accent-text)] font-semibold shadow-2xs'
                           : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                       }`}
                     >
+                      {isActive && <span aria-hidden="true" className="ui-row-indicator" />}
                       <div
                         className={`mt-0.5 p-1.5 rounded-lg shrink-0 transition-colors ${
                           isActive
-                            ? 'bg-[var(--accent-fill)] text-white shadow-xs'
+                            ? 'ui-badge-accent shadow-xs'
                             : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
                         }`}
                       >
@@ -2722,9 +2723,7 @@ export default function ConfigModal({
                     type="submit"
                     disabled={saving}
                     className={`px-4 sm:px-5 py-2 ui-btn-primary flex items-center justify-center space-x-1.5 disabled:opacity-50 text-xs cursor-pointer ${
-                      isDirty
-                        ? 'ring-1 ring-blue-400/50 shadow-md shadow-blue-500/20 font-semibold'
-                        : ''
+                      isDirty ? 'ring-1 ring-[var(--border-hover)] font-semibold' : ''
                     }`}
                   >
                     {saving ? (

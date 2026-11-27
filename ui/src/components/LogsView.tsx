@@ -544,7 +544,7 @@ export default function LogsView({
       {/* Left Column (Request Master List) */}
       {!sidebarCollapsed && (
         <div
-          className={`w-full md:w-[340px] lg:w-[360px] xl:w-[380px] shrink-0 bg-[var(--bg-surface)] md:border-r md:border-[var(--border-subtle)] flex flex-col min-h-0 h-full overflow-hidden transition-all ${
+          className={`w-full md:w-[340px] lg:w-[360px] xl:w-[380px] shrink-0 bg-[var(--bg-sidebar)] md:border-r md:border-[var(--border-subtle)] flex flex-col min-h-0 h-full overflow-hidden transition-all ${
             mobileDetailOpen ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -812,9 +812,7 @@ export default function LogsView({
                     }`}
                   >
                     {/* Accent active indicator bar on selected item */}
-                    {isSelected && (
-                      <div className="absolute left-0 top-0 bottom-0 w-0.5 bg-[var(--accent-fill)]" />
-                    )}
+                    {isSelected && <div className="ui-row-indicator" />}
 
                     {/* Row 1 (Primary Identity) */}
                     <div className="flex items-center justify-between text-xs gap-2">
@@ -884,7 +882,7 @@ export default function LogsView({
 
           {/* Bottom Pagination Bar (Compact Single-Row) */}
           {totalLogs > 0 && (
-            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+            <div className="px-3.5 py-2 mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-between gap-1.5 font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
               <div className="flex items-center space-x-1.5 min-w-0">
                 <span className="truncate">
                   {t('logs.showingRange', `{start}-{end}/{total}`)
@@ -1685,8 +1683,10 @@ export default function LogsView({
             {activeTab === 'chat' && <ConversationView log={selectedLog} />}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center flex-1 text-[var(--text-muted)] text-xs space-y-2">
-            <FileText className="w-10 h-10 text-[var(--border-hover)]" />
+          <div className="flex flex-col items-center justify-center flex-1 text-[var(--text-muted)] text-xs space-y-3">
+            <div className="w-12 h-12 rounded-xl ui-brand-medallion flex items-center justify-center">
+              <FileText className="w-5 h-5 text-[var(--accent-text)]" />
+            </div>
             <span>{t('logs.selectPrompt')}</span>
           </div>
         )}

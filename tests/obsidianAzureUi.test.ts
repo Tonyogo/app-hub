@@ -429,3 +429,75 @@ describe('Bounded Fix — Viewport-pinned Discover modals & zero persistent tran
     );
   });
 });
+
+describe('Header Theme Switcher & Animated Circular Reveal', () => {
+  it('computes accurate circular reveal origin and max diagonal radius covering the viewport', async () => {
+    const helpers = await import('../ui/src/theme/themeHelpers');
+    expect(typeof helpers.computeThemeRevealGeometry).toBe('function');
+    expect(typeof helpers.extractOriginFromElement).toBe('function');
+
+    const topRight = helpers.computeThemeRevealGeometry(
+      { x: 1200, y: 26 },
+      { width: 1280, height: 720 }
+    );
+    expect(topRight.x).toBe(1200);
+    expect(topRight.y).toBe(26);
+    expect(topRight.endRadius).toBeCloseTo(Math.hypot(1200, 694), 4);
+
+    // Clamps out-of-bounds origins and defaults undefined origin to viewport center
+    const fallback = helpers.computeThemeRevealGeometry(undefined, { width: 1000, height: 600 });
+    expect(fallback.x).toBe(500);
+    expect(fallback.y).toBe(300);
+    expect(fallback.endRadius).toBeCloseTo(Math.hypot(500, 300), 4);
+
+    const clamped = helpers.computeThemeRevealGeometry(
+      { x: -50, y: 9999 },
+      { width: 800, height: 600 }
+    );
+    expect(clamped.x).toBe(0);
+    expect(clamped.y).toBe(600);
+    expect(clamped.endRadius).toBeCloseTo(Math.hypot(800, 600), 4);
+
+    expect(
+      helpers.extractOriginFromElement({
+        getBoundingClientRect: () => ({ left: 100, top: 20, width: 32, height: 32 }),
+      })
+    ).toEqual({ x: 116, y: 36 });
+    expect(helpers.extractOriginFromElement(null)).toBeUndefined();
+  });
+
+  it('defines View Transition circular reveal CSS, fallback color transition, icon swap keyframe, and reduced-motion bypass', () => {
+    const css = readUi('index.css');
+    expect(css).toContain('.ui-theme-vt-active::view-transition-new(root)');
+    expect(css).toContain('.ui-theme-vt-active::view-transition-old(root)');
+    expect(css).toContain('.ui-theme-transition');
+    expect(css).toContain('@keyframes ui-theme-icon-swap');
+    expect(css).toContain('.ui-theme-icon-swap');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-theme-icon-swap/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-theme-transition/);
+  });
+
+  it('uses startViewTransition with flushSync & fallback in ThemeContext and renders ThemeSwitcher directly in App header without system mode', () => {
+    const ctx = readUi('theme/ThemeContext.tsx');
+    const switcher = readUi('components/ThemeSwitcher.tsx');
+    const app = readUi('App.tsx');
+
+    expect(ctx).toContain("from 'react-dom'");
+    expect(ctx).toContain('flushSync');
+    expect(ctx).toContain('startViewTransition');
+    expect(ctx).toContain('computeThemeRevealGeometry');
+    expect(ctx).toContain('ui-theme-vt-active');
+    expect(ctx).toContain('ui-theme-transition');
+    expect(ctx).toContain('prefers-reduced-motion: reduce');
+
+    expect(switcher).toContain('extractOriginFromElement');
+    expect(switcher).toContain('ui-theme-icon-swap');
+    expect(switcher).not.toContain('themeSystem');
+    expect(switcher).not.toContain('Monitor');
+
+    expect(app).toContain('<ThemeSwitcher variant="header" />');
+    expect(app).not.toContain('<ThemeSwitcher variant="menu" />');
+    expect(app).not.toContain('themeSystem');
+    expect(app).not.toContain('Monitor');
+  });
+});

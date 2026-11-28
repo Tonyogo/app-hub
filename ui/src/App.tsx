@@ -26,7 +26,6 @@ import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
-  Monitor,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -36,7 +35,7 @@ import type { CustomWebAppItem } from './types/customWebApps';
 import { syncCustomWebAppsFromRemote } from './utils/customWebAppsStorage';
 import { mergeBuiltinDiscoverApps, persistLocalDiscoverApps } from './utils/discoverAppsStorage';
 import { useTranslation } from './i18n/LanguageContext';
-import { useTheme } from './theme/ThemeContext';
+import { useTheme, extractOriginFromElement } from './theme/ThemeContext';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
 import {
   isMobileScreenOrDevice,
@@ -992,6 +991,13 @@ export default function App() {
             refreshTrigger={refreshTrigger}
           />
 
+          {/* Direct Header Theme Toggle (Desktop always, Mobile on primary views) */}
+          <div
+            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+          >
+            <ThemeSwitcher variant="header" />
+          </div>
+
           {/* Fullscreen Button (Desktop) */}
           <button
             type="button"
@@ -1077,11 +1083,6 @@ export default function App() {
                     </span>
                   </span>
                 </div>
-
-                {/* Inline 3-State Theme Switcher */}
-                <ThemeSwitcher variant="menu" />
-
-                <div className="my-1 border-t border-[var(--border-subtle)]" />
 
                 <button
                   type="button"
@@ -1214,28 +1215,26 @@ export default function App() {
                   </>
                 )}
 
-                {/* Theme Toggle (3-state cycle in place) */}
+                {/* Theme Toggle (2-state light/dark with circular reveal) */}
                 <button
                   type="button"
-                  onClick={() => {
-                    toggleTheme();
+                  onClick={(e) => {
+                    toggleTheme(extractOriginFromElement(e.currentTarget));
                   }}
                   className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
                   {theme === 'light' ? (
-                    <Sun className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  ) : theme === 'dark' ? (
-                    <Moon className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                    <Sun
+                      key="light"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 ui-theme-icon-swap"
+                    />
                   ) : (
-                    <Monitor className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                    <Moon
+                      key="dark"
+                      className="w-4 h-4 text-[var(--accent-text)] shrink-0 ui-theme-icon-swap"
+                    />
                   )}
-                  <span>
-                    {theme === 'light'
-                      ? t('nav.themeLight')
-                      : theme === 'dark'
-                        ? t('nav.themeDark')
-                        : t('nav.themeSystem')}
-                  </span>
+                  <span>{theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}</span>
                 </button>
 
                 {/* Language Switch */}

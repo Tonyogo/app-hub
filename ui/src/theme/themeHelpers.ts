@@ -1,5 +1,16 @@
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'dark' | 'light';
 export type ResolvedTheme = 'dark' | 'light';
+
+export interface ThemeTransitionOrigin {
+  x: number;
+  y: number;
+}
+
+export interface ThemeRevealGeometry {
+  x: number;
+  y: number;
+  endRadius: number;
+}
 
 export const THEME_STORAGE_KEY = 'app_hub_theme_mode';
 export const DARK_CHROME_COLOR = '#101216';
@@ -87,37 +98,71 @@ export function resolveSystemTheme(win?: MinimalWindowLike | null): ResolvedThem
   return 'dark';
 }
 
-export function getInitialThemeMode(storage?: MinimalStorageLike | null): ThemeMode {
+export function getInitialThemeMode(
+  storage?: MinimalStorageLike | null,
+  win?: MinimalWindowLike | null
+): ThemeMode {
   try {
     const globalScope = globalThis as unknown as GlobalScopeWithDOM;
     const currentStorage = storage !== undefined ? storage : globalScope.localStorage;
     if (currentStorage) {
       const saved = currentStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'system' || saved === 'light' || saved === 'dark') {
+      if (saved === 'light' || saved === 'dark') {
         return saved;
       }
     }
   } catch {
     // Ignore storage access or read errors
   }
-  return 'system';
+  return resolveSystemTheme(win);
 }
 
-export function resolveEffectiveTheme(mode: ThemeMode, systemTheme: ResolvedTheme): ResolvedTheme {
-  return mode === 'system' ? systemTheme : mode;
+export function resolveEffectiveTheme(
+  mode: ThemeMode,
+  _systemTheme?: ResolvedTheme
+): ResolvedTheme {
+  return mode === 'light' ? 'light' : 'dark';
 }
 
 export function cycleThemeMode(current: ThemeMode): ThemeMode {
-  if (current === 'system') return 'light';
-  if (current === 'light') return 'dark';
-  return 'system';
+  return current === 'light' ? 'dark' : 'light';
 }
 
 export function getInitialTheme(
   win?: MinimalWindowLike | null,
   storage?: MinimalStorageLike | null
 ): ResolvedTheme {
-  return resolveEffectiveTheme(getInitialThemeMode(storage), resolveSystemTheme(win));
+  return getInitialThemeMode(storage, win);
+}
+
+export function computeThemeRevealGeometry(
+  origin: ThemeTransitionOrigin | undefined,
+  viewport: { width: number; height: number }
+): ThemeRevealGeometry {
+  const width = Number.isFinite(viewport.width) && viewport.width > 0 ? viewport.width : 1280;
+  const height = Number.isFinite(viewport.height) && viewport.height > 0 ? viewport.height : 720;
+  const rawX = origin && Number.isFinite(origin.x) ? origin.x : width / 2;
+  const rawY = origin && Number.isFinite(origin.y) ? origin.y : height / 2;
+  const x = Math.min(Math.max(0, rawX), width);
+  const y = Math.min(Math.max(0, rawY), height);
+  const endRadius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+  return { x, y, endRadius };
+}
+
+export function extractOriginFromElement(
+  el:
+    | {
+        getBoundingClientRect?: () => { left: number; top: number; width: number; height: number };
+      }
+    | null
+    | undefined
+): ThemeTransitionOrigin | undefined {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return undefined;
+  const rect = el.getBoundingClientRect();
+  return {
+    x: rect.left + rect.width / 2,
+    y: rect.top + rect.height / 2,
+  };
 }
 
 export function buildEmbeddedThemeUrl(

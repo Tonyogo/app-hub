@@ -159,19 +159,35 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(getBrowserCanvasColor('light')).toBe('#f5f6f8');
   });
 
-  it('supports 3-state ThemeMode (system/light/dark) with safe fallback on invalid or throwing storage', () => {
-    expect(getInitialThemeMode({ getItem: () => null })).toBe('system');
-    expect(getInitialThemeMode({ getItem: () => 'invalid' })).toBe('system');
+  it('supports 2-state ThemeMode (light/dark) migrating legacy system values safely on invalid or throwing storage', () => {
+    expect(getInitialThemeMode({ getItem: () => 'light' })).toBe('light');
+    expect(getInitialThemeMode({ getItem: () => 'dark' })).toBe('dark');
+    // Unset, invalid, legacy 'system', or throwing storage falls back to OS preference (dark default)
+    expect(
+      getInitialThemeMode(
+        { getItem: () => null },
+        { matchMedia: (q: string) => ({ matches: q.includes('dark') ? false : true }) }
+      )
+    ).toBe('light');
+    expect(
+      getInitialThemeMode(
+        { getItem: () => 'system' },
+        { matchMedia: (q: string) => ({ matches: q.includes('dark') ? false : true }) }
+      )
+    ).toBe('light');
+    expect(
+      getInitialThemeMode(
+        { getItem: () => 'invalid' },
+        { matchMedia: (q: string) => ({ matches: q.includes('dark') ? true : false }) }
+      )
+    ).toBe('dark');
     expect(
       getInitialThemeMode({
         getItem: () => {
           throw new Error('Storage blocked');
         },
       })
-    ).toBe('system');
-    expect(getInitialThemeMode({ getItem: () => 'light' })).toBe('light');
-    expect(getInitialThemeMode({ getItem: () => 'dark' })).toBe('dark');
-    expect(getInitialThemeMode({ getItem: () => 'system' })).toBe('system');
+    ).toBe('dark');
 
     // Throwing globalThis.localStorage property getter must not crash startup
     const origDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -182,7 +198,8 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       },
     });
     try {
-      expect(getInitialThemeMode()).toBe('system');
+      const mode = getInitialThemeMode();
+      expect(mode === 'dark' || mode === 'light').toBe(true);
     } finally {
       if (origDesc) {
         Object.defineProperty(globalThis, 'localStorage', origDesc);
@@ -191,14 +208,11 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
       }
     }
 
-    expect(resolveEffectiveTheme('system', 'light')).toBe('light');
-    expect(resolveEffectiveTheme('system', 'dark')).toBe('dark');
     expect(resolveEffectiveTheme('light', 'dark')).toBe('light');
     expect(resolveEffectiveTheme('dark', 'light')).toBe('dark');
 
-    expect(cycleThemeMode('system')).toBe('light');
     expect(cycleThemeMode('light')).toBe('dark');
-    expect(cycleThemeMode('dark')).toBe('system');
+    expect(cycleThemeMode('dark')).toBe('light');
 
     expect(
       resolveSystemTheme({
@@ -360,7 +374,7 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(darkResult.metaContent).toBe('#101216');
   });
 
-  it('synchronizes DOM via useLayoutEffect, tracks live systemTheme in ThemeContext, and provides 3-state ThemeSwitcher menu', () => {
+  it('synchronizes DOM via useLayoutEffect, supports View Transitions reveal in ThemeContext, and provides 2-state ThemeSwitcher', () => {
     const themeContextCode = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/theme/ThemeContext.tsx'),
       'utf-8'
@@ -381,17 +395,13 @@ describe('Light Mode Linear/Stripe Theme Tokens & CSS Architecture', () => {
     expect(themeContextCode).toContain('getBrowserChromeColor');
     expect(themeContextCode).toContain('root.style.backgroundColor');
     expect(themeContextCode).toContain('useLayoutEffect');
-    expect(themeContextCode).toContain('setSystemTheme');
+    expect(themeContextCode).toContain('startViewTransition');
     expect(themeContextCode).not.toMatch(
       /if \(typeof document !== 'undefined'\)\s*\{\s*applyThemeToRootDocument/
     );
     expect(themeSwitcherCode).toContain('data-testid="theme-switcher-trigger"');
-    expect(themeSwitcherCode).toContain('data-testid="theme-switcher-menu"');
-    expect(themeSwitcherCode).toContain('theme-option-system');
-    expect(themeSwitcherCode).toContain('theme-option-light');
-    expect(themeSwitcherCode).toContain('theme-option-dark');
-    expect(themeSwitcherCode).toContain('Monitor');
-    expect(themeSwitcherCode).toContain('Escape');
+    expect(themeSwitcherCode).not.toContain('theme-option-system');
+    expect(themeSwitcherCode).not.toContain('Monitor');
     expect(embeddedViewCode).toContain('useTheme');
     expect(embeddedViewCode).toContain('buildEmbeddedThemeUrl');
     expect(embeddedViewCode).toContain('postMessage');

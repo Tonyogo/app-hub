@@ -5,10 +5,13 @@ import React, {
   useLayoutEffect,
   useState,
   useCallback,
+  useRef,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ThemeMode,
   ResolvedTheme,
+  ThemeTransitionOrigin,
   THEME_STORAGE_KEY,
   getBrowserChromeColor,
   getBrowserCanvasColor,
@@ -16,11 +19,15 @@ import {
   getInitialThemeMode,
   resolveEffectiveTheme,
   cycleThemeMode,
+  computeThemeRevealGeometry,
+  extractOriginFromElement,
 } from './themeHelpers';
 
 export type {
   ThemeMode,
   ResolvedTheme,
+  ThemeTransitionOrigin,
+  ThemeRevealGeometry,
   MinimalWindowLike,
   MinimalStorageLike,
   EmbeddedThemeMessage,
@@ -38,6 +45,8 @@ export {
   resolveEffectiveTheme,
   cycleThemeMode,
   getInitialTheme,
+  computeThemeRevealGeometry,
+  extractOriginFromElement,
   buildEmbeddedThemeUrl,
   createEmbeddedThemeMessage,
 } from './themeHelpers';
@@ -45,8 +54,8 @@ export {
 export interface ThemeContextType {
   theme: ThemeMode;
   resolvedTheme: ResolvedTheme;
-  setTheme: (theme: ThemeMode) => void;
-  toggleTheme: () => void;
+  setTheme: (theme: ThemeMode, origin?: ThemeTransitionOrigin) => void;
+  toggleTheme: (origin?: ThemeTransitionOrigin) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -80,55 +89,128 @@ export function applyThemeToRootDocument(resolved: ResolvedTheme): void {
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<ThemeMode>(() => getInitialThemeMode());
-  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => resolveSystemTheme());
+  const themeRef = useRef<ThemeMode>(theme);
+  themeRef.current = theme;
+  const fallbackTimerRef = useRef<number | null>(null);
 
-  const resolvedTheme: ResolvedTheme = resolveEffectiveTheme(theme, systemTheme);
+  const resolvedTheme: ResolvedTheme = resolveEffectiveTheme(theme);
 
-  const setTheme = useCallback((newTheme: ThemeMode) => {
-    setThemeState(newTheme);
+  const persistTheme = useCallback((nextTheme: ThemeMode) => {
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, newTheme);
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
     } catch {
       // Ignore storage errors
     }
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState((current) => {
-      const next = cycleThemeMode(current);
-      try {
-        localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage errors
+  const applyAnimatedTheme = useCallback(
+    (nextTheme: ThemeMode, origin?: ThemeTransitionOrigin) => {
+      if (nextTheme === themeRef.current) return;
+      themeRef.current = nextTheme;
+      persistTheme(nextTheme);
+
+      if (typeof document === 'undefined' || typeof window === 'undefined') {
+        setThemeState(nextTheme);
+        return;
       }
-      return next;
-    });
-  }, []);
+
+      const prefersReducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (prefersReducedMotion) {
+        setThemeState(nextTheme);
+        return;
+      }
+
+      const root = document.documentElement;
+
+      if (typeof document.startViewTransition === 'function') {
+        root.classList.add('ui-theme-vt-active');
+        try {
+          const transition = document.startViewTransition(() => {
+            flushSync(() => {
+              setThemeState(nextTheme);
+            });
+            applyThemeToRootDocument(nextTheme);
+          });
+
+          const { x, y, endRadius } = computeThemeRevealGeometry(origin, {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          });
+
+          void transition.ready
+            .then(() => {
+              if (typeof root.animate === 'function') {
+                const animation = root.animate(
+                  {
+                    clipPath: [
+                      `circle(0px at ${x}px ${y}px)`,
+                      `circle(${endRadius}px at ${x}px ${y}px)`,
+                    ],
+                  },
+                  {
+                    duration: 420,
+                    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                    pseudoElement: '::view-transition-new(root)',
+                  }
+                );
+                void animation.finished.catch(() => {});
+              }
+            })
+            .catch(() => {});
+
+          void transition.finished
+            .catch(() => {})
+            .finally(() => {
+              root.classList.remove('ui-theme-vt-active');
+            });
+          return;
+        } catch {
+          root.classList.remove('ui-theme-vt-active');
+        }
+      }
+
+      // Smooth cross-fade fallback when View Transitions API is unavailable
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
+      root.classList.add('ui-theme-transition');
+      setThemeState(nextTheme);
+      fallbackTimerRef.current = window.setTimeout(() => {
+        root.classList.remove('ui-theme-transition');
+        fallbackTimerRef.current = null;
+      }, 280);
+    },
+    [persistTheme]
+  );
+
+  const setTheme = useCallback(
+    (newTheme: ThemeMode, origin?: ThemeTransitionOrigin) => {
+      applyAnimatedTheme(newTheme, origin);
+    },
+    [applyAnimatedTheme]
+  );
+
+  const toggleTheme = useCallback(
+    (origin?: ThemeTransitionOrigin) => {
+      const next = cycleThemeMode(themeRef.current);
+      applyAnimatedTheme(next, origin);
+    },
+    [applyAnimatedTheme]
+  );
 
   useLayoutEffect(() => {
     applyThemeToRootDocument(resolvedTheme);
   }, [resolvedTheme]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    setSystemTheme(mql.matches ? 'dark' : 'light');
-
-    const handler = (e: MediaQueryListEvent) => {
-      setSystemTheme(e.matches ? 'dark' : 'light');
+    return () => {
+      if (fallbackTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
     };
-
-    const mqlWithLegacy = mql as MediaQueryList & {
-      addListener?: (listener: (e: MediaQueryListEvent) => void) => void;
-      removeListener?: (listener: (e: MediaQueryListEvent) => void) => void;
-    };
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', handler);
-      return () => mql.removeEventListener('change', handler);
-    } else if (typeof mqlWithLegacy.addListener === 'function') {
-      mqlWithLegacy.addListener(handler);
-      return () => mqlWithLegacy.removeListener?.(handler);
-    }
   }, []);
 
   return (

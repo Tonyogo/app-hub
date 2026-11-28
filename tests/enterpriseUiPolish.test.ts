@@ -52,14 +52,14 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
   });
 });
 
-describe('Task 2 — Decluttered 2-group header, active nav underline & menu ThemeSwitcher', () => {
-  it('renders desktop active nav underline and 2-group right utility bar without standalone desktop refresh/theme triggers', () => {
+describe('Task 2 — Decluttered 2-group header, active nav underline & direct header ThemeSwitcher', () => {
+  it('renders desktop active nav underline and 2-group right utility bar with direct header ThemeSwitcher and menu refresh', () => {
     const app = readUi('App.tsx');
     expect(app).toContain('bg-[var(--accent-fill)]');
     expect(app).toContain('data-testid="header-control-divider"');
-    expect(app).toContain('<ThemeSwitcher variant="menu" />');
+    expect(app).toContain('<ThemeSwitcher variant="header" />');
     expect(app).toContain('data-testid="desktop-menu-refresh-btn"');
-    expect(app).not.toContain('<ThemeSwitcher variant="header" />');
+    expect(app).not.toContain('<ThemeSwitcher variant="menu" />');
   });
 
   it('unifies status pills on .ui-header-pill and icon triggers on .ui-header-icon', () => {
@@ -75,13 +75,13 @@ describe('Task 2 — Decluttered 2-group header, active nav underline & menu The
     expect(notify).toContain('ui-header-icon');
   });
 
-  it('supports inline 3-state segmented menu variant in ThemeSwitcher without breaking header/login variants', () => {
+  it('provides clean 1-click 2-state light/dark toggle in ThemeSwitcher without system mode dropdown', () => {
     const switcher = readUi('components/ThemeSwitcher.tsx');
-    expect(switcher).toContain("variant?: 'sidebar' | 'header' | 'login' | 'menu'");
-    expect(switcher).toContain("if (variant === 'menu')");
-    expect(switcher).toContain('data-testid={testId}');
-    expect(switcher).toContain('role="menuitemradio"');
+    expect(switcher).toContain("variant?: 'sidebar' | 'header' | 'login'");
     expect(switcher).toContain('data-testid="theme-switcher-trigger"');
+    expect(switcher).toContain('ui-header-icon');
+    expect(switcher).toContain('ui-theme-icon-swap');
+    expect(switcher).not.toContain('theme-option-system');
   });
 });
 
@@ -203,12 +203,9 @@ describe('Final Review Fix Pass — Mobile Metric Strip borders & Desktop menu T
     expect(dash).toContain('border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r');
   });
 
-  it('declares role="menu" on desktop utility popover (w-64) and keeps ThemeSwitcher menu labels compact without truncation risk', () => {
+  it('declares role="menu" on desktop utility popover (w-64)', () => {
     const app = readUi('App.tsx');
-    const switcher = readUi('components/ThemeSwitcher.tsx');
     expect(app).toMatch(/isDesktopMenuOpen\s*&&\s*\(\s*<div\s+role="menu"[\s\S]{0,160}w-64/);
-    expect(switcher).toContain('role="group"');
-    expect(switcher).toContain('replace(/ Default|跟随/g');
   });
 });
 
@@ -483,10 +480,7 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     );
     expect(effort).not.toContain('bg-[var(--bg-surface-sub)] border border-[var(--border-hover)]');
 
-    expect(switcher).toContain('ui-header-icon-active');
-    expect(switcher).toContain(
-      'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border border-[var(--accent-soft-border)]'
-    );
+    expect(switcher).toContain('ui-header-icon');
     expect(switcher).not.toContain("? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]'");
 
     expect(usage).toContain('ui-header-pill-active');

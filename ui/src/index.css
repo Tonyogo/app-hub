@@ -766,6 +766,45 @@
   will-change: transform;
 }
 
+/* 主题切换：View Transitions 点击原点圆形扩散与降级平滑过渡 */
+:root.ui-theme-vt-active::view-transition-old(root),
+:root.ui-theme-vt-active::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root.ui-theme-vt-active::view-transition-old(root) {
+  z-index: 1;
+}
+:root.ui-theme-vt-active::view-transition-new(root) {
+  z-index: 9999;
+}
+
+:root.ui-theme-transition,
+:root.ui-theme-transition *,
+:root.ui-theme-transition *::before,
+:root.ui-theme-transition *::after {
+  transition:
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@keyframes ui-theme-icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.65) rotate(-40deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ui-theme-icon-swap {
+  animation: ui-theme-icon-swap 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-in,
   .animate-fadeIn,
@@ -775,7 +814,12 @@
   .mobile-drawer-backdrop,
   .mobile-drawer-panel,
   .ui-card-interactive,
-  .ui-composer-shell {
+  .ui-composer-shell,
+  .ui-theme-icon-swap,
+  :root.ui-theme-transition,
+  :root.ui-theme-transition *,
+  :root.ui-theme-transition *::before,
+  :root.ui-theme-transition *::after {
     animation: none !important;
     transition: none !important;
   }

@@ -204,13 +204,13 @@ function findColorViolations(relPath: string): string[] {
 }
 
 describe('Task 3 — Shell, Header & Dashboard semantic color unification', () => {
-  it('App.tsx eliminates bare text-zinc-400, Slate utilities, supports 3-state mobile theme cycle, and guards fullscreen Escape against open menus', () => {
+  it('App.tsx eliminates bare text-zinc-400, Slate utilities, uses 2-state theme toggle without system mode, and guards fullscreen Escape against open menus', () => {
     const app = readUi('App.tsx');
     expect(findColorViolations('App.tsx')).toEqual([]);
     expect(app).not.toContain('border-white/[');
-    expect(app).toContain('Monitor');
-    expect(app).toContain("t('nav.themeSystem'");
-    expect(app).toMatch(/onClick=\{\(\)\s*=>\s*\{\s*toggleTheme\(\);\s*\}\}/);
+    expect(app).not.toContain('Monitor');
+    expect(app).not.toContain("t('nav.themeSystem'");
+    expect(app).toContain('toggleTheme(');
     expect(app).toMatch(/\[role="dialog"\],\s*\[role="menu"\]/);
   });
 

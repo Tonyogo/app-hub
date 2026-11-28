@@ -364,13 +364,15 @@
 
 ### 5.1 协议通道总览
 
-| 阶段               | 机制                                                           | 数据格式                                                                         |
-| ------------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **首次加载 URL**   | Query 参数（主题）                                             | `?theme=dark\|light&colorScheme=dark\|light`                                     |
-| **首次加载 URL**   | Hash 参数（开启 SSO 时）                                       | `#admin_key=<key>`（若原 Hash 为路由 `#/home`，则拼为 `#/home?admin_key=<key>`） |
-| **运行期主题切换** | `window.postMessage`（宿主 → 子系统）                          | `{ type: 'theme-change', theme, colorScheme, colorMode, isDark }`                |
-| **子系统主动握手** | `window.postMessage`（子系统 → 宿主）                          | `{ type: 'app-hub:auth-request' }`                                               |
-| **SSO 凭据下发**   | `window.postMessage`（宿主 → 子系统，严格校验 `targetOrigin`） | `{ type: 'app-hub:auth-init', adminKey, theme, colorScheme, colorMode, isDark }` |
+| 阶段               | 机制                                                                        | 数据格式                                                                         |
+| ------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **首次加载 URL**   | Query 参数（主题）                                                          | `?theme=dark\|light&colorScheme=dark\|light`                                     |
+| **首次加载 URL**   | Hash 参数（开启 SSO 时）                                                    | `#admin_key=<key>`（若原 Hash 为路由 `#/home`，则拼为 `#/home?admin_key=<key>`） |
+| **运行期主题切换** | `window.postMessage`（宿主 → 子系统）                                       | `{ type: 'theme-change', theme, colorScheme, colorMode, isDark }`                |
+| **子系统请求主题** | `window.postMessage`（子系统 → 宿主，可选）                                 | `{ type: 'app-hub:theme-request' }`                                              |
+| **子系统重绘回执** | `window.postMessage`（子系统 → 宿主，可选，用于零延迟联动宿主圆形扩散动效） | `{ type: 'app-hub:theme-applied', theme }`                                       |
+| **子系统主动握手** | `window.postMessage`（子系统 → 宿主）                                       | `{ type: 'app-hub:auth-request' }`                                               |
+| **SSO 凭据下发**   | `window.postMessage`（宿主 → 子系统，严格校验 `targetOrigin`）              | `{ type: 'app-hub:auth-init', adminKey, theme, colorScheme, colorMode, isDark }` |
 
 ### 5.2 首屏 Anti-FOUC 主题引导脚本（放入子系统 `index.html` `<head>`）
 
@@ -485,6 +487,13 @@ export function initAppHubBridge(handlers: AppHubBridgeHandlers): () => void {
     if (data.type === 'theme-change' && (data.theme === 'dark' || data.theme === 'light')) {
       applyAppHubTheme(data.theme);
       handlers.onThemeChange(data.theme);
+      if (window.self !== window.top) {
+        try {
+          window.parent.postMessage({ type: 'app-hub:theme-applied', theme: data.theme }, '*');
+        } catch {
+          // 忽略跨域限制
+        }
+      }
       return;
     }
 
@@ -502,9 +511,10 @@ export function initAppHubBridge(handlers: AppHubBridgeHandlers): () => void {
 
   window.addEventListener('message', handleMessage);
 
-  // 如果处于 iframe 中，主动向宿主发起一次握手，解决加载时序竞态
+  // 如果处于 iframe 中，主动向宿主发起握手（主题 + 可选 SSO 凭据），解决加载时序竞态
   if (window.self !== window.top) {
     try {
+      window.parent.postMessage({ type: 'app-hub:theme-request' }, '*');
       window.parent.postMessage({ type: 'app-hub:auth-request' }, '*');
     } catch {
       // 忽略跨域限制

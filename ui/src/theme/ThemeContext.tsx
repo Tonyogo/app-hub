@@ -51,11 +51,14 @@ export {
   createEmbeddedThemeMessage,
 } from './themeHelpers';
 
+export type ThemeSyncHook = (nextTheme: ResolvedTheme) => Promise<void> | void;
+
 export interface ThemeContextType {
   theme: ThemeMode;
   resolvedTheme: ResolvedTheme;
   setTheme: (theme: ThemeMode, origin?: ThemeTransitionOrigin) => void;
   toggleTheme: (origin?: ThemeTransitionOrigin) => void;
+  registerThemeSyncHook: (hook: ThemeSyncHook) => () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -92,8 +95,16 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const themeRef = useRef<ThemeMode>(theme);
   themeRef.current = theme;
   const fallbackTimerRef = useRef<number | null>(null);
+  const syncHooksRef = useRef<Set<ThemeSyncHook>>(new Set());
 
   const resolvedTheme: ResolvedTheme = resolveEffectiveTheme(theme);
+
+  const registerThemeSyncHook = useCallback((hook: ThemeSyncHook) => {
+    syncHooksRef.current.add(hook);
+    return () => {
+      syncHooksRef.current.delete(hook);
+    };
+  }, []);
 
   const persistTheme = useCallback((nextTheme: ThemeMode) => {
     try {
@@ -128,11 +139,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (typeof document.startViewTransition === 'function') {
         root.classList.add('ui-theme-vt-active');
         try {
-          const transition = document.startViewTransition(() => {
+          const transition = document.startViewTransition(async () => {
             flushSync(() => {
               setThemeState(nextTheme);
             });
             applyThemeToRootDocument(nextTheme);
+            if (syncHooksRef.current.size > 0) {
+              const hooks = Array.from(syncHooksRef.current);
+              await Promise.allSettled(hooks.map((hook) => Promise.resolve(hook(nextTheme))));
+            }
           });
 
           const { x, y, endRadius } = computeThemeRevealGeometry(origin, {
@@ -214,7 +229,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider
+      value={{ theme, resolvedTheme, setTheme, toggleTheme, registerThemeSyncHook }}
+    >
       {children}
     </ThemeContext.Provider>
   );

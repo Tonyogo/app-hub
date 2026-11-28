@@ -500,4 +500,34 @@ describe('Header Theme Switcher & Animated Circular Reveal', () => {
     expect(app).not.toContain('themeSystem');
     expect(app).not.toContain('Monitor');
   });
+
+  it('synchronizes embedded sub-app iframes with View Transitions and broadcasts theme-change without redirect origin drops', async () => {
+    const helpers = await import('../ui/src/theme/themeHelpers');
+    expect(typeof helpers.isEmbeddedThemeApplied).toBe('function');
+    expect(typeof helpers.isEmbeddedThemeRequest).toBe('function');
+
+    expect(
+      helpers.isEmbeddedThemeApplied({ type: 'app-hub:theme-applied', theme: 'dark' }, 'dark')
+    ).toBe(true);
+    expect(
+      helpers.isEmbeddedThemeApplied({ type: 'app-hub:theme-applied', theme: 'light' }, 'dark')
+    ).toBe(false);
+    expect(helpers.isEmbeddedThemeApplied({ type: 'app-hub:theme-applied' }, 'dark')).toBe(true);
+    expect(helpers.isEmbeddedThemeApplied({ type: 'theme-change', theme: 'dark' }, 'dark')).toBe(
+      false
+    );
+    expect(helpers.isEmbeddedThemeRequest({ type: 'app-hub:theme-request' })).toBe(true);
+    expect(helpers.isEmbeddedThemeRequest({ type: 'app-hub:auth-request' })).toBe(false);
+
+    const ctx = readUi('theme/ThemeContext.tsx');
+    const embed = readUi('components/EmbeddedWebView.tsx');
+
+    expect(ctx).toContain('registerThemeSyncHook');
+    expect(ctx).toContain('startViewTransition(async () =>');
+    expect(embed).toContain('registerThemeSyncHook');
+    expect(embed).toContain("win.postMessage(themeMessage, '*')");
+    expect(embed).toContain('win.postMessage(authMessage, targetOrigin)');
+    expect(embed).toContain('isEmbeddedThemeApplied');
+    expect(embed).toContain('isEmbeddedThemeRequest');
+  });
 });

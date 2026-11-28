@@ -2,13 +2,15 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { CustomWebAppItem } from '../types/customWebApps';
-import { useTheme } from '../theme/ThemeContext';
+import { useTheme, type ResolvedTheme } from '../theme/ThemeContext';
 import {
   buildEmbeddedThemeUrl,
   createEmbeddedThemeMessage,
   createEmbeddedAuthMessage,
   resolveEmbeddedTargetOrigin,
   isEmbeddedAuthRequest,
+  isEmbeddedThemeRequest,
+  isEmbeddedThemeApplied,
 } from '../theme/themeHelpers';
 
 export interface EmbeddedWebViewProps {
@@ -20,6 +22,8 @@ export interface EmbeddedWebViewProps {
   onEditApp?: (app: CustomWebAppItem) => void;
 }
 
+const IFRAME_THEME_ACK_TIMEOUT_MS = 85;
+
 export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   app,
   reloadKey = 0,
@@ -27,9 +31,14 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   adminKey,
 }) => {
   const { t } = useTranslation();
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme, registerThemeSyncHook } = useTheme();
   const [isLoading, setIsLoading] = useState(true);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const pendingThemeAckRef = useRef<{
+    expectedTheme: ResolvedTheme;
+    resolve: () => void;
+    timerId: number;
+  } | null>(null);
 
   useEffect(() => {
     setIsLoading(true);
@@ -46,43 +55,115 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
 
   const targetOrigin = useMemo(() => resolveEmbeddedTargetOrigin(app.url), [app.url]);
 
-  const syncIframeState = useCallback(() => {
+  const postThemeToIframe = useCallback((nextTheme: ResolvedTheme) => {
     const win = iframeRef.current?.contentWindow;
-    if (!win) return;
+    if (!win) return false;
     try {
-      const themeMessage = createEmbeddedThemeMessage(resolvedTheme);
-      win.postMessage(themeMessage, targetOrigin || '*');
+      const themeMessage = createEmbeddedThemeMessage(nextTheme);
+      // Theme state carries no secrets; wildcard target prevents silent drops on HTTP->HTTPS or host redirects
+      win.postMessage(themeMessage, '*');
+      return true;
     } catch {
-      // Ignore cross-origin postMessage errors
+      return false;
     }
-    if (app.useGateway && adminKey?.trim() && targetOrigin) {
+  }, []);
+
+  const postAuthToIframe = useCallback(
+    (nextTheme: ResolvedTheme) => {
+      const win = iframeRef.current?.contentWindow;
+      if (!win || !app.useGateway || !adminKey?.trim() || !targetOrigin) return;
       try {
-        const authMessage = createEmbeddedAuthMessage(resolvedTheme, adminKey.trim());
+        const authMessage = createEmbeddedAuthMessage(nextTheme, adminKey.trim());
         win.postMessage(authMessage, targetOrigin);
       } catch {
         // Ignore cross-origin postMessage errors
       }
-    }
-  }, [resolvedTheme, adminKey, app.useGateway, targetOrigin]);
+    },
+    [adminKey, app.useGateway, targetOrigin]
+  );
 
-  // Synchronize theme and credentials whenever state updates
+  const syncIframeState = useCallback(
+    (nextTheme: ResolvedTheme = resolvedTheme) => {
+      postThemeToIframe(nextTheme);
+      postAuthToIframe(nextTheme);
+    },
+    [postThemeToIframe, postAuthToIframe, resolvedTheme]
+  );
+
+  const resolvePendingAck = useCallback(() => {
+    const pending = pendingThemeAckRef.current;
+    if (!pending) return;
+    pendingThemeAckRef.current = null;
+    if (typeof window !== 'undefined') {
+      window.clearTimeout(pending.timerId);
+    }
+    pending.resolve();
+  }, []);
+
+  // Coordinate with App Hub View Transitions so embedded sub-apps repaint before the circular reveal snapshot
   useEffect(() => {
-    syncIframeState();
-  }, [syncIframeState]);
+    return registerThemeSyncHook((nextTheme) => {
+      resolvePendingAck();
+      const sent = postThemeToIframe(nextTheme);
+      postAuthToIframe(nextTheme);
+      if (!sent || typeof window === 'undefined') {
+        return;
+      }
+      return new Promise<void>((resolve) => {
+        const timerId = window.setTimeout(() => {
+          if (pendingThemeAckRef.current?.timerId === timerId) {
+            pendingThemeAckRef.current = null;
+          }
+          resolve();
+        }, IFRAME_THEME_ACK_TIMEOUT_MS);
+        pendingThemeAckRef.current = {
+          expectedTheme: nextTheme,
+          resolve,
+          timerId,
+        };
+      });
+    });
+  }, [registerThemeSyncHook, resolvePendingAck, postThemeToIframe, postAuthToIframe]);
+
+  // Cleanup any pending ack timer on unmount
+  useEffect(() => {
+    return () => {
+      resolvePendingAck();
+    };
+  }, [resolvePendingAck]);
+
+  // Synchronize theme and credentials whenever state updates (covers fallback & reduced-motion paths)
+  useEffect(() => {
+    syncIframeState(resolvedTheme);
+  }, [syncIframeState, resolvedTheme]);
 
   const handleIframeLoad = () => {
     setIsLoading(false);
-    syncIframeState();
+    syncIframeState(resolvedTheme);
   };
 
-  // Listen for handshake requests from embedded iframe
+  // Listen for handshake and theme-ack messages from embedded iframe
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      if (!app.useGateway || !targetOrigin) return;
-      if (event.origin !== targetOrigin) return;
-      if (event.source !== iframeRef.current?.contentWindow) return;
+      const iframeWin = iframeRef.current?.contentWindow;
+      if (!iframeWin || event.source !== iframeWin) return;
+
+      const pending = pendingThemeAckRef.current;
+      if (pending && isEmbeddedThemeApplied(event.data, pending.expectedTheme)) {
+        resolvePendingAck();
+        return;
+      }
+
+      if (isEmbeddedThemeRequest(event.data)) {
+        postThemeToIframe(resolvedTheme);
+        return;
+      }
+
       if (isEmbeddedAuthRequest(event.data)) {
-        syncIframeState();
+        postThemeToIframe(resolvedTheme);
+        if (app.useGateway && targetOrigin && event.origin === targetOrigin) {
+          postAuthToIframe(resolvedTheme);
+        }
       }
     };
 
@@ -90,7 +171,14 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [app.useGateway, targetOrigin, syncIframeState]);
+  }, [
+    app.useGateway,
+    targetOrigin,
+    resolvedTheme,
+    resolvePendingAck,
+    postThemeToIframe,
+    postAuthToIframe,
+  ]);
 
   return (
     <div className="w-full flex-1 flex flex-col min-h-0 animate-fadeIn h-full">

@@ -243,3 +243,21 @@ export function createEmbeddedThemeMessage(resolvedTheme: ResolvedTheme): Embedd
     isDark: resolvedTheme === 'dark',
   };
 }
+
+export function isEmbeddedThemeRequest(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as { type?: unknown }).type === 'app-hub:theme-request'
+  );
+}
+
+export function isEmbeddedThemeApplied(data: unknown, expectedTheme?: ResolvedTheme): boolean {
+  if (typeof data !== 'object' || data === null) return false;
+  const payload = data as { type?: unknown; theme?: unknown };
+  if (payload.type !== 'app-hub:theme-applied') return false;
+  if (expectedTheme && payload.theme !== undefined && payload.theme !== expectedTheme) {
+    return false;
+  }
+  return true;
+}

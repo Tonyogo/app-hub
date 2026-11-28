@@ -13,6 +13,8 @@ import {
   ResolvedTheme,
   ThemeTransitionOrigin,
   THEME_STORAGE_KEY,
+  THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_FALLBACK_MS,
   getBrowserChromeColor,
   getBrowserCanvasColor,
   resolveSystemTheme,
@@ -34,6 +36,8 @@ export type {
 } from './themeHelpers';
 export {
   THEME_STORAGE_KEY,
+  THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_FALLBACK_MS,
   DARK_CHROME_COLOR,
   LIGHT_CHROME_COLOR,
   DARK_CANVAS_COLOR,
@@ -166,8 +170,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                     ],
                   },
                   {
-                    duration: 420,
-                    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                    duration: THEME_TRANSITION_DURATION_MS,
+                    easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
                     pseudoElement: '::view-transition-new(root)',
                   }
                 );
@@ -196,7 +200,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       fallbackTimerRef.current = window.setTimeout(() => {
         root.classList.remove('ui-theme-transition');
         fallbackTimerRef.current = null;
-      }, 280);
+      }, THEME_TRANSITION_FALLBACK_MS + 30);
     },
     [persistTheme]
   );

@@ -530,4 +530,18 @@ describe('Header Theme Switcher & Animated Circular Reveal', () => {
     expect(embed).toContain('isEmbeddedThemeApplied');
     expect(embed).toContain('isEmbeddedThemeRequest');
   });
+
+  it('uses an unhurried theme transition duration (680ms circular reveal, 450ms fallback, 480ms icon swap)', async () => {
+    const helpers = await import('../ui/src/theme/themeHelpers');
+    expect(helpers.THEME_TRANSITION_DURATION_MS).toBe(680);
+    expect(helpers.THEME_TRANSITION_FALLBACK_MS).toBe(450);
+
+    const ctx = readUi('theme/ThemeContext.tsx');
+    const css = readUi('index.css');
+
+    expect(ctx).toContain('THEME_TRANSITION_DURATION_MS');
+    expect(ctx).toContain("easing: 'cubic-bezier(0.4, 0, 0.2, 1)'");
+    expect(css).toContain('450ms cubic-bezier(0.4, 0, 0.2, 1)');
+    expect(css).toContain('ui-theme-icon-swap 480ms');
+  });
 });

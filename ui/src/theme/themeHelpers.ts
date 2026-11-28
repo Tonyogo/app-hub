@@ -13,6 +13,8 @@ export interface ThemeRevealGeometry {
 }
 
 export const THEME_STORAGE_KEY = 'app_hub_theme_mode';
+export const THEME_TRANSITION_DURATION_MS = 680;
+export const THEME_TRANSITION_FALLBACK_MS = 450;
 export const DARK_CHROME_COLOR = '#101216';
 export const LIGHT_CHROME_COLOR = '#ffffff';
 export const DARK_CANVAS_COLOR = '#07080a';

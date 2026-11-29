@@ -56,7 +56,7 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
 
           <div
             onClick={handleMessageClick}
-            className="relative p-3.5 rounded-2xl rounded-tr-sm bg-[var(--accent-fill)] text-white text-[15px] md:text-xs leading-relaxed shadow-xs break-words active:opacity-95"
+            className="relative p-3.5 rounded-2xl rounded-tr-sm bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)] text-[15px] md:text-xs leading-relaxed shadow-xs break-words active:opacity-95"
           >
             {msg.content}
           </div>

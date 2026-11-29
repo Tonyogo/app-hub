@@ -257,7 +257,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         {unreadCount > 0 && (
           <span
             data-testid="header-notifications-badge"
-            className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white font-mono text-[9px] font-bold flex items-center justify-center leading-none pointer-events-none"
+            className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-600 text-white font-mono text-[9px] font-bold flex items-center justify-center leading-none pointer-events-none"
           >
             {unreadBadgeText}
           </span>

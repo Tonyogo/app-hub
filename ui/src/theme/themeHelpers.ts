@@ -130,6 +130,23 @@ export function cycleThemeMode(current: ThemeMode): ThemeMode {
   return current === 'light' ? 'dark' : 'light';
 }
 
+export function resolveStorageThemeChange(
+  key: string | null,
+  newValue: string | null,
+  win?: MinimalWindowLike | null
+): ThemeMode | null {
+  if (key === THEME_STORAGE_KEY) {
+    if (newValue === 'light' || newValue === 'dark') {
+      return newValue;
+    }
+    return null;
+  }
+  if (key === null) {
+    return resolveSystemTheme(win);
+  }
+  return null;
+}
+
 export function getInitialTheme(
   win?: MinimalWindowLike | null,
   storage?: MinimalStorageLike | null

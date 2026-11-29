@@ -32,7 +32,7 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       'editor.background': '#0b0d11',
       'editorGutter.background': '#0b0d11',
       'editor.lineHighlightBackground': '#161920',
-      'editorLineNumber.foreground': '#525a6a',
+      'editorLineNumber.foreground': '#727b90',
       'editorLineNumber.activeForeground': '#a1a8b8',
     },
   });
@@ -51,7 +51,7 @@ export const defineGeminiProxyTheme = (monaco: MonacoEditorLike): void => {
       'editor.background': '#ffffff',
       'editorGutter.background': '#ffffff',
       'editor.lineHighlightBackground': '#f5f6f8',
-      'editorLineNumber.foreground': '#949ba8',
+      'editorLineNumber.foreground': '#6e7585',
       'editorLineNumber.activeForeground': '#4b5262',
     },
   });

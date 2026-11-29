@@ -929,14 +929,14 @@ export default function DashboardView({
                     <stop offset="0%" stopColor={chartPrimaryColor} stopOpacity="0.95" />
                     <stop
                       offset="100%"
-                      stopColor={resolvedTheme === 'dark' ? '#2F6FEB' : '#1D4ED8'}
+                      stopColor={resolvedTheme === 'dark' ? '#3b82f6' : '#1d4ed8'}
                       stopOpacity="0.70"
                     />
                   </linearGradient>
                   <linearGradient id="volumeBarHoverGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop
                       offset="0%"
-                      stopColor={resolvedTheme === 'dark' ? '#93C5FD' : '#3B82F6'}
+                      stopColor={resolvedTheme === 'dark' ? '#93c5fd' : '#3b82f6'}
                       stopOpacity="1"
                     />
                     <stop offset="100%" stopColor={chartPrimaryColor} stopOpacity="0.85" />
@@ -1004,7 +1004,11 @@ export default function DashboardView({
                             y={yMin}
                             width={guideWidth}
                             height={plottingHeight}
-                            fill="rgba(59, 130, 246, 0.06)"
+                            fill={
+                              resolvedTheme === 'dark'
+                                ? 'rgba(96, 165, 250, 0.08)'
+                                : 'rgba(37, 99, 235, 0.06)'
+                            }
                             rx="4"
                             className="pointer-events-none"
                           />
@@ -1202,8 +1206,12 @@ export default function DashboardView({
                     y2={yMax}
                     stroke={
                       chartViewTab === 'volume'
-                        ? 'rgba(59, 130, 246, 0.6)'
-                        : 'rgba(139, 92, 246, 0.6)'
+                        ? resolvedTheme === 'dark'
+                          ? 'rgba(96, 165, 250, 0.65)'
+                          : 'rgba(37, 99, 235, 0.55)'
+                        : resolvedTheme === 'dark'
+                          ? 'rgba(167, 139, 250, 0.65)'
+                          : 'rgba(124, 58, 237, 0.55)'
                     }
                     strokeWidth="1"
                     strokeDasharray="3 3"

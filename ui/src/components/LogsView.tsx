@@ -1229,7 +1229,7 @@ export default function LogsView({
                       onClick={() => handleSelectTab('response')}
                       className="ui-btn-primary px-4 py-2 text-xs font-medium rounded-xl flex items-center space-x-1.5 transition-all shadow-xs hover:shadow-md cursor-pointer"
                     >
-                      <ArrowDownLeft className="w-4 h-4 text-white/90" />
+                      <ArrowDownLeft className="w-4 h-4" />
                       <span>{t('logs.goToResponse', '查看响应数据')}</span>
                     </button>
                   </div>

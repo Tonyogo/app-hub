@@ -545,3 +545,154 @@ describe('Header Theme Switcher & Animated Circular Reveal', () => {
     expect(css).toContain('ui-theme-icon-swap 480ms');
   });
 });
+
+describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & A11y', () => {
+  it('forbids text-white inside ui-btn-primary buttons (including children), eliminates bg-[var(--accent-fill)] + text-white, enforces AA rose-600 badges, and removes invalid sm:w-88', () => {
+    const buttonBlockRegex = /<button\b[\s\S]*?<\/button>/g;
+    const primaryWhiteHits: string[] = [];
+    const accentWhiteHits: string[] = [];
+    const invalidWidthHits: string[] = [];
+
+    for (const relFile of collectAllUiSourceFiles('.')) {
+      const content = readUi(relFile);
+
+      let match: RegExpExecArray | null;
+      while ((match = buttonBlockRegex.exec(content)) !== null) {
+        const block = match[0];
+        if (block.includes('ui-btn-primary') && /\btext-white(?:\/\d+)?\b/.test(block)) {
+          const lineNo = content.slice(0, match.index).split('\n').length;
+          primaryWhiteHits.push(`${relFile}:${lineNo}`);
+        }
+      }
+
+      content.split('\n').forEach((line, idx) => {
+        if (line.includes('bg-[var(--accent-fill)]') && /\btext-white\b/.test(line)) {
+          accentWhiteHits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+        }
+        if (/\b(?:sm:|md:|lg:)?(?:w-88|w-76|py-0\.2)\b/.test(line)) {
+          invalidWidthHits.push(`${relFile}:${idx + 1} -> ${line.trim()}`);
+        }
+      });
+    }
+
+    expect(primaryWhiteHits).toEqual([]);
+    expect(accentWhiteHits).toEqual([]);
+    expect(invalidWidthHits).toEqual([]);
+
+    const toast = readUi('components/ToastContext.tsx');
+    expect(toast).toContain('sm:w-[22rem]');
+
+    const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');
+    expect(turnItem).toContain(
+      'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)]'
+    );
+
+    const groupItem = readUi('components/chat/GroupChatMessageItem.tsx');
+    expect(groupItem).toContain(
+      'bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)]'
+    );
+
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    expect(groupChat).not.toContain('bg-rose-500 hover:bg-rose-600 text-white');
+    expect(groupChat).toContain('bg-rose-600 hover:bg-rose-700 text-white');
+
+    const notifications = readUi('components/HeaderNotifications.tsx');
+    expect(notifications).not.toContain('bg-rose-500 text-white');
+    expect(notifications).toContain('bg-rose-600 text-white');
+  });
+
+  it('guards View Transitions against rapid-toggle race conditions and synchronizes theme across tabs via storage events', async () => {
+    const helpers = await import('../ui/src/theme/themeHelpers');
+    expect(typeof helpers.resolveStorageThemeChange).toBe('function');
+
+    expect(helpers.resolveStorageThemeChange(helpers.THEME_STORAGE_KEY, 'light')).toBe('light');
+    expect(helpers.resolveStorageThemeChange(helpers.THEME_STORAGE_KEY, 'dark')).toBe('dark');
+    expect(helpers.resolveStorageThemeChange(helpers.THEME_STORAGE_KEY, 'invalid')).toBeNull();
+    expect(helpers.resolveStorageThemeChange('unrelated_key', 'light')).toBeNull();
+    expect(
+      helpers.resolveStorageThemeChange(null, null, {
+        matchMedia: (q: string) => ({ matches: q.includes('dark') ? false : true }),
+      })
+    ).toBe('light');
+    expect(
+      helpers.resolveStorageThemeChange(null, null, {
+        matchMedia: (q: string) => ({ matches: q.includes('dark') ? true : false }),
+      })
+    ).toBe('dark');
+
+    const ctx = readUi('theme/ThemeContext.tsx');
+    expect(ctx).toContain('transitionSeqRef');
+    expect(ctx).toMatch(/transitionSeqRef\.current\s*!==\s*seq/);
+    expect(ctx).toMatch(/transitionSeqRef\.current\s*===\s*seq/);
+    expect(ctx).toContain("window.addEventListener('storage'");
+    expect(ctx).toContain('resolveStorageThemeChange');
+  });
+
+  it('unifies ConfigModal, PlaygroundView modals, and AgentGroupChatView member modal with document.body Portals, ui-modal-shell, dvh bounds, Escape handling, and .ui-popover', () => {
+    const config = readUi('components/ConfigModal.tsx');
+    const playground = readUi('components/PlaygroundView.tsx');
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');
+    const css = readUi('index.css');
+
+    for (const [name, src] of [
+      ['ConfigModal.tsx', config],
+      ['PlaygroundView.tsx', playground],
+      ['AgentGroupChatView.tsx', groupChat],
+    ] as const) {
+      expect(src, `${name} should import createPortal`).toContain(
+        "import { createPortal } from 'react-dom'"
+      );
+      expect(src, `${name} should portal to document.body`).toContain('document.body)');
+      expect(src, `${name} should use ui-modal-shell`).toContain('ui-modal-shell');
+      expect(src, `${name} should declare role="dialog"`).toContain('role="dialog"');
+      expect(src, `${name} should declare aria-modal="true"`).toContain('aria-modal="true"');
+      expect(src, `${name} should not use legacy vh modal height`).not.toMatch(
+        /\b(?:md:)?(?:max-)?h-\[(?:85|86|90)vh\]/
+      );
+    }
+
+    expect(config).toContain('md:h-[86dvh]');
+    expect(playground).toContain('max-h-[88dvh]');
+    expect(playground).toContain('max-h-[85dvh]');
+    expect(groupChat).toContain('max-h-[88dvh]');
+    expect(groupChat).toContain('handleCloseMemberModal');
+    expect(groupChat).toMatch(/useEffect[\s\S]{0,400}e\.key === 'Escape'/);
+
+    expect(playground).toContain('w-48 ui-popover py-1 z-40');
+    expect(playground).toContain('w-60 ui-popover p-3 z-40');
+    expect(turnItem).toContain('ui-popover text-[10px]');
+
+    expect(css).toMatch(/^\s*\.ui-node-topline-healthy::before,/m);
+    expect(css).toMatch(/^\s*\.ui-node-topline-warning::before,/m);
+    expect(css).toMatch(/^\s*\.ui-node-topline-danger::before\s*\{/m);
+    expect(css).toContain('.ui-btn-primary:not(:disabled):hover');
+  });
+
+  it('adds keyboard accessibility to DiscoverHubView desktop cards, meets >=4.5:1 WCAG AA on Monaco line numbers, and aligns Dashboard chart blues', () => {
+    const discover = readUi('components/DiscoverHubView.tsx');
+    const desktopSection = discover.slice(discover.indexOf('Desktop Two-Tier Discover Hub'));
+    const cardMatches = desktopSection.match(/data-testid=\{`discover-app-card-\$\{app\.id\}/g);
+    expect(cardMatches?.length).toBe(2);
+    expect(desktopSection.match(/role="button"/g)?.length).toBe(2);
+    expect(desktopSection.match(/tabIndex=\{0\}/g)?.length).toBe(2);
+    expect(desktopSection.match(/if \(e\.target !== e\.currentTarget\) return;/g)?.length).toBe(2);
+    expect(desktopSection).toContain('onKeyDown={(e) => e.stopPropagation()}');
+
+    const defineTheme = vi.fn();
+    defineGeminiProxyTheme({ editor: { defineTheme } });
+    const darkCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-dark');
+    const lightCall = defineTheme.mock.calls.find((c) => c[0] === 'gemini-proxy-light');
+
+    const darkBg = darkCall?.[1]?.colors?.['editor.background'] || '';
+    const darkLn = darkCall?.[1]?.colors?.['editorLineNumber.foreground'] || '';
+    const lightBg = lightCall?.[1]?.colors?.['editor.background'] || '';
+    const lightLn = lightCall?.[1]?.colors?.['editorLineNumber.foreground'] || '';
+
+    expect(contrastRatio(darkLn, darkBg, darkBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(lightLn, lightBg, lightBg)).toBeGreaterThanOrEqual(4.5);
+
+    const dash = readUi('components/DashboardView.tsx');
+    expect(dash).not.toContain('#2F6FEB');
+  });
+});

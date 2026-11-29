@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Send,
   Square,
@@ -1579,7 +1580,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               {isMoreMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setIsMoreMenuOpen(false)} />
-                  <div className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl py-1 z-40 text-xs font-sans">
+                  <div className="absolute right-0 top-full mt-1.5 w-48 ui-popover py-1 z-40 text-xs font-sans animate-in fade-in zoom-in-95 duration-150">
                     {/* Raw Mode Toggle */}
                     <button
                       type="button"
@@ -1924,7 +1925,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     }}
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
-                    className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    className="ui-btn-primary w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-40 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
                     title={t('playground.run', 'Run')}
                   >
                     <Send className="w-3.5 h-3.5 ml-0.5" />
@@ -1980,7 +1981,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         className="fixed inset-0 z-30"
                         onClick={() => setIsToolsPopoverOpen(false)}
                       />
-                      <div className="absolute left-0 bottom-full mb-1.5 w-60 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl p-3 z-40 text-xs space-y-3 font-sans">
+                      <div className="absolute left-0 bottom-full mb-1.5 w-60 ui-popover p-3 z-40 text-xs space-y-3 font-sans animate-in fade-in zoom-in-95 duration-150">
                         <div className="font-semibold text-[var(--text-primary)]">
                           {t('playground.tools', 'Tools')}
                         </div>
@@ -2077,7 +2078,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     type="button"
                     onClick={() => handleSend()}
                     disabled={!inputPrompt.trim() && stagedAttachments.length === 0}
-                    className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm active:scale-95 cursor-pointer"
+                    className="ui-btn-primary flex items-center space-x-1.5 px-3.5 py-1.5 text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{t('playground.run', 'Run')}</span>
@@ -2457,145 +2458,161 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       )}
 
       {/* GetCodeDialog Modal (GetCodeDialog.vue style) */}
-      {isCodeModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 select-none"
-          onClick={() => setIsCodeModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
-                <span className="font-semibold text-sm text-[var(--text-primary)]">
-                  {t('playground.codeDialogTitle', 'Get Code')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCodeModalOpen(false)}
-                className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+      {isCodeModalOpen &&
+        (() => {
+          const codeModalContent = (
+            <div
+              className="fixed inset-0 z-50 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in duration-200"
+              onClick={() => setIsCodeModalOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="w-full max-w-2xl ui-card ui-modal-shell overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
+                onClick={(e) => e.stopPropagation()}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                {/* Modal Header */}
+                <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Code2 className="w-4 h-4 text-[var(--accent-text)]" />
+                    <span className="font-semibold text-sm text-[var(--text-primary)]">
+                      {t('playground.codeDialogTitle', 'Get Code')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCodeModalOpen(false)}
+                    className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-            {/* Language Tabs */}
-            <div className="flex items-center gap-2 px-4 pt-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              {(['curl', 'javascript', 'python'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => setCodeLanguage(lang)}
-                  className={`pb-2 px-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
-                    codeLanguage === lang
-                      ? 'border-[var(--accent-fill)] text-[var(--accent-text)]'
-                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {lang === 'curl'
-                    ? 'cURL'
-                    : lang === 'javascript'
-                      ? 'JavaScript (Fetch)'
-                      : 'Python (urllib)'}
-                </button>
-              ))}
-            </div>
+                {/* Language Tabs */}
+                <div className="flex items-center gap-2 px-4 pt-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+                  {(['curl', 'javascript', 'python'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setCodeLanguage(lang)}
+                      className={`pb-2 px-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+                        codeLanguage === lang
+                          ? 'border-[var(--accent-fill)] text-[var(--accent-text)]'
+                          : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {lang === 'curl'
+                        ? 'cURL'
+                        : lang === 'javascript'
+                          ? 'JavaScript (Fetch)'
+                          : 'Python (urllib)'}
+                    </button>
+                  ))}
+                </div>
 
-            {/* Code Preview */}
-            <div className="flex-1 p-4 overflow-y-auto min-h-0 bg-[var(--bg-canvas)]">
-              <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--code-bg)] border border-[var(--border-subtle)] selection:bg-blue-500/30">
-                {
-                  generatePlaygroundCodeSnippet(
-                    codeLanguage,
-                    typeof window !== 'undefined'
-                      ? window.location.origin
-                      : 'http://localhost:8787',
-                    turns,
-                    currentRunSettings,
-                    inputPrompt
-                  ).code
-                }
-              </pre>
-            </div>
+                {/* Code Preview */}
+                <div className="flex-1 p-4 overflow-y-auto overscroll-contain min-h-0 bg-[var(--bg-canvas)]">
+                  <pre className="font-mono text-xs text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap break-all p-3 rounded-xl bg-[var(--code-bg)] border border-[var(--border-subtle)] selection:bg-blue-500/30">
+                    {
+                      generatePlaygroundCodeSnippet(
+                        codeLanguage,
+                        typeof window !== 'undefined'
+                          ? window.location.origin
+                          : 'http://localhost:8787',
+                        turns,
+                        currentRunSettings,
+                        inputPrompt
+                      ).code
+                    }
+                  </pre>
+                </div>
 
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                {
-                  generatePlaygroundCodeSnippet(
-                    codeLanguage,
-                    typeof window !== 'undefined'
-                      ? window.location.origin
-                      : 'http://localhost:8787',
-                    turns,
-                    currentRunSettings,
-                    inputPrompt
-                  ).filename
-                }
-              </span>
+                {/* Modal Footer */}
+                <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">
+                    {
+                      generatePlaygroundCodeSnippet(
+                        codeLanguage,
+                        typeof window !== 'undefined'
+                          ? window.location.origin
+                          : 'http://localhost:8787',
+                        turns,
+                        currentRunSettings,
+                        inputPrompt
+                      ).filename
+                    }
+                  </span>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadGeneratedCode}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{t('playground.downloadCode', 'Download')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyGeneratedCode}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] cursor-pointer shadow-xs active:scale-95 transition-all"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>{t('playground.codeCopied', 'Copied!')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{t('playground.copyCode', 'Copy Code')}</span>
-                    </>
-                  )}
-                </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadGeneratedCode}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{t('playground.downloadCode', 'Download')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyGeneratedCode}
+                      className="ui-btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs cursor-pointer"
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{t('playground.codeCopied', 'Copied!')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>{t('playground.copyCode', 'Copy Code')}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          );
+          return typeof document !== 'undefined'
+            ? createPortal(codeModalContent, document.body)
+            : codeModalContent;
+        })()}
 
       {/* High-Resolution Image Lightbox Modal */}
-      {previewImageUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 select-none"
-          onClick={() => setPreviewImageUrl(null)}
-        >
-          <div
-            className="relative max-w-4xl max-h-[90vh] flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
+      {previewImageUrl &&
+        (() => {
+          const lightboxModalContent = (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 select-none animate-in fade-in duration-200"
               onClick={() => setPreviewImageUrl(null)}
-              className="absolute -top-10 right-0 p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-              title="Close"
             >
-              <X className="w-5 h-5" />
-            </button>
-            <img
-              src={previewImageUrl}
-              alt="High resolution preview"
-              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
-            />
-          </div>
-        </div>
-      )}
+              <div
+                className="relative max-w-4xl max-h-[90dvh] flex flex-col items-center"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPreviewImageUrl(null)}
+                  className="absolute -top-10 right-0 p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+                <img
+                  src={previewImageUrl}
+                  alt="High resolution preview"
+                  className="max-w-full max-h-[85dvh] object-contain rounded-lg shadow-2xl"
+                />
+              </div>
+            </div>
+          );
+          return typeof document !== 'undefined'
+            ? createPortal(lightboxModalContent, document.body)
+            : lightboxModalContent;
+        })()}
     </div>
   );
 };

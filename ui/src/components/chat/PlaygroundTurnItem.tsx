@@ -154,7 +154,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   <button
                     type="button"
                     onClick={() => onSaveEdit(turn.id)}
-                    className="px-3 py-1 rounded-lg text-xs text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)]"
+                    className="px-3 py-1 ui-btn-primary text-xs cursor-pointer"
                   >
                     {t('common.save', 'Save')}
                   </button>
@@ -163,7 +163,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             ) : (
               <div
                 onClick={handleBubbleClick}
-                className="ml-auto max-w-[82%] rounded-2xl rounded-tr-sm bg-[var(--accent-fill)] text-white px-3.5 py-2.5 text-[15px] leading-relaxed shadow-xs break-words active:opacity-90 select-text"
+                className="ml-auto max-w-[82%] rounded-2xl rounded-tr-sm bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-xs break-words active:opacity-90 select-text"
               >
                 {turn.content}
               </div>
@@ -448,7 +448,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
               <button
                 type="button"
                 onClick={() => onSaveEdit(turn.id)}
-                className="px-2.5 py-1 rounded-md text-xs font-medium text-white bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                className="px-2.5 py-1 rounded-md ui-btn-primary text-xs cursor-pointer"
               >
                 {t('common.save', 'Save')}
               </button>
@@ -497,7 +497,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             </div>
 
             {/* Hover Popover */}
-            <div className="absolute left-0 bottom-full mb-1 hidden group-hover/stat:block p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-20 whitespace-nowrap text-[10px] font-mono space-y-1">
+            <div className="absolute left-0 bottom-full mb-1 hidden group-hover/stat:block p-2 ui-popover text-[10px] font-mono z-20 whitespace-nowrap space-y-1 animate-in fade-in zoom-in-95 duration-100">
               <div>Latency: {turn.latencyMs}ms</div>
               <div>Input tokens: {turn.inputTokens ?? 0}</div>
               <div>Output tokens: {turn.outputTokens ?? 0}</div>

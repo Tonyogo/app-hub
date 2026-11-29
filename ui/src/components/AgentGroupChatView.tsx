@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Users,
   PanelLeft,
@@ -1641,6 +1642,26 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     { value: '4', label: t('groupChat.roundsUnit', '4 轮', { n: 4 }) },
   ];
 
+  const isMemberModalOpen = Boolean(editingMember || isAddMemberOpen);
+  const handleCloseMemberModal = useCallback(() => {
+    setEditingMember(null);
+    setIsAddMemberOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isMemberModalOpen || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleCloseMemberModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMemberModalOpen, handleCloseMemberModal]);
+
   return (
     <div className="relative flex-1 flex w-full h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden">
       {/* ========================================================================= */}
@@ -2160,7 +2181,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     }}
                     onClick={handleSendMessage}
                     disabled={!inputPrompt.trim()}
-                    className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:bg-zinc-300 dark:disabled:bg-zinc-700 text-white disabled:text-[var(--text-muted)] shadow-sm active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed transition-all"
+                    className="ui-btn-primary w-8 h-8 rounded-full flex items-center justify-center disabled:opacity-40 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
                     title={t('common.send', '发送')}
                   >
                     <Send className="w-3.5 h-3.5 ml-0.5" />
@@ -2174,7 +2195,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                   <button
                     type="button"
                     onClick={handleStopDiscussion}
-                    className="h-9 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm transition-colors cursor-pointer"
+                    className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium flex items-center justify-center space-x-1.5 shadow-sm transition-colors cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
                     <span>{t('groupChat.stopDiscussion', '停止讨论')}</span>
@@ -2422,237 +2443,246 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {/* ========================================================================= */}
       {/* 4. Member Edit & Add Modal                                                */}
       {/* ========================================================================= */}
-      {(editingMember || isAddMemberOpen) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-sm animate-in fade-in">
-          <div
-            className="w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                {editingMember
-                  ? t('groupChat.editMember', '编辑成员')
-                  : t('groupChat.addMember', '新增成员')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingMember(null);
-                  setIsAddMemberOpen(false);
-                }}
-                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+      {isMemberModalOpen &&
+        (() => {
+          const memberModalContent = (
+            <div
+              onClick={handleCloseMemberModal}
+              className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/35 dark:bg-black/60 backdrop-blur-xl animate-in fade-in duration-200"
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="w-full max-w-lg ui-card ui-modal-shell overflow-hidden flex flex-col max-h-[88dvh] animate-in zoom-in-95 duration-200"
+                onClick={(e) => e.stopPropagation()}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              {/* Name & Role */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-medium text-[var(--text-primary)]">
-                    {t('groupChat.memberName', '成员名称')} *
-                  </label>
-                  <input
-                    type="text"
-                    value={memberFormData.name || ''}
-                    onChange={(e) => setMemberFormData({ ...memberFormData, name: e.target.value })}
-                    placeholder="如 首席架构师"
-                    className="w-full p-2 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-medium text-[var(--text-primary)]">
-                    {t('groupChat.roleTitle', '角色头衔')}
-                  </label>
-                  <input
-                    type="text"
-                    value={memberFormData.roleTitle || ''}
-                    onChange={(e) =>
-                      setMemberFormData({ ...memberFormData, roleTitle: e.target.value })
-                    }
-                    placeholder="如 系统高可用架构"
-                    className="w-full p-2 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Avatar Color Picker */}
-              <div className="space-y-1.5">
-                <label className="font-medium text-[var(--text-primary)]">
-                  {t('groupChat.avatarColor', '头像渐变配色')}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {AVATAR_GRADIENT_OPTIONS.map((grad) => {
-                    const tone = resolveTintedTone(grad);
-                    return (
-                      <button
-                        key={grad}
-                        type="button"
-                        onClick={() => setMemberFormData({ ...memberFormData, avatarColor: grad })}
-                        className={`w-7 h-7 rounded-full ${tone.swatch} flex items-center justify-center transition-transform cursor-pointer ${
-                          memberFormData.avatarColor === grad
-                            ? 'ring-2 ring-blue-500 scale-110 shadow-sm'
-                            : 'opacity-80 hover:opacity-100'
-                        }`}
-                      >
-                        <span className={`w-2 h-2 rounded-full ${tone.dot}`} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Model & Thinking */}
-              <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
-                <div className="space-y-1">
-                  <label className="font-medium text-[var(--text-primary)]">
-                    {t('groupChat.model', 'Gemini 模型')}
-                  </label>
-                  <CustomSelect
-                    value={memberFormData.model || 'gemini-flash-latest'}
-                    options={modelOptions}
-                    onChange={(val) => setMemberFormData({ ...memberFormData, model: val })}
-                  />
+                {/* Modal Header */}
+                <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0">
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    {editingMember
+                      ? t('groupChat.editMember', '编辑成员')
+                      : t('groupChat.addMember', '新增成员')}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleCloseMemberModal}
+                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                  <div>
-                    <div className="font-medium text-[var(--text-primary)]">
-                      {t('groupChat.thinkingEnabled', '思维链 (Thinking)')}
+                {/* Modal Form */}
+                <div className="p-5 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 text-xs">
+                  {/* Name & Role */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="font-medium text-[var(--text-primary)]">
+                        {t('groupChat.memberName', '成员名称')} *
+                      </label>
+                      <input
+                        type="text"
+                        value={memberFormData.name || ''}
+                        onChange={(e) =>
+                          setMemberFormData({ ...memberFormData, name: e.target.value })
+                        }
+                        placeholder="如 首席架构师"
+                        className="w-full p-2 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)]">
-                      开启后调用高思维预算输出深度推理过程
+                    <div className="space-y-1">
+                      <label className="font-medium text-[var(--text-primary)]">
+                        {t('groupChat.roleTitle', '角色头衔')}
+                      </label>
+                      <input
+                        type="text"
+                        value={memberFormData.roleTitle || ''}
+                        onChange={(e) =>
+                          setMemberFormData({ ...memberFormData, roleTitle: e.target.value })
+                        }
+                        placeholder="如 系统高可用架构"
+                        className="w-full p-2 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(memberFormData.thinkingEnabled)}
-                    onChange={(e) =>
-                      setMemberFormData({
-                        ...memberFormData,
-                        thinkingEnabled: e.target.checked,
-                      })
-                    }
-                    className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
-                  />
-                </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                  <div>
-                    <div className="font-medium text-[var(--text-primary)]">
-                      {t('groupChat.searchEnabled', 'Google 联网搜索 (Web Search)')}
+                  {/* Avatar Color Picker */}
+                  <div className="space-y-1.5">
+                    <label className="font-medium text-[var(--text-primary)]">
+                      {t('groupChat.avatarColor', '头像渐变配色')}
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {AVATAR_GRADIENT_OPTIONS.map((grad) => {
+                        const tone = resolveTintedTone(grad);
+                        return (
+                          <button
+                            key={grad}
+                            type="button"
+                            onClick={() =>
+                              setMemberFormData({ ...memberFormData, avatarColor: grad })
+                            }
+                            className={`w-7 h-7 rounded-full ${tone.swatch} flex items-center justify-center transition-transform cursor-pointer ${
+                              memberFormData.avatarColor === grad
+                                ? 'ring-2 ring-blue-500 scale-110 shadow-sm'
+                                : 'opacity-80 hover:opacity-100'
+                            }`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${tone.dot}`} />
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)]">
-                      {t(
-                        'groupChat.searchEnabledDesc',
-                        '开启后发言时自动调用 Google 搜索检索最新财报、公告与实时新闻舆情'
+                  </div>
+
+                  {/* Model & Thinking */}
+                  <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+                    <div className="space-y-1">
+                      <label className="font-medium text-[var(--text-primary)]">
+                        {t('groupChat.model', 'Gemini 模型')}
+                      </label>
+                      <CustomSelect
+                        value={memberFormData.model || 'gemini-flash-latest'}
+                        options={modelOptions}
+                        onChange={(val) => setMemberFormData({ ...memberFormData, model: val })}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div>
+                        <div className="font-medium text-[var(--text-primary)]">
+                          {t('groupChat.thinkingEnabled', '思维链 (Thinking)')}
+                        </div>
+                        <div className="text-[10px] text-[var(--text-muted)]">
+                          开启后调用高思维预算输出深度推理过程
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(memberFormData.thinkingEnabled)}
+                        onChange={(e) =>
+                          setMemberFormData({
+                            ...memberFormData,
+                            thinkingEnabled: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <div>
+                        <div className="font-medium text-[var(--text-primary)]">
+                          {t('groupChat.searchEnabled', 'Google 联网搜索 (Web Search)')}
+                        </div>
+                        <div className="text-[10px] text-[var(--text-muted)]">
+                          {t(
+                            'groupChat.searchEnabledDesc',
+                            '开启后发言时自动调用 Google 搜索检索最新财报、公告与实时新闻舆情'
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(memberFormData.searchEnabled)}
+                        onChange={(e) =>
+                          setMemberFormData({
+                            ...memberFormData,
+                            searchEnabled: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Temperature Slider */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between">
+                      <label className="font-medium text-[var(--text-primary)]">
+                        {t('groupChat.temperature', '采样温度')}
+                      </label>
+                      <span className="font-mono text-[var(--text-muted)]">
+                        {memberFormData.temperature ?? 0.8}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.0"
+                      max="2.0"
+                      step="0.1"
+                      value={memberFormData.temperature ?? 0.8}
+                      onChange={(e) =>
+                        setMemberFormData({
+                          ...memberFormData,
+                          temperature: parseFloat(e.target.value),
+                        })
+                      }
+                      className="w-full accent-blue-600 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* System Prompt / Persona */}
+                  <div className="space-y-1">
+                    <label className="font-medium text-[var(--text-primary)]">
+                      {t('groupChat.systemPrompt', '专属人设与职责')}
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={memberFormData.systemPrompt || ''}
+                      onChange={(e) =>
+                        setMemberFormData({
+                          ...memberFormData,
+                          systemPrompt: e.target.value,
+                        })
+                      }
+                      placeholder={t(
+                        'groupChat.systemPromptPlaceholder',
+                        '设定该角色的专业视角、论证风格与核心关切...'
                       )}
-                    </div>
+                      className="w-full p-2.5 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"
+                    />
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(memberFormData.searchEnabled)}
-                    onChange={(e) =>
-                      setMemberFormData({
-                        ...memberFormData,
-                        searchEnabled: e.target.checked,
-                      })
-                    }
-                    className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
-                  />
                 </div>
-              </div>
 
-              {/* Temperature Slider */}
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <label className="font-medium text-[var(--text-primary)]">
-                    {t('groupChat.temperature', '采样温度')}
-                  </label>
-                  <span className="font-mono text-[var(--text-muted)]">
-                    {memberFormData.temperature ?? 0.8}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0.0"
-                  max="2.0"
-                  step="0.1"
-                  value={memberFormData.temperature ?? 0.8}
-                  onChange={(e) =>
-                    setMemberFormData({
-                      ...memberFormData,
-                      temperature: parseFloat(e.target.value),
-                    })
-                  }
-                  className="w-full accent-blue-600 cursor-pointer"
-                />
-              </div>
-
-              {/* System Prompt / Persona */}
-              <div className="space-y-1">
-                <label className="font-medium text-[var(--text-primary)]">
-                  {t('groupChat.systemPrompt', '专属人设与职责')}
-                </label>
-                <textarea
-                  rows={4}
-                  value={memberFormData.systemPrompt || ''}
-                  onChange={(e) =>
-                    setMemberFormData({
-                      ...memberFormData,
-                      systemPrompt: e.target.value,
-                    })
-                  }
-                  placeholder={t(
-                    'groupChat.systemPromptPlaceholder',
-                    '设定该角色的专业视角、论证风格与核心关切...'
+                {/* Modal Footer */}
+                <div className="px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0">
+                  {editingMember ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMember(editingMember.id)}
+                      className="text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 text-xs font-medium cursor-pointer"
+                    >
+                      {t('groupChat.deleteMember', '移除成员')}
+                    </button>
+                  ) : (
+                    <div />
                   )}
-                  className="w-full p-2.5 text-base md:text-xs bg-[var(--bg-input)] border border-[var(--border-input)] rounded-xl text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"
-                />
+
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={handleCloseMemberModal}
+                      className="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer"
+                    >
+                      {t('groupChat.cancel', '取消')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!memberFormData.name?.trim()}
+                      onClick={handleSaveMember}
+                      className="px-3.5 py-1.5 rounded-xl ui-btn-primary text-xs disabled:opacity-40 cursor-pointer"
+                    >
+                      {t('groupChat.save', '保存')}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-
-            {/* Modal Footer */}
-            <div className="px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between">
-              {editingMember ? (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteMember(editingMember.id)}
-                  className="text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 text-xs font-medium"
-                >
-                  {t('groupChat.deleteMember', '移除成员')}
-                </button>
-              ) : (
-                <div />
-              )}
-
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingMember(null);
-                    setIsAddMemberOpen(false);
-                  }}
-                  className="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  {t('groupChat.cancel', '取消')}
-                </button>
-                <button
-                  type="button"
-                  disabled={!memberFormData.name?.trim()}
-                  onClick={handleSaveMember}
-                  className="px-3.5 py-1.5 rounded-xl bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium disabled:opacity-40 cursor-pointer"
-                >
-                  {t('groupChat.save', '保存')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+          );
+          return typeof document !== 'undefined'
+            ? createPortal(memberModalContent, document.body)
+            : memberModalContent;
+        })()}
     </div>
   );
 };

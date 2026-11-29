@@ -174,7 +174,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={contextValue}>
       {children}
       <div
-        className="fixed top-14 inset-x-3 sm:top-4 sm:right-4 sm:left-auto sm:w-88 z-[100] flex flex-col gap-2 pointer-events-none"
+        className="fixed top-14 inset-x-3 sm:top-4 sm:right-4 sm:left-auto sm:w-[22rem] z-[100] flex flex-col gap-2 pointer-events-none"
         aria-live="polite"
         aria-atomic="false"
       >

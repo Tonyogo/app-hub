@@ -380,8 +380,17 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                     return (
                       <div
                         key={app.id}
+                        role="button"
+                        tabIndex={0}
                         data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
                         onClick={() => handleLaunchApp(app)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleLaunchApp(app);
+                          }
+                        }}
                         className={`ui-card ui-card-interactive ui-spotlight-card ${spotlightVariant} p-5 sm:p-6 flex flex-col justify-between group cursor-pointer`}
                       >
                         <div>
@@ -445,8 +454,17 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                   {customApps.map((app) => (
                     <div
                       key={app.id}
+                      role="button"
+                      tabIndex={0}
                       data-testid={`discover-app-card-${app.id} custom-app-card-${app.name}`}
                       onClick={() => handleLaunchApp(app)}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleLaunchApp(app);
+                        }
+                      }}
                       className="ui-card ui-card-interactive p-5 flex flex-col justify-between group cursor-pointer"
                     >
                       <div>
@@ -484,6 +502,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                             type="button"
                             data-testid={`discover-open-external-${app.id}`}
                             onClick={(e) => handleOpenExternalApp(e, app.url)}
+                            onKeyDown={(e) => e.stopPropagation()}
                             title={t('discover.openExternal', '在新窗口打开')}
                             aria-label={t('discover.openExternal', '在新窗口打开')}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"

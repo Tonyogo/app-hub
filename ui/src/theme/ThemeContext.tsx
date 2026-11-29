@@ -21,6 +21,7 @@ import {
   getInitialThemeMode,
   resolveEffectiveTheme,
   cycleThemeMode,
+  resolveStorageThemeChange,
   computeThemeRevealGeometry,
   extractOriginFromElement,
 } from './themeHelpers';
@@ -48,6 +49,7 @@ export {
   getInitialThemeMode,
   resolveEffectiveTheme,
   cycleThemeMode,
+  resolveStorageThemeChange,
   getInitialTheme,
   computeThemeRevealGeometry,
   extractOriginFromElement,
@@ -99,6 +101,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const themeRef = useRef<ThemeMode>(theme);
   themeRef.current = theme;
   const fallbackTimerRef = useRef<number | null>(null);
+  const transitionSeqRef = useRef<number>(0);
   const syncHooksRef = useRef<Set<ThemeSyncHook>>(new Set());
 
   const resolvedTheme: ResolvedTheme = resolveEffectiveTheme(theme);
@@ -123,6 +126,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (nextTheme === themeRef.current) return;
       themeRef.current = nextTheme;
       persistTheme(nextTheme);
+      const seq = ++transitionSeqRef.current;
 
       if (typeof document === 'undefined' || typeof window === 'undefined') {
         setThemeState(nextTheme);
@@ -134,6 +138,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       if (prefersReducedMotion) {
+        document.documentElement.classList.remove('ui-theme-vt-active');
         setThemeState(nextTheme);
         return;
       }
@@ -161,6 +166,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
           void transition.ready
             .then(() => {
+              if (transitionSeqRef.current !== seq) return;
               if (typeof root.animate === 'function') {
                 const animation = root.animate(
                   {
@@ -183,11 +189,15 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           void transition.finished
             .catch(() => {})
             .finally(() => {
-              root.classList.remove('ui-theme-vt-active');
+              if (transitionSeqRef.current === seq) {
+                root.classList.remove('ui-theme-vt-active');
+              }
             });
           return;
         } catch {
-          root.classList.remove('ui-theme-vt-active');
+          if (transitionSeqRef.current === seq) {
+            root.classList.remove('ui-theme-vt-active');
+          }
         }
       }
 
@@ -198,7 +208,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       root.classList.add('ui-theme-transition');
       setThemeState(nextTheme);
       fallbackTimerRef.current = window.setTimeout(() => {
-        root.classList.remove('ui-theme-transition');
+        if (transitionSeqRef.current === seq) {
+          root.classList.remove('ui-theme-transition');
+        }
         fallbackTimerRef.current = null;
       }, THEME_TRANSITION_FALLBACK_MS + 30);
     },
@@ -223,6 +235,25 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useLayoutEffect(() => {
     applyThemeToRootDocument(resolvedTheme);
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorage = (event: StorageEvent) => {
+      const next = resolveStorageThemeChange(event.key, event.newValue, window);
+      if (next && next !== themeRef.current) {
+        ++transitionSeqRef.current;
+        if (typeof document !== 'undefined') {
+          document.documentElement.classList.remove('ui-theme-vt-active', 'ui-theme-transition');
+        }
+        themeRef.current = next;
+        setThemeState(next);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {

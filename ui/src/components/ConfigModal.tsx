@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Settings,
   Sliders,
@@ -998,9 +999,13 @@ export default function ConfigModal({
   const currentTabObj = TABS.find((tab) => tab.id === activeTab) || TABS[0];
   const CurrentTabIcon = currentTabObj.icon;
 
-  return (
+  const modalContent = (
     <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-zinc-950/35 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
-      <div className="relative bg-[var(--bg-surface)] md:ui-card ui-modal-shell rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86vh] md:max-h-[880px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative bg-[var(--bg-surface)] md:ui-card ui-modal-shell rounded-none md:rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col h-full md:h-[86dvh] md:max-h-[880px]"
+      >
         {/* Mobile Drag Handle Pill */}
         <div className="w-10 h-1 bg-black/20 dark:bg-white/20 rounded-full mx-auto my-1.5 hidden shrink-0" />
 
@@ -1793,7 +1798,7 @@ export default function ConfigModal({
                                         data-testid={`server-key-add-btn-${idx}`}
                                         onClick={() => handleAddServerKeys(idx)}
                                         disabled={!Boolean((serverKeyInputs[idx] || '').trim())}
-                                        className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors cursor-pointer shrink-0"
+                                        className="inline-flex items-center space-x-1 px-3 py-1.5 ui-btn-primary text-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
                                       >
                                         <Plus className="w-3.5 h-3.5" />
                                         <span>{t('config.serverApiKeysAddBtn', '添加')}</span>
@@ -2746,4 +2751,6 @@ export default function ConfigModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

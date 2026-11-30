@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
-  Globe,
   Trash2,
   Check,
   AlertCircle,
@@ -19,6 +18,8 @@ import {
   saveCustomWebApp,
   deleteCustomWebApp,
 } from '../utils/customWebAppsStorage';
+import { normalizeFaviconTargetUrl } from '../utils/discoverFaviconHelper';
+import ExternalAppFavicon from './ExternalAppFavicon';
 
 export interface CustomWebAppModalProps {
   isOpen: boolean;
@@ -53,6 +54,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('from-orange-500 to-amber-600');
   const [useGateway, setUseGateway] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,12 +62,14 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
       if (appToEdit) {
         setName(appToEdit.name);
         setUrl(appToEdit.url);
+        setPreviewUrl(normalizeFaviconTargetUrl(appToEdit.url) ?? undefined);
         setDescription(appToEdit.description || '');
         setColor(appToEdit.color || 'from-orange-500 to-amber-600');
         setUseGateway(Boolean(appToEdit.useGateway));
       } else {
         setName('');
         setUrl('');
+        setPreviewUrl(undefined);
         setDescription('');
         setColor('from-orange-500 to-amber-600');
         setUseGateway(false);
@@ -73,6 +77,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
       setError(null);
       document.body.style.overflow = 'hidden';
     } else {
+      setPreviewUrl(undefined);
       document.body.style.overflow = '';
     }
 
@@ -80,6 +85,26 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
       document.body.style.overflow = '';
     };
   }, [isOpen, appToEdit]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const normalized = normalizeFaviconTargetUrl(url) ?? undefined;
+    if (!normalized) {
+      setPreviewUrl(undefined);
+      return;
+    }
+    const initialNormalized = appToEdit
+      ? (normalizeFaviconTargetUrl(appToEdit.url) ?? undefined)
+      : undefined;
+    if (normalized === initialNormalized) {
+      setPreviewUrl(normalized);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPreviewUrl(normalized);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, url, appToEdit]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -176,7 +201,12 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
             <div
               className={`w-8 h-8 rounded-xl ${resolveTintedTone(color).container} flex items-center justify-center shadow-2xs`}
             >
-              <Globe className="w-4 h-4" />
+              <ExternalAppFavicon
+                url={previewUrl}
+                name={name.trim() || t('discover.customAppsTitle', '自定义应用')}
+                adminKey={adminKey}
+                sizeClass="w-4 h-4"
+              />
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-semibold text-[var(--text-primary)]">

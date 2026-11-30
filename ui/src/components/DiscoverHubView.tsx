@@ -28,6 +28,7 @@ import {
 } from '../utils/discoverAppsStorage';
 import DiscoverConfigModal from './DiscoverConfigModal';
 import CustomWebAppModal from './CustomWebAppModal';
+import ExternalAppFavicon from './ExternalAppFavicon';
 
 export const PRESET_APP_GRADIENTS = [
   'from-emerald-500 to-teal-600',
@@ -198,6 +199,16 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
     }
     if (app.id === 'agentGroupChat' || app.icon === 'Users') {
       return <Users className={sizeClass} />;
+    }
+    if (app.type === 'custom' && app.url) {
+      return (
+        <ExternalAppFavicon
+          url={app.url}
+          name={app.name}
+          adminKey={adminKey}
+          sizeClass={sizeClass}
+        />
+      );
     }
     return <Globe className={sizeClass} />;
   };

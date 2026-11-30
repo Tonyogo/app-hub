@@ -8,6 +8,12 @@ import {
   notificationHub,
   validateAndBuildNotification,
 } from '../services/notificationHub';
+import {
+  BlockedFaviconTargetError,
+  InvalidFaviconTargetError,
+  resolveFaviconForUrl,
+  validateFaviconTargetUrl,
+} from '../services/faviconService';
 import { getAdminSecretKey } from '../utils/requestHelper';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
@@ -68,6 +74,25 @@ adminRoutes.get('/status', async (c) => {
     modelMappings: config.modelMappings,
     config,
   });
+});
+
+adminRoutes.get('/favicon', async (c) => {
+  const rawUrl = c.req.query('url') || '';
+  const validation = validateFaviconTargetUrl(rawUrl);
+  if (!validation.ok) {
+    return c.json({ error: validation.error }, 400);
+  }
+
+  try {
+    const result = await resolveFaviconForUrl(validation.url.toString());
+    return c.json(result);
+  } catch (err: unknown) {
+    if (err instanceof BlockedFaviconTargetError || err instanceof InvalidFaviconTargetError) {
+      return c.json({ error: err.message }, 400);
+    }
+    const message = err instanceof Error ? err.message : 'Failed to resolve favicon';
+    return c.json({ error: message }, 502);
+  }
 });
 
 adminRoutes.get('/probe', async (c) => {

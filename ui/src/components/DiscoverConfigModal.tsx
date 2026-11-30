@@ -34,6 +34,7 @@ import {
   toggleDiscoverAppVisibility,
   resetDiscoverAppsToDefault,
 } from '../utils/discoverAppsStorage';
+import ExternalAppFavicon from './ExternalAppFavicon';
 
 export interface DiscoverConfigModalProps {
   isOpen: boolean;
@@ -167,6 +168,16 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     }
     if (app.id === 'agentGroupChat' || app.icon === 'Users') {
       return <Users className={iconClass} />;
+    }
+    if (app.type === 'custom' && app.url) {
+      return (
+        <ExternalAppFavicon
+          url={app.url}
+          name={app.name}
+          adminKey={adminKey}
+          sizeClass={iconClass}
+        />
+      );
     }
     return <Globe className={iconClass} />;
   };

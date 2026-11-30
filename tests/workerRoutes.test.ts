@@ -2262,4 +2262,180 @@ describe('Worker Routes Integration', () => {
       expect(rejectLogsData.logs[0].originalModel).toBe('claude-opus-4-6');
     });
   });
+
+  it('returns Claude 400 instead of 500 on mid-body malformed JSON or conflicting duplicate model in direct/proxy mode while keeping passthrough zero-parse', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      return new Response('event: message_start\ndata: {"type":"message_start"}\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    });
+
+    // 1. Mid-body malformed JSON in direct mode -> 400 invalid_request_error (not 500)
+    const badRes = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-bad-json' },
+        body: '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN]}',
+      },
+      env
+    );
+    expect(badRes.status).toBe(400);
+    const badData = (await badRes.json()) as { type: string; error: { type: string } };
+    expect(badData.type).toBe('error');
+    expect(badData.error.type).toBe('invalid_request_error');
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. Duplicate conflicting model key in count_tokens -> 400 invalid_request_error
+    const dupRes = await app.request(
+      'http://localhost/v1/messages/count_tokens',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-dup' },
+        body: '{"model":"claude-3-5-sonnet","messages":[],"model":"other-model"}',
+      },
+      env
+    );
+    expect(dupRes.status).toBe(400);
+    const dupData = (await dupRes.json()) as { type: string; error: { type: string } };
+    expect(dupData.type).toBe('error');
+    expect(dupData.error.type).toBe('invalid_request_error');
+
+    // 3. Duplicate stream key resolves effective isStream from final parsed JSON
+    const dupStreamRes = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-dup-stream' },
+        body: '{"model":"claude-3-5-sonnet","stream":false,"messages":[{"role":"user","content":"hi"}],"stream":true}',
+      },
+      env
+    );
+    expect(dupStreamRes.status).toBe(200);
+    expect(dupStreamRes.headers.get('x-accel-buffering')).toBe('no');
+
+    // 4. Passthrough mode avoids JSON.parse on valid-head payloads
+    const passBody =
+      '{"model":"claude-3-5-sonnet","stream":true,"messages":[{"role":"user","content":"hi"}]}';
+    const passEnv: Env = {
+      ...env,
+      GEMINI_BASE_URL: 'https://pass.example.com#type=passthrough',
+      STORAGE_BUCKET: { put: vi.fn(async () => null) } as unknown as R2Bucket,
+    };
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    await configManager.getConfig(passEnv);
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    parseSpy.mockClear();
+    const passRes = await app.request(
+      'http://localhost/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-pass' },
+        body: passBody,
+      },
+      passEnv
+    );
+    expect(passRes.status).toBe(200);
+    expect(parseSpy.mock.calls.some(([arg]) => arg === passBody)).toBe(false);
+    parseSpy.mockRestore();
+  });
+
+  it('handles Gemini non-JSON multipart uploads, empty body, malformed JSON 400, sanitized response headers, and SSE anti-buffering', async () => {
+    let seenUrl = '';
+    let seenHeaders: Record<string, string> = {};
+    let seenBody: unknown = undefined;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      seenUrl = String(input);
+      seenHeaders = (init?.headers || {}) as Record<string, string>;
+      seenBody = init?.body;
+      if (seenUrl.includes(':streamGenerateContent')) {
+        return new Response('data: {"candidates":[]}\n\n', {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'Content-Encoding': 'gzip',
+            'Content-Length': '500',
+            Connection: 'keep-alive',
+          },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Encoding': 'gzip',
+          'Content-Length': '999',
+        },
+      });
+    });
+
+    // 1. Non-JSON multipart upload preserves Content-Type and binary body
+    const rawMultipart = '--abc\r\nContent-Type: text/plain\r\n\r\nhello\r\n--abc--';
+    const uploadRes = await app.request(
+      'http://localhost/v1beta/files',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'multipart/related; boundary=abc', 'x-goog-api-key': 'AIza1' },
+        body: rawMultipart,
+      },
+      env
+    );
+    expect(uploadRes.status).toBe(200);
+    expect(seenHeaders['content-type']).toBe('multipart/related; boundary=abc');
+    expect(new TextDecoder().decode(seenBody as ArrayBuffer)).toBe(rawMultipart);
+    expect(uploadRes.headers.get('content-encoding')).toBeNull();
+    expect(uploadRes.headers.get('content-length')).toBeNull();
+
+    // 2. Malformed JSON in direct mode -> Gemini 400 INVALID_ARGUMENT
+    const badGemRes = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIza1' },
+        body: '{broken-json',
+      },
+      env
+    );
+    expect(badGemRes.status).toBe(400);
+    expect(await badGemRes.json()).toEqual({
+      error: {
+        code: 400,
+        message: 'Invalid JSON request body',
+        status: 'INVALID_ARGUMENT',
+      },
+    });
+
+    // 3. Empty body does not fabricate '{}'
+    const emptyRes = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIza1' },
+        body: '',
+      },
+      env
+    );
+    expect(emptyRes.status).toBe(200);
+    expect(seenBody).toBeUndefined();
+
+    // 4. Gemini SSE adds anti-buffering headers and strips content-encoding/content-length
+    const sseRes = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIza1' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }] }] }),
+      },
+      env
+    );
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-encoding')).toBeNull();
+    expect(sseRes.headers.get('content-length')).toBeNull();
+    expect(sseRes.headers.get('connection')).toBeNull();
+    expect(sseRes.headers.get('cache-control')).toBe('no-cache');
+    expect(sseRes.headers.get('x-accel-buffering')).toBe('no');
+  });
 });

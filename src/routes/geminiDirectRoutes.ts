@@ -7,11 +7,13 @@ import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
 import { payloadLogger } from '../services/payloadLogger';
 import {
   buildDirectGeminiHeaders,
+  buildSanitizedProxyResponseHeaders,
   createCombinedAbortSignal,
   extractClientKey,
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   getAdminSecretKey,
+  isJsonContentType,
   maskApiKey,
   scheduleBackgroundTask,
   stripKeyQueryParam,
@@ -110,12 +112,98 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const effectiveTargetModel = isPassthroughMode ? rawModel || finalModelName : finalModelName;
   const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${effectiveTargetPath}${cleanSearch}`;
   const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
+  const methodUpper = c.req.method.toUpperCase();
+  const hasRequestBodyMethod = ['POST', 'PUT', 'PATCH'].includes(methodUpper);
+  const requestContentType = c.req.raw.headers.get('content-type');
+  const isJsonBody = isJsonContentType(requestContentType);
+
   const upstreamHeaders = buildDirectGeminiHeaders(
     effectiveApiKey,
     c.env.ADMIN_SECRET_KEY,
     clientStrategy,
-    { method: c.req.method }
+    {
+      method: c.req.method,
+      contentType: hasRequestBodyMethod && !isJsonBody ? requestContentType : undefined,
+    }
   );
+
+  let rawBodyText: string | undefined = undefined;
+  let modifiedBody: unknown = undefined;
+  let requestBodyPayload: string | ArrayBuffer | undefined = undefined;
+  let clientReqSnapshot: unknown = null;
+
+  if (hasRequestBodyMethod) {
+    if (!isJsonBody) {
+      const rawBuffer = await c.req.arrayBuffer();
+      if (rawBuffer.byteLength > 0) {
+        requestBodyPayload = rawBuffer;
+      }
+    } else {
+      rawBodyText = await c.req.text();
+      if (rawBodyText.trim().length === 0) {
+        requestBodyPayload = undefined;
+      } else if (isPassthroughMode) {
+        requestBodyPayload = rawBodyText;
+      } else {
+        let parsedBody: unknown;
+        try {
+          parsedBody = JSON.parse(rawBodyText);
+        } catch {
+          parsedBody = undefined;
+        }
+        if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+          const errPayload = {
+            error: {
+              code: 400,
+              message: 'Invalid JSON request body',
+              status: 'INVALID_ARGUMENT',
+            },
+          };
+          if (enableLogs) {
+            const duration = Date.now() - startTime;
+            scheduleBackgroundTask(
+              c,
+              payloadLogger.saveTransaction(c.env, {
+                transactionId,
+                protocol: 'gemini',
+                originalModel: rawModel || finalModelName || null,
+                targetModel: effectiveTargetModel || null,
+                serverName: selection.server.name || null,
+                clientRequest: { raw: rawBodyText },
+                clientRequestSerialized: null,
+                upstreamRequest: null,
+                upstreamRequestSerialized: null,
+                response: errPayload,
+                durationMs: duration,
+                reqPath: `${url.pathname}${cleanSearch}`,
+                method: c.req.method,
+                status: 400,
+                isStream: isStreamRequest,
+                account,
+                serverIndex: selection.serverIndex,
+                timeZone: config.timeZone,
+                retentionDays: config.logRetentionDays,
+              })
+            );
+          }
+          return c.json(errPayload, 400);
+        }
+
+        clientReqSnapshot = enableLogs ? parsedBody : null;
+        const preprocessed = directPreprocessor.preprocessGeminiDirectRequest(
+          url.pathname,
+          parsedBody,
+          config,
+          mappingInfo
+        );
+        modifiedBody = preprocessed.modifiedBody;
+        requestBodyPayload =
+          modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
+      }
+    }
+  }
+
+  const stringRequestBody = typeof requestBodyPayload === 'string' ? requestBodyPayload : null;
 
   const abortController = new AbortController();
   const timeoutId = setTimeout(
@@ -124,46 +212,14 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   );
   const signal = createCombinedAbortSignal(c.req.raw.signal, abortController.signal);
 
-  const methodUpper = c.req.method.toUpperCase();
-  const hasRequestBodyMethod = ['POST', 'PUT', 'PATCH'].includes(methodUpper);
-  const rawBodyText = hasRequestBodyMethod ? await c.req.text() : undefined;
-
-  let modifiedBody: unknown = undefined;
-  let requestBodyString: string | undefined;
-  let clientReqSnapshot: unknown = null;
-
-  if (rawBodyText !== undefined) {
-    if (isPassthroughMode) {
-      requestBodyString = rawBodyText.length > 0 ? rawBodyText : undefined;
-    } else {
-      let body: any = undefined;
-      if (rawBodyText) {
-        try {
-          body = JSON.parse(rawBodyText);
-        } catch {
-          body = undefined;
-        }
-      }
-      clientReqSnapshot = enableLogs && body !== undefined ? body : null;
-      const preprocessed = directPreprocessor.preprocessGeminiDirectRequest(
-        url.pathname,
-        body,
-        config,
-        mappingInfo
-      );
-      modifiedBody = preprocessed.modifiedBody;
-      requestBodyString = modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
-    }
-  }
-
   try {
     const fetchOptions: RequestInit = {
       method: c.req.method,
       headers: upstreamHeaders,
       signal,
     };
-    if (requestBodyString !== undefined && !['GET', 'HEAD'].includes(methodUpper)) {
-      fetchOptions.body = requestBodyString;
+    if (requestBodyPayload !== undefined && !['GET', 'HEAD'].includes(methodUpper)) {
+      fetchOptions.body = requestBodyPayload;
     }
     const upstreamRes = await fetch(targetUrl, fetchOptions);
     clearTimeout(timeoutId);
@@ -176,9 +232,6 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       isSuccess ? undefined : upstreamRes.status
     );
 
-    const resHeaders = new Headers(upstreamRes.headers);
-    resHeaders.set('Access-Control-Allow-Origin', '*');
-
     const upstreamContentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
     const isSseContentType = upstreamContentType.includes('text/event-stream');
     const isNonStreamErrorOrJson =
@@ -187,6 +240,10 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     const isStreamResponse =
       Boolean(upstreamRes.body) &&
       (isSseContentType || (isStreamRequest && !isNonStreamErrorOrJson));
+
+    const resHeaders = buildSanitizedProxyResponseHeaders(upstreamRes.headers, {
+      isStream: isStreamResponse,
+    });
 
     const recorder = getTransactionRecorder(c.env);
     const txCtx: TransactionBaseContext = {
@@ -202,10 +259,10 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       reqPath: `${url.pathname}${cleanSearch}`,
       method: c.req.method,
       status: upstreamRes.status,
-      clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-      clientRequestSerialized: rawBodyText || null,
-      upstreamRequest: isPassthroughMode ? null : (modifiedBody ?? null),
-      upstreamRequestSerialized: requestBodyString || null,
+      clientRequest: isPassthroughMode || !isJsonBody ? null : clientReqSnapshot,
+      clientRequestSerialized: isJsonBody ? rawBodyText || null : null,
+      upstreamRequest: isPassthroughMode || !isJsonBody ? null : (modifiedBody ?? null),
+      upstreamRequestSerialized: stringRequestBody,
       timeZone: config.timeZone,
       retentionDays: config.logRetentionDays,
     };
@@ -258,10 +315,10 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
           originalModel: rawModel || finalModelName,
           targetModel: effectiveTargetModel,
           serverName: selection.server.name || null,
-          clientRequest: isPassthroughMode ? null : clientReqSnapshot,
-          clientRequestSerialized: rawBodyText || null,
-          upstreamRequest: isPassthroughMode ? null : modifiedBody,
-          upstreamRequestSerialized: requestBodyString || null,
+          clientRequest: isPassthroughMode || !isJsonBody ? null : clientReqSnapshot,
+          clientRequestSerialized: isJsonBody ? rawBodyText || null : null,
+          upstreamRequest: isPassthroughMode || !isJsonBody ? null : modifiedBody,
+          upstreamRequestSerialized: stringRequestBody,
           response: geminiErrorObj,
           durationMs: duration,
           reqPath: `${url.pathname}${cleanSearch}`,

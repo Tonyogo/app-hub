@@ -9,6 +9,7 @@ import { payloadLogger } from '../services/payloadLogger';
 import {
   buildDirectClaudeHeaders,
   buildDirectGeminiHeaders,
+  buildSanitizedProxyResponseHeaders,
   createCombinedAbortSignal,
   extractClientKey,
   extractClientSchedulingStrategy,
@@ -16,6 +17,7 @@ import {
   getAdminSecretKey,
   inspectClaudeRawJsonBody,
   maskApiKey,
+  parseClaudeDirectBody,
   scheduleBackgroundTask,
 } from '../utils/requestHelper';
 import { geminiProxyConverter } from '../services/geminiProxyConverter';
@@ -71,8 +73,6 @@ claudeDirectRoutes.post('/messages', async (c) => {
   const isStream = inspection.isStream;
   const mappingInfo = directPreprocessor.getModelMappingInfo(originalModel, config, true);
   const cleanModelName = mappingInfo.targetModel || originalModel.replace(/^models\//, '');
-  const thinkingInfo = parseModelEffortSuffix(cleanModelName);
-  const baseModel = thinkingInfo.effortLevel ? thinkingInfo.baseModel : cleanModelName;
 
   const enableLogs = config.enableTransactionLogs !== false;
   const startTime = Date.now();
@@ -141,6 +141,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   let directRequest: ClaudeRequest | null = null;
   let requestBodyString: string;
   let clientReqSnapshot: unknown = null;
+  let effectiveIsStream = isStream;
 
   if (isPassthroughMode) {
     requestBodyString = rawBodyText;
@@ -151,31 +152,45 @@ claudeDirectRoutes.post('/messages', async (c) => {
       c.env.ADMIN_SECRET_KEY,
       clientStrategy
     );
-  } else if (isProxyMode) {
-    const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
-    clientReqSnapshot = enableLogs ? claudeBody : null;
-    const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
-      claudeBody,
-      config,
-      mappingInfo
-    );
-    directRequest = preprocessed.directRequest;
-    const upstreamModel = directRequest.model || cleanModelName;
-    geminiRequest = geminiProxyConverter.convertClaudeToGeminiRequest(directRequest, {
-      isHighEffort: directRequest.output_config?.effort === 'high',
-    });
-    requestBodyString = JSON.stringify(geminiRequest);
-    targetUrl = isStream
-      ? `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`
-      : `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:generateContent`;
-    upstreamHeaders = buildDirectGeminiHeaders(
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY,
-      clientStrategy,
-      { method: 'POST' }
-    );
   } else {
-    const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
+    const parsedResult = parseClaudeDirectBody(rawBodyText, inspection);
+    if (!parsedResult.ok) {
+      const errPayload = {
+        type: 'error',
+        error: { type: 'invalid_request_error', message: parsedResult.message },
+      };
+      if (enableLogs) {
+        const duration = Date.now() - startTime;
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
+            transactionId,
+            protocol: 'claude',
+            originalModel,
+            targetModel: effectiveTargetModel,
+            serverName: selection.server.name || null,
+            clientRequest: { raw: rawBodyText },
+            clientRequestSerialized: null,
+            upstreamRequest: null,
+            upstreamRequestSerialized: null,
+            response: errPayload,
+            durationMs: duration,
+            reqPath: '/v1/messages',
+            method: 'POST',
+            status: 400,
+            isStream: Boolean(isStream),
+            account,
+            serverIndex: selection.serverIndex,
+            timeZone: config.timeZone,
+            retentionDays: config.logRetentionDays,
+          })
+        );
+      }
+      return c.json(errPayload, 400);
+    }
+
+    const claudeBody = parsedResult.body;
+    effectiveIsStream = Boolean(claudeBody.stream);
     clientReqSnapshot = enableLogs ? claudeBody : null;
     const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
       claudeBody,
@@ -183,14 +198,32 @@ claudeDirectRoutes.post('/messages', async (c) => {
       mappingInfo
     );
     directRequest = preprocessed.directRequest;
-    requestBodyString = JSON.stringify(directRequest);
-    targetUrl = `${baseUrl}/v1/messages`;
-    upstreamHeaders = buildDirectClaudeHeaders(
-      c.req.raw.headers,
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY,
-      clientStrategy
-    );
+
+    if (isProxyMode) {
+      const upstreamModel = directRequest.model || cleanModelName;
+      geminiRequest = geminiProxyConverter.convertClaudeToGeminiRequest(directRequest, {
+        isHighEffort: directRequest.output_config?.effort === 'high',
+      });
+      requestBodyString = JSON.stringify(geminiRequest);
+      targetUrl = effectiveIsStream
+        ? `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`
+        : `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:generateContent`;
+      upstreamHeaders = buildDirectGeminiHeaders(
+        effectiveApiKey,
+        c.env.ADMIN_SECRET_KEY,
+        clientStrategy,
+        { method: 'POST' }
+      );
+    } else {
+      requestBodyString = JSON.stringify(directRequest);
+      targetUrl = `${baseUrl}/v1/messages`;
+      upstreamHeaders = buildDirectClaudeHeaders(
+        c.req.raw.headers,
+        effectiveApiKey,
+        c.env.ADMIN_SECRET_KEY,
+        clientStrategy
+      );
+    }
   }
 
   const abortController = new AbortController();
@@ -255,7 +288,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
         recorder.recordJsonResponse(c, txCtx, {
           upstreamRes,
           parsedResponse: claudeError,
-          isStreamFlag: Boolean(isStream),
+          isStreamFlag: Boolean(effectiveIsStream),
         });
         return c.json(claudeError, upstreamRes.status as ContentfulStatusCode);
       }
@@ -267,15 +300,13 @@ claudeDirectRoutes.post('/messages', async (c) => {
       !isSseContentType &&
       (upstreamRes.status >= 400 || upstreamContentType.includes('application/json'));
     const isStreamResponse =
-      Boolean(upstreamRes.body) && (isSseContentType || (isStream && !isNonStreamErrorOrJson));
+      Boolean(upstreamRes.body) &&
+      (isSseContentType || (effectiveIsStream && !isNonStreamErrorOrJson));
 
-    const resHeaders = new Headers(isProxyMode ? undefined : upstreamRes.headers);
-    resHeaders.set('Access-Control-Allow-Origin', '*');
-    if (isStreamResponse || isProxyMode) {
-      resHeaders.set('Content-Type', 'text/event-stream; charset=utf-8');
-      resHeaders.set('Cache-Control', 'no-cache');
-      resHeaders.set('X-Accel-Buffering', 'no');
-    }
+    const resHeaders = buildSanitizedProxyResponseHeaders(upstreamRes.headers, {
+      isStream: Boolean(isStreamResponse || isProxyMode),
+      omitUpstreamHeaders: isProxyMode,
+    });
 
     if (isStreamResponse && upstreamRes.body) {
       const clientStream = recorder.recordStreamResponse(c, txCtx, {
@@ -304,13 +335,13 @@ claudeDirectRoutes.post('/messages', async (c) => {
         isStreamFlag: false,
       });
 
-      return c.json(claudeRes, upstreamRes.status as any);
+      return c.json(claudeRes, upstreamRes.status as ContentfulStatusCode);
     }
 
     // Direct / passthrough mode non-streaming response
     recorder.recordJsonResponse(c, txCtx, {
       upstreamRes,
-      isStreamFlag: Boolean(isStream),
+      isStreamFlag: Boolean(effectiveIsStream),
     });
 
     return new Response(upstreamRes.body, {
@@ -346,7 +377,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
           reqPath: '/v1/messages',
           method: 'POST',
           status: 502,
-          isStream,
+          isStream: effectiveIsStream,
           account,
           serverIndex: selection.serverIndex,
           timeZone: config.timeZone,
@@ -395,8 +426,6 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
     ? { targetModel: config.countTokensModel.trim() }
     : directPreprocessor.getModelMappingInfo(originalModel, config, true);
   const cleanModelName = mappingInfo.targetModel || originalModel.replace(/^models\//, '');
-  const thinkingInfo = parseModelEffortSuffix(cleanModelName);
-  const baseModel = thinkingInfo.effortLevel ? thinkingInfo.baseModel : cleanModelName;
 
   const enableLogs = config.enableTransactionLogs !== false;
   const startTime = Date.now();
@@ -475,31 +504,44 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       c.env.ADMIN_SECRET_KEY,
       clientStrategy
     );
-  } else if (isProxyMode) {
-    const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
-    clientReqSnapshot = enableLogs ? claudeBody : null;
-    const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
-      claudeBody,
-      config,
-      mappingInfo,
-      { isCountTokens: true }
-    );
-    directRequest = preprocessed.directRequest;
-    const upstreamModel = directRequest.model || cleanModelName;
-    effectiveUpstreamReq = geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(
-      directRequest,
-      upstreamModel
-    );
-    requestBodyString = JSON.stringify(effectiveUpstreamReq);
-    targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:countTokens`;
-    upstreamHeaders = buildDirectGeminiHeaders(
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY,
-      clientStrategy,
-      { method: 'POST' }
-    );
   } else {
-    const claudeBody = (inspection.parsedFallback ?? JSON.parse(rawBodyText)) as ClaudeRequest;
+    const parsedResult = parseClaudeDirectBody(rawBodyText, inspection);
+    if (!parsedResult.ok) {
+      const errPayload = {
+        type: 'error',
+        error: { type: 'invalid_request_error', message: parsedResult.message },
+      };
+      if (enableLogs) {
+        const duration = Date.now() - startTime;
+        scheduleBackgroundTask(
+          c,
+          payloadLogger.saveTransaction(c.env, {
+            transactionId,
+            protocol: 'claude',
+            originalModel,
+            targetModel: effectiveTargetModel,
+            serverName: selection.server.name || null,
+            clientRequest: { raw: rawBodyText },
+            clientRequestSerialized: null,
+            upstreamRequest: null,
+            upstreamRequestSerialized: null,
+            response: errPayload,
+            durationMs: duration,
+            reqPath: '/v1/messages/count_tokens',
+            method: 'POST',
+            status: 400,
+            isStream: false,
+            account,
+            serverIndex: selection.serverIndex,
+            timeZone: config.timeZone,
+            retentionDays: config.logRetentionDays,
+          })
+        );
+      }
+      return c.json(errPayload, 400);
+    }
+
+    const claudeBody = parsedResult.body;
     clientReqSnapshot = enableLogs ? claudeBody : null;
     const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
       claudeBody,
@@ -508,15 +550,32 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       { isCountTokens: true }
     );
     directRequest = preprocessed.directRequest;
-    effectiveUpstreamReq = directRequest;
-    requestBodyString = JSON.stringify(directRequest);
-    targetUrl = `${baseUrl}/v1/messages/count_tokens`;
-    upstreamHeaders = buildDirectClaudeHeaders(
-      c.req.raw.headers,
-      effectiveApiKey,
-      c.env.ADMIN_SECRET_KEY,
-      clientStrategy
-    );
+
+    if (isProxyMode) {
+      const upstreamModel = directRequest.model || cleanModelName;
+      effectiveUpstreamReq = geminiProxyConverter.convertClaudeToGeminiCountTokensRequest(
+        directRequest,
+        upstreamModel
+      );
+      requestBodyString = JSON.stringify(effectiveUpstreamReq);
+      targetUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(upstreamModel)}:countTokens`;
+      upstreamHeaders = buildDirectGeminiHeaders(
+        effectiveApiKey,
+        c.env.ADMIN_SECRET_KEY,
+        clientStrategy,
+        { method: 'POST' }
+      );
+    } else {
+      effectiveUpstreamReq = directRequest;
+      requestBodyString = JSON.stringify(directRequest);
+      targetUrl = `${baseUrl}/v1/messages/count_tokens`;
+      upstreamHeaders = buildDirectClaudeHeaders(
+        c.req.raw.headers,
+        effectiveApiKey,
+        c.env.ADMIN_SECRET_KEY,
+        clientStrategy
+      );
+    }
   }
 
   const abortController = new AbortController();
@@ -603,9 +662,10 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
       isStreamFlag: false,
     });
 
+    const resHeaders = buildSanitizedProxyResponseHeaders(upstreamRes.headers);
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
-      headers: upstreamRes.headers,
+      headers: resHeaders,
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
@@ -752,9 +812,10 @@ claudeDirectRoutes.get('/models', async (c) => {
       isStreamFlag: false,
     });
 
+    const resHeaders = buildSanitizedProxyResponseHeaders(upstreamRes.headers);
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
-      headers: upstreamRes.headers,
+      headers: resHeaders,
     });
   } catch (err: any) {
     clearTimeout(timeoutId);
@@ -962,9 +1023,10 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
       isStreamFlag: false,
     });
 
+    const resHeaders = buildSanitizedProxyResponseHeaders(upstreamRes.headers);
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
-      headers: upstreamRes.headers,
+      headers: resHeaders,
     });
   } catch (err: unknown) {
     clearTimeout(timeoutId);

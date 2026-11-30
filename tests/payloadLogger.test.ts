@@ -1526,11 +1526,16 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       generateContentRequest: {
         model: 'models/gemini-2.5-pro',
         contents: [
-          { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'M'.repeat(300) } }] },
+          {
+            role: 'user',
+            parts: [{ inlineData: { mimeType: 'image/png', data: 'M'.repeat(300) } }],
+          },
         ],
       },
     }) as {
-      generateContentRequest: { contents: Array<{ parts: Array<{ inlineData: { data: string } }> }> };
+      generateContentRequest: {
+        contents: Array<{ parts: Array<{ inlineData: { data: string } }> }>;
+      };
     };
     expect(gcrOmitted.generateContentRequest.contents[0].parts[0].inlineData.data).toBe(
       '[base64_data_omitted]'

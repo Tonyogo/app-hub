@@ -907,7 +907,11 @@ function applyHintGatedSanitization(
   serialized: { json: string; size: number },
   obj: unknown
 ): { result: { json: string; size: number }; sanitizedObj: unknown; changed: boolean } {
-  if (!serialized.json || serialized.json === 'null' || !SENSITIVE_DATA_HINT_RE.test(serialized.json)) {
+  if (
+    !serialized.json ||
+    serialized.json === 'null' ||
+    !SENSITIVE_DATA_HINT_RE.test(serialized.json)
+  ) {
     return { result: serialized, sanitizedObj: obj, changed: false };
   }
 

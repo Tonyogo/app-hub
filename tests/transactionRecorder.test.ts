@@ -325,12 +325,16 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
     const recorder = new LocalTransactionRecorder();
     const { c, waitUntilPromises } = createMockContext();
 
-    recorder.recordJsonResponse(c, createBaseTxContext({ transactionId: 'l-html-err', status: 503 }), {
-      upstreamRes: new Response('<html>503 Down</html>', {
-        status: 503,
-        headers: { 'Content-Type': 'text/html' },
-      }),
-    });
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({ transactionId: 'l-html-err', status: 503 }),
+      {
+        upstreamRes: new Response('<html>503 Down</html>', {
+          status: 503,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      }
+    );
 
     recorder.recordJsonResponse(
       c,

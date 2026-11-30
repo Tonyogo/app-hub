@@ -197,8 +197,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
           mappingInfo
         );
         modifiedBody = preprocessed.modifiedBody;
-        requestBodyPayload =
-          modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
+        requestBodyPayload = modifiedBody !== undefined ? JSON.stringify(modifiedBody) : undefined;
       }
     }
   }

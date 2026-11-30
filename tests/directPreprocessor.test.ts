@@ -598,8 +598,10 @@ describe('DirectPreprocessor & RequestHelper', () => {
 
     const truncatedBody = '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN';
     expect(
-      parseClaudeDirectBody(truncatedBody, inspectClaudeRawJsonBody(truncatedBody, { needStream: true }))
-        .ok
+      parseClaudeDirectBody(
+        truncatedBody,
+        inspectClaudeRawJsonBody(truncatedBody, { needStream: true })
+      ).ok
     ).toBe(false);
 
     const dupModelBody = '{"model":"claude-3-5-sonnet","messages":[],"model":"evil-model"}';

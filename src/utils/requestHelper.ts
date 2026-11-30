@@ -1,4 +1,4 @@
-import { Env, NormalizedErrorResponse, SchedulingStrategy } from '../types';
+import { ClaudeRequest, Env, NormalizedErrorResponse, SchedulingStrategy } from '../types';
 
 export const DEFAULT_ADMIN_SECRET_KEY = 'app-hub';
 
@@ -173,16 +173,63 @@ export function buildDirectClaudeHeaders(
   return headers;
 }
 
+/**
+ * Determines whether a request Content-Type header represents JSON (or was omitted).
+ */
+export function isJsonContentType(contentType: string | null): boolean {
+  if (!contentType || !contentType.trim()) {
+    return true;
+  }
+  const mediaType = contentType.split(';', 1)[0]?.trim().toLowerCase() || '';
+  return mediaType.includes('application/json') || mediaType.includes('+json');
+}
+
+const HOP_BY_HOP_AND_ENCODING_HEADERS = [
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailers',
+  'upgrade',
+] as const;
+
+/**
+ * Builds sanitized downstream proxy response headers, stripping hop-by-hop and
+ * auto-decompression-mismatched headers and applying CORS / SSE anti-buffering headers.
+ */
+export function buildSanitizedProxyResponseHeaders(
+  upstreamHeaders: Headers,
+  options?: { isStream?: boolean; omitUpstreamHeaders?: boolean }
+): Headers {
+  const headers = options?.omitUpstreamHeaders ? new Headers() : new Headers(upstreamHeaders);
+  if (!options?.omitUpstreamHeaders) {
+    for (const headerName of HOP_BY_HOP_AND_ENCODING_HEADERS) {
+      headers.delete(headerName);
+    }
+  }
+  headers.set('Access-Control-Allow-Origin', '*');
+  if (options?.isStream) {
+    headers.set('Content-Type', 'text/event-stream; charset=utf-8');
+    headers.set('Cache-Control', 'no-cache');
+    headers.set('X-Accel-Buffering', 'no');
+  }
+  return headers;
+}
+
 export function buildDirectGeminiHeaders(
   effectiveApiKey: string,
   adminSecretKey?: string,
   strategy?: string | null,
-  options?: { method?: string }
+  options?: { method?: string; contentType?: string | null }
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   const methodUpper = options?.method?.toUpperCase();
   if (methodUpper !== 'GET' && methodUpper !== 'HEAD') {
-    headers['content-type'] = 'application/json';
+    headers['content-type'] = options?.contentType?.trim() || 'application/json';
   }
 
   const resolvedKey = effectiveApiKey.trim() || adminSecretKey?.trim() || '';
@@ -666,7 +713,7 @@ export function inspectClaudeRawJsonBody(
 
       if (key === 'model') {
         if (valChar === 34 /* '"' */) {
-          modelValueStart = i;
+          const curModelValueStart = i;
           i++;
           while (i <= endIdx) {
             const mch = rawText.charCodeAt(i);
@@ -682,11 +729,18 @@ export function inspectClaudeRawJsonBody(
           if (i > endIdx) {
             return fallbackJsonParse(rawText);
           }
-          modelValueEnd = i + 1;
+          const curModelValueEnd = i + 1;
           try {
-            model = JSON.parse(rawText.slice(modelValueStart, modelValueEnd));
-            if (typeof model === 'string' && model.trim().length === 0) {
-              model = null;
+            const parsedModel = JSON.parse(rawText.slice(curModelValueStart, curModelValueEnd));
+            const normalizedModel =
+              typeof parsedModel === 'string' && parsedModel.trim().length > 0
+                ? parsedModel.trim()
+                : null;
+            // Preserve the first top-level model so duplicate conflicting keys are caught by parseClaudeDirectBody.
+            if (model === null) {
+              model = normalizedModel;
+              modelValueStart = curModelValueStart;
+              modelValueEnd = curModelValueEnd;
             }
           } catch {
             return fallbackJsonParse(rawText);
@@ -802,4 +856,35 @@ export function rewriteClaudeModelInRawJson(
     });
   }
   return rawText;
+}
+
+/**
+ * Safely parses and validates a Claude direct/proxy request body, rejecting malformed JSON,
+ * non-object payloads, missing model names, and conflicting duplicate "model" keys.
+ */
+export function parseClaudeDirectBody(
+  rawBodyText: string,
+  inspection: ClaudeRawJsonInspection
+): { ok: true; body: ClaudeRequest } | { ok: false; message: string } {
+  let parsed: unknown;
+  try {
+    parsed = inspection.parsedFallback ?? JSON.parse(rawBodyText);
+  } catch {
+    return { ok: false, message: 'Invalid JSON request body' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, message: 'Invalid JSON request body' };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.model !== 'string' || !record.model.trim()) {
+    return { ok: false, message: "Missing required parameter: 'model'" };
+  }
+
+  if (inspection.model && record.model.trim() !== inspection.model) {
+    return { ok: false, message: "Conflicting duplicate 'model' field in request body" };
+  }
+
+  return { ok: true, body: record as ClaudeRequest };
 }

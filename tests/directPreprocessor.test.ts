@@ -5,6 +5,10 @@ import {
   extractClientKey,
   stripKeyQueryParam,
   buildDirectGeminiHeaders,
+  isJsonContentType,
+  parseClaudeDirectBody,
+  buildSanitizedProxyResponseHeaders,
+  inspectClaudeRawJsonBody,
 } from '../src/utils/requestHelper';
 
 describe('DirectPreprocessor & RequestHelper', () => {
@@ -572,5 +576,62 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(gemRes.modifiedBody.contents[0]).toBe(geminiTurn1);
     expect(gemRes.modifiedBody.contents[1]).toBe(geminiTurn2);
     expect(gemRes.modifiedBody.contents[1].parts).toBe(geminiTurn2.parts);
+  });
+
+  it('detects JSON content-types, preserves non-JSON Gemini content-type headers, safely parses Claude bodies, and sanitizes proxy response headers', () => {
+    expect(isJsonContentType(null)).toBe(true);
+    expect(isJsonContentType('application/json; charset=utf-8')).toBe(true);
+    expect(isJsonContentType('application/problem+json')).toBe(true);
+    expect(isJsonContentType('multipart/related; boundary=abc')).toBe(false);
+    expect(isJsonContentType('application/octet-stream')).toBe(false);
+
+    const uploadHeaders = buildDirectGeminiHeaders('AIzaKey', undefined, null, {
+      method: 'POST',
+      contentType: 'multipart/related; boundary=abc',
+    });
+    expect(uploadHeaders['content-type']).toBe('multipart/related; boundary=abc');
+
+    const brokenBody = '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN]}';
+    const brokenInspection = inspectClaudeRawJsonBody(brokenBody, { needStream: true });
+    expect(brokenInspection.validJson).toBe(true);
+    expect(parseClaudeDirectBody(brokenBody, brokenInspection).ok).toBe(false);
+
+    const truncatedBody = '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN';
+    expect(
+      parseClaudeDirectBody(truncatedBody, inspectClaudeRawJsonBody(truncatedBody, { needStream: true }))
+        .ok
+    ).toBe(false);
+
+    const dupModelBody = '{"model":"claude-3-5-sonnet","messages":[],"model":"evil-model"}';
+    const dupInspection = inspectClaudeRawJsonBody(dupModelBody, { needStream: true });
+    expect(parseClaudeDirectBody(dupModelBody, dupInspection).ok).toBe(false);
+
+    const arrBody = '["claude-3-5-sonnet"]';
+    expect(parseClaudeDirectBody(arrBody, inspectClaudeRawJsonBody(arrBody)).ok).toBe(false);
+
+    const rawHeaders = new Headers({
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+      'content-length': '999',
+      'transfer-encoding': 'chunked',
+      connection: 'keep-alive',
+      'x-request-id': 'req_123',
+    });
+    const cleanHeaders = buildSanitizedProxyResponseHeaders(rawHeaders);
+    expect(cleanHeaders.get('content-encoding')).toBeNull();
+    expect(cleanHeaders.get('content-length')).toBeNull();
+    expect(cleanHeaders.get('transfer-encoding')).toBeNull();
+    expect(cleanHeaders.get('connection')).toBeNull();
+    expect(cleanHeaders.get('x-request-id')).toBe('req_123');
+    expect(cleanHeaders.get('access-control-allow-origin')).toBe('*');
+
+    const streamHeaders = buildSanitizedProxyResponseHeaders(rawHeaders, {
+      isStream: true,
+      omitUpstreamHeaders: true,
+    });
+    expect(streamHeaders.get('x-request-id')).toBeNull();
+    expect(streamHeaders.get('content-type')).toBe('text/event-stream; charset=utf-8');
+    expect(streamHeaders.get('cache-control')).toBe('no-cache');
+    expect(streamHeaders.get('x-accel-buffering')).toBe('no');
   });
 });

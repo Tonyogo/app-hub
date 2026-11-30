@@ -634,4 +634,159 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(streamHeaders.get('cache-control')).toBe('no-cache');
     expect(streamHeaders.get('x-accel-buffering')).toBe('no');
   });
+
+  it('omits output_config injection when isCountTokens is true while preserving countTokensModel and suffix stripping', async () => {
+    const cfgNoOverride = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: '',
+      MODEL_MAPPINGS: JSON.stringify({ 'claude-3-7-sonnet': 'claude-sonnet-4-5-high' }),
+    });
+    const res1 = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-3-7-sonnet', messages: [{ role: 'user', content: 'hi' }] },
+      cfgNoOverride,
+      undefined,
+      { isCountTokens: true }
+    );
+    expect(res1.directRequest.model).toBe('claude-sonnet-4-5');
+    expect(res1.directRequest.output_config).toBeUndefined();
+
+    configManager.resetMemoryCache();
+    const cfgWithHighOverride = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest-high',
+    });
+    const res2 = directPreprocessor.preprocessClaudeDirectRequest(
+      { model: 'claude-3-7-sonnet', messages: [{ role: 'user', content: 'hi' }] },
+      cfgWithHighOverride,
+      undefined,
+      { isCountTokens: true }
+    );
+    expect(res2.directRequest.model).toBe('gemini-flash-lite-latest');
+    expect(res2.directRequest.output_config).toBeUndefined();
+  });
+
+  it('scopes Gemini preprocessing by endpoint action (:countTokens, :embedContent, :batchEmbedContents, /cachedContents, empty body) and preserves models/ prefix and non-text systemInstruction parts', async () => {
+    const cfg = await configManager.getConfig({
+      COUNT_TOKENS_MODEL: 'gemini-flash-lite-latest-high',
+      CUSTOM_SYSTEM_INSTRUCTION: 'Be concise.',
+      IGNORED_TOOLS: 'Artifact',
+      STRIP_SYSTEM_FINGERPRINTS: 'true',
+      MODEL_MAPPINGS: JSON.stringify({
+        'gemini-alias': 'gemini-2.5-pro-high',
+        'embed-alias': 'text-embedding-004',
+      }),
+    });
+
+    // 1. :countTokens with { contents } must NOT receive generationConfig or systemInstruction
+    const ctContents = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-alias:countTokens',
+      { contents: [{ role: 'user', parts: [{ text: 'count' }] }] },
+      cfg
+    );
+    expect(ctContents.targetPath).toBe('v1beta/models/gemini-flash-lite-latest:countTokens');
+    expect(ctContents.modifiedBody.generationConfig).toBeUndefined();
+    expect(ctContents.modifiedBody.systemInstruction).toBeUndefined();
+
+    // 2. :countTokens with { generateContentRequest } rewrites model, cleans systemInstruction, filters tools, and skips generationConfig
+    const ctGcr = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-alias:countTokens',
+      {
+        generateContentRequest: {
+          model: 'models/gemini-alias',
+          contents: [{ role: 'user', parts: [{ text: 'count' }] }],
+          systemInstruction: {
+            parts: [{ text: 'x-anthropic-billing-header: x\nSys prompt' }],
+          },
+          tools: [{ functionDeclarations: [{ name: 'Artifact' }, { name: 'Read' }] }],
+        },
+      },
+      cfg
+    );
+    expect(ctGcr.modifiedBody.generationConfig).toBeUndefined();
+    expect(ctGcr.modifiedBody.systemInstruction).toBeUndefined();
+    expect(ctGcr.modifiedBody.generateContentRequest.model).toBe('models/gemini-flash-lite-latest');
+    expect(ctGcr.modifiedBody.generateContentRequest.systemInstruction).toEqual({
+      parts: [{ text: 'Sys prompt\n\nBe concise.' }],
+    });
+    expect(ctGcr.modifiedBody.generateContentRequest.tools).toEqual([
+      { functionDeclarations: [{ name: 'Read' }] },
+    ]);
+
+    // 3. :embedContent, :batchEmbedContents, /v1beta/cachedContents never inject thinkingConfig or customSystemInstruction
+    const embedRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/embed-alias:embedContent',
+      { model: 'models/embed-alias', content: { parts: [{ text: 'embed me' }] } },
+      cfg
+    );
+    expect(embedRes.targetPath).toBe('v1beta/models/text-embedding-004:embedContent');
+    expect(embedRes.modifiedBody.model).toBe('models/text-embedding-004');
+    expect(embedRes.modifiedBody.systemInstruction).toBeUndefined();
+    expect(embedRes.modifiedBody.generationConfig).toBeUndefined();
+
+    const batchEmbedRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/embed-alias:batchEmbedContents',
+      { requests: [{ model: 'models/embed-alias', content: { parts: [{ text: 'a' }] } }] },
+      cfg
+    );
+    expect(batchEmbedRes.modifiedBody.requests[0].model).toBe('models/text-embedding-004');
+
+    const cachedRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/cachedContents',
+      { model: 'models/gemini-alias', contents: [{ role: 'user', parts: [{ text: 'cache' }] }] },
+      cfg
+    );
+    expect(cachedRes.modifiedBody.model).toBe('models/gemini-2.5-pro');
+    expect(cachedRes.modifiedBody.generationConfig).toBeUndefined();
+    expect(cachedRes.modifiedBody.systemInstruction).toBeUndefined();
+
+    // 4. undefined/null body stays undefined
+    expect(
+      directPreprocessor.preprocessGeminiDirectRequest(
+        '/v1beta/models/gemini-alias:generateContent',
+        undefined,
+        cfg
+      ).modifiedBody
+    ).toBeUndefined();
+
+    // 5. :generateContent preserves models/ prefix and non-text systemInstruction parts + role
+    const genRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-alias:generateContent',
+      {
+        model: 'models/gemini-alias',
+        systemInstruction: {
+          role: 'user',
+          parts: [
+            { text: '   ' },
+            { inlineData: { mimeType: 'text/plain', data: 'abc' } },
+            { text: 'x-anthropic-billing-header: a\nKeep me' },
+          ],
+        },
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+      },
+      cfg
+    );
+    expect(genRes.modifiedBody.model).toBe('models/gemini-2.5-pro');
+    expect(genRes.modifiedBody.systemInstruction).toEqual({
+      role: 'user',
+      parts: [
+        { inlineData: { mimeType: 'text/plain', data: 'abc' } },
+        { text: 'Keep me\n\nBe concise.' },
+      ],
+    });
+
+    // When systemInstruction ends with a non-text part, customSystemInstruction is pushed as a new text part
+    const genTailNonTextRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-alias:generateContent',
+      {
+        systemInstruction: {
+          role: 'user',
+          parts: [{ inlineData: { mimeType: 'text/plain', data: 'abc' } }],
+        },
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+      },
+      cfg
+    );
+    expect(genTailNonTextRes.modifiedBody.systemInstruction).toEqual({
+      role: 'user',
+      parts: [{ inlineData: { mimeType: 'text/plain', data: 'abc' } }, { text: 'Be concise.' }],
+    });
+  });
 });

@@ -184,10 +184,12 @@ export class DirectPreprocessor {
 
     if (thinkingInfo.effortLevel) {
       directRequest.model = thinkingInfo.baseModel;
-      directRequest.output_config = {
-        ...(directRequest.output_config || {}),
-        effort: thinkingInfo.effortLevel,
-      };
+      if (!options?.isCountTokens) {
+        directRequest.output_config = {
+          ...(directRequest.output_config || {}),
+          effort: thinkingInfo.effortLevel,
+        };
+      }
     } else {
       directRequest.model = cleanModelName;
     }
@@ -280,6 +282,192 @@ export class DirectPreprocessor {
     };
   }
 
+  private rewriteGeminiModelReference(rawModelStr: string, resolvedModel: string): string {
+    if (!resolvedModel) {
+      return rawModelStr;
+    }
+    const bareResolved = resolvedModel.replace(/^models\//, '');
+    return rawModelStr.startsWith('models/') ? `models/${bareResolved}` : bareResolved;
+  }
+
+  private resolveGeminiBodyModel(rawModelStr: string, config: RuntimeConfig): string {
+    const trimmed = rawModelStr.trim();
+    if (!trimmed) {
+      return rawModelStr;
+    }
+    const bare = trimmed.replace(/^models\//, '');
+    const lookupKey = config.modelMappings?.[trimmed] ? trimmed : bare;
+    const mappingInfo = this.getModelMappingInfo(lookupKey, config, true);
+    const candidate = mappingInfo.targetModel || bare;
+    const thinkingInfo = parseModelEffortSuffix(candidate);
+    const resolved = thinkingInfo.effortLevel ? thinkingInfo.baseModel : candidate;
+    return this.rewriteGeminiModelReference(rawModelStr, resolved);
+  }
+
+  private preprocessGeminiSystemInstruction(
+    rawSystem: unknown,
+    rawSystemSnake: unknown,
+    config: RuntimeConfig
+  ): Record<string, unknown> | undefined {
+    const custom = config.customSystemInstruction?.trim() || '';
+
+    if (
+      !config.stripSystemFingerprints &&
+      !custom &&
+      rawSystem !== undefined &&
+      rawSystemSnake === undefined
+    ) {
+      if (rawSystem && typeof rawSystem === 'object' && !Array.isArray(rawSystem)) {
+        return rawSystem as Record<string, unknown>;
+      }
+      if (rawSystem === null) {
+        return undefined;
+      }
+    }
+
+    const rawInput = rawSystem ?? rawSystemSnake;
+    const keptParts: Array<Record<string, unknown>> = [];
+    let role: string | undefined;
+    let partsModified = rawSystemSnake !== undefined;
+
+    if (typeof rawInput === 'string') {
+      const cleaned = this.cleanSystemContent(rawInput, config.stripSystemFingerprints);
+      if (cleaned) {
+        keptParts.push({ text: cleaned });
+      }
+      partsModified = true;
+    } else if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
+      const sysObj = rawInput as Record<string, unknown>;
+      if (typeof sysObj.role === 'string') {
+        role = sysObj.role;
+      }
+      if (Array.isArray(sysObj.parts)) {
+        for (const part of sysObj.parts) {
+          if (typeof part === 'string') {
+            const cleaned = this.cleanSystemContent(part, config.stripSystemFingerprints);
+            if (cleaned) {
+              keptParts.push({ text: cleaned });
+            }
+            partsModified = true;
+          } else if (part && typeof part === 'object' && !Array.isArray(part)) {
+            const partObj = part as Record<string, unknown>;
+            if (typeof partObj.text === 'string') {
+              const cleaned = this.cleanSystemContent(partObj.text, config.stripSystemFingerprints);
+              if (cleaned) {
+                if (cleaned === partObj.text) {
+                  keptParts.push(partObj);
+                } else {
+                  keptParts.push({ ...partObj, text: cleaned });
+                  partsModified = true;
+                }
+              } else {
+                partsModified = true;
+              }
+            } else {
+              // Preserve non-text parts (e.g., inlineData, fileData) verbatim
+              keptParts.push(partObj);
+            }
+          } else {
+            partsModified = true;
+          }
+        }
+      } else if (typeof sysObj.text === 'string') {
+        const cleaned = this.cleanSystemContent(sysObj.text, config.stripSystemFingerprints);
+        if (cleaned) {
+          keptParts.push({ text: cleaned });
+        }
+        partsModified = true;
+      }
+    }
+
+    if (custom) {
+      const lastPart = keptParts.length > 0 ? keptParts[keptParts.length - 1] : null;
+      if (lastPart && typeof lastPart.text === 'string') {
+        keptParts[keptParts.length - 1] = {
+          ...lastPart,
+          text: `${lastPart.text}\n\n${custom}`,
+        };
+      } else {
+        keptParts.push({ text: custom });
+      }
+      partsModified = true;
+    }
+
+    if (keptParts.length === 0) {
+      return undefined;
+    }
+
+    if (
+      !partsModified &&
+      rawSystem &&
+      typeof rawSystem === 'object' &&
+      !Array.isArray(rawSystem) &&
+      Array.isArray((rawSystem as Record<string, unknown>).parts) &&
+      keptParts.length === ((rawSystem as Record<string, unknown>).parts as unknown[]).length
+    ) {
+      return rawSystem as Record<string, unknown>;
+    }
+
+    return role !== undefined ? { role, parts: keptParts } : { parts: keptParts };
+  }
+
+  private filterGeminiIgnoredTools(rawTools: unknown, ignoredTools: string[]): unknown {
+    if (
+      !Array.isArray(rawTools) ||
+      rawTools.length === 0 ||
+      !Array.isArray(ignoredTools) ||
+      ignoredTools.length === 0
+    ) {
+      return rawTools;
+    }
+
+    const ignoredSet = new Set(
+      ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
+    );
+    if (ignoredSet.size === 0) {
+      return rawTools;
+    }
+
+    const rawToolsArr = rawTools as Array<Record<string, unknown>>;
+    const hasIgnored = rawToolsArr.some((entry) => {
+      if (!entry || typeof entry !== 'object' || !Array.isArray(entry.functionDeclarations)) {
+        return false;
+      }
+      return (entry.functionDeclarations as Array<Record<string, unknown>>).some((decl) => {
+        const name = typeof decl?.name === 'string' ? decl.name.trim().toLowerCase() : '';
+        return Boolean(name && ignoredSet.has(name));
+      });
+    });
+
+    if (!hasIgnored) {
+      return rawTools;
+    }
+
+    const cleanedTools: Array<Record<string, unknown>> = [];
+    for (const rawTool of rawToolsArr) {
+      if (!rawTool || typeof rawTool !== 'object') continue;
+      if (Array.isArray(rawTool.functionDeclarations)) {
+        const filteredDecls = (
+          rawTool.functionDeclarations as Array<Record<string, unknown>>
+        ).filter((decl) => {
+          if (!decl || typeof decl !== 'object') return false;
+          const name = typeof decl.name === 'string' ? decl.name.trim().toLowerCase() : '';
+          return !(name && ignoredSet.has(name));
+        });
+        const { functionDeclarations: _unused, ...otherKeys } = rawTool;
+        if (filteredDecls.length > 0) {
+          cleanedTools.push({ ...otherKeys, functionDeclarations: filteredDecls });
+        } else if (Object.keys(otherKeys).length > 0) {
+          cleanedTools.push(otherKeys);
+        }
+      } else {
+        cleanedTools.push(rawTool);
+      }
+    }
+
+    return cleanedTools.length === 0 ? undefined : cleanedTools;
+  }
+
   public preprocessGeminiDirectRequest(
     pathname: string,
     body: unknown,
@@ -300,7 +488,7 @@ export class DirectPreprocessor {
     const rest = modelMatch ? modelMatch[3] : '';
 
     const isCountTokensOverride =
-      rest.startsWith(':countTokens') && Boolean(config.countTokensModel?.trim());
+      /^:countTokens(?:$|\?)/i.test(rest) && Boolean(config.countTokensModel?.trim());
 
     const mappingInfo = preResolvedMapping || this.getModelMappingInfo(rawModel, config, true);
     const targetModel = isCountTokensOverride
@@ -311,134 +499,177 @@ export class DirectPreprocessor {
 
     const targetPath = modelMatch ? `${prefix}/models/${finalModelName}${rest}` : cleanPath;
 
+    if (body === undefined || body === null) {
+      return {
+        targetPath,
+        originalModel: rawModel,
+        targetModelName: finalModelName,
+        effectiveStrategy: mappingInfo.strategy,
+        modifiedBody: undefined,
+      };
+    }
+
     const rawBody =
-      body && typeof body === 'object' && !Array.isArray(body)
-        ? (body as Record<string, unknown>)
-        : {};
+      typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const modifiedBody: Record<string, unknown> = { ...rawBody };
 
-    if (thinkingInfo.effortLevel) {
-      const genConfig =
+    const action: 'generate' | 'countTokens' | 'other' =
+      modelMatch && /^:(?:generateContent|streamGenerateContent)(?:$|\?)/i.test(rest)
+        ? 'generate'
+        : modelMatch && /^:countTokens(?:$|\?)/i.test(rest)
+          ? 'countTokens'
+          : 'other';
+
+    if (action === 'generate') {
+      if (thinkingInfo.effortLevel) {
+        const genConfig =
+          modifiedBody.generationConfig &&
+          typeof modifiedBody.generationConfig === 'object' &&
+          !Array.isArray(modifiedBody.generationConfig)
+            ? { ...(modifiedBody.generationConfig as Record<string, unknown>) }
+            : {};
+        modifiedBody.generationConfig = applyThinkingConfig(genConfig, thinkingInfo.effortLevel);
+      }
+
+      if (
         modifiedBody.generationConfig &&
         typeof modifiedBody.generationConfig === 'object' &&
         !Array.isArray(modifiedBody.generationConfig)
-          ? { ...(modifiedBody.generationConfig as Record<string, unknown>) }
-          : {};
-      modifiedBody.generationConfig = applyThinkingConfig(genConfig, thinkingInfo.effortLevel);
-    }
+      ) {
+        modifiedBody.generationConfig = ensureMaxOutputTokensForThinking(
+          modifiedBody.generationConfig as Record<string, unknown>
+        );
+      }
 
-    if (
-      modifiedBody.generationConfig &&
-      typeof modifiedBody.generationConfig === 'object' &&
-      !Array.isArray(modifiedBody.generationConfig)
-    ) {
-      modifiedBody.generationConfig = ensureMaxOutputTokensForThinking(
-        modifiedBody.generationConfig as Record<string, unknown>
+      if (typeof modifiedBody.model === 'string' && finalModelName) {
+        modifiedBody.model = this.rewriteGeminiModelReference(modifiedBody.model, finalModelName);
+      }
+
+      const nextSystem = this.preprocessGeminiSystemInstruction(
+        modifiedBody.systemInstruction,
+        modifiedBody.system_instruction,
+        config
       );
-    }
-    if (modifiedBody.model) {
-      modifiedBody.model = finalModelName;
-    }
+      delete modifiedBody.system_instruction;
+      if (nextSystem) {
+        modifiedBody.systemInstruction = nextSystem;
+      } else {
+        delete modifiedBody.systemInstruction;
+      }
 
-    // 1. Clean systemInstruction / system_instruction & append customSystemInstruction
-    const rawSystem = modifiedBody.systemInstruction ?? modifiedBody.system_instruction;
-    const extractedSystemTexts: string[] = [];
-    if (typeof rawSystem === 'string') {
-      extractedSystemTexts.push(rawSystem);
-    } else if (rawSystem && typeof rawSystem === 'object') {
-      const sysObj = rawSystem as Record<string, unknown>;
-      if (Array.isArray(sysObj.parts)) {
-        for (const p of sysObj.parts) {
-          if (typeof p === 'string') {
-            extractedSystemTexts.push(p);
-          } else if (
-            p &&
-            typeof p === 'object' &&
-            typeof (p as Record<string, unknown>).text === 'string'
-          ) {
-            extractedSystemTexts.push((p as Record<string, unknown>).text as string);
+      if (modifiedBody.tools !== undefined) {
+        const nextTools = this.filterGeminiIgnoredTools(modifiedBody.tools, config.ignoredTools);
+        if (nextTools === undefined) {
+          delete modifiedBody.tools;
+        } else {
+          modifiedBody.tools = nextTools;
+        }
+      }
+    } else if (action === 'countTokens') {
+      if (typeof modifiedBody.model === 'string' && finalModelName) {
+        modifiedBody.model = this.rewriteGeminiModelReference(modifiedBody.model, finalModelName);
+      }
+
+      if (
+        modifiedBody.generateContentRequest &&
+        typeof modifiedBody.generateContentRequest === 'object' &&
+        !Array.isArray(modifiedBody.generateContentRequest)
+      ) {
+        const rawGcr = modifiedBody.generateContentRequest as Record<string, unknown>;
+        const nextGcr: Record<string, unknown> = { ...rawGcr };
+        let gcrChanged = false;
+
+        if (finalModelName) {
+          const nextGcrModel = `models/${finalModelName.replace(/^models\//, '')}`;
+          if (nextGcr.model !== nextGcrModel) {
+            nextGcr.model = nextGcrModel;
+            gcrChanged = true;
           }
         }
-      } else if (typeof sysObj.text === 'string') {
-        extractedSystemTexts.push(sysObj.text);
-      }
-    }
 
-    const cleanedSystemTexts: string[] = [];
-    for (const rawText of extractedSystemTexts) {
-      const cleaned = this.cleanSystemContent(rawText, config.stripSystemFingerprints);
-      if (cleaned) {
-        cleanedSystemTexts.push(cleaned);
-      }
-    }
-
-    let finalSystemInstruction = cleanedSystemTexts.join('\n\n').trim();
-    if (config.customSystemInstruction && config.customSystemInstruction.trim()) {
-      const custom = config.customSystemInstruction.trim();
-      finalSystemInstruction = finalSystemInstruction
-        ? `${finalSystemInstruction}\n\n${custom}`
-        : custom;
-    }
-
-    delete modifiedBody.system_instruction;
-    if (finalSystemInstruction) {
-      modifiedBody.systemInstruction = {
-        parts: [{ text: finalSystemInstruction }],
-      };
-    } else {
-      delete modifiedBody.systemInstruction;
-    }
-
-    if (
-      Array.isArray(modifiedBody.tools) &&
-      modifiedBody.tools.length > 0 &&
-      Array.isArray(config.ignoredTools) &&
-      config.ignoredTools.length > 0
-    ) {
-      const ignoredSet = new Set(
-        config.ignoredTools.map((t) => (t || '').trim().toLowerCase()).filter(Boolean)
-      );
-      if (ignoredSet.size > 0) {
-        const rawTools = modifiedBody.tools as Array<Record<string, unknown>>;
-        const hasIgnored = rawTools.some((entry) => {
-          if (!entry || typeof entry !== 'object' || !Array.isArray(entry.functionDeclarations)) {
-            return false;
-          }
-          return (entry.functionDeclarations as Array<Record<string, unknown>>).some((decl) => {
-            const name = typeof decl?.name === 'string' ? decl.name.trim().toLowerCase() : '';
-            return Boolean(name && ignoredSet.has(name));
-          });
-        });
-
-        if (hasIgnored) {
-          const cleanedTools: Array<Record<string, unknown>> = [];
-          for (const rawTool of rawTools) {
-            if (!rawTool || typeof rawTool !== 'object') continue;
-            if (Array.isArray(rawTool.functionDeclarations)) {
-              const filteredDecls = (
-                rawTool.functionDeclarations as Array<Record<string, unknown>>
-              ).filter((decl) => {
-                if (!decl || typeof decl !== 'object') return false;
-                const name = typeof decl.name === 'string' ? decl.name.trim().toLowerCase() : '';
-                return !(name && ignoredSet.has(name));
-              });
-              const { functionDeclarations: _unused, ...otherKeys } = rawTool;
-              if (filteredDecls.length > 0) {
-                cleanedTools.push({ ...otherKeys, functionDeclarations: filteredDecls });
-              } else if (Object.keys(otherKeys).length > 0) {
-                cleanedTools.push(otherKeys);
-              }
+        if (
+          rawGcr.systemInstruction !== undefined ||
+          rawGcr.system_instruction !== undefined ||
+          Boolean(config.customSystemInstruction?.trim())
+        ) {
+          const nextGcrSystem = this.preprocessGeminiSystemInstruction(
+            rawGcr.systemInstruction,
+            rawGcr.system_instruction,
+            config
+          );
+          if (
+            nextGcrSystem !== rawGcr.systemInstruction ||
+            rawGcr.system_instruction !== undefined
+          ) {
+            delete nextGcr.system_instruction;
+            if (nextGcrSystem) {
+              nextGcr.systemInstruction = nextGcrSystem;
             } else {
-              cleanedTools.push(rawTool);
+              delete nextGcr.systemInstruction;
+            }
+            gcrChanged = true;
+          }
+        }
+
+        if (rawGcr.tools !== undefined) {
+          const nextGcrTools = this.filterGeminiIgnoredTools(rawGcr.tools, config.ignoredTools);
+          if (nextGcrTools !== rawGcr.tools) {
+            if (nextGcrTools === undefined) {
+              delete nextGcr.tools;
+            } else {
+              nextGcr.tools = nextGcrTools;
+            }
+            gcrChanged = true;
+          }
+        }
+
+        if (gcrChanged) {
+          modifiedBody.generateContentRequest = nextGcr;
+        }
+      }
+    } else {
+      if (modelMatch) {
+        if (typeof modifiedBody.model === 'string' && finalModelName) {
+          modifiedBody.model = this.rewriteGeminiModelReference(modifiedBody.model, finalModelName);
+        }
+
+        if (Array.isArray(modifiedBody.requests)) {
+          const rawRequests = modifiedBody.requests as unknown[];
+          let updatedRequests: unknown[] | null = null;
+          for (let i = 0; i < rawRequests.length; i++) {
+            const entry = rawRequests[i];
+            let nextEntry = entry;
+            if (
+              entry &&
+              typeof entry === 'object' &&
+              !Array.isArray(entry) &&
+              typeof (entry as Record<string, unknown>).model === 'string'
+            ) {
+              const entryRec = entry as Record<string, unknown>;
+              const entryModelStr = entryRec.model as string;
+              if (entryModelStr.trim()) {
+                const nextEntryModel =
+                  entryModelStr.replace(/^models\//, '') === rawModel && finalModelName
+                    ? this.rewriteGeminiModelReference(entryModelStr, finalModelName)
+                    : this.resolveGeminiBodyModel(entryModelStr, config);
+                if (nextEntryModel !== entryModelStr) {
+                  nextEntry = { ...entryRec, model: nextEntryModel };
+                }
+              }
+            }
+            if (updatedRequests !== null) {
+              updatedRequests.push(nextEntry);
+            } else if (nextEntry !== entry) {
+              updatedRequests = rawRequests.slice(0, i);
+              updatedRequests.push(nextEntry);
             }
           }
-
-          if (cleanedTools.length === 0) {
-            delete modifiedBody.tools;
-          } else {
-            modifiedBody.tools = cleanedTools;
+          if (updatedRequests !== null) {
+            modifiedBody.requests = updatedRequests;
           }
         }
+      } else if (typeof modifiedBody.model === 'string' && modifiedBody.model.trim()) {
+        modifiedBody.model = this.resolveGeminiBodyModel(modifiedBody.model, config);
       }
     }
 

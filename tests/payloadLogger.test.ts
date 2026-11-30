@@ -4,6 +4,8 @@ import {
   payloadLogger,
   parseSseStreamToEvents,
   collectSseStreamJsonPayload,
+  isValidJsonStructureNoParse,
+  omitRequestMediaBase64,
 } from '../src/services/payloadLogger';
 import { configManager } from '../src/config/configManager';
 
@@ -1466,5 +1468,134 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     await payloadLogger.saveTransaction({ DB: createMockDbWrapper() }, { status: 200 });
     await payloadLogger.saveTransaction({ DB: createMockDbWrapper() }, { status: 200 });
     expect(pragmaCount).toBe(1);
+  });
+
+  it('validates JSON fragments without JSON.parse, prevents R2 JSON corruption, omits media in generateContentRequest and passthrough, and applies hint-gated credential redaction', async () => {
+    const parseSpy = vi.spyOn(JSON, 'parse');
+    parseSpy.mockClear();
+
+    expect(
+      isValidJsonStructureNoParse('{"a":1,"b":[true,false,null,-2.5e+1],"c":"x\\n\\u0020"}')
+    ).toBe(true);
+    expect(isValidJsonStructureNoParse('[{"k":"v"}]')).toBe(true);
+    expect(isValidJsonStructureNoParse('{"a":1,}')).toBe(false);
+    expect(isValidJsonStructureNoParse('{"a":"unclosed')).toBe(false);
+    expect(isValidJsonStructureNoParse('{"a":"raw\nnewline"}')).toBe(false);
+    expect(isValidJsonStructureNoParse('{"a":1} trailing')).toBe(false);
+    expect(isValidJsonStructureNoParse('<html>502</html>')).toBe(false);
+    expect(parseSpy).not.toHaveBeenCalled();
+
+    const encoder = new TextEncoder();
+    const malformedSseStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {broken}\n\ndata: {"ok":true}\n\n'));
+        controller.close();
+      },
+    });
+    const collected = await collectSseStreamJsonPayload(malformedSseStream, 2000);
+    expect(parseSpy).not.toHaveBeenCalled();
+    parseSpy.mockRestore();
+    expect(JSON.parse(collected)).toEqual([{ raw: '{broken}' }, { ok: true }]);
+
+    const r2Map = new Map<string, string>();
+    const mockR2 = {
+      put: async (k: string, v: string) => {
+        r2Map.set(k, v);
+      },
+    } as unknown as R2Bucket;
+
+    // 1. Non-JSON HTML response & broken small request never corrupt R2 JSON
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-corrupt-guard',
+        clientRequest: null,
+        clientRequestSerialized: '{"a":1,}',
+        responseSerialized: '<html>502 Bad Gateway</html>',
+        status: 502,
+      }
+    );
+    const guardR2 = JSON.parse(
+      Array.from(r2Map.entries()).find(([k]) => k.includes('tx-corrupt-guard'))![1]
+    );
+    expect(guardR2.clientRequest).toEqual({ raw: '{"a":1,}' });
+    expect(guardR2.response).toEqual({ raw: '<html>502 Bad Gateway</html>' });
+
+    // 2. generateContentRequest.contents and passthrough clientRequestSerialized omit >256B base64
+    const gcrOmitted = omitRequestMediaBase64({
+      generateContentRequest: {
+        model: 'models/gemini-2.5-pro',
+        contents: [
+          { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'M'.repeat(300) } }] },
+        ],
+      },
+    }) as {
+      generateContentRequest: { contents: Array<{ parts: Array<{ inlineData: { data: string } }> }> };
+    };
+    expect(gcrOmitted.generateContentRequest.contents[0].parts[0].inlineData.data).toBe(
+      '[base64_data_omitted]'
+    );
+
+    const rawPassWithMedia = JSON.stringify({
+      model: 'claude-3-5-sonnet',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: 'image/png', data: 'P'.repeat(300) },
+            },
+          ],
+        },
+      ],
+    });
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-pass-media',
+        clientRequest: null,
+        clientRequestSerialized: rawPassWithMedia,
+        status: 200,
+      }
+    );
+    const passMediaR2 = JSON.parse(
+      Array.from(r2Map.entries()).find(([k]) => k.includes('tx-pass-media'))![1]
+    );
+    expect(passMediaR2.clientRequest.messages[0].content[0].source.data).toBe(
+      '[base64_data_omitted]'
+    );
+
+    // 3. Hint-gated credential redaction works on passthrough & ignores benign {"key":"Enter"}
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-secret-hint',
+        clientRequest: null,
+        clientRequestSerialized:
+          '{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"https://x.com?key=AIzaSecret12345 Bearer tok_12345"}],"api_key":"sk-ant-1234567890"}',
+        status: 200,
+      }
+    );
+    const secretR2 = JSON.parse(
+      Array.from(r2Map.entries()).find(([k]) => k.includes('tx-secret-hint'))![1]
+    );
+    expect(secretR2.clientRequest.messages[0].content).toBe('https://x.com?key=*** Bearer ***');
+    expect(secretR2.clientRequest.api_key).toBe('sk-ant...7890');
+
+    const benignParseSpy = vi.spyOn(JSON, 'parse');
+    benignParseSpy.mockClear();
+    await payloadLogger.saveTransaction(
+      { STORAGE_BUCKET: mockR2 },
+      {
+        transactionId: 'tx-benign-key',
+        clientRequest: null,
+        clientRequestSerialized:
+          '{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"{\\"key\\":\\"Enter\\"}"}]}',
+        status: 200,
+      }
+    );
+    expect(benignParseSpy).not.toHaveBeenCalled();
+    benignParseSpy.mockRestore();
   });
 });

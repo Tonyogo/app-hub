@@ -11,6 +11,58 @@ import {
   StatsResult,
   TimeSeriesPoint,
 } from '../types';
+import { sanitizeData } from '../utils/requestHelper';
+
+function omitGeminiContentsMediaBase64(
+  turns: unknown,
+  memo: WeakMap<object, unknown>
+): unknown[] | null {
+  if (!Array.isArray(turns)) return null;
+  if (memo.has(turns)) {
+    const cached = memo.get(turns) as unknown[];
+    return cached !== turns ? cached : null;
+  }
+
+  let nextContents: unknown[] | null = null;
+  for (let i = 0; i < turns.length; i++) {
+    const turn = turns[i];
+    if (!turn || typeof turn !== 'object') {
+      if (nextContents !== null) nextContents.push(turn);
+      continue;
+    }
+    let nextTurn: unknown = turn;
+    if (memo.has(turn)) {
+      nextTurn = memo.get(turn);
+    } else {
+      const turnRec = turn as Record<string, unknown>;
+      if (Array.isArray(turnRec.parts)) {
+        let nextParts: unknown[] | null = null;
+        for (let j = 0; j < turnRec.parts.length; j++) {
+          const part = turnRec.parts[j];
+          const nextPart = omitMediaBlockBase64(part, memo);
+          if (nextParts !== null) {
+            nextParts.push(nextPart);
+          } else if (nextPart !== part) {
+            nextParts = turnRec.parts.slice(0, j);
+            nextParts.push(nextPart);
+          }
+        }
+        if (nextParts !== null) {
+          nextTurn = { ...turnRec, parts: nextParts };
+        }
+      }
+      memo.set(turn, nextTurn);
+    }
+    if (nextContents !== null) {
+      nextContents.push(nextTurn);
+    } else if (nextTurn !== turn) {
+      nextContents = turns.slice(0, i);
+      nextContents.push(nextTurn);
+    }
+  }
+  memo.set(turns, nextContents ?? turns);
+  return nextContents;
+}
 
 function omitMediaBlockBase64(block: unknown, memo: WeakMap<object, unknown>): unknown {
   if (!block || typeof block !== 'object') return block;
@@ -69,6 +121,7 @@ export function omitRequestMediaBase64(
   const rec = payload as Record<string, unknown>;
   let nextMessages: unknown[] | null = null;
   let nextContents: unknown[] | null = null;
+  let nextGenerateContentRequest: Record<string, unknown> | null = null;
 
   if (Array.isArray(rec.messages)) {
     const msgs = rec.messages;
@@ -117,52 +170,28 @@ export function omitRequestMediaBase64(
   }
 
   if (Array.isArray(rec.contents)) {
-    const turns = rec.contents;
-    if (memo.has(turns)) {
-      const cachedTurns = memo.get(turns) as unknown[];
-      if (cachedTurns !== turns) nextContents = cachedTurns;
-    } else {
-      for (let i = 0; i < turns.length; i++) {
-        const turn = turns[i];
-        if (!turn || typeof turn !== 'object') {
-          if (nextContents !== null) nextContents.push(turn);
-          continue;
-        }
-        let nextTurn: unknown = turn;
-        if (memo.has(turn)) {
-          nextTurn = memo.get(turn);
-        } else {
-          const turnRec = turn as Record<string, unknown>;
-          if (Array.isArray(turnRec.parts)) {
-            let nextParts: unknown[] | null = null;
-            for (let j = 0; j < turnRec.parts.length; j++) {
-              const part = turnRec.parts[j];
-              const nextPart = omitMediaBlockBase64(part, memo);
-              if (nextParts !== null) {
-                nextParts.push(nextPart);
-              } else if (nextPart !== part) {
-                nextParts = turnRec.parts.slice(0, j);
-                nextParts.push(nextPart);
-              }
-            }
-            if (nextParts !== null) {
-              nextTurn = { ...turnRec, parts: nextParts };
-            }
-          }
-          memo.set(turn, nextTurn);
-        }
-        if (nextContents !== null) {
-          nextContents.push(nextTurn);
-        } else if (nextTurn !== turn) {
-          nextContents = turns.slice(0, i);
-          nextContents.push(nextTurn);
-        }
+    nextContents = omitGeminiContentsMediaBase64(rec.contents, memo);
+  }
+
+  if (
+    rec.generateContentRequest &&
+    typeof rec.generateContentRequest === 'object' &&
+    !Array.isArray(rec.generateContentRequest)
+  ) {
+    const gcr = rec.generateContentRequest as Record<string, unknown>;
+    if (memo.has(gcr)) {
+      const cachedGcr = memo.get(gcr) as Record<string, unknown>;
+      if (cachedGcr !== gcr) nextGenerateContentRequest = cachedGcr;
+    } else if (Array.isArray(gcr.contents)) {
+      const nextGcrContents = omitGeminiContentsMediaBase64(gcr.contents, memo);
+      if (nextGcrContents !== null) {
+        nextGenerateContentRequest = { ...gcr, contents: nextGcrContents };
       }
-      memo.set(turns, nextContents ?? turns);
+      memo.set(gcr, nextGenerateContentRequest ?? gcr);
     }
   }
 
-  if (nextMessages === null && nextContents === null) {
+  if (nextMessages === null && nextContents === null && nextGenerateContentRequest === null) {
     memo.set(payload, payload);
     return payload;
   }
@@ -170,8 +199,349 @@ export function omitRequestMediaBase64(
   const clonedPayload: Record<string, unknown> = { ...rec };
   if (nextMessages !== null) clonedPayload.messages = nextMessages;
   if (nextContents !== null) clonedPayload.contents = nextContents;
+  if (nextGenerateContentRequest !== null) {
+    clonedPayload.generateContentRequest = nextGenerateContentRequest;
+  }
   memo.set(payload, clonedPayload);
   return clonedPayload;
+}
+
+/**
+ * Copy-on-Write media Base64 omission for Gemini and Claude response payloads and SSE event arrays.
+ */
+export function omitResponseMediaBase64(
+  payload: unknown,
+  memo: WeakMap<object, unknown> = new WeakMap()
+): unknown {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+  if (memo.has(payload)) {
+    return memo.get(payload);
+  }
+
+  if (Array.isArray(payload)) {
+    memo.set(payload, payload);
+    let nextArr: unknown[] | null = null;
+    for (let i = 0; i < payload.length; i++) {
+      const item = payload[i];
+      const nextItem = omitResponseMediaBase64(item, memo);
+      if (nextArr !== null) {
+        nextArr.push(nextItem);
+      } else if (nextItem !== item) {
+        nextArr = payload.slice(0, i);
+        nextArr.push(nextItem);
+        memo.set(payload, nextArr);
+      }
+    }
+    return nextArr !== null ? nextArr : payload;
+  }
+
+  const rec = payload as Record<string, unknown>;
+  memo.set(payload, payload);
+
+  let nextCandidates: unknown[] | null = null;
+  if (Array.isArray(rec.candidates)) {
+    const candidates = rec.candidates;
+    for (let i = 0; i < candidates.length; i++) {
+      const cand = candidates[i];
+      let nextCand = cand;
+      if (cand && typeof cand === 'object' && !Array.isArray(cand)) {
+        const candRec = cand as Record<string, unknown>;
+        if (
+          candRec.content &&
+          typeof candRec.content === 'object' &&
+          !Array.isArray(candRec.content)
+        ) {
+          const contentRec = candRec.content as Record<string, unknown>;
+          if (Array.isArray(contentRec.parts)) {
+            let nextParts: unknown[] | null = null;
+            for (let j = 0; j < contentRec.parts.length; j++) {
+              const part = contentRec.parts[j];
+              const nextPart = omitMediaBlockBase64(part, memo);
+              if (nextParts !== null) {
+                nextParts.push(nextPart);
+              } else if (nextPart !== part) {
+                nextParts = contentRec.parts.slice(0, j);
+                nextParts.push(nextPart);
+              }
+            }
+            if (nextParts !== null) {
+              nextCand = {
+                ...candRec,
+                content: { ...contentRec, parts: nextParts },
+              };
+            }
+          }
+        }
+      }
+      if (nextCandidates !== null) {
+        nextCandidates.push(nextCand);
+      } else if (nextCand !== cand) {
+        nextCandidates = candidates.slice(0, i);
+        nextCandidates.push(nextCand);
+      }
+    }
+  }
+
+  let nextContent: unknown[] | null = null;
+  if (Array.isArray(rec.content)) {
+    const blocks = rec.content;
+    for (let i = 0; i < blocks.length; i++) {
+      const blk = blocks[i];
+      const nextBlk = omitMediaBlockBase64(blk, memo);
+      if (nextContent !== null) {
+        nextContent.push(nextBlk);
+      } else if (nextBlk !== blk) {
+        nextContent = blocks.slice(0, i);
+        nextContent.push(nextBlk);
+      }
+    }
+  }
+
+  if (nextCandidates === null && nextContent === null) {
+    return payload;
+  }
+
+  const cloned: Record<string, unknown> = { ...rec };
+  if (nextCandidates !== null) cloned.candidates = nextCandidates;
+  if (nextContent !== null) cloned.content = nextContent;
+  memo.set(payload, cloned);
+  return cloned;
+}
+
+const JSON_STATE_OBJ_START = 0;
+const JSON_STATE_OBJ_KEY = 1;
+const JSON_STATE_OBJ_AFTER = 2;
+const JSON_STATE_ARR_START = 3;
+const JSON_STATE_ARR_VALUE = 4;
+const JSON_STATE_ARR_AFTER = 5;
+
+function isJsonWhitespace(ch: number): boolean {
+  return ch === 32 || ch === 9 || ch === 10 || ch === 13;
+}
+
+function isHexDigit(ch: number): boolean {
+  return (ch >= 48 && ch <= 57) || (ch >= 65 && ch <= 70) || (ch >= 97 && ch <= 102);
+}
+
+/**
+ * Validates that a string is a structurally valid JSON object or array in O(n)
+ * without calling JSON.parse or allocating object trees.
+ */
+export function isValidJsonStructureNoParse(str: string): boolean {
+  const len = str.length;
+  let pos = 0;
+
+  const skipWs = (): void => {
+    while (pos < len && isJsonWhitespace(str.charCodeAt(pos))) {
+      pos++;
+    }
+  };
+
+  const consumeString = (): boolean => {
+    if (pos >= len || str.charCodeAt(pos) !== 34 /* '"' */) {
+      return false;
+    }
+    pos++;
+    while (pos < len) {
+      const ch = str.charCodeAt(pos);
+      if (ch < 0x20) {
+        return false;
+      }
+      if (ch === 34 /* '"' */) {
+        pos++;
+        return true;
+      }
+      if (ch === 92 /* '\\' */) {
+        pos++;
+        if (pos >= len) return false;
+        const esc = str.charCodeAt(pos++);
+        if (
+          esc === 34 ||
+          esc === 92 ||
+          esc === 47 ||
+          esc === 98 ||
+          esc === 102 ||
+          esc === 110 ||
+          esc === 114 ||
+          esc === 116
+        ) {
+          continue;
+        }
+        if (esc === 117 /* 'u' */) {
+          if (pos + 4 > len) return false;
+          if (
+            !isHexDigit(str.charCodeAt(pos)) ||
+            !isHexDigit(str.charCodeAt(pos + 1)) ||
+            !isHexDigit(str.charCodeAt(pos + 2)) ||
+            !isHexDigit(str.charCodeAt(pos + 3))
+          ) {
+            return false;
+          }
+          pos += 4;
+          continue;
+        }
+        return false;
+      }
+      pos++;
+    }
+    return false;
+  };
+
+  const consumeNumber = (): boolean => {
+    if (pos < len && str.charCodeAt(pos) === 45 /* '-' */) {
+      pos++;
+    }
+    if (pos >= len) return false;
+    const first = str.charCodeAt(pos);
+    if (first === 48 /* '0' */) {
+      pos++;
+      if (pos < len && str.charCodeAt(pos) >= 48 && str.charCodeAt(pos) <= 57) {
+        return false;
+      }
+    } else if (first >= 49 && first <= 57 /* '1'-'9' */) {
+      pos++;
+      while (pos < len && str.charCodeAt(pos) >= 48 && str.charCodeAt(pos) <= 57) {
+        pos++;
+      }
+    } else {
+      return false;
+    }
+
+    if (pos < len && str.charCodeAt(pos) === 46 /* '.' */) {
+      pos++;
+      if (pos >= len || str.charCodeAt(pos) < 48 || str.charCodeAt(pos) > 57) {
+        return false;
+      }
+      while (pos < len && str.charCodeAt(pos) >= 48 && str.charCodeAt(pos) <= 57) {
+        pos++;
+      }
+    }
+
+    if (pos < len && (str.charCodeAt(pos) === 101 /* 'e' */ || str.charCodeAt(pos) === 69)) {
+      pos++;
+      if (pos < len && (str.charCodeAt(pos) === 43 /* '+' */ || str.charCodeAt(pos) === 45)) {
+        pos++;
+      }
+      if (pos >= len || str.charCodeAt(pos) < 48 || str.charCodeAt(pos) > 57) {
+        return false;
+      }
+      while (pos < len && str.charCodeAt(pos) >= 48 && str.charCodeAt(pos) <= 57) {
+        pos++;
+      }
+    }
+    return true;
+  };
+
+  const consumeLiteral = (lit: string): boolean => {
+    if (!str.startsWith(lit, pos)) {
+      return false;
+    }
+    pos += lit.length;
+    return true;
+  };
+
+  const stack: number[] = [];
+
+  const consumeValue = (): boolean => {
+    if (pos >= len) return false;
+    const ch = str.charCodeAt(pos);
+    if (ch === 123 /* '{' */) {
+      pos++;
+      stack.push(JSON_STATE_OBJ_START);
+      return true;
+    }
+    if (ch === 91 /* '[' */) {
+      pos++;
+      stack.push(JSON_STATE_ARR_START);
+      return true;
+    }
+    if (ch === 34 /* '"' */) {
+      return consumeString();
+    }
+    if (ch === 116 /* 't' */) {
+      return consumeLiteral('true');
+    }
+    if (ch === 102 /* 'f' */) {
+      return consumeLiteral('false');
+    }
+    if (ch === 110 /* 'n' */) {
+      return consumeLiteral('null');
+    }
+    if (ch === 45 /* '-' */ || (ch >= 48 && ch <= 57)) {
+      return consumeNumber();
+    }
+    return false;
+  };
+
+  skipWs();
+  if (pos >= len) return false;
+  const rootCh = str.charCodeAt(pos);
+  if (rootCh === 123 /* '{' */) {
+    pos++;
+    stack.push(JSON_STATE_OBJ_START);
+  } else if (rootCh === 91 /* '[' */) {
+    pos++;
+    stack.push(JSON_STATE_ARR_START);
+  } else {
+    return false;
+  }
+
+  while (stack.length > 0) {
+    const state = stack[stack.length - 1];
+    skipWs();
+    if (pos >= len) return false;
+    const ch = str.charCodeAt(pos);
+
+    if (state === JSON_STATE_OBJ_START || state === JSON_STATE_OBJ_KEY) {
+      if (ch === 125 /* '}' */) {
+        if (state === JSON_STATE_OBJ_KEY) return false;
+        stack.pop();
+        pos++;
+        continue;
+      }
+      if (!consumeString()) return false;
+      skipWs();
+      if (pos >= len || str.charCodeAt(pos) !== 58 /* ':' */) return false;
+      pos++;
+      skipWs();
+      stack[stack.length - 1] = JSON_STATE_OBJ_AFTER;
+      if (!consumeValue()) return false;
+    } else if (state === JSON_STATE_OBJ_AFTER) {
+      if (ch === 125 /* '}' */) {
+        stack.pop();
+        pos++;
+      } else if (ch === 44 /* ',' */) {
+        stack[stack.length - 1] = JSON_STATE_OBJ_KEY;
+        pos++;
+      } else {
+        return false;
+      }
+    } else if (state === JSON_STATE_ARR_START || state === JSON_STATE_ARR_VALUE) {
+      if (ch === 93 /* ']' */) {
+        if (state === JSON_STATE_ARR_VALUE) return false;
+        stack.pop();
+        pos++;
+        continue;
+      }
+      stack[stack.length - 1] = JSON_STATE_ARR_AFTER;
+      if (!consumeValue()) return false;
+    } else if (state === JSON_STATE_ARR_AFTER) {
+      if (ch === 93 /* ']' */) {
+        stack.pop();
+        pos++;
+      } else if (ch === 44 /* ',' */) {
+        stack[stack.length - 1] = JSON_STATE_ARR_VALUE;
+        pos++;
+      } else {
+        return false;
+      }
+    }
+  }
+
+  skipWs();
+  return pos === len;
 }
 
 export interface ParseSseStreamOptions {
@@ -398,13 +768,10 @@ export async function collectSseStreamJsonPayload(
         lineStart = newlineIdx + 1;
         if (rawLine.startsWith('data:')) {
           const dataStr = rawLine.slice(5).trim();
-          if (
-            dataStr.length >= 2 &&
-            dataStr !== '[DONE]' &&
-            ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
-              (dataStr.startsWith('[') && dataStr.endsWith(']')))
-          ) {
-            rawEvents.push(dataStr);
+          if (dataStr && dataStr !== '[DONE]') {
+            rawEvents.push(
+              isValidJsonStructureNoParse(dataStr) ? dataStr : JSON.stringify({ raw: dataStr })
+            );
             if (rawEvents.length >= maxEvents) {
               cancelReader();
               break;
@@ -432,13 +799,10 @@ export async function collectSseStreamJsonPayload(
         lineStart = newlineIdx + 1;
         if (rawLine.startsWith('data:')) {
           const dataStr = rawLine.slice(5).trim();
-          if (
-            dataStr.length >= 2 &&
-            dataStr !== '[DONE]' &&
-            ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
-              (dataStr.startsWith('[') && dataStr.endsWith(']')))
-          ) {
-            rawEvents.push(dataStr);
+          if (dataStr && dataStr !== '[DONE]') {
+            rawEvents.push(
+              isValidJsonStructureNoParse(dataStr) ? dataStr : JSON.stringify({ raw: dataStr })
+            );
             if (rawEvents.length >= maxEvents) break;
           }
         }
@@ -449,13 +813,10 @@ export async function collectSseStreamJsonPayload(
       const remainingLine = buffer.trim();
       if (remainingLine.startsWith('data:') && rawEvents.length < maxEvents) {
         const dataStr = remainingLine.slice(5).trim();
-        if (
-          dataStr.length >= 2 &&
-          dataStr !== '[DONE]' &&
-          ((dataStr.startsWith('{') && dataStr.endsWith('}')) ||
-            (dataStr.startsWith('[') && dataStr.endsWith(']')))
-        ) {
-          rawEvents.push(dataStr);
+        if (dataStr && dataStr !== '[DONE]') {
+          rawEvents.push(
+            isValidJsonStructureNoParse(dataStr) ? dataStr : JSON.stringify({ raw: dataStr })
+          );
         }
       }
     }
@@ -522,6 +883,65 @@ export function serializePayloadOnce(val: unknown): { json: string; size: number
 }
 
 const RAW_MEDIA_HINT_RE = /"(?:base64|inlineData|inline_data)"/;
+const SENSITIVE_DATA_HINT_RE =
+  /[?&]key=|bearer\s|"(?:apikey|api_key|x-goog-api-key|x-api-key|authorization|x-admin-key)"\s*:/i;
+
+function ensureSafeSerializedJson(raw: string, forceValidateDepth: boolean): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return 'null';
+  }
+  const isBracketed =
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'));
+  if (!isBracketed) {
+    return JSON.stringify({ raw });
+  }
+  if ((forceValidateDepth || trimmed.length <= 65_536) && !isValidJsonStructureNoParse(trimmed)) {
+    return JSON.stringify({ raw });
+  }
+  return trimmed;
+}
+
+function applyHintGatedSanitization(
+  serialized: { json: string; size: number },
+  obj: unknown
+): { result: { json: string; size: number }; sanitizedObj: unknown; changed: boolean } {
+  if (!serialized.json || serialized.json === 'null' || !SENSITIVE_DATA_HINT_RE.test(serialized.json)) {
+    return { result: serialized, sanitizedObj: obj, changed: false };
+  }
+
+  try {
+    const target = obj !== null && obj !== undefined ? obj : JSON.parse(serialized.json);
+    if (target !== null && target !== undefined && typeof target === 'object') {
+      const sanitized = sanitizeData(target);
+      if (sanitized !== target) {
+        const json = JSON.stringify(sanitized);
+        return {
+          result: { json, size: json.length },
+          sanitizedObj: sanitized,
+          changed: true,
+        };
+      }
+      return { result: serialized, sanitizedObj: obj, changed: false };
+    }
+  } catch {
+    // Fall through to raw string redaction when serialized text is non-JSON or malformed
+  }
+
+  const fallbackJson = serialized.json
+    .replace(/([?&]key=)[^&\s"\\]+/gi, '$1***')
+    .replace(/(bearer\s+)[A-Za-z0-9_\-\.]+/gi, '$1***');
+  if (fallbackJson !== serialized.json) {
+    return {
+      result: { json: fallbackJson, size: fallbackJson.length },
+      sanitizedObj: obj,
+      changed: true,
+    };
+  }
+
+  return { result: serialized, sanitizedObj: obj, changed: false };
+}
 
 export class PayloadLogger {
   private static d1InitPromises = new WeakMap<D1Database, Promise<void>>();
@@ -694,65 +1114,128 @@ export class PayloadLogger {
         params.clientRequestSerialized.length > 0 &&
         !RAW_MEDIA_HINT_RE.test(params.clientRequestSerialized);
 
-      const clientRequest = skipClientMediaOmit
-        ? (params.clientRequest ?? null)
-        : (omitRequestMediaBase64(params.clientRequest, getMediaMemo()) ?? null);
+      let clientRequest: unknown;
+      if (skipClientMediaOmit) {
+        clientRequest = params.clientRequest ?? null;
+      } else if (
+        (params.clientRequest === undefined || params.clientRequest === null) &&
+        typeof params.clientRequestSerialized === 'string' &&
+        params.clientRequestSerialized.length > 0
+      ) {
+        let omittedFromRaw: unknown = null;
+        try {
+          const parsedRaw = JSON.parse(params.clientRequestSerialized);
+          const omitted = omitRequestMediaBase64(parsedRaw, getMediaMemo());
+          if (omitted !== parsedRaw) {
+            omittedFromRaw = omitted;
+          }
+        } catch {
+          // Malformed serialized JSON will be wrapped safely by ensureSafeSerializedJson
+        }
+        clientRequest = omittedFromRaw;
+      } else {
+        clientRequest = omitRequestMediaBase64(params.clientRequest, getMediaMemo()) ?? null;
+      }
 
       const skipUpstreamMediaOmit =
         typeof params.upstreamRequestSerialized === 'string' &&
         params.upstreamRequestSerialized.length > 0 &&
         !RAW_MEDIA_HINT_RE.test(params.upstreamRequestSerialized);
 
-      const upstreamRequest = skipUpstreamMediaOmit
-        ? (params.upstreamRequest ?? null)
-        : (omitRequestMediaBase64(params.upstreamRequest, getMediaMemo()) ?? null);
+      let upstreamRequest: unknown;
+      if (skipUpstreamMediaOmit) {
+        upstreamRequest = params.upstreamRequest ?? null;
+      } else if (
+        (params.upstreamRequest === undefined || params.upstreamRequest === null) &&
+        typeof params.upstreamRequestSerialized === 'string' &&
+        params.upstreamRequestSerialized.length > 0
+      ) {
+        if (
+          params.upstreamRequestSerialized === params.clientRequestSerialized &&
+          clientRequest !== null
+        ) {
+          upstreamRequest = clientRequest;
+        } else {
+          let omittedFromRaw: unknown = null;
+          try {
+            const parsedRaw = JSON.parse(params.upstreamRequestSerialized);
+            const omitted = omitRequestMediaBase64(parsedRaw, getMediaMemo());
+            if (omitted !== parsedRaw) {
+              omittedFromRaw = omitted;
+            }
+          } catch {
+            // Malformed serialized JSON will be wrapped safely by ensureSafeSerializedJson
+          }
+          upstreamRequest = omittedFromRaw;
+        }
+      } else {
+        upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, getMediaMemo()) ?? null;
+      }
 
-      const response = params.response ?? null;
+      let response: unknown = params.response ?? null;
 
       const canReuseClientSerialized =
         typeof params.clientRequestSerialized === 'string' &&
         params.clientRequestSerialized.length > 0 &&
-        clientRequest === params.clientRequest;
+        clientRequest === (params.clientRequest ?? null);
 
       const canReuseUpstreamSerialized =
         typeof params.upstreamRequestSerialized === 'string' &&
         params.upstreamRequestSerialized.length > 0 &&
-        upstreamRequest === params.upstreamRequest;
+        upstreamRequest === (params.upstreamRequest ?? null);
+
+      const forceValidateDepth = resolvedStatus === 400;
 
       let clientReqResult: { json: string; size: number };
       let upstreamReqResult: { json: string; size: number };
 
       if (canReuseClientSerialized) {
+        const safeJson = ensureSafeSerializedJson(
+          params.clientRequestSerialized!,
+          forceValidateDepth
+        );
         clientReqResult = {
-          json: params.clientRequestSerialized!,
-          size: params.clientRequestSerialized!.length,
+          json: safeJson,
+          size: safeJson.length,
         };
       } else if (
         clientRequest !== null &&
         clientRequest === upstreamRequest &&
         canReuseUpstreamSerialized
       ) {
+        const safeJson = ensureSafeSerializedJson(
+          params.upstreamRequestSerialized!,
+          forceValidateDepth
+        );
         clientReqResult = {
-          json: params.upstreamRequestSerialized!,
-          size: params.upstreamRequestSerialized!.length,
+          json: safeJson,
+          size: safeJson.length,
         };
       } else {
         clientReqResult = serializePayloadOnce(clientRequest);
       }
 
       if (canReuseUpstreamSerialized) {
+        const safeJson = ensureSafeSerializedJson(
+          params.upstreamRequestSerialized!,
+          forceValidateDepth
+        );
         upstreamReqResult = {
-          json: params.upstreamRequestSerialized!,
-          size: params.upstreamRequestSerialized!.length,
+          json: safeJson,
+          size: safeJson.length,
         };
       } else if (
         upstreamRequest !== null &&
         upstreamRequest === clientRequest &&
         canReuseClientSerialized
       ) {
+        const safeJson = ensureSafeSerializedJson(
+          params.clientRequestSerialized!,
+          forceValidateDepth
+        );
         upstreamReqResult = {
-          json: params.clientRequestSerialized!,
-          size: params.clientRequestSerialized!.length,
+          json: safeJson,
+          size: safeJson.length,
         };
       } else if (upstreamRequest === clientRequest && clientRequest !== null) {
         upstreamReqResult = clientReqResult;
@@ -762,12 +1245,37 @@ export class PayloadLogger {
 
       let resResult: { json: string; size: number };
       if (typeof params.responseSerialized === 'string' && params.responseSerialized.length > 0) {
+        const safeJson = ensureSafeSerializedJson(params.responseSerialized, forceValidateDepth);
         resResult = {
-          json: params.responseSerialized,
-          size: params.responseSerialized.length,
+          json: safeJson,
+          size: safeJson.length,
         };
       } else {
         resResult = serializePayloadOnce(response);
+      }
+
+      const clientSharedWithUpstream = upstreamRequest === clientRequest && clientRequest !== null;
+      const clientSanitized = applyHintGatedSanitization(clientReqResult, clientRequest);
+      clientReqResult = clientSanitized.result;
+      if (clientSanitized.changed) {
+        clientRequest = clientSanitized.sanitizedObj;
+      }
+
+      if (clientSharedWithUpstream) {
+        upstreamReqResult = clientReqResult;
+        upstreamRequest = clientRequest;
+      } else {
+        const upstreamSanitized = applyHintGatedSanitization(upstreamReqResult, upstreamRequest);
+        upstreamReqResult = upstreamSanitized.result;
+        if (upstreamSanitized.changed) {
+          upstreamRequest = upstreamSanitized.sanitizedObj;
+        }
+      }
+
+      const resSanitized = applyHintGatedSanitization(resResult, response);
+      resResult = resSanitized.result;
+      if (resSanitized.changed) {
+        response = resSanitized.sanitizedObj;
       }
 
       const reqSize =
@@ -887,37 +1395,25 @@ export class PayloadLogger {
       }
 
       if (!bucket || r2WriteFailed) {
-        if (
-          memoryRecord.clientRequest === null &&
-          typeof params.clientRequestSerialized === 'string' &&
-          params.clientRequestSerialized.length > 0
-        ) {
+        if (memoryRecord.clientRequest === null && clientReqResult.json !== 'null') {
           try {
-            memoryRecord.clientRequest = JSON.parse(params.clientRequestSerialized);
+            memoryRecord.clientRequest = JSON.parse(clientReqResult.json);
           } catch {
-            memoryRecord.clientRequest = params.clientRequestSerialized;
+            memoryRecord.clientRequest = clientReqResult.json;
           }
         }
-        if (
-          memoryRecord.upstreamRequest === null &&
-          typeof params.upstreamRequestSerialized === 'string' &&
-          params.upstreamRequestSerialized.length > 0
-        ) {
+        if (memoryRecord.upstreamRequest === null && upstreamReqResult.json !== 'null') {
           try {
-            memoryRecord.upstreamRequest = JSON.parse(params.upstreamRequestSerialized);
+            memoryRecord.upstreamRequest = JSON.parse(upstreamReqResult.json);
           } catch {
-            memoryRecord.upstreamRequest = params.upstreamRequestSerialized;
+            memoryRecord.upstreamRequest = upstreamReqResult.json;
           }
         }
-        if (
-          params.response === undefined &&
-          typeof params.responseSerialized === 'string' &&
-          params.responseSerialized.length > 0
-        ) {
+        if (memoryRecord.response === null && resResult.json !== 'null') {
           try {
-            memoryRecord.response = JSON.parse(params.responseSerialized);
+            memoryRecord.response = JSON.parse(resResult.json);
           } catch {
-            memoryRecord.response = params.responseSerialized;
+            memoryRecord.response = resResult.json;
           }
         }
         this.memoryStore.unshift(memoryRecord);

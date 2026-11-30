@@ -320,4 +320,60 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
     expect(saveSpy).not.toHaveBeenCalled();
     saveSpy.mockRestore();
   });
+
+  it('LocalTransactionRecorder wraps non-JSON HTML/broken JSON responses into { raw } and omits large response base64 media', async () => {
+    const recorder = new LocalTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+
+    recorder.recordJsonResponse(c, createBaseTxContext({ transactionId: 'l-html-err', status: 503 }), {
+      upstreamRes: new Response('<html>503 Down</html>', {
+        status: 503,
+        headers: { 'Content-Type': 'text/html' },
+      }),
+    });
+
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({ transactionId: 'l-broken-json', status: 502 }),
+      {
+        upstreamRes: new Response('{"id":"partial', {
+          status: 502,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      }
+    );
+
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({ transactionId: 'l-img-res', protocol: 'gemini' }),
+      {
+        upstreamRes: new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [{ inlineData: { mimeType: 'image/png', data: 'I'.repeat(300) } }],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        ),
+      }
+    );
+
+    await Promise.all(waitUntilPromises);
+    const logs = await payloadLogger.listLogs(c.env, 1, 10);
+    const byId = new Map<string, any>();
+    for (const item of logs.logs) {
+      const d = await payloadLogger.getLogDetail(c.env, item.date, item.hour, item.filename);
+      byId.set(d!.id, d);
+    }
+    expect(byId.get('l-html-err')?.response).toEqual({ raw: '<html>503 Down</html>' });
+    expect(byId.get('l-broken-json')?.response).toEqual({ raw: '{"id":"partial' });
+    expect(byId.get('l-img-res')?.response.candidates[0].content.parts[0].inlineData.data).toBe(
+      '[base64_data_omitted]'
+    );
+  });
 });

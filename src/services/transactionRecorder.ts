@@ -6,7 +6,13 @@ import type {
   TransactionBaseContext,
   TransactionRecorder,
 } from '../types';
-import { payloadLogger, collectSseStreamJsonPayload } from './payloadLogger';
+import {
+  payloadLogger,
+  collectSseStreamJsonPayload,
+  omitResponseMediaBase64,
+} from './payloadLogger';
+
+const RAW_MEDIA_HINT_RE = /"(?:base64|inlineData|inline_data)"/;
 import { createGeminiToClaudeSseTransformStream } from './geminiProxyConverter';
 import { scheduleBackgroundTask, shouldCaptureResponsePayload } from '../utils/requestHelper';
 
@@ -261,7 +267,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
             clientRequestSerialized: txCtx.clientRequestSerialized,
             upstreamRequest: txCtx.upstreamRequest,
             upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
-            response: capturedEvents,
+            response: capturedEvents.map((ev) => omitResponseMediaBase64(ev)),
             durationMs: duration,
             reqPath: txCtx.reqPath,
             method: txCtx.method,
@@ -285,9 +291,22 @@ export class LocalTransactionRecorder implements TransactionRecorder {
     const [clientStream, logStream] = options.upstreamBody.tee();
     const logTask = (async () => {
       try {
-        const responseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
+        const rawResponseSerialized = await collectSseStreamJsonPayload(logStream, 2000, {
           signal: c.req?.raw?.signal,
         });
+        let responseObj: unknown = undefined;
+        let responseSerialized: string | null = rawResponseSerialized;
+        if (RAW_MEDIA_HINT_RE.test(rawResponseSerialized)) {
+          try {
+            const parsedEvents = JSON.parse(rawResponseSerialized) as unknown[];
+            responseObj = Array.isArray(parsedEvents)
+              ? parsedEvents.map((ev) => omitResponseMediaBase64(ev))
+              : omitResponseMediaBase64(parsedEvents);
+            responseSerialized = null;
+          } catch {
+            // Keep rawResponseSerialized if JSON parsing fails
+          }
+        }
         const duration = Date.now() - txCtx.startTime;
         await payloadLogger.saveTransaction(c.env, {
           transactionId: txCtx.transactionId,
@@ -299,6 +318,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
           clientRequestSerialized: txCtx.clientRequestSerialized,
           upstreamRequest: txCtx.upstreamRequest,
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: responseObj,
           responseSerialized,
           durationMs: duration,
           reqPath: txCtx.reqPath,
@@ -342,7 +362,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
           clientRequestSerialized: txCtx.clientRequestSerialized,
           upstreamRequest: txCtx.upstreamRequest,
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
-          response: options.parsedResponse,
+          response: omitResponseMediaBase64(options.parsedResponse),
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -375,6 +395,41 @@ export class LocalTransactionRecorder implements TransactionRecorder {
           rawResText = null;
         }
       }
+      let responseObj: unknown = null;
+      let responseSerialized: string | null = null;
+      if (rawResText !== null) {
+        const trimmed = rawResText.trim();
+        if (!trimmed) {
+          responseObj = null;
+        } else {
+          const resContentType = (
+            options.upstreamRes.headers.get('content-type') || ''
+          ).toLowerCase();
+          const isHtml = resContentType.includes('text/html');
+          const isBracketed =
+            (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+            (trimmed.startsWith('[') && trimmed.endsWith(']'));
+          if (!isHtml && isBracketed) {
+            try {
+              const parsed: unknown = JSON.parse(trimmed);
+              if (parsed && typeof parsed === 'object') {
+                if (RAW_MEDIA_HINT_RE.test(trimmed)) {
+                  responseObj = omitResponseMediaBase64(parsed);
+                } else {
+                  responseSerialized = trimmed;
+                  responseObj = undefined;
+                }
+              } else {
+                responseObj = { raw: rawResText };
+              }
+            } catch {
+              responseObj = { raw: rawResText };
+            }
+          } else {
+            responseObj = { raw: rawResText };
+          }
+        }
+      }
       const duration = Date.now() - txCtx.startTime;
       await payloadLogger.saveTransaction(c.env, {
         transactionId: txCtx.transactionId,
@@ -386,8 +441,8 @@ export class LocalTransactionRecorder implements TransactionRecorder {
         clientRequestSerialized: txCtx.clientRequestSerialized,
         upstreamRequest: txCtx.upstreamRequest,
         upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
-        responseSerialized: rawResText,
-        response: rawResText ? undefined : null,
+        responseSerialized,
+        response: responseObj,
         durationMs: duration,
         reqPath: txCtx.reqPath,
         method: txCtx.method,

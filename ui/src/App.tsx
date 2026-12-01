@@ -62,6 +62,7 @@ import {
 import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 import { HeaderNotifications } from './components/HeaderNotifications';
+import ExternalAppFavicon from './components/ExternalAppFavicon';
 import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
 import { useToast } from './components/ToastContext';
 import {
@@ -828,11 +829,14 @@ export default function App() {
     (discoverSubView === 'playground' || discoverSubView === 'agentGroupChat') &&
     !isConfigModalOpen;
 
+  const hideMobileExtraControls =
+    isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';
+
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
       <header
-        className={`h-12 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:ui-frosted-surface border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
+        className={`pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:ui-frosted-surface border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
           isMobileImmersiveChat ? 'hidden md:flex' : 'flex'
         } items-center justify-between sticky top-0 z-40 shrink-0 select-none`}
       >
@@ -925,6 +929,19 @@ export default function App() {
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
               </button>
+              {mobileShellState.secondaryViewType === 'embeddedWeb' && activeEmbeddedApp && (
+                <div
+                  data-testid="embed-header-favicon"
+                  className="w-6 h-6 flex items-center justify-center shrink-0"
+                >
+                  <ExternalAppFavicon
+                    url={activeEmbeddedApp.url}
+                    name={activeEmbeddedApp.name}
+                    adminKey={adminKey}
+                    sizeClass="w-5 h-5"
+                  />
+                </div>
+              )}
               <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
                 {getSecondaryViewTitle()}
               </span>
@@ -939,12 +956,12 @@ export default function App() {
           )}
         </div>
 
-        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 4 Primary or 2 Secondary) */}
+        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 4 Primary+Embedded or 2 Log/Config) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Group 1: Runtime Context (Single Responsive EffortSelector + Model Usage) */}
           <div
             data-testid="header-effort-slot"
-            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+            className={`${hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
           >
             <EffortSelector
               effortLevel={effortLevel}
@@ -974,9 +991,9 @@ export default function App() {
           />
 
           {/* Group 2: Tools & System */}
-          {/* AI Quick Translate (Primary views on mobile, always on desktop) */}
+          {/* AI Quick Translate (Primary & external embedded views on mobile, always on desktop) */}
           <div
-            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+            className={`${hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
           >
             <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
           </div>

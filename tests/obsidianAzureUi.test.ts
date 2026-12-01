@@ -698,36 +698,47 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
 });
 
 describe('Mobile Header Declutter & Primitive Unification', () => {
-  it('declutters App.tsx mobile header to 4 primary / 2 secondary controls with single EffortSelector mount, lightweight back icon, and unified More menu', () => {
+  it('aligns external app (embeddedWeb) mobile header with primary views while streamlining logDetail/config and keeping internal chat apps untouched', () => {
     const app = readUi('App.tsx');
 
-    // Single EffortSelector mount in header right zone (hidden on mobile secondary views)
-    expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
-    expect(app).toContain('data-testid="header-effort-slot"');
-    expect(app).toMatch(
-      /data-testid="header-effort-slot"[\s\S]{0,120}isMobileDetailActive \? 'hidden md:inline-flex' : 'inline-flex'/
+    // Safe-area top support without shrinking the 48px mobile control row
+    expect(app).toContain(
+      'pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px]'
     );
 
-    // Consistent w-6 h-6 brand logo & 14px (text-sm) mobile header title, lightweight icon back button
+    // Single EffortSelector mount + hideMobileExtraControls preserves 4 controls for primary & external apps
+    expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
+    expect(app).toContain(
+      "const hideMobileExtraControls =\n    isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';"
+    );
+    expect(app).toContain('data-testid="header-effort-slot"');
+    expect(app).toMatch(
+      /data-testid="header-effort-slot"[\s\S]{0,140}hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'/
+    );
+
+    // Consistent w-6 h-6 brand logo / external favicon & 14px (text-sm) mobile header title, lightweight icon back button
     const mobileLeftSection = app.slice(
       app.indexOf('Mobile Header Left'),
       app.indexOf('Right Action Controls')
     );
+    expect(app).toContain("import ExternalAppFavicon from './components/ExternalAppFavicon'");
     expect(mobileLeftSection).toContain('w-6 h-6 shrink-0 select-none');
     expect(mobileLeftSection).not.toContain('w-7 h-7');
     expect(mobileLeftSection).not.toContain('ui-badge-accent');
     expect(mobileLeftSection).toContain('ui-header-icon h-8 w-8 -ml-1.5');
+    expect(mobileLeftSection).toContain('data-testid="embed-header-favicon"');
+    expect(mobileLeftSection).toContain('<ExternalAppFavicon');
     expect(mobileLeftSection.match(/text-sm tracking-tight|font-semibold text-sm/g)?.length).toBe(
       2
     );
 
-    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate on mobile secondary views, pass hideMobileTrigger to HeaderModelUsage, remove bare mobile Refresh/Settings
+    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate only on non-embedded secondary views, pass hideMobileTrigger to HeaderModelUsage, remove bare mobile Refresh/Settings
     expect(app).not.toContain('Mobile Primary View Actions');
     expect(app).toMatch(
       /className="hidden md:inline-flex shrink-0">\s*<ThemeSwitcher variant="header"/
     );
     expect(app).toMatch(
-      /isMobileDetailActive \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
+      /hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
     );
     expect(app).toMatch(/<HeaderModelUsage[\s\S]{0,220}hideMobileTrigger/);
 

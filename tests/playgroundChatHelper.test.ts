@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  PLAYGROUND_DEFAULT_MODEL,
   PLAYGROUND_DEFAULT_MODELS,
   PLAYGROUND_CUSTOM_MODEL_VALUE,
   PlaygroundChatTurn,
@@ -35,12 +36,15 @@ describe('playgroundChatHelper', () => {
     { id: '3', role: 'user', content: 'Explain edge computing.', timestamp: 3 },
   ];
 
-  it('exposes the 3 required default Gemini models', () => {
+  it('exposes the default Gemini preset models and sets gemini-4-latest as Playground default model', () => {
+    expect(PLAYGROUND_DEFAULT_MODEL).toBe('gemini-4-latest');
     expect(PLAYGROUND_DEFAULT_MODELS).toEqual([
       'gemini-flash-lite-latest',
       'gemini-flash-latest',
       'gemini-pro-latest',
+      'gemini-4-latest',
     ]);
+    expect(createPlaygroundSession().model).toBe('gemini-4-latest');
   });
 
   it('builds multi-turn Gemini /v1beta request with systemInstruction and thinkingConfig', () => {
@@ -319,12 +323,16 @@ describe('playgroundChatHelper', () => {
 
   it('builds CustomSelect options for preset models plus custom model option', () => {
     const opts = buildPlaygroundModelSelectOptions(PLAYGROUND_DEFAULT_MODELS, '自定义模型...');
-    expect(opts).toHaveLength(4);
+    expect(opts).toHaveLength(5);
     expect(opts[0]).toEqual({
       value: 'gemini-flash-lite-latest',
       label: 'gemini-flash-lite-latest',
     });
     expect(opts[3]).toEqual({
+      value: 'gemini-4-latest',
+      label: 'gemini-4-latest',
+    });
+    expect(opts[4]).toEqual({
       value: PLAYGROUND_CUSTOM_MODEL_VALUE,
       label: '自定义模型...',
     });
@@ -385,6 +393,7 @@ describe('playgroundChatHelper', () => {
     };
     const legacyLoaded = loadPlaygroundSessionsFromStorage(legacyStorage);
     expect(legacyLoaded[0]?.protocol).toBe('gemini');
+    expect(legacyLoaded[0]?.model).toBe('gemini-4-latest');
   });
 
   it('strips redundant base64Data on QuotaExceededError during savePlaygroundSessionsToStorage', () => {

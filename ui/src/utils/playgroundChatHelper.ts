@@ -19,10 +19,17 @@ export interface GroundingMetadata {
   };
 }
 
+export const PLAYGROUND_DEFAULT_MODEL = 'gemini-4-latest';
+
 export const PLAYGROUND_DEFAULT_MODELS: readonly string[] =
   Array.isArray(defaultConfigJson.playgroundModels) && defaultConfigJson.playgroundModels.length > 0
     ? defaultConfigJson.playgroundModels
-    : ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'];
+    : [
+        'gemini-flash-lite-latest',
+        'gemini-flash-latest',
+        'gemini-pro-latest',
+        PLAYGROUND_DEFAULT_MODEL,
+      ];
 
 export function resolveEffectivePresetModels(configuredModels?: ReadonlyArray<string>): string[] {
   if (!Array.isArray(configuredModels)) {
@@ -479,7 +486,7 @@ export function createPlaygroundSession(
     updatedAt: typeof partial.updatedAt === 'number' ? partial.updatedAt : now,
     protocol: 'gemini',
     searchEnabled: Boolean(partial.searchEnabled),
-    model: partial.model || PLAYGROUND_DEFAULT_MODELS[0] || 'gemini-flash-lite-latest',
+    model: partial.model?.trim() || PLAYGROUND_DEFAULT_MODEL,
     isCustomModel: Boolean(partial.isCustomModel),
     customModelName: partial.customModelName || '',
     temperature: typeof partial.temperature === 'number' ? partial.temperature : 1.0,
@@ -600,7 +607,10 @@ export function loadPlaygroundSessionsFromStorage(
           updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
           protocol: 'gemini',
           searchEnabled: Boolean(item.searchEnabled),
-          model: typeof item.model === 'string' ? item.model : 'gemini-flash-lite-latest',
+          model:
+            typeof item.model === 'string' && item.model.trim()
+              ? item.model
+              : PLAYGROUND_DEFAULT_MODEL,
           isCustomModel: Boolean(item.isCustomModel),
           customModelName: typeof item.customModelName === 'string' ? item.customModelName : '',
           temperature: typeof item.temperature === 'number' ? item.temperature : 1.0,

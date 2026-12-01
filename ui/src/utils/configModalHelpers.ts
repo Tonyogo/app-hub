@@ -14,7 +14,12 @@ export const DEFAULT_PLAYGROUND_MODELS: readonly string[] = Array.isArray(
   defaultConfigJson.playgroundModels
 )
   ? Object.freeze([...defaultConfigJson.playgroundModels])
-  : Object.freeze(['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest']);
+  : Object.freeze([
+      'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+      'gemini-pro-latest',
+      'gemini-4-latest',
+    ]);
 
 export interface TimeZoneOption {
   value: string;

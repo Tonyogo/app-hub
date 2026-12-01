@@ -36,7 +36,12 @@
     }
   },
   "ignoredTools": [],
-  "playgroundModels": ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-pro-latest"],
+  "playgroundModels": [
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+    "gemini-pro-latest",
+    "gemini-4-latest"
+  ],
   "discoverApps": [
     {
       "id": "playground",

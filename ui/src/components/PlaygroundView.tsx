@@ -1731,8 +1731,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               </div>
             </div>
           ) : (
-            /* Multi-turn Chat Conversation (ChatTurn.vue style) */
-            <div className="min-h-full flex flex-col justify-end space-y-3">
+            /* Multi-turn Chat Conversation (Centered Right-User / Left-Model Bubbles) */
+            <div className="min-h-full flex flex-col justify-end max-w-[1000px] w-full mx-auto space-y-4">
               {turns.map((turn, index) => {
                 const prevTurn = index > 0 ? turns[index - 1] : null;
                 const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;

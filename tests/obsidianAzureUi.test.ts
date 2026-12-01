@@ -807,4 +807,19 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
     expect(playground).toContain('data-testid="playground-tools-popover"');
     expect(playground).toContain('toolsPopoverRef');
   });
+
+  it('centers PlaygroundView message stream to max-w-[1000px] and uses right-user / left-model bubble layout on desktop and mobile', () => {
+    const playground = readUi('components/PlaygroundView.tsx');
+    expect(playground).toContain(
+      'min-h-full flex flex-col justify-end max-w-[1000px] w-full mx-auto'
+    );
+
+    const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');
+    expect(turnItem).not.toContain('hidden md:block rounded-lg');
+    expect(turnItem).toContain('flex flex-col items-end w-full');
+    expect(turnItem).toContain('flex flex-col items-start w-full');
+    expect(turnItem).toContain('ml-auto max-w-[82%] md:max-w-[75%]');
+    expect(turnItem).toContain('mr-auto max-w-[92%] md:max-w-[88%]');
+    expect(turnItem).toContain('whitespace-pre-wrap');
+  });
 });

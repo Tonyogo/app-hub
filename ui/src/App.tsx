@@ -28,6 +28,7 @@ import {
   MoreHorizontal,
   Sun,
   Moon,
+  BarChart3,
 } from 'lucide-react';
 import type { DiscoverToolId } from './components/DiscoverHubView';
 import type { DiscoverAppItem } from './types/discoverApps';
@@ -182,6 +183,8 @@ export default function App() {
   const desktopMenuRef = useRef<HTMLDivElement>(null);
   const [isMoreOpen, setIsMoreOpen] = useState<boolean>(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [isMobileModelUsageOpen, setIsMobileModelUsageOpen] = useState<boolean>(false);
+  const [mobileTodayRequests, setMobileTodayRequests] = useState<number>(0);
   const configCloseHandlerRef = useRef<(() => void) | null>(null);
   const hasHistoryPushedRef = useRef<boolean>(false);
 
@@ -195,6 +198,8 @@ export default function App() {
   const isMobileDetailActive = mobileShellState.isSecondaryView;
 
   const handleMobileBack = useCallback(() => {
+    setIsMoreOpen(false);
+    setIsMobileModelUsageOpen(false);
     if (mobileShellState.secondaryViewType === 'config') {
       if (configCloseHandlerRef.current) {
         configCloseHandlerRef.current();
@@ -401,6 +406,8 @@ export default function App() {
 
   // Switch tab and persist to localStorage
   const handleTabChange = (tabId: TabType) => {
+    setIsMoreOpen(false);
+    setIsMobileModelUsageOpen(false);
     setIsConfigModalOpen(false);
     setConfigModalInitialTab(undefined);
     setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
@@ -830,7 +837,7 @@ export default function App() {
         } items-center justify-between sticky top-0 z-40 shrink-0 select-none`}
       >
         {/* Left Zone: Brand + Desktop Nav Tabs / Mobile Title & Back */}
-        <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {/* Desktop Left: Brand + Navigation + Subview Context */}
           <div className="hidden md:flex items-center gap-2 min-w-0">
             <button
@@ -905,61 +912,40 @@ export default function App() {
             )}
           </div>
 
-          {/* Mobile Header Left: Back Button + Title (Secondary) vs Logo + Title + Effort (Primary) */}
+          {/* Mobile Header Left: Lightweight Back + 14px Title (Secondary) vs Logo + 14px Title (Primary) */}
           {isMobileDetailActive ? (
-            <div className="flex items-center space-x-2 min-w-0 md:hidden">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-2 md:hidden">
               <button
                 type="button"
                 data-testid="embed-back-btn"
                 onClick={handleMobileBack}
-                className="flex items-center space-x-1 py-1 px-2 -ml-1 rounded-lg ui-badge-accent font-medium text-xs active:scale-95 transition-all shrink-0 shadow-xs"
+                title={t('nav.back', '返回')}
+                aria-label={t('nav.back', '返回')}
+                className="ui-header-icon h-8 w-8 -ml-1.5 shrink-0 cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-                <span>{t('nav.back', '返回')}</span>
+                <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
               </button>
-              <div className="h-4 w-px bg-[var(--border-subtle)] shrink-0" />
-              <span className="text-[var(--text-primary)] font-semibold text-xs truncate min-w-0">
+              <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
                 {getSecondaryViewTitle()}
               </span>
-              {mobileShellState.showEffortSelectorOnMobile && (
-                <div className="inline-flex shrink-0">
-                  <EffortSelector
-                    effortLevel={effortLevel}
-                    effortModelMappings={effortModelMappings}
-                    onSelectEffort={handleSelectEffort}
-                    onOpenMappingsConfig={() => {
-                      setConfigModalInitialTab('mappings');
-                      setIsConfigModalOpen(true);
-                    }}
-                  />
-                </div>
-              )}
             </div>
           ) : (
-            <div className="flex items-center space-x-2 min-w-0 md:hidden">
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-7 h-7 shrink-0 select-none" />
-              <span className="text-[var(--text-primary)] font-semibold text-xs truncate min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 md:hidden">
+              <img src="/favicon.svg" alt="App Hub Logo" className="w-6 h-6 shrink-0 select-none" />
+              <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
                 {getActiveTabTitle()}
               </span>
-              <div className="inline-flex shrink-0">
-                <EffortSelector
-                  effortLevel={effortLevel}
-                  effortModelMappings={effortModelMappings}
-                  onSelectEffort={handleSelectEffort}
-                  onOpenMappingsConfig={() => {
-                    setConfigModalInitialTab('mappings');
-                    setIsConfigModalOpen(true);
-                  }}
-                />
-              </div>
             </div>
           )}
         </div>
 
-        {/* Right Action Controls: Unified Global Header Bar (2 Quiet Groups) */}
-        <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
-          {/* Group 1: Runtime Context (Desktop Effort Selector + Header Model Usage) */}
-          <div className="hidden md:inline-flex shrink-0">
+        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 4 Primary or 2 Secondary) */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {/* Group 1: Runtime Context (Single Responsive EffortSelector + Model Usage) */}
+          <div
+            data-testid="header-effort-slot"
+            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+          >
             <EffortSelector
               effortLevel={effortLevel}
               effortModelMappings={effortModelMappings}
@@ -971,8 +957,15 @@ export default function App() {
             />
           </div>
 
-          {/* Header Top 3 Model Usage */}
-          <HeaderModelUsage adminKey={adminKey} refreshTrigger={refreshTrigger} />
+          {/* Header Top 3 Model Usage (Trigger on desktop; mobile opens from More menu) */}
+          <HeaderModelUsage
+            adminKey={adminKey}
+            refreshTrigger={refreshTrigger}
+            open={isMobileModelUsageOpen}
+            onOpenChange={setIsMobileModelUsageOpen}
+            hideMobileTrigger
+            onTotalRequestsChange={setMobileTodayRequests}
+          />
 
           {/* Group Divider */}
           <div
@@ -981,8 +974,12 @@ export default function App() {
           />
 
           {/* Group 2: Tools & System */}
-          {/* AI Quick Translate */}
-          <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
+          {/* AI Quick Translate (Primary views on mobile, always on desktop) */}
+          <div
+            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+          >
+            <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
+          </div>
 
           {/* Header Notifications */}
           <HeaderNotifications
@@ -991,10 +988,8 @@ export default function App() {
             refreshTrigger={refreshTrigger}
           />
 
-          {/* Direct Header Theme Toggle (Desktop always, Mobile on primary views) */}
-          <div
-            className={`${isMobileDetailActive ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
-          >
+          {/* Direct Header Theme Toggle (Desktop only; mobile accesses theme inside More menu) */}
+          <div className="hidden md:inline-flex shrink-0">
             <ThemeSwitcher variant="header" />
           </div>
 
@@ -1142,31 +1137,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Mobile Primary View Actions */}
-          {!isMobileDetailActive && (
-            <>
-              <button
-                type="button"
-                onClick={handleRefresh}
-                title={lang === 'zh' ? '刷新' : 'Refresh'}
-                className="p-1.5 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all md:hidden active:scale-95"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 text-[var(--text-secondary)] ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsConfigModalOpen(true)}
-                title={t('nav.configTitle')}
-                className="p-1.5 ui-btn-ghost rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all md:hidden active:scale-95"
-              >
-                <Settings className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-              </button>
-            </>
-          )}
-
           {/* Mobile More Menu Popover */}
           <div className="relative md:hidden" ref={moreMenuRef}>
             <button
@@ -1175,49 +1145,112 @@ export default function App() {
               onClick={() => setIsMoreOpen((prev) => !prev)}
               aria-label={t('nav.more', '更多')}
               title={t('nav.more', '更多')}
-              className="p-1.5 ui-btn-ghost rounded-lg text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all flex items-center active:scale-95"
+              className={`ui-header-icon h-8 w-8 cursor-pointer ${
+                isMoreOpen ? 'ui-header-icon-active' : ''
+              }`}
             >
-              <MoreHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+              <MoreHorizontal className="w-4 h-4" />
             </button>
 
             {isMoreOpen && (
-              <div className="absolute right-0 top-full mt-2 w-48 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans">
-                {/* On secondary views (logDetail, embeddedWeb), include unified Refresh and System Config */}
-                {isMobileDetailActive && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        handleRefresh();
-                      }}
-                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
-                    >
-                      <RefreshCw
-                        className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
-                      />
-                      <span>{lang === 'zh' ? '刷新' : 'Refresh'}</span>
-                    </button>
+              <div
+                className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] md:hidden z-40"
+                onClick={() => setIsMoreOpen(false)}
+                aria-hidden="true"
+              />
+            )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreOpen(false);
-                        setIsConfigModalOpen(true);
-                      }}
-                      className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
-                    >
-                      <Settings className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
-                      <span>{t('nav.configTitle')}</span>
-                    </button>
+            {isMoreOpen && (
+              <div
+                role="menu"
+                aria-label={t('nav.more', '更多')}
+                data-testid="mobile-more-menu-popover"
+                className="absolute right-0 top-full mt-2 w-64 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans"
+              >
+                {/* Gateway Health Row */}
+                <div className="px-3 py-2 flex items-center justify-between text-xs font-mono border-b border-[var(--border-subtle)] mb-1">
+                  <span className="font-sans text-[var(--text-secondary)]">Gateway</span>
+                  <span className="flex items-center space-x-1.5">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        probeSummary?.summaryStatus === 'down'
+                          ? 'bg-rose-500'
+                          : probeSummary?.summaryStatus === 'degraded'
+                            ? 'bg-amber-500'
+                            : probeSummary?.summaryStatus === 'no_nodes'
+                              ? 'bg-zinc-400 dark:bg-zinc-500'
+                              : 'bg-emerald-500'
+                      }`}
+                    />
+                    <span className="font-sans text-[var(--text-primary)] font-medium">
+                      {probeSummary?.summaryStatus === 'down'
+                        ? t('dashboard.unhealthy', '服务异常')
+                        : probeSummary?.summaryStatus === 'degraded'
+                          ? t('dashboard.degraded', '部分降级')
+                          : probeSummary?.summaryStatus === 'no_nodes'
+                            ? t('dashboard.probeNoNodes', '无活跃节点')
+                            : t('dashboard.online', '在线')}
+                    </span>
+                  </span>
+                </div>
 
-                    <div className="my-1 border-t border-[var(--border-subtle)]" />
-                  </>
-                )}
-
-                {/* Theme Toggle (2-state light/dark with circular reveal) */}
+                {/* Today Model Usage Summary -> Opens Full Usage Popover */}
                 <button
                   type="button"
+                  data-testid="mobile-menu-model-usage-btn"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    setIsMobileModelUsageOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                >
+                  <div className="flex items-center space-x-2.5 min-w-0">
+                    <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                    <span className="truncate">
+                      {t('modelUsage.todayTop3Title', '今日 Top 3 模型调用')}
+                    </span>
+                  </div>
+                  <span className="ml-2 px-1.5 py-0.5 rounded ui-badge-accent font-mono text-[10px] font-semibold tabular-nums shrink-0">
+                    {mobileTodayRequests.toLocaleString()}
+                  </span>
+                </button>
+
+                <div className="my-1 border-t border-[var(--border-subtle)]" />
+
+                {/* Refresh Current View */}
+                <button
+                  type="button"
+                  data-testid="mobile-menu-refresh-btn"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    handleRefresh();
+                  }}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
+                  />
+                  <span>{lang === 'zh' ? '刷新当前视图' : 'Refresh Current View'}</span>
+                </button>
+
+                {/* System Config */}
+                <button
+                  type="button"
+                  data-testid="mobile-menu-config-btn"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    setIsConfigModalOpen(true);
+                  }}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                >
+                  <Settings className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                  <span>{t('nav.configTitle')}</span>
+                </button>
+
+                {/* Theme Toggle (Single mobile entry, 2-state light/dark with circular reveal) */}
+                <button
+                  type="button"
+                  data-testid="mobile-menu-theme-btn"
                   onClick={(e) => {
                     toggleTheme(extractOriginFromElement(e.currentTarget));
                   }}

@@ -1423,38 +1423,38 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )}
 
         {/* Mobile Single Header (< md) */}
-        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
+        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between gap-2 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
           {/* Left: Back + History Drawer Toggle */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {onMobileBack && (
               <button
                 type="button"
                 onClick={onMobileBack}
-                className="p-1.5 -ml-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="ui-header-icon h-8 w-8 -ml-1.5 cursor-pointer"
                 title={t('nav.back', 'Back')}
+                aria-label={t('nav.back', 'Back')}
               >
-                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
               </button>
             )}
             <button
               type="button"
               onClick={() => handleToggleDrawer('history')}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                isHistoryOpen
-                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'text-[var(--text-secondary)] border-transparent'
+              className={`ui-header-icon h-8 w-8 cursor-pointer ${
+                isHistoryOpen ? 'ui-header-icon-active' : ''
               }`}
               title={t('playground.toggleHistory', 'Toggle history sidebar')}
+              aria-label={t('playground.toggleHistory', 'Toggle history sidebar')}
             >
               <PanelLeft className="w-4 h-4" />
             </button>
           </div>
 
           {/* Center: Title + Model subtitle */}
-          <div className="flex flex-col items-center min-w-0 max-w-[55%]">
+          <div className="flex flex-col items-center min-w-0 flex-1">
             <span
               onClick={handleStartRename}
-              className="text-[14px] font-semibold text-[var(--text-primary)] truncate max-w-full cursor-pointer"
+              className="text-sm font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-full cursor-pointer"
             >
               {displayTitle}
             </span>
@@ -1472,25 +1472,25 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           </div>
 
           {/* Right: New Chat (+) + Settings */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleNewChat}
               disabled={turns.length === 0 && !inputPrompt && stagedAttachments.length === 0}
-              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+              className="ui-header-icon h-8 w-8 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               title={t('playground.newChat', 'New Chat')}
+              aria-label={t('playground.newChat', 'New Chat')}
             >
               <Plus className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => handleToggleDrawer('settings')}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                isSettingsOpen
-                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'text-[var(--text-secondary)] border-transparent'
+              className={`ui-header-icon h-8 w-8 cursor-pointer ${
+                isSettingsOpen ? 'ui-header-icon-active' : ''
               }`}
               title={t('playground.runSettings', 'Run Settings')}
+              aria-label={t('playground.runSettings', 'Run Settings')}
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>

@@ -11,6 +11,10 @@ import {
 export interface HeaderModelUsageProps {
   adminKey?: string;
   refreshTrigger?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideMobileTrigger?: boolean;
+  onTotalRequestsChange?: (totalRequests: number) => void;
 }
 
 interface StatsApiResponse {
@@ -18,9 +22,28 @@ interface StatsApiResponse {
   upstreamServers?: unknown[];
 }
 
-export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, refreshTrigger }) => {
+export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
+  adminKey,
+  refreshTrigger,
+  open,
+  onOpenChange,
+  hideMobileTrigger = false,
+  onTotalRequestsChange,
+}) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const setIsOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(isOpen) : next;
+      if (!isControlled) {
+        setInternalOpen(resolved);
+      }
+      onOpenChange?.(resolved);
+    },
+    [isControlled, isOpen, onOpenChange]
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [usageSummary, setUsageSummary] = useState<TopModelsUsageSummary>({
     totalRequests: 0,
@@ -78,6 +101,11 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
     return () => clearInterval(timer);
   }, [fetchTodayStats]);
 
+  // Notify parent when totalRequests updates (for mobile menu entry badge)
+  useEffect(() => {
+    onTotalRequestsChange?.(usageSummary.totalRequests);
+  }, [usageSummary.totalRequests, onTotalRequestsChange]);
+
   // Click outside and escape key handling
   useEffect(() => {
     if (!isOpen) return;
@@ -100,7 +128,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, setIsOpen]);
 
   const { totalRequests, topModels } = usageSummary;
 
@@ -119,16 +147,21 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({ adminKey, re
   const rankLabels = ['#1', '#2', '#3'];
 
   return (
-    <div ref={containerRef} className="relative inline-block text-left shrink-0">
+    <div
+      ref={containerRef}
+      className={`relative text-left shrink-0 ${
+        hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'
+      }`}
+    >
       {/* Trigger Button */}
       <button
         type="button"
         data-testid="header-model-usage-trigger"
         onClick={() => setIsOpen((prev) => !prev)}
         title={triggerTitle}
-        className={`ui-header-pill h-8 px-2 sm:px-2.5 text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
-          isOpen ? 'ui-header-pill-active' : ''
-        }`}
+        className={`ui-header-pill h-8 px-2 sm:px-2.5 text-xs ${
+          hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'
+        } items-center gap-1.5 shrink-0 cursor-pointer ${isOpen ? 'ui-header-pill-active' : ''}`}
       >
         <BarChart3 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
         <span className="hidden sm:inline text-[var(--text-secondary)]">

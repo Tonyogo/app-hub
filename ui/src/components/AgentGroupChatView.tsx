@@ -1813,38 +1813,38 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {/* ========================================================================= */}
       <div className="flex-1 flex flex-col min-w-0 h-full relative">
         {/* Mobile Single Header (< md) */}
-        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
+        <div className="md:hidden h-12 chat-header-safe-top flex items-center justify-between gap-2 px-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 select-none">
           {/* Left: Back + Sessions Drawer Toggle */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {onMobileBack && (
               <button
                 type="button"
                 onClick={onMobileBack}
-                className="p-1.5 -ml-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="ui-header-icon h-8 w-8 -ml-1.5 cursor-pointer"
                 title={t('nav.back', 'Back')}
+                aria-label={t('nav.back', 'Back')}
               >
-                <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+                <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
               </button>
             )}
             <button
               type="button"
               onClick={() => handleToggleDrawer('left')}
-              className={`p-1.5 rounded-lg border transition-colors ${
-                isLeftDrawerOpen
-                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'text-[var(--text-secondary)] border-transparent'
+              className={`ui-header-icon h-8 w-8 cursor-pointer ${
+                isLeftDrawerOpen ? 'ui-header-icon-active' : ''
               }`}
               title={t('groupChat.sessions', '会话列表')}
+              aria-label={t('groupChat.sessions', '会话列表')}
             >
               <PanelLeft className="w-4 h-4" />
             </button>
           </div>
 
           {/* Center: Title + Dynamic Subtitle */}
-          <div className="flex flex-col items-center min-w-0 max-w-[55%]">
+          <div className="flex flex-col items-center min-w-0 flex-1">
             <span
               onClick={() => handleToggleDrawer('left')}
-              className="text-[14px] font-semibold text-[var(--text-primary)] truncate max-w-full cursor-pointer"
+              className="text-sm font-semibold tracking-tight text-[var(--text-primary)] truncate max-w-full cursor-pointer"
             >
               {activeSession.title}
             </span>
@@ -1878,19 +1878,18 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           </div>
 
           {/* Right: Roster Toggle with Active Count */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => handleToggleDrawer('right')}
-              className={`p-1.5 rounded-lg border transition-colors flex items-center gap-1 ${
-                isRightDrawerOpen
-                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                  : 'text-[var(--text-secondary)] border-transparent'
+              className={`ui-header-icon h-8 w-auto px-2 gap-1 cursor-pointer ${
+                isRightDrawerOpen ? 'ui-header-icon-active' : ''
               }`}
               title={t('groupChat.rosterTitle', '在席成员阵容')}
+              aria-label={t('groupChat.rosterTitle', '在席成员阵容')}
             >
-              <Users className="w-4 h-4" />
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[var(--accent-soft-bg)] text-[var(--accent-text)] leading-none">
+              <Users className="w-4 h-4 shrink-0" />
+              <span className="text-[11px] font-mono font-semibold tabular-nums leading-none">
                 {activeSession.members.filter((m) => m.enabled).length}
               </span>
             </button>

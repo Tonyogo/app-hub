@@ -77,7 +77,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         type="button"
         disabled={disabled || isSwitching}
         onClick={() => setIsOpen(!isOpen)}
-        className={`ui-header-pill h-8 inline-flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
+        className={`ui-header-pill h-8 w-8 sm:w-auto inline-flex items-center justify-center px-0 sm:px-2.5 sm:space-x-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
           isOpen ? 'ui-header-pill-active' : ''
         } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         title={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}
@@ -93,8 +93,16 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
 
       {isOpen && (
         <div
+          className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] sm:hidden z-40"
+          onClick={() => setIsOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {isOpen && (
+        <div
           role="menu"
-          className="absolute left-0 mt-1.5 w-64 sm:w-72 max-w-[calc(100vw-24px)] ui-popover z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 sm:mt-1.5 sm:inset-x-auto sm:top-full sm:absolute sm:right-0 md:left-0 md:right-auto sm:w-72 ui-popover z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100"
         >
           <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between select-none border-b border-[var(--border-subtle)] mb-1">
             <span>{t('effort.title')}</span>

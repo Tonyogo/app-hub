@@ -696,3 +696,93 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
     expect(dash).not.toContain('#2F6FEB');
   });
 });
+
+describe('Mobile Header Declutter & Primitive Unification', () => {
+  it('declutters App.tsx mobile header to 4 primary / 2 secondary controls with single EffortSelector mount, lightweight back icon, and unified More menu', () => {
+    const app = readUi('App.tsx');
+
+    // Single EffortSelector mount in header right zone (hidden on mobile secondary views)
+    expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
+    expect(app).toContain('data-testid="header-effort-slot"');
+    expect(app).toMatch(
+      /data-testid="header-effort-slot"[\s\S]{0,120}isMobileDetailActive \? 'hidden md:inline-flex' : 'inline-flex'/
+    );
+
+    // Consistent w-6 h-6 brand logo & 14px (text-sm) mobile header title, lightweight icon back button
+    const mobileLeftSection = app.slice(
+      app.indexOf('Mobile Header Left'),
+      app.indexOf('Right Action Controls')
+    );
+    expect(mobileLeftSection).toContain('w-6 h-6 shrink-0 select-none');
+    expect(mobileLeftSection).not.toContain('w-7 h-7');
+    expect(mobileLeftSection).not.toContain('ui-badge-accent');
+    expect(mobileLeftSection).toContain('ui-header-icon h-8 w-8 -ml-1.5');
+    expect(mobileLeftSection.match(/text-sm tracking-tight|font-semibold text-sm/g)?.length).toBe(
+      2
+    );
+
+    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate on mobile secondary views, pass hideMobileTrigger to HeaderModelUsage, remove bare mobile Refresh/Settings
+    expect(app).not.toContain('Mobile Primary View Actions');
+    expect(app).toMatch(
+      /className="hidden md:inline-flex shrink-0">\s*<ThemeSwitcher variant="header"/
+    );
+    expect(app).toMatch(
+      /isMobileDetailActive \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
+    );
+    expect(app).toMatch(/<HeaderModelUsage[\s\S]{0,220}hideMobileTrigger/);
+
+    // Unified More button (ui-header-icon h-8 w-8) & complete consistent mobile More menu
+    expect(app).toMatch(
+      /data-testid="mobile-more-menu-trigger"[\s\S]{0,240}ui-header-icon h-8 w-8/
+    );
+    expect(app).toContain('data-testid="mobile-more-menu-popover"');
+    expect(app).toContain('data-testid="mobile-menu-model-usage-btn"');
+    expect(app).toContain('data-testid="mobile-menu-refresh-btn"');
+    expect(app).toContain('data-testid="mobile-menu-config-btn"');
+    expect(app).toContain('data-testid="mobile-menu-theme-btn"');
+    expect(app).not.toMatch(/mobile-more-menu-popover[\s\S]{0,600}isMobileDetailActive\s*&&/);
+  });
+
+  it('aligns EffortSelector mobile 32x32 trigger + safe viewport popover and HeaderModelUsage controlled mobile mode', () => {
+    const effort = readUi('components/EffortSelector.tsx');
+    expect(effort).toContain(
+      'h-8 w-8 sm:w-auto inline-flex items-center justify-center px-0 sm:px-2.5 sm:space-x-1.5'
+    );
+    expect(effort).toContain('fixed inset-x-3 top-14');
+    expect(effort).toContain('sm:right-0 md:left-0 md:right-auto');
+
+    const usage = readUi('components/HeaderModelUsage.tsx');
+    expect(usage).toContain('open?: boolean;');
+    expect(usage).toContain('onOpenChange?: (open: boolean) => void;');
+    expect(usage).toContain('hideMobileTrigger?: boolean;');
+    expect(usage).toContain('onTotalRequestsChange?: (totalRequests: number) => void;');
+    expect(usage).toContain(
+      "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
+    );
+    expect(usage).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'");
+  });
+
+  it('unifies PlaygroundView and AgentGroupChatView mobile headers onto ui-header-icon h-8 w-8 and 14px titles without 55% clamp', () => {
+    const playground = readUi('components/PlaygroundView.tsx');
+    const pgMobileHeader = playground.slice(
+      playground.indexOf('Mobile Single Header (< md)'),
+      playground.indexOf('Top Header Bar (AI Studio v3')
+    );
+    expect(pgMobileHeader).not.toContain('max-w-[55%]');
+    expect(pgMobileHeader).toContain('min-w-0 flex-1');
+    expect(pgMobileHeader).toContain('text-sm font-semibold');
+    expect(pgMobileHeader.match(/ui-header-icon/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(pgMobileHeader).toContain('ui-header-icon-active');
+
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    const gcMobileHeader = groupChat.slice(
+      groupChat.indexOf('Mobile Single Header (< md)'),
+      groupChat.indexOf('Desktop Header Bar (>= md)')
+    );
+    expect(gcMobileHeader).not.toContain('max-w-[55%]');
+    expect(gcMobileHeader).toContain('min-w-0 flex-1');
+    expect(gcMobileHeader).toContain('text-sm font-semibold');
+    expect(gcMobileHeader.match(/ui-header-icon/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(gcMobileHeader).toContain('ui-header-icon-active');
+  });
+});

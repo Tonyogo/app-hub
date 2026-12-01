@@ -609,9 +609,9 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(playgroundView).not.toContain('blurTimer60');
   });
 
-  it('ui/src/App.tsx renders EffortSelector conditionally beside secondary title on mobile', () => {
+  it('ui/src/App.tsx mounts a single responsive EffortSelector on primary mobile views and always on desktop', () => {
     expect(appTsx).toMatch(
-      /isMobileDetailActive\s*\?[\s\S]*?mobileShellState\.showEffortSelectorOnMobile[\s\S]*?<EffortSelector[\s\S]*?effortLevel=\{effortLevel\}[\s\S]*?effortModelMappings=\{effortModelMappings\}[\s\S]*?onSelectEffort=\{handleSelectEffort\}/
+      /data-testid="header-effort-slot"[\s\S]*?isMobileDetailActive \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]*?<EffortSelector[\s\S]*?effortLevel=\{effortLevel\}[\s\S]*?effortModelMappings=\{effortModelMappings\}[\s\S]*?onSelectEffort=\{handleSelectEffort\}/
     );
   });
 

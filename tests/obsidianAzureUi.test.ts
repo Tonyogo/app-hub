@@ -796,4 +796,15 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
     expect(gcMobileHeader.match(/ui-header-icon/g)?.length).toBeGreaterThanOrEqual(3);
     expect(gcMobileHeader).toContain('ui-header-icon-active');
   });
+
+  it('prevents PlaygroundView composer shell overflow-hidden from clipping the upward Tools popover', () => {
+    const playground = readUi('components/PlaygroundView.tsx');
+    expect(playground).toContain('composer-safe-bottom shrink-0 relative z-20');
+    expect(playground).not.toContain('ui-composer-shell shadow-xs overflow-hidden flex flex-col');
+    expect(playground).toContain('ui-composer-shell shadow-xs flex flex-col');
+    expect(playground).toContain('rounded-b-[11px]');
+    expect(playground).toContain('data-testid="playground-tools-trigger"');
+    expect(playground).toContain('data-testid="playground-tools-popover"');
+    expect(playground).toContain('toolsPopoverRef');
+  });
 });

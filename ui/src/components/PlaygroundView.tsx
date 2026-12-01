@@ -167,6 +167,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const toolsPopoverRef = useRef<HTMLDivElement | null>(null);
   const promptFocusTimersRef = useRef<number[]>([]);
 
   // Multimodal file attachments state
@@ -189,6 +190,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [previewImageUrl, isCodeModalOpen, isMoreMenuOpen, isToolsPopoverOpen, editingTurnId]);
+
+  useEffect(() => {
+    if (!isToolsPopoverOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (toolsPopoverRef.current && !toolsPopoverRef.current.contains(e.target as Node)) {
+        setIsToolsPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [isToolsPopoverOpen]);
 
   const handleFilesUpload = async (files: FileList | File[]) => {
     const fileArray = Array.from(files);
@@ -1789,7 +1803,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )}
 
         {/* Bottom Centered Floating PromptBox (PromptBox.vue style) */}
-        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] composer-safe-bottom shrink-0 relative">
+        <div className="p-2 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] composer-safe-bottom shrink-0 relative z-20">
           <ScrollToBottomPill
             visible={!isPinnedToBottom}
             hasNewContent={hasUnreadBelow}
@@ -1797,10 +1811,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             onClick={() => scrollToBottom('smooth')}
           />
 
-          <div className="max-w-[1000px] w-full mx-auto rounded-xl ui-composer-shell shadow-xs overflow-hidden flex flex-col">
+          <div className="max-w-[1000px] w-full mx-auto rounded-xl ui-composer-shell shadow-xs flex flex-col">
             {/* Attachment Staging Cards (56px h-14) */}
             {stagedAttachments.length > 0 && (
-              <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 overflow-x-auto scrollbar-thin">
+              <div className="flex items-center gap-2 px-3 pb-2.5 pt-2 rounded-t-[11px] overflow-x-auto scrollbar-thin">
                 {stagedAttachments.map((att) => (
                   <div
                     key={att.id}
@@ -1935,7 +1949,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
 
             {/* Desktop Row 3: Action Buttons & Removable Tool Chips */}
-            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none gap-2">
+            <div className="hidden md:flex items-center justify-between px-3 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-b-[11px] select-none gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 {/* Hidden File Input */}
                 <input
@@ -1964,11 +1978,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                 </button>
 
                 {/* Tools Popover Button */}
-                <div className="relative">
+                <div ref={toolsPopoverRef} className="relative">
                   <button
                     type="button"
+                    data-testid="playground-tools-trigger"
                     onClick={() => setIsToolsPopoverOpen(!isToolsPopoverOpen)}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-all cursor-pointer shrink-0"
+                    aria-expanded={isToolsPopoverOpen}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all cursor-pointer shrink-0 ${
+                      isToolsPopoverOpen
+                        ? 'bg-[var(--bg-surface-hover)] border-[var(--border-hover)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                    }`}
                     title={t('playground.tools', 'Tools')}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1981,7 +2001,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                         className="fixed inset-0 z-30"
                         onClick={() => setIsToolsPopoverOpen(false)}
                       />
-                      <div className="absolute left-0 bottom-full mb-1.5 w-60 ui-popover p-3 z-40 text-xs space-y-3 font-sans animate-in fade-in zoom-in-95 duration-150">
+                      <div
+                        data-testid="playground-tools-popover"
+                        className="absolute left-0 bottom-full mb-1.5 w-60 ui-popover p-3 z-40 text-xs space-y-3 font-sans animate-in fade-in zoom-in-95 duration-150"
+                      >
                         <div className="font-semibold text-[var(--text-primary)]">
                           {t('playground.tools', 'Tools')}
                         </div>

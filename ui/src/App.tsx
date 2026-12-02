@@ -18,7 +18,6 @@ import {
   RefreshCw,
   ShieldCheck,
   KeyRound,
-  ChevronRight,
   ChevronLeft,
   Compass,
   Github,
@@ -71,6 +70,7 @@ import { HeaderModelUsage } from './components/HeaderModelUsage';
 import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
 import { HeaderNotifications } from './components/HeaderNotifications';
 import ExternalAppFavicon from './components/ExternalAppFavicon';
+import { DiscoverAppSwitcher } from './components/DiscoverAppSwitcher';
 import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
 import { useToast } from './components/ToastContext';
 import {
@@ -858,6 +858,8 @@ export default function App() {
   const isEmbeddedViewVisible =
     activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
 
+  const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
+
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
@@ -884,7 +886,7 @@ export default function App() {
 
             <div className="h-4 w-px bg-[var(--border-subtle)] mx-1 shrink-0" />
 
-            <nav data-testid="desktop-top-nav" className="flex items-center gap-1">
+            <nav data-testid="desktop-top-nav" className="flex items-center gap-1 shrink-0">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -920,25 +922,16 @@ export default function App() {
             </nav>
 
             {activeTab === 'discover' && discoverSubView !== 'hub' && (
-              <div className="flex items-center space-x-1.5 text-xs text-[var(--text-secondary)] shrink-0 ml-1">
-                <span className="text-[var(--border-hover)]">/</span>
-                <button
-                  type="button"
-                  onClick={() => setDiscoverSubView('hub')}
-                  className="hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-                >
-                  {t('nav.discover')}
-                </button>
-                <span className="text-[var(--border-hover)]">/</span>
-                <span className="text-[var(--text-primary)] font-semibold truncate max-w-[140px]">
-                  {discoverSubView === 'playground' &&
-                    t('discover.playgroundTitle', 'AI 对话工作台')}
-                  {discoverSubView === 'agentGroupChat' &&
-                    t('discover.agentGroupChatTitle', 'Agent 圆桌')}
-                  {discoverSubView === 'embeddedWeb' &&
-                    (activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用'))}
-                </span>
-              </div>
+              <DiscoverAppSwitcher
+                discoverSubView={discoverSubView}
+                activeEmbeddedApp={activeEmbeddedApp}
+                apps={cloudDiscoverApps}
+                keepAliveAppIds={keepAliveAppIds}
+                adminKey={adminKey}
+                onBackToHub={() => setDiscoverSubView('hub')}
+                onSelectTool={handleSelectDiscoverTool}
+                onSelectCustomApp={handleSelectCustomApp}
+              />
             )}
           </div>
 

@@ -166,4 +166,16 @@ describe('DiscoverAppSwitcher & App.tsx — Deduplicated h-8 pill header switche
     expect(switcher).not.toMatch(/\bslate-/);
     expect(switcher).not.toContain('Monitor');
   });
+
+  it('keeps all React hooks strictly before early loading/auth returns in App.tsx (prevents React #310)', () => {
+    const app = readUi('App.tsx');
+    const firstEarlyReturnIdx = app.indexOf('if (loading && isAuthenticated === null)');
+    expect(firstEarlyReturnIdx).toBeGreaterThan(0);
+
+    const codeAfterFirstEarlyReturn = app.slice(firstEarlyReturnIdx);
+    const hookCallMatch = codeAfterFirstEarlyReturn.match(
+      /\buse(?:State|Effect|LayoutEffect|Memo|Callback|Ref|Context|Reducer)\s*\(/
+    );
+    expect(hookCallMatch).toBeNull();
+  });
 });

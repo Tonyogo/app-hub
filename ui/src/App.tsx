@@ -169,6 +169,7 @@ export default function App() {
   const [mobileLogDetailOpen, setMobileLogDetailOpen] = useState<boolean>(false);
   const [activeEmbeddedApp, setActiveEmbeddedApp] = useState<CustomWebAppItem | null>(null);
   const [embeddedPool, setEmbeddedPool] = useState<EmbeddedAppPoolEntry[]>([]);
+  const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
   const [isAppFullscreen, setIsAppFullscreen] = useState<boolean>(false);
   const wasNativeFullscreenRef = useRef<boolean>(false);
 
@@ -857,8 +858,6 @@ export default function App() {
 
   const isEmbeddedViewVisible =
     activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
-
-  const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
 
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">

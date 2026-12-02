@@ -20,6 +20,7 @@ import {
 } from '../utils/customWebAppsStorage';
 import { normalizeFaviconTargetUrl } from '../utils/discoverFaviconHelper';
 import ExternalAppFavicon from './ExternalAppFavicon';
+import ConfirmDialog from './ConfirmDialog';
 
 export interface CustomWebAppModalProps {
   isOpen: boolean;
@@ -56,6 +57,7 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
   const [useGateway, setUseGateway] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -166,21 +168,20 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
 
   const handleDelete = () => {
     if (!appToEdit) return;
-    const confirmed =
-      typeof window !== 'undefined' && window.confirm
-        ? window.confirm(t('discover.confirmDeleteApp', '确定要删除该应用吗？'))
-        : true;
+    setIsDeleteConfirmOpen(true);
+  };
 
-    if (confirmed) {
-      const effectiveKey =
-        adminKey ||
-        (typeof localStorage !== 'undefined' ? localStorage.getItem('adminKey') || '' : '');
-      deleteCustomWebApp(appToEdit.id, effectiveKey, { skipRemoteSync: true });
-      if (onDelete) {
-        onDelete(appToEdit.id);
-      }
-      onClose();
+  const executeDelete = () => {
+    if (!appToEdit) return;
+    const effectiveKey =
+      adminKey ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('adminKey') || '' : '');
+    deleteCustomWebApp(appToEdit.id, effectiveKey, { skipRemoteSync: true });
+    if (onDelete) {
+      onDelete(appToEdit.id);
     }
+    setIsDeleteConfirmOpen(false);
+    onClose();
   };
 
   const modalContent = (
@@ -399,7 +400,20 @@ export const CustomWebAppModal: React.FC<CustomWebAppModalProps> = ({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  return (
+    <>
+      {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent}
+      <ConfirmDialog
+        isOpen={isDeleteConfirmOpen}
+        tone="danger"
+        title={t('discover.deleteCustomApp', '删除应用')}
+        message={t('discover.confirmDeleteApp', '确定要删除该应用吗？')}
+        confirmLabel={t('discover.deleteCustomApp', '删除应用')}
+        onCancel={() => setIsDeleteConfirmOpen(false)}
+        onConfirm={executeDelete}
+      />
+    </>
+  );
 };
 
 export default CustomWebAppModal;

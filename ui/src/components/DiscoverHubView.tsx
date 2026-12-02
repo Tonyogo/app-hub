@@ -42,6 +42,7 @@ export type { DiscoverToolId };
 export interface DiscoverHubViewProps {
   adminKey: string;
   initialApps?: DiscoverAppItem[];
+  keepAliveAppIds?: string[];
   onSelectTool: (tool: DiscoverToolId) => void;
   onSelectCustomApp?: (app: CustomWebAppItem) => void;
   onAppsChange?: (apps: DiscoverAppItem[]) => void;
@@ -50,11 +51,13 @@ export interface DiscoverHubViewProps {
 export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   adminKey,
   initialApps,
+  keepAliveAppIds = [],
   onSelectTool,
   onSelectCustomApp,
   onAppsChange,
 }) => {
   const { t } = useTranslation();
+  const keepAliveSet = new Set(keepAliveAppIds);
   const [apps, setApps] = useState<DiscoverAppItem[]>(() =>
     initialApps && initialApps.length > 0 ? initialApps : loadDiscoverApps()
   );
@@ -270,6 +273,13 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-[var(--text-primary)] flex items-center space-x-1.5">
                       <span className="truncate">{getAppTitle(app)}</span>
+                      {app.type === 'custom' && keepAliveSet.has(app.id) && (
+                        <span
+                          data-testid={`discover-mobile-keepalive-badge-${app.id}`}
+                          title={t('discover.keepAliveRunning', '后台保活运行中')}
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
+                        />
+                      )}
                       {getAppBadge(app) && (
                         <span className="text-[9px] font-mono px-1.5 py-0.5 rounded ui-badge-accent shrink-0">
                           {getAppBadge(app)}
@@ -479,19 +489,31 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                       className="ui-card ui-card-interactive p-5 flex flex-col justify-between group cursor-pointer"
                     >
                       <div>
-                        <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center justify-between gap-2 mb-4">
                           <div
                             className={`w-10 h-10 rounded-lg ${
                               resolveTintedTone(app.color).container
-                            } flex items-center justify-center group-hover:scale-105 transition-transform`}
+                            } flex items-center justify-center group-hover:scale-105 transition-transform shrink-0`}
                           >
                             {renderAppIcon(app, 'w-5 h-5')}
                           </div>
-                          {getAppBadge(app) && (
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md ui-badge-accent font-medium">
-                              {getAppBadge(app)}
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {keepAliveSet.has(app.id) && (
+                              <span
+                                data-testid={`discover-keepalive-badge-${app.id}`}
+                                title={t('discover.keepAliveRunning', '后台保活运行中')}
+                                className="inline-flex items-center gap-1.5 text-[10px] font-medium px-2 py-0.5 rounded-md ui-badge-success shrink-0"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                <span>{t('discover.keepAliveShort', '运行中')}</span>
+                              </span>
+                            )}
+                            {getAppBadge(app) && (
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md ui-badge-accent font-medium">
+                                {getAppBadge(app)}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <h4 className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                           {getAppTitle(app)}

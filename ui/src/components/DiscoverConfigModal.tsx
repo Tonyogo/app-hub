@@ -35,6 +35,7 @@ import {
   resetDiscoverAppsToDefault,
 } from '../utils/discoverAppsStorage';
 import ExternalAppFavicon from './ExternalAppFavicon';
+import ConfirmDialog from './ConfirmDialog';
 
 export interface DiscoverConfigModalProps {
   isOpen: boolean;
@@ -59,6 +60,9 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const [apps, setApps] = useState<DiscoverAppItem[]>(() => initialApps || DEFAULT_DISCOVER_APPS);
+  const [confirmState, setConfirmState] = useState<
+    { type: 'delete'; app: DiscoverAppItem } | { type: 'reset' } | null
+  >(null);
 
   useEffect(() => {
     if (initialApps && initialApps.length > 0) {
@@ -127,38 +131,34 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     }
   };
 
-  const handleDelete = async (app: DiscoverAppItem) => {
-    const confirmed =
-      typeof window !== 'undefined' && window.confirm
-        ? window.confirm(t('discover.confirmDeleteApp', '确定要删除该应用吗？'))
-        : true;
-    if (confirmed) {
-      const updated = deleteCustomAppInList(apps, app.id);
-      setApps(updated);
-      if (onSaveApps) {
-        await onSaveApps(updated);
-      } else {
-        await saveRemoteDiscoverApps(updated, adminKey);
-        onAppsUpdated();
-      }
+  const executeDelete = async (app: DiscoverAppItem) => {
+    const updated = deleteCustomAppInList(apps, app.id);
+    setApps(updated);
+    if (onSaveApps) {
+      await onSaveApps(updated);
+    } else {
+      await saveRemoteDiscoverApps(updated, adminKey);
+      onAppsUpdated();
     }
   };
 
-  const handleReset = async () => {
-    const confirmed =
-      typeof window !== 'undefined' && window.confirm
-        ? window.confirm(t('discover.resetConfirm', '确定恢复默认应用布局吗？'))
-        : true;
-    if (confirmed) {
-      const updated = [...DEFAULT_DISCOVER_APPS];
-      setApps(updated);
-      if (onSaveApps) {
-        await onSaveApps(updated);
-      } else {
-        await saveRemoteDiscoverApps(updated, adminKey);
-        onAppsUpdated();
-      }
+  const handleDelete = (app: DiscoverAppItem) => {
+    setConfirmState({ type: 'delete', app });
+  };
+
+  const executeReset = async () => {
+    const updated = [...DEFAULT_DISCOVER_APPS];
+    setApps(updated);
+    if (onSaveApps) {
+      await onSaveApps(updated);
+    } else {
+      await saveRemoteDiscoverApps(updated, adminKey);
+      onAppsUpdated();
     }
+  };
+
+  const handleReset = () => {
+    setConfirmState({ type: 'reset' });
   };
 
   const renderAppIcon = (app: DiscoverAppItem) => {
@@ -386,7 +386,40 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  return (
+    <>
+      {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent}
+      <ConfirmDialog
+        isOpen={confirmState !== null}
+        tone={confirmState?.type === 'delete' ? 'danger' : 'warning'}
+        title={
+          confirmState?.type === 'delete'
+            ? t('discover.deleteCustomApp', '删除应用')
+            : t('discover.resetDefault', '恢复默认')
+        }
+        message={
+          confirmState?.type === 'delete'
+            ? t('discover.confirmDeleteApp', '确定要删除该应用吗？')
+            : t('discover.resetConfirm', '确定恢复默认应用布局吗？')
+        }
+        confirmLabel={
+          confirmState?.type === 'delete'
+            ? t('discover.deleteCustomApp', '删除应用')
+            : t('discover.resetDefault', '恢复默认')
+        }
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          const current = confirmState;
+          setConfirmState(null);
+          if (current?.type === 'delete') {
+            void executeDelete(current.app);
+          } else if (current?.type === 'reset') {
+            void executeReset();
+          }
+        }}
+      />
+    </>
+  );
 };
 
 export default DiscoverConfigModal;

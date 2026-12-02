@@ -170,6 +170,13 @@ export default function App() {
   const [activeEmbeddedApp, setActiveEmbeddedApp] = useState<CustomWebAppItem | null>(null);
   const [embeddedPool, setEmbeddedPool] = useState<EmbeddedAppPoolEntry[]>([]);
   const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
+  const [mountedWorkbenches, setMountedWorkbenches] = useState<{
+    playground: boolean;
+    agentGroupChat: boolean;
+  }>(() => ({
+    playground: activeTab === 'discover' && discoverSubView === 'playground',
+    agentGroupChat: activeTab === 'discover' && discoverSubView === 'agentGroupChat',
+  }));
   const [isAppFullscreen, setIsAppFullscreen] = useState<boolean>(false);
   const wasNativeFullscreenRef = useRef<boolean>(false);
 
@@ -415,18 +422,34 @@ export default function App() {
   }, [isMoreOpen]);
 
   // Switch tab and persist to localStorage
-  const handleTabChange = (tabId: TabType) => {
-    setIsMoreOpen(false);
-    setIsMobileModelUsageOpen(false);
-    setIsConfigModalOpen(false);
-    setConfigModalInitialTab(undefined);
-    setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
-    if (tabId !== 'logs') {
-      setMobileLogDetailOpen(false);
+  const handleTabChange = useCallback(
+    (tabId: TabType) => {
+      setIsDesktopMenuOpen(false);
+      setIsMoreOpen(false);
+      setIsMobileModelUsageOpen(false);
+      setIsConfigModalOpen(false);
+      setConfigModalInitialTab(undefined);
+      setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
+      if (tabId !== 'logs') {
+        setMobileLogDetailOpen(false);
+      }
+      setActiveTab(tabId);
+      localStorage.setItem('admin_active_tab', tabId);
+    },
+    [activeTab]
+  );
+
+  // Lazily mount built-in AI workbenches on first visit and keep them alive across tab switches
+  useEffect(() => {
+    if (activeTab !== 'discover') return;
+    if (discoverSubView === 'playground') {
+      setMountedWorkbenches((prev) => (prev.playground ? prev : { ...prev, playground: true }));
+    } else if (discoverSubView === 'agentGroupChat') {
+      setMountedWorkbenches((prev) =>
+        prev.agentGroupChat ? prev : { ...prev, agentGroupChat: true }
+      );
     }
-    setActiveTab(tabId);
-    localStorage.setItem('admin_active_tab', tabId);
-  };
+  }, [activeTab, discoverSubView]);
 
   const handleToggleFullscreen = useCallback(() => {
     if (!isAppFullscreen) {
@@ -654,7 +677,18 @@ export default function App() {
 
   // Keyboard shortcut listeners (Cmd/Ctrl + 1..3)
   useEffect(() => {
+    if (!isAuthenticated) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
         const num = parseInt(e.key, 10);
         if (num >= 1 && num <= NAV_ITEMS.length) {
@@ -666,7 +700,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isAuthenticated, handleTabChange]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -679,6 +713,7 @@ export default function App() {
     setProbeSummary(null);
     setActiveEmbeddedApp(null);
     setEmbeddedPool([]);
+    setMountedWorkbenches({ playground: false, agentGroupChat: false });
     wasNativeFullscreenRef.current = false;
     setIsAppFullscreen(false);
     void exitNativeFullscreen(document);
@@ -690,7 +725,7 @@ export default function App() {
   // Loading Screen
   if (loading && isAuthenticated === null) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] font-mono text-xs selection:bg-blue-600 selection:text-white">
+      <div className="flex flex-col items-center justify-center min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)] font-mono text-xs selection:bg-blue-600 selection:text-white">
         <div className="flex items-center justify-center mb-4">
           <img src="/favicon.svg" alt="App Hub Logo" className="w-10 h-10 select-none" />
         </div>
@@ -705,7 +740,7 @@ export default function App() {
   // Modern Linear-style Authentication Screen
   if (!isAuthenticated) {
     return (
-      <div className="relative flex items-center justify-center min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white ui-login-backdrop">
+      <div className="relative flex items-center justify-center min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 overflow-hidden selection:bg-blue-600 selection:text-white ui-login-backdrop">
         <div className="relative w-full max-w-[380px] ui-card ui-modal-shell p-7 space-y-6">
           {/* Header & Brand Logo */}
           <div className="text-center space-y-2.5">
@@ -859,6 +894,14 @@ export default function App() {
   const isEmbeddedViewVisible =
     activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
 
+  const isPlaygroundViewVisible = activeTab === 'discover' && discoverSubView === 'playground';
+
+  const isAgentGroupChatViewVisible =
+    activeTab === 'discover' && discoverSubView === 'agentGroupChat';
+
+  const isBuiltinLayerVisible = isPlaygroundViewVisible || isAgentGroupChatViewVisible;
+  const isAnyKeepAliveLayerVisible = isEmbeddedViewVisible || isBuiltinLayerVisible;
+
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
@@ -947,22 +990,37 @@ export default function App() {
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.25]" />
               </button>
-              {mobileShellState.secondaryViewType === 'embeddedWeb' && activeEmbeddedApp && (
-                <div
-                  data-testid="embed-header-favicon"
-                  className="w-6 h-6 flex items-center justify-center shrink-0"
-                >
-                  <ExternalAppFavicon
-                    url={activeEmbeddedApp.url}
-                    name={activeEmbeddedApp.name}
-                    adminKey={adminKey}
-                    sizeClass="w-5 h-5"
-                  />
-                </div>
-              )}
-              <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
-                {getSecondaryViewTitle()}
-              </span>
+              <DiscoverAppSwitcher
+                variant="mobile"
+                interactive={
+                  mobileShellState.secondaryViewType === 'embeddedWeb' && Boolean(activeEmbeddedApp)
+                }
+                discoverSubView={discoverSubView}
+                activeEmbeddedApp={activeEmbeddedApp}
+                apps={cloudDiscoverApps}
+                keepAliveAppIds={keepAliveAppIds}
+                adminKey={adminKey}
+                onBackToHub={() => setDiscoverSubView('hub')}
+                onSelectTool={handleSelectDiscoverTool}
+                onSelectCustomApp={handleSelectCustomApp}
+              >
+                {mobileShellState.secondaryViewType === 'embeddedWeb' && activeEmbeddedApp && (
+                  <div
+                    data-testid="embed-header-favicon"
+                    className="w-6 h-6 flex items-center justify-center shrink-0"
+                  >
+                    <ExternalAppFavicon
+                      url={activeEmbeddedApp.url}
+                      name={activeEmbeddedApp.name}
+                      adminKey={adminKey}
+                      sizeClass="w-5 h-5"
+                    />
+                  </div>
+                )}
+                <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
+                  {getSecondaryViewTitle()}
+                </span>
+              </DiscoverAppSwitcher>
             </div>
           ) : (
             <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 md:hidden">
@@ -1080,6 +1138,14 @@ export default function App() {
 
             {isDesktopMenuOpen && (
               <div
+                className="fixed inset-0 top-[52px] bg-transparent z-40"
+                onClick={() => setIsDesktopMenuOpen(false)}
+                aria-hidden="true"
+              />
+            )}
+
+            {isDesktopMenuOpen && (
+              <div
                 role="menu"
                 aria-label={t('nav.more', '更多')}
                 className="absolute right-0 top-full mt-1.5 w-64 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans"
@@ -1189,7 +1255,7 @@ export default function App() {
 
             {isMoreOpen && (
               <div
-                className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] md:hidden z-40"
+                className="fixed inset-0 top-12 ui-mobile-below-header-md bg-black/40 backdrop-blur-[1px] md:hidden z-40"
                 onClick={() => setIsMoreOpen(false)}
                 aria-hidden="true"
               />
@@ -1353,11 +1419,11 @@ export default function App() {
         </div>
       </header>
 
-      {/* Workspace Container: Main Views + Persistent External Keep-Alive Layer */}
+      {/* Workspace Container: Main Views + Persistent Keep-Alive Layers */}
       <div className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         {/* Main View Workspace */}
         <main
-          aria-hidden={isEmbeddedViewVisible}
+          aria-hidden={isAnyKeepAliveLayerVisible}
           className={`flex-1 min-h-0 min-w-0 ${
             isAmbientOverviewPage && !isAppFullscreen ? 'ui-ambient-stage' : ''
           } ${resolveMainWorkspaceClass({
@@ -1390,39 +1456,100 @@ export default function App() {
                   onMobileDetailChange={setMobileLogDetailOpen}
                 />
               )}
-              {activeTab === 'discover' && (
-                <>
-                  {discoverSubView === 'hub' && (
-                    <DiscoverHubView
-                      adminKey={adminKey}
-                      initialApps={cloudDiscoverApps}
-                      onAppsChange={setCloudDiscoverApps}
-                      onSelectTool={handleSelectDiscoverTool}
-                      onSelectCustomApp={handleSelectCustomApp}
-                    />
-                  )}
-                  {discoverSubView === 'playground' && (
-                    <PlaygroundView
-                      key={refreshTrigger}
-                      adminKey={adminKey}
-                      onMobileBack={handleMobileBack}
-                      presetModels={playgroundModels}
-                      isFullscreen={isAppFullscreen}
-                    />
-                  )}
-                  {discoverSubView === 'agentGroupChat' && (
-                    <AgentGroupChatView
-                      key={refreshTrigger}
-                      adminKey={adminKey}
-                      onMobileBack={handleMobileBack}
-                      presetModels={playgroundModels}
-                    />
-                  )}
-                </>
+              {activeTab === 'discover' && discoverSubView === 'hub' && (
+                <DiscoverHubView
+                  adminKey={adminKey}
+                  initialApps={cloudDiscoverApps}
+                  keepAliveAppIds={keepAliveAppIds}
+                  onAppsChange={setCloudDiscoverApps}
+                  onSelectTool={handleSelectDiscoverTool}
+                  onSelectCustomApp={handleSelectCustomApp}
+                />
               )}
             </Suspense>
           </AppErrorBoundary>
         </main>
+
+        {/* Persistent Keep-Alive Layer for Built-in AI Workbenches (Playground & Agent Roundtable) */}
+        {(mountedWorkbenches.playground || mountedWorkbenches.agentGroupChat) && (
+          <section
+            data-testid="builtin-keepalive-layer"
+            aria-hidden={!isBuiltinLayerVisible}
+            ref={(el) => {
+              if (el) {
+                el.inert = !isBuiltinLayerVisible;
+              }
+            }}
+            className={`absolute inset-0 flex flex-col overflow-hidden ${
+              isAppFullscreen ? 'p-0' : 'p-0 md:p-6'
+            } ${
+              isBuiltinLayerVisible
+                ? 'z-10 visible opacity-100 pointer-events-auto'
+                : '-z-10 invisible opacity-0 pointer-events-none'
+            }`}
+          >
+            <div className="relative flex-1 min-h-0 w-full h-full">
+              {mountedWorkbenches.playground && (
+                <div
+                  data-testid="builtin-keepalive-slot-playground"
+                  data-active={isPlaygroundViewVisible ? 'true' : 'false'}
+                  aria-hidden={!isPlaygroundViewVisible}
+                  ref={(el) => {
+                    if (el) {
+                      el.inert = !isPlaygroundViewVisible;
+                    }
+                  }}
+                  className={
+                    isPlaygroundViewVisible
+                      ? 'relative z-10 w-full h-full flex flex-col min-h-0'
+                      : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
+                  }
+                >
+                  <AppErrorBoundary resetKey={`playground:${refreshTrigger}`}>
+                    <Suspense fallback={<ViewLoadingFallback />}>
+                      <PlaygroundView
+                        key={refreshTrigger}
+                        adminKey={adminKey}
+                        onMobileBack={handleMobileBack}
+                        presetModels={playgroundModels}
+                        isFullscreen={isAppFullscreen}
+                      />
+                    </Suspense>
+                  </AppErrorBoundary>
+                </div>
+              )}
+
+              {mountedWorkbenches.agentGroupChat && (
+                <div
+                  data-testid="builtin-keepalive-slot-agentGroupChat"
+                  data-active={isAgentGroupChatViewVisible ? 'true' : 'false'}
+                  aria-hidden={!isAgentGroupChatViewVisible}
+                  ref={(el) => {
+                    if (el) {
+                      el.inert = !isAgentGroupChatViewVisible;
+                    }
+                  }}
+                  className={
+                    isAgentGroupChatViewVisible
+                      ? 'relative z-10 w-full h-full flex flex-col min-h-0'
+                      : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
+                  }
+                >
+                  <AppErrorBoundary resetKey={`agentGroupChat:${refreshTrigger}`}>
+                    <Suspense fallback={<ViewLoadingFallback />}>
+                      <AgentGroupChatView
+                        key={refreshTrigger}
+                        adminKey={adminKey}
+                        onMobileBack={handleMobileBack}
+                        presetModels={playgroundModels}
+                      />
+                    </Suspense>
+                  </AppErrorBoundary>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Persistent LRU Keep-Alive Layer for External Embedded Apps (max 3) */}
         {embeddedPool.length > 0 && (

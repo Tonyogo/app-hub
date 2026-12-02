@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
+import ConfirmDialog from './ConfirmDialog';
 import {
   PlaygroundAttachment,
   readFileAsAttachment,
@@ -152,6 +153,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState<boolean>(false);
   const [isCodeModalOpen, setIsCodeModalOpen] = useState<boolean>(false);
+  const [isClearAllConfirmOpen, setIsClearAllConfirmOpen] = useState<boolean>(false);
   const [codeLanguage, setCodeLanguage] = useState<PlaygroundCodeLanguage>('curl');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
 
@@ -660,14 +662,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (isStreaming) {
       handleStop();
     }
-    const confirmed = window.confirm(
-      t(
-        'playground.confirmClearAllHistory',
-        'Are you sure you want to delete all saved conversations from this browser?'
-      )
-    );
-    if (!confirmed) return;
+    setIsClearAllConfirmOpen(true);
+  };
 
+  const executeClearAllHistory = () => {
+    setIsClearAllConfirmOpen(false);
     const fresh = createPlaygroundSession({
       searchEnabled,
       model,
@@ -2636,6 +2635,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             ? createPortal(lightboxModalContent, document.body)
             : lightboxModalContent;
         })()}
+
+      <ConfirmDialog
+        isOpen={isClearAllConfirmOpen}
+        tone="danger"
+        title={t('playground.clearAllHistory', '清空全部历史记录')}
+        message={t(
+          'playground.confirmClearAllHistory',
+          'Are you sure you want to delete all saved conversations from this browser?'
+        )}
+        confirmLabel={t('playground.clearAllHistory', '确认清空')}
+        onCancel={() => setIsClearAllConfirmOpen(false)}
+        onConfirm={executeClearAllHistory}
+      />
     </div>
   );
 };

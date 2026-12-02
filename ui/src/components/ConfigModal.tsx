@@ -32,6 +32,7 @@ import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
 import type { EffortLevel } from './EffortSelector';
 import CustomSelect, { SelectOptionItem } from './CustomSelect';
+import ConfirmDialog from './ConfirmDialog';
 import {
   getCompactHost,
   resolveServerDisplayName,
@@ -428,6 +429,8 @@ export default function ConfigModal({
     fetchConfig();
   }, [isOpen, adminKey]);
 
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'revert' | 'close' | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const originalOverflow = document.body.style.overflow;
@@ -436,8 +439,6 @@ export default function ConfigModal({
       document.body.style.overflow = originalOverflow;
     };
   }, [isOpen]);
-
-  if (!isOpen) return null;
 
   const currentEntries = effortMappingEntries[editingEffortTab] || [];
 
@@ -625,71 +626,76 @@ export default function ConfigModal({
     }
   };
 
-  const handleResetToEnv = async () => {
-    if (window.confirm(t('config.confirmReset'))) {
-      setSaving(true);
-      const headers: Record<string, string> = {
-        'content-type': 'application/json',
-        ...(adminKey ? { 'x-admin-key': adminKey } : {}),
-      };
-      try {
-        const res = await fetch('/api/admin/config', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ resetToEnv: true }),
-        });
-        if (res.ok) {
-          toast.success(t('config.toastReset'));
-          if (onSaved) onSaved();
-          fetchConfig();
-        } else {
-          toast.error(t('config.alertResetFail'));
-        }
-      } catch (err: unknown) {
-        const errMsg = err instanceof Error ? err.message : String(err);
-        toast.error(`${t('config.alertResetError')}${errMsg}`);
-      } finally {
-        setSaving(false);
+  const executeResetToEnv = async () => {
+    setSaving(true);
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      ...(adminKey ? { 'x-admin-key': adminKey } : {}),
+    };
+    try {
+      const res = await fetch('/api/admin/config', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ resetToEnv: true }),
+      });
+      if (res.ok) {
+        toast.success(t('config.toastReset'));
+        if (onSaved) onSaved();
+        fetchConfig();
+      } else {
+        toast.error(t('config.alertResetFail'));
       }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`${t('config.alertResetError')}${errMsg}`);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleRevertChanges = () => {
+  const handleResetToEnv = () => {
+    setConfirmAction('reset');
+  };
+
+  const executeRevertChanges = () => {
     const snap = initialConfigRef.current;
     if (!snap) return;
-    if (window.confirm(t('config.confirmRevert'))) {
-      setStripSystemFingerprints(snap.stripSystemFingerprints);
-      setIgnoredTools([...snap.ignoredTools]);
-      setCustomSystemInstruction(snap.customSystemInstruction);
-      setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
-      setServerKeyInputs({ ...snap.serverKeyInputs });
-      setServerModelInputs({ ...snap.serverModelInputs });
-      setUpstreamTimeoutMs(snap.upstreamTimeoutMs);
-      setLogLevel(snap.logLevel);
-      setLogRetentionDays(snap.logRetentionDays);
-      setEnableTransactionLogs(snap.enableTransactionLogs !== false);
-      setCountTokensModel(snap.countTokensModel);
-      setTimeZone(snap.timeZone || 'Asia/Shanghai');
-      setPlaygroundModels([...(snap.playgroundModels || DEFAULT_PLAYGROUND_MODELS)]);
-      setPlaygroundModelInput('');
-      setActiveEffortLevel(snap.effortLevel);
-      setEditingEffortTab(snap.effortLevel);
-      setEffortMappingsRaw({ ...snap.effortMappingsRaw });
-      const revertedEntries: Record<EffortLevel, MappingEntry[]> = {
-        low: [],
-        medium: [],
-        high: [],
-      };
-      for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
-        try {
-          const parsed = JSON.parse(snap.effortMappingsRaw[el]);
-          revertedEntries[el] = parseMappingsObjectToEntries(parsed);
-        } catch {
-          revertedEntries[el] = [];
-        }
+    setStripSystemFingerprints(snap.stripSystemFingerprints);
+    setIgnoredTools([...snap.ignoredTools]);
+    setCustomSystemInstruction(snap.customSystemInstruction);
+    setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
+    setServerKeyInputs({ ...snap.serverKeyInputs });
+    setServerModelInputs({ ...snap.serverModelInputs });
+    setUpstreamTimeoutMs(snap.upstreamTimeoutMs);
+    setLogLevel(snap.logLevel);
+    setLogRetentionDays(snap.logRetentionDays);
+    setEnableTransactionLogs(snap.enableTransactionLogs !== false);
+    setCountTokensModel(snap.countTokensModel);
+    setTimeZone(snap.timeZone || 'Asia/Shanghai');
+    setPlaygroundModels([...(snap.playgroundModels || DEFAULT_PLAYGROUND_MODELS)]);
+    setPlaygroundModelInput('');
+    setActiveEffortLevel(snap.effortLevel);
+    setEditingEffortTab(snap.effortLevel);
+    setEffortMappingsRaw({ ...snap.effortMappingsRaw });
+    const revertedEntries: Record<EffortLevel, MappingEntry[]> = {
+      low: [],
+      medium: [],
+      high: [],
+    };
+    for (const el of ['low', 'medium', 'high'] as EffortLevel[]) {
+      try {
+        const parsed = JSON.parse(snap.effortMappingsRaw[el]);
+        revertedEntries[el] = parseMappingsObjectToEntries(parsed);
+      } catch {
+        revertedEntries[el] = [];
       }
-      setEffortMappingEntries(revertedEntries);
     }
+    setEffortMappingEntries(revertedEntries);
+  };
+
+  const handleRevertChanges = () => {
+    if (!initialConfigRef.current) return;
+    setConfirmAction('revert');
   };
 
   const { isDirty, dirtyCount, tabDirtyMap } = useMemo(() => {
@@ -935,12 +941,11 @@ export default function ConfigModal({
 
   const handleCloseModal = useCallback(() => {
     if (isDirty) {
-      if (!window.confirm(t('config.confirmRevert'))) {
-        return;
-      }
+      setConfirmAction('close');
+      return;
     }
     onClose();
-  }, [isDirty, onClose, t]);
+  }, [isDirty, onClose]);
 
   useEffect(() => {
     if (onRegisterCloseHandler) {
@@ -949,7 +954,7 @@ export default function ConfigModal({
   }, [onRegisterCloseHandler, handleCloseModal]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || confirmAction !== null) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
         e.preventDefault();
@@ -963,7 +968,9 @@ export default function ConfigModal({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, handleCloseModal, handleSave]);
+  }, [isOpen, confirmAction, handleCloseModal, handleSave]);
+
+  if (!isOpen) return null;
 
   const TABS = [
     {
@@ -1000,7 +1007,7 @@ export default function ConfigModal({
   const CurrentTabIcon = currentTabObj.icon;
 
   const modalContent = (
-    <div className="fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-zinc-950/35 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
+    <div className="fixed inset-x-0 top-12 ui-mobile-below-header-md bottom-0 z-40 bg-[var(--bg-canvas)] md:inset-0 md:z-50 md:backdrop-blur-xl md:bg-zinc-950/35 md:dark:bg-black/60 overflow-hidden overscroll-none flex items-stretch md:items-center justify-center p-0 md:p-4 animate-in fade-in duration-200 font-sans">
       <div
         role="dialog"
         aria-modal="true"
@@ -2752,5 +2759,40 @@ export default function ConfigModal({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  const confirmDialogEl = (
+    <ConfirmDialog
+      isOpen={confirmAction !== null}
+      tone={confirmAction === 'reset' ? 'danger' : 'warning'}
+      title={
+        confirmAction === 'reset'
+          ? t('config.resetToEnv', '恢复默认配置')
+          : t('config.discardChangesTitle', '放弃未保存更改')
+      }
+      message={confirmAction === 'reset' ? t('config.confirmReset') : t('config.confirmRevert')}
+      confirmLabel={
+        confirmAction === 'reset'
+          ? t('config.resetToEnv', '确认重置')
+          : t('common.confirm', '确认放弃')
+      }
+      onCancel={() => setConfirmAction(null)}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        if (action === 'reset') {
+          void executeResetToEnv();
+        } else if (action === 'revert') {
+          executeRevertChanges();
+        } else if (action === 'close') {
+          onClose();
+        }
+      }}
+    />
+  );
+
+  return (
+    <>
+      {typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent}
+      {confirmDialogEl}
+    </>
+  );
 }

@@ -267,7 +267,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
       {/* Click outside backdrop for mobile */}
       {isOpen && (
         <div
-          className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />
@@ -279,7 +279,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           role="dialog"
           aria-modal="true"
           data-testid="header-notifications-popover"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full mt-0 sm:mt-2 w-auto sm:w-96 ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans flex flex-col space-y-2.5"
+          className="fixed inset-x-3 top-14 ui-mobile-popover-top sm:absolute sm:right-0 sm:left-auto sm:top-full mt-0 sm:mt-2 w-auto sm:w-96 ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans flex flex-col space-y-2.5"
         >
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-2 border-b border-[var(--border-subtle)]">

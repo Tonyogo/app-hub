@@ -23,6 +23,9 @@ import {
 import ExternalAppFavicon from './ExternalAppFavicon';
 
 export interface DiscoverAppSwitcherProps {
+  variant?: 'desktop' | 'mobile';
+  interactive?: boolean;
+  children?: React.ReactNode;
   discoverSubView: MobileDiscoverSubView;
   activeEmbeddedApp: CustomWebAppItem | null;
   apps?: DiscoverAppItem[];
@@ -34,6 +37,9 @@ export interface DiscoverAppSwitcherProps {
 }
 
 export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
+  variant = 'desktop',
+  interactive = true,
+  children,
   discoverSubView,
   activeEmbeddedApp,
   apps,
@@ -181,42 +187,90 @@ export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
     );
   };
 
+  const isMobileVariant = variant === 'mobile';
+
+  if (isMobileVariant && !interactive) {
+    return <div className="flex items-center gap-1.5 min-w-0 flex-1">{children}</div>;
+  }
+
   return (
     <div
       ref={containerRef}
-      data-testid="discover-app-switcher"
-      className="relative flex items-center gap-1.5 ml-0.5 min-w-0"
+      data-testid={isMobileVariant ? 'mobile-discover-app-switcher' : 'discover-app-switcher'}
+      className={
+        isMobileVariant
+          ? 'relative flex items-center min-w-0 flex-1'
+          : 'relative flex items-center gap-1.5 ml-0.5 min-w-0'
+      }
     >
-      <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
-
-      <button
-        type="button"
-        data-testid="discover-app-switcher-trigger"
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((prev) => !prev)}
-        title={activeTitle}
-        className={`ui-header-pill h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium max-w-[168px] lg:max-w-[220px] min-w-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-          isOpen ? 'ui-header-pill-active' : ''
-        }`}
-      >
-        <span className="flex items-center justify-center shrink-0">
-          {renderActiveTriggerIcon()}
-        </span>
-        <span className="truncate font-semibold text-[var(--text-primary)]">{activeTitle}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
+      {!isMobileVariant && (
+        <ChevronRight
+          className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0"
+          aria-hidden="true"
         />
-      </button>
+      )}
+
+      {isMobileVariant ? (
+        <button
+          type="button"
+          data-testid="mobile-discover-app-switcher-trigger"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((prev) => !prev)}
+          title={activeTitle}
+          className={`inline-flex items-center gap-1.5 min-w-0 max-w-full h-8 px-1.5 -ml-1 rounded-lg transition-colors cursor-pointer ${
+            isOpen ? 'bg-[var(--bg-surface-hover)]' : 'hover:bg-[var(--bg-surface-hover)]'
+          }`}
+        >
+          {children}
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150 ${
+              isOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-testid="discover-app-switcher-trigger"
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen((prev) => !prev)}
+          title={activeTitle}
+          className={`ui-header-pill h-8 inline-flex items-center gap-1.5 px-2.5 text-xs font-medium max-w-[168px] lg:max-w-[220px] min-w-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
+            isOpen ? 'ui-header-pill-active' : ''
+          }`}
+        >
+          <span className="flex items-center justify-center shrink-0">
+            {renderActiveTriggerIcon()}
+          </span>
+          <span className="truncate font-semibold text-[var(--text-primary)]">{activeTitle}</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform duration-150 ${
+              isOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+      )}
+
+      {isOpen && (
+        <div
+          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          onClick={() => setIsOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
       {isOpen && (
         <div
           role="menu"
           aria-label={t('nav.discover')}
           data-testid="discover-app-switcher-popover"
-          className="absolute left-5 top-full mt-1.5 w-64 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans"
+          className={
+            isMobileVariant
+              ? 'fixed inset-x-3 top-14 ui-mobile-popover-top w-auto ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans'
+              : 'absolute left-5 top-full mt-1.5 w-64 ui-popover p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans'
+          }
         >
           <button
             type="button"

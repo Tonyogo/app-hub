@@ -459,7 +459,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
       {/* Click-outside backdrop (dimmed on mobile, transparent over iframes on desktop) */}
       {isOpen && (
         <div
-          className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
           onClick={() => {
             stopTranslation();
             setIsOpen(false);
@@ -473,7 +473,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:inset-x-auto sm:top-full sm:mt-2 sm:w-[430px] z-50 ui-popover p-3.5 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 ui-mobile-popover-top sm:absolute sm:right-0 sm:left-auto sm:inset-x-auto sm:top-full sm:mt-2 sm:w-[430px] z-50 ui-popover p-3.5 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
         >
           {/* Popover Top Bar */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">

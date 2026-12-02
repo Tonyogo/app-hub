@@ -175,7 +175,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
       {/* Click outside backdrop for mobile */}
       {isOpen && (
         <div
-          className="fixed inset-0 top-12 bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />
@@ -187,7 +187,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
           role="dialog"
           aria-modal="true"
           data-testid="header-model-usage-popover"
-          className="fixed inset-x-3 top-14 sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
+          className="fixed inset-x-3 top-14 ui-mobile-popover-top sm:absolute sm:right-0 sm:left-auto sm:top-full sm:mt-2 sm:w-96 sm:max-w-[calc(100vw-24px)] ui-popover p-3 sm:p-3.5 z-50 flex flex-col space-y-3 animate-in fade-in zoom-in-95 duration-100"
         >
           {/* Header Row */}
           <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--border-subtle)]">

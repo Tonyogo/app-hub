@@ -16,6 +16,7 @@ import {
 export interface EmbeddedWebViewProps {
   app: CustomWebAppItem;
   reloadKey?: number;
+  isActive?: boolean;
   isFullscreen?: boolean;
   adminKey?: string;
   onBack?: () => void;
@@ -27,6 +28,7 @@ const IFRAME_THEME_ACK_TIMEOUT_MS = 85;
 export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   app,
   reloadKey = 0,
+  isActive = true,
   isFullscreen = false,
   adminKey,
 }) => {
@@ -44,14 +46,14 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     setIsLoading(true);
   }, [reloadKey, app.url]);
 
-  // Compute initial URL with theme query parameters and SSO hash credential on first load or reloadKey/url changes
+  // Compute initial URL with theme query parameters and SSO hash credential on first load or reloadKey/url/gateway changes
   const initialThemedUrl = useMemo(() => {
     return buildEmbeddedThemeUrl(app.url, resolvedTheme, undefined, {
       adminKey,
       useGateway: app.useGateway,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reloadKey, app.url]);
+  }, [reloadKey, app.url, app.useGateway]);
 
   const targetOrigin = useMemo(() => resolveEmbeddedTargetOrigin(app.url), [app.url]);
 
@@ -100,8 +102,12 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     pending.resolve();
   }, []);
 
-  // Coordinate with App Hub View Transitions so embedded sub-apps repaint before the circular reveal snapshot
+  // Coordinate with App Hub View Transitions only when this embedded view is currently visible
   useEffect(() => {
+    if (!isActive) {
+      resolvePendingAck();
+      return;
+    }
     return registerThemeSyncHook((nextTheme) => {
       resolvePendingAck();
       const sent = postThemeToIframe(nextTheme);
@@ -123,7 +129,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
         };
       });
     });
-  }, [registerThemeSyncHook, resolvePendingAck, postThemeToIframe, postAuthToIframe]);
+  }, [isActive, registerThemeSyncHook, resolvePendingAck, postThemeToIframe, postAuthToIframe]);
 
   // Cleanup any pending ack timer on unmount
   useEffect(() => {
@@ -132,10 +138,10 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     };
   }, [resolvePendingAck]);
 
-  // Synchronize theme and credentials whenever state updates (covers fallback & reduced-motion paths)
+  // Synchronize theme and credentials whenever state updates or a keep-alive slot becomes active again
   useEffect(() => {
     syncIframeState(resolvedTheme);
-  }, [syncIframeState, resolvedTheme]);
+  }, [syncIframeState, resolvedTheme, isActive]);
 
   const handleIframeLoad = () => {
     setIsLoading(false);

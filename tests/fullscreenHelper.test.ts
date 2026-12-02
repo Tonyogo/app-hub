@@ -183,7 +183,7 @@ describe('App.tsx — Unified global header & app-wide fullscreen', () => {
       /e\.key === 'Escape'\s*&&\s*isAppFullscreen\s*&&\s*!isConfigModalOpen\s*&&\s*!isDesktopMenuOpen\s*&&\s*!isMoreOpen[\s\S]*?\[role="dialog"\]/
     );
     expect(app).toContain('resolveMainWorkspaceClass(');
-    expect(app).toMatch(/discoverSubView === 'embeddedWeb'[\s\S]*?setEmbeddedReloadKey/);
+    expect(app).toMatch(/discoverSubView === 'embeddedWeb'[\s\S]*?reloadEmbeddedPoolApp/);
   });
 
   it('does not hardcode 480px minHeight in EmbeddedWebView so short mobile viewports never clip', () => {

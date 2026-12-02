@@ -33,6 +33,14 @@ import {
 import type { DiscoverToolId } from './components/DiscoverHubView';
 import type { DiscoverAppItem } from './types/discoverApps';
 import type { CustomWebAppItem } from './types/customWebApps';
+import {
+  MAX_EMBEDDED_KEEP_ALIVE,
+  activateEmbeddedPoolApp,
+  reloadEmbeddedPoolApp,
+  reconcileEmbeddedPoolWithDiscoverApps,
+  reconcileActiveEmbeddedApp,
+  type EmbeddedAppPoolEntry,
+} from './utils/embeddedAppPool';
 import { syncCustomWebAppsFromRemote } from './utils/customWebAppsStorage';
 import { mergeBuiltinDiscoverApps, persistLocalDiscoverApps } from './utils/discoverAppsStorage';
 import { useTranslation } from './i18n/LanguageContext';
@@ -160,7 +168,7 @@ export default function App() {
 
   const [mobileLogDetailOpen, setMobileLogDetailOpen] = useState<boolean>(false);
   const [activeEmbeddedApp, setActiveEmbeddedApp] = useState<CustomWebAppItem | null>(null);
-  const [embeddedReloadKey, setEmbeddedReloadKey] = useState<number>(0);
+  const [embeddedPool, setEmbeddedPool] = useState<EmbeddedAppPoolEntry[]>([]);
   const [isAppFullscreen, setIsAppFullscreen] = useState<boolean>(false);
   const wasNativeFullscreenRef = useRef<boolean>(false);
 
@@ -480,8 +488,21 @@ export default function App() {
 
   const handleSelectCustomApp = (app: CustomWebAppItem) => {
     setActiveEmbeddedApp(app);
+    setEmbeddedPool((prev) => activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE));
     setDiscoverSubView('embeddedWeb');
   };
+
+  useEffect(() => {
+    if (!cloudDiscoverApps) return;
+    setEmbeddedPool((prev) => reconcileEmbeddedPoolWithDiscoverApps(prev, cloudDiscoverApps));
+    setActiveEmbeddedApp((prev) => reconcileActiveEmbeddedApp(prev, cloudDiscoverApps));
+  }, [cloudDiscoverApps]);
+
+  useEffect(() => {
+    if (discoverSubView === 'embeddedWeb' && !activeEmbeddedApp) {
+      setDiscoverSubView('hub');
+    }
+  }, [discoverSubView, activeEmbeddedApp]);
 
   const syncEffortStateFromConfig = useCallback(
     (
@@ -542,7 +563,7 @@ export default function App() {
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
     if (activeTab === 'discover' && discoverSubView === 'embeddedWeb' && activeEmbeddedApp) {
-      setEmbeddedReloadKey((prev) => prev + 1);
+      setEmbeddedPool((prev) => reloadEmbeddedPoolApp(prev, activeEmbeddedApp.id));
       setTimeout(() => setIsRefreshing(false), 600);
       return;
     }
@@ -655,6 +676,8 @@ export default function App() {
     setAdminKey('');
     setInputKey('');
     setProbeSummary(null);
+    setActiveEmbeddedApp(null);
+    setEmbeddedPool([]);
     wasNativeFullscreenRef.current = false;
     setIsAppFullscreen(false);
     void exitNativeFullscreen(document);
@@ -831,6 +854,9 @@ export default function App() {
 
   const hideMobileExtraControls =
     isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';
+
+  const isEmbeddedViewVisible =
+    activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
 
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
@@ -1335,83 +1361,135 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main View Workspace */}
-      <main
-        className={`flex-1 min-h-0 min-w-0 ${
-          isAmbientOverviewPage && !isAppFullscreen ? 'ui-ambient-stage' : ''
-        } ${resolveMainWorkspaceClass({
-          isAppFullscreen,
-          isWorkbenchTab,
-          isMobileDetailActive,
-          isEdgeToEdge: activeTab === 'logs',
-        })}`}
-      >
-        <AppErrorBoundary
-          resetKey={`${activeTab}:${discoverSubView}:${refreshTrigger}:${activeEmbeddedApp?.id || ''}`}
+      {/* Workspace Container: Main Views + Persistent External Keep-Alive Layer */}
+      <div className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+        {/* Main View Workspace */}
+        <main
+          aria-hidden={isEmbeddedViewVisible}
+          className={`flex-1 min-h-0 min-w-0 ${
+            isAmbientOverviewPage && !isAppFullscreen ? 'ui-ambient-stage' : ''
+          } ${resolveMainWorkspaceClass({
+            isAppFullscreen,
+            isWorkbenchTab,
+            isMobileDetailActive,
+            isEdgeToEdge: activeTab === 'logs',
+          })}`}
         >
-          <Suspense fallback={<ViewLoadingFallback />}>
-            {activeTab === 'dashboard' && (
-              <DashboardView
-                key={refreshTrigger}
-                adminKey={adminKey}
-                onProbeDataChange={setProbeSummary}
-                onEditNodes={() => {
-                  setConfigModalInitialTab('upstream');
-                  setIsConfigModalOpen(true);
-                }}
-              />
-            )}
-            {activeTab === 'logs' && (
-              <LogsView
-                key={refreshTrigger}
-                adminKey={adminKey}
-                mobileDetailOpenControlled={mobileLogDetailOpen}
-                onMobileDetailChange={setMobileLogDetailOpen}
-              />
-            )}
-            {activeTab === 'discover' && (
-              <>
-                {discoverSubView === 'hub' && (
-                  <DiscoverHubView
-                    adminKey={adminKey}
-                    initialApps={cloudDiscoverApps}
-                    onAppsChange={setCloudDiscoverApps}
-                    onSelectTool={handleSelectDiscoverTool}
-                    onSelectCustomApp={handleSelectCustomApp}
-                  />
-                )}
-                {discoverSubView === 'playground' && (
-                  <PlaygroundView
-                    key={refreshTrigger}
-                    adminKey={adminKey}
-                    onMobileBack={handleMobileBack}
-                    presetModels={playgroundModels}
-                    isFullscreen={isAppFullscreen}
-                  />
-                )}
-                {discoverSubView === 'agentGroupChat' && (
-                  <AgentGroupChatView
-                    key={refreshTrigger}
-                    adminKey={adminKey}
-                    onMobileBack={handleMobileBack}
-                    presetModels={playgroundModels}
-                  />
-                )}
-                {discoverSubView === 'embeddedWeb' && activeEmbeddedApp && (
-                  <EmbeddedWebView
-                    key={`${activeEmbeddedApp.id}_${embeddedReloadKey}`}
-                    app={activeEmbeddedApp}
-                    reloadKey={embeddedReloadKey}
-                    isFullscreen={isAppFullscreen}
-                    adminKey={adminKey}
-                    onBack={() => setDiscoverSubView('hub')}
-                  />
-                )}
-              </>
-            )}
-          </Suspense>
-        </AppErrorBoundary>
-      </main>
+          <AppErrorBoundary
+            resetKey={`${activeTab}:${discoverSubView}:${refreshTrigger}:${activeEmbeddedApp?.id || ''}`}
+          >
+            <Suspense fallback={<ViewLoadingFallback />}>
+              {activeTab === 'dashboard' && (
+                <DashboardView
+                  key={refreshTrigger}
+                  adminKey={adminKey}
+                  onProbeDataChange={setProbeSummary}
+                  onEditNodes={() => {
+                    setConfigModalInitialTab('upstream');
+                    setIsConfigModalOpen(true);
+                  }}
+                />
+              )}
+              {activeTab === 'logs' && (
+                <LogsView
+                  key={refreshTrigger}
+                  adminKey={adminKey}
+                  mobileDetailOpenControlled={mobileLogDetailOpen}
+                  onMobileDetailChange={setMobileLogDetailOpen}
+                />
+              )}
+              {activeTab === 'discover' && (
+                <>
+                  {discoverSubView === 'hub' && (
+                    <DiscoverHubView
+                      adminKey={adminKey}
+                      initialApps={cloudDiscoverApps}
+                      onAppsChange={setCloudDiscoverApps}
+                      onSelectTool={handleSelectDiscoverTool}
+                      onSelectCustomApp={handleSelectCustomApp}
+                    />
+                  )}
+                  {discoverSubView === 'playground' && (
+                    <PlaygroundView
+                      key={refreshTrigger}
+                      adminKey={adminKey}
+                      onMobileBack={handleMobileBack}
+                      presetModels={playgroundModels}
+                      isFullscreen={isAppFullscreen}
+                    />
+                  )}
+                  {discoverSubView === 'agentGroupChat' && (
+                    <AgentGroupChatView
+                      key={refreshTrigger}
+                      adminKey={adminKey}
+                      onMobileBack={handleMobileBack}
+                      presetModels={playgroundModels}
+                    />
+                  )}
+                </>
+              )}
+            </Suspense>
+          </AppErrorBoundary>
+        </main>
+
+        {/* Persistent LRU Keep-Alive Layer for External Embedded Apps (max 3) */}
+        {embeddedPool.length > 0 && (
+          <section
+            data-testid="embedded-keepalive-layer"
+            aria-hidden={!isEmbeddedViewVisible}
+            ref={(el) => {
+              if (el) {
+                el.inert = !isEmbeddedViewVisible;
+              }
+            }}
+            className={`absolute inset-0 flex flex-col overflow-hidden ${
+              isAppFullscreen ? 'p-0' : 'p-0 md:p-6'
+            } ${
+              isEmbeddedViewVisible
+                ? 'z-10 visible opacity-100 pointer-events-auto'
+                : '-z-10 invisible opacity-0 pointer-events-none'
+            }`}
+          >
+            <div className="relative flex-1 min-h-0 w-full h-full">
+              {embeddedPool.map((entry) => {
+                const isSlotActive =
+                  isEmbeddedViewVisible && activeEmbeddedApp?.id === entry.app.id;
+                return (
+                  <div
+                    key={`${entry.app.id}_${entry.reloadKey}`}
+                    data-testid={`embedded-keepalive-slot-${entry.app.id}`}
+                    data-active={isSlotActive ? 'true' : 'false'}
+                    aria-hidden={!isSlotActive}
+                    ref={(el) => {
+                      if (el) {
+                        el.inert = !isSlotActive;
+                      }
+                    }}
+                    className={
+                      isSlotActive
+                        ? 'relative z-10 w-full h-full flex flex-col min-h-0'
+                        : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
+                    }
+                  >
+                    <AppErrorBoundary resetKey={`embedded:${entry.app.id}:${entry.reloadKey}`}>
+                      <Suspense fallback={<ViewLoadingFallback />}>
+                        <EmbeddedWebView
+                          app={entry.app}
+                          reloadKey={entry.reloadKey}
+                          isActive={isSlotActive}
+                          isFullscreen={isAppFullscreen}
+                          adminKey={adminKey}
+                          onBack={() => setDiscoverSubView('hub')}
+                        />
+                      </Suspense>
+                    </AppErrorBoundary>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
 
       {/* Mobile Bottom Navigation Bar (Primary entry pages only) */}
       {mobileShellState.showBottomNav && (

@@ -706,7 +706,7 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       'pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px]'
     );
 
-    // Single EffortSelector mount + hideMobileExtraControls preserves 4 controls for primary & external apps
+    // Single EffortSelector mount + hideMobileExtraControls preserves primary & external app controls
     expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
     expect(app).toContain(
       "const hideMobileExtraControls =\n    isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';"
@@ -716,7 +716,7 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       /data-testid="header-effort-slot"[\s\S]{0,140}hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'/
     );
 
-    // Consistent w-6 h-6 brand logo / external favicon & 14px (text-sm) mobile header title, lightweight icon back button
+    // Consistent w-6 h-6 brand logo / external favicon & 14px (text-sm) mobile header title, lightweight icon back button, compact pr-1 sm:pr-2 breathing room
     const mobileLeftSection = app.slice(
       app.indexOf('Mobile Header Left'),
       app.indexOf('Right Action Controls')
@@ -728,11 +728,12 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
     expect(mobileLeftSection).toContain('ui-header-icon h-8 w-8 -ml-1.5');
     expect(mobileLeftSection).toContain('data-testid="embed-header-favicon"');
     expect(mobileLeftSection).toContain('<ExternalAppFavicon');
+    expect(mobileLeftSection.match(/pr-1 sm:pr-2 md:hidden/g)?.length).toBe(2);
     expect(mobileLeftSection.match(/text-sm tracking-tight|font-semibold text-sm/g)?.length).toBe(
       2
     );
 
-    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate only on non-embedded secondary views, pass hideMobileTrigger to HeaderModelUsage, remove bare mobile Refresh/Settings
+    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate & HeaderModelUsage trigger only on non-embedded secondary views, close More menu when opening ModelUsage, remove bare mobile Refresh/Settings
     expect(app).not.toContain('Mobile Primary View Actions');
     expect(app).toMatch(
       /className="hidden md:inline-flex shrink-0">\s*<ThemeSwitcher variant="header"/
@@ -740,7 +741,10 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
     expect(app).toMatch(
       /hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
     );
-    expect(app).toMatch(/<HeaderModelUsage[\s\S]{0,220}hideMobileTrigger/);
+    expect(app).toMatch(
+      /<HeaderModelUsage[\s\S]{0,320}hideMobileTrigger=\{hideMobileExtraControls\}/
+    );
+    expect(app).toMatch(/<HeaderModelUsage[\s\S]{0,240}if \(nextOpen\) setIsMoreOpen\(false\);/);
 
     // Unified More button (ui-header-icon h-8 w-8) & complete consistent mobile More menu
     expect(app).toMatch(
@@ -771,6 +775,11 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
     );
     expect(usage).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'");
+    expect(usage).toContain('ui-header-pill h-8 px-1.5 sm:px-2.5 text-xs');
+    expect(usage).toContain('items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer');
+    expect(usage).toContain('aria-label={triggerTitle}');
+    expect(usage).toContain('aria-haspopup="dialog"');
+    expect(usage).toContain('aria-expanded={isOpen}');
   });
 
   it('unifies PlaygroundView and AgentGroupChatView mobile headers onto ui-header-icon h-8 w-8 and 14px titles without 55% clamp', () => {

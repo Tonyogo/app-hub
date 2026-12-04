@@ -159,9 +159,12 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
         data-testid="header-model-usage-trigger"
         onClick={() => setIsOpen((prev) => !prev)}
         title={triggerTitle}
-        className={`ui-header-pill h-8 px-2 sm:px-2.5 text-xs ${
+        aria-label={triggerTitle}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        className={`ui-header-pill h-8 px-1.5 sm:px-2.5 text-xs ${
           hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'
-        } items-center gap-1.5 shrink-0 cursor-pointer ${isOpen ? 'ui-header-pill-active' : ''}`}
+        } items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer ${isOpen ? 'ui-header-pill-active' : ''}`}
       >
         <BarChart3 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
         <span className="hidden sm:inline text-[var(--text-secondary)]">

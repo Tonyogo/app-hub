@@ -979,7 +979,7 @@ export default function App() {
 
           {/* Mobile Header Left: Lightweight Back + 14px Title (Secondary) vs Logo + 14px Title (Primary) */}
           {isMobileDetailActive ? (
-            <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-2 md:hidden">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1 sm:pr-2 md:hidden">
               <button
                 type="button"
                 data-testid="embed-back-btn"
@@ -1023,7 +1023,7 @@ export default function App() {
               </DiscoverAppSwitcher>
             </div>
           ) : (
-            <div className="flex items-center gap-2 min-w-0 flex-1 pr-2 md:hidden">
+            <div className="flex items-center gap-2 min-w-0 flex-1 pr-1 sm:pr-2 md:hidden">
               <img src="/favicon.svg" alt="App Hub Logo" className="w-6 h-6 shrink-0 select-none" />
               <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
                 {getActiveTabTitle()}
@@ -1032,7 +1032,7 @@ export default function App() {
           )}
         </div>
 
-        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 4 Primary+Embedded or 2 Log/Config) */}
+        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 5 Primary+Embedded or 2 Log/Config) */}
         <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Group 1: Runtime Context (Single Responsive EffortSelector + Model Usage) */}
           <div
@@ -1050,13 +1050,16 @@ export default function App() {
             />
           </div>
 
-          {/* Header Top 3 Model Usage (Trigger on desktop; mobile opens from More menu) */}
+          {/* Header Top 3 Model Usage (Trigger on desktop & primary/embedded mobile views; hidden on logDetail/config headers) */}
           <HeaderModelUsage
             adminKey={adminKey}
             refreshTrigger={refreshTrigger}
             open={isMobileModelUsageOpen}
-            onOpenChange={setIsMobileModelUsageOpen}
-            hideMobileTrigger
+            onOpenChange={(nextOpen) => {
+              if (nextOpen) setIsMoreOpen(false);
+              setIsMobileModelUsageOpen(nextOpen);
+            }}
+            hideMobileTrigger={hideMobileExtraControls}
             onTotalRequestsChange={setMobileTodayRequests}
           />
 

@@ -177,6 +177,34 @@ describe('modelHelpers - formatCompactModelLabel & extractTopModelsUsage', () =>
     ]);
   });
 
+  it('extracts top 6 models sorted by requests descending when 6 or more models exist', () => {
+    const timeSeries = [
+      {
+        models: {
+          'gemini-2.5-pro': 120,
+          'claude-sonnet-4-5': 95,
+          'gemini-2.5-flash': 80,
+          'deepseek-r1': 65,
+          'gpt-4o': 45,
+          'qwen-max': 30,
+          'llama-3.3-70b': 15,
+        },
+      },
+    ];
+
+    const summary = extractTopModelsUsage(timeSeries, 6);
+    expect(summary.totalRequests).toBe(450);
+    expect(summary.topModels).toHaveLength(6);
+    expect(summary.topModels.map((m) => ({ model: m.model, requests: m.requests }))).toEqual([
+      { model: 'gemini-2.5-pro', requests: 120 },
+      { model: 'claude-sonnet-4-5', requests: 95 },
+      { model: 'gemini-2.5-flash', requests: 80 },
+      { model: 'deepseek-r1', requests: 65 },
+      { model: 'gpt-4o', requests: 45 },
+      { model: 'qwen-max', requests: 30 },
+    ]);
+  });
+
   it('extracts top 3 models, resolves upstream node names, and aggregates nodeTotals sorted by requests descending', () => {
     const upstreamServers = [
       { index: 0, name: '香港主节点', url: 'https://hk.example.com', isIsolated: false },
@@ -269,14 +297,23 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     expect(appContent).toContain('<HeaderModelUsage');
   });
 
-  it('ui/src/components/HeaderModelUsage.tsx renders simplified model cards with upstream node capsules and without global node summary or percentages', () => {
+  it('ui/src/components/HeaderModelUsage.tsx renders Top 6 models with #1-#6 ranks, neutral #4-#6 fallback, scrollable list, and simplified node capsules', () => {
     const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
+    const appContent = fs.readFileSync(appPath, 'utf-8');
     expect(headerModelUsageCode).toContain('statsData.upstreamServers');
     expect(headerModelUsageCode).toContain('data-testid="header-model-nodes"');
     expect(headerModelUsageCode).toContain('ui-badge-success');
     expect(headerModelUsageCode).toContain('ui-badge-danger');
     expect(headerModelUsageCode).not.toContain('data-testid="header-node-usage-summary"');
     expect(headerModelUsageCode).not.toContain('sharePercent');
+
+    // Top 6 invariants
+    expect(headerModelUsageCode).toMatch(/extractTopModelsUsage\(\s*statsData\.timeSeries,\s*6,/);
+    expect(headerModelUsageCode).toContain("t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')");
+    expect(headerModelUsageCode).toContain("['#1', '#2', '#3', '#4', '#5', '#6']");
+    expect(headerModelUsageCode).not.toContain('rankBadges[index] || rankBadges[0]');
+    expect(headerModelUsageCode).toContain('overflow-y-auto');
+    expect(appContent).toContain("t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')");
   });
 
   it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys including node usage labels', () => {
@@ -284,6 +321,7 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     const enContent = fs.readFileSync(enPath, 'utf-8');
     for (const key of [
       'todayTop3Title',
+      'todayTop6Title',
       'todayShort',
       'totalCalls',
       'noUsageToday',

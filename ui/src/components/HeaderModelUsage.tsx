@@ -69,7 +69,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
         const statsData = data as StatsApiResponse;
         const summary = extractTopModelsUsage(
           statsData.timeSeries,
-          3,
+          6,
           Array.isArray(statsData.upstreamServers) ? statsData.upstreamServers : undefined
         );
         setUsageSummary(summary);
@@ -134,17 +134,19 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
 
   const triggerTitle =
     topModels.length > 0
-      ? `${t('modelUsage.todayTop3Title', '今日 Top 3 模型调用')}: ${topModels
+      ? `${t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')}: ${topModels
           .map((m) => `${formatCompactModelLabel(m.model)} (${m.requests})`)
           .join(', ')}`
-      : t('modelUsage.todayTop3Title', '今日 Top 3 模型调用');
+      : t('modelUsage.todayTop6Title', '今日 Top 6 模型调用');
 
   const rankBadges = [
     'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
     'ui-badge-neutral',
     'bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-200 dark:border-orange-500/30',
   ];
-  const rankLabels = ['#1', '#2', '#3'];
+  const neutralRankBadge =
+    'bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border-[var(--border-subtle)]';
+  const rankLabels = ['#1', '#2', '#3', '#4', '#5', '#6'];
 
   return (
     <div
@@ -197,7 +199,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
               <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                {t('modelUsage.todayTop3Title', '今日 Top 3 模型调用')}
+                {t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')}
               </span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -233,7 +235,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
               {t('modelUsage.noUsageToday', '今日暂无模型调用记录')}
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="max-h-[min(65dvh,26rem)] sm:max-h-[28rem] overflow-y-auto space-y-2 pr-0.5">
               {topModels.map((item, index) => {
                 const family = detectModelFamily(item.model);
                 return (
@@ -245,7 +247,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
                           className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                            rankBadges[index] || rankBadges[0]
+                            rankBadges[index] || neutralRankBadge
                           }`}
                         >
                           {rankLabels[index] || `#${index + 1}`}

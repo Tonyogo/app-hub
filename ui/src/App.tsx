@@ -1050,7 +1050,7 @@ export default function App() {
             />
           </div>
 
-          {/* Header Top 3 Model Usage (Trigger on desktop & primary/embedded mobile views; hidden on logDetail/config headers) */}
+          {/* Header Top 6 Model Usage (Trigger on desktop & primary/embedded mobile views; hidden on logDetail/config headers) */}
           <HeaderModelUsage
             adminKey={adminKey}
             refreshTrigger={refreshTrigger}
@@ -1311,7 +1311,7 @@ export default function App() {
                   <div className="flex items-center space-x-2.5 min-w-0">
                     <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                     <span className="truncate">
-                      {t('modelUsage.todayTop3Title', '今日 Top 3 模型调用')}
+                      {t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')}
                     </span>
                   </div>
                   <span className="ml-2 px-1.5 py-0.5 rounded ui-badge-accent font-mono text-[10px] font-semibold tabular-nums shrink-0">

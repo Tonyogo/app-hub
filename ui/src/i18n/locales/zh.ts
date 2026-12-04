@@ -902,6 +902,7 @@ export const zh: Translations = {
   },
   modelUsage: {
     todayTop3Title: '今日 Top 3 模型调用',
+    todayTop6Title: '今日 Top 6 模型调用',
     todayShort: '今日',
     totalCalls: '今日总计 {count} 次',
     callsUnit: '次',

@@ -928,6 +928,7 @@ export const en = {
   },
   modelUsage: {
     todayTop3Title: "Today's Top 3 Models",
+    todayTop6Title: "Today's Top 6 Models",
     todayShort: 'Today',
     totalCalls: '{count} total today',
     callsUnit: 'reqs',

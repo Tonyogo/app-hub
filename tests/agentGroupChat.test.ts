@@ -613,6 +613,52 @@ describe('agentGroupChatHelper', () => {
       expect(synthTail).toContain('9 档');
     });
 
+    it('enforces off-balance-sheet tunneling detection, broad negative scans, and abnormal transaction penetration on stock_risk', () => {
+      const riskSession = createGroupChatSessionFromTemplate('stock_risk');
+      const forensic = riskSession.members.find((m) => m.id === 'forensic_accountant')!;
+      const shortSeller = riskSession.members.find((m) => m.id === 'short_seller')!;
+      const compliance = riskSession.members.find((m) => m.id === 'compliance_intel')!;
+
+      // 1. Role prompts cover off-balance-sheet tunneling & related-party desensitization
+      expect(forensic.systemPrompt).toContain('关联交易非关联化');
+      expect(shortSeller.systemPrompt).toContain('表外截留商业机会');
+      expect(shortSeller.systemPrompt).toContain('股权转让交易对手与定价公允性');
+      expect(compliance.systemPrompt).toContain('利益输送');
+      expect(compliance.systemPrompt).toContain('近亲属/前配偶/离岸壳');
+
+      // 2. Round 1 search instruction mandates dual-track broad negative/governance scan (stock_risk only)
+      const auditReq = buildGeminiGroupChatRequest(riskSession, shortSeller, {
+        blindBatchId: 'batch_tunneling',
+        turnContext: { phase: 'audit', currentRound: 1, maxRounds: 2, isFinalTurn: false },
+      });
+      const auditSys = auditReq.body.systemInstruction?.parts[0].text || '';
+      expect(auditSys).toContain('双轨检索');
+      expect(auditSys).toContain('强制广谱负面与治理穿透扫描');
+      expect(auditSys).toContain('不限定单一年份');
+      expect(auditSys).toContain('利益输送');
+
+      // 3. Round 2+ rebuttal mandates abnormal transaction penetration & blind-spot scan
+      const rebuttalReq = buildGeminiGroupChatRequest(riskSession, shortSeller, {
+        turnContext: { phase: 'rebuttal', currentRound: 2, maxRounds: 3, isFinalTurn: false },
+      });
+      const rebuttalSys = rebuttalReq.body.systemInstruction?.parts[0].text || '';
+      const rebuttalTail = rebuttalReq.body.contents
+        .flatMap((c) => c.parts.map((p) => p.text))
+        .join('\n');
+      expect(rebuttalSys).toContain('异常交易穿透与盲区补扫');
+      expect(rebuttalSys).toContain('严禁把前序一笔带过的股权转让');
+      expect(rebuttalSys).toContain('交易对手实控人及对价公允性');
+      expect(rebuttalTail).toContain('未穿透的股权转让/表外投资/大客户交易对手');
+
+      // 4. Synthesis elevates tunneling / related-party desensitization to non-offsettable integrity red line
+      const synthReq = buildGeminiGroupChatRequest(riskSession, compliance, {
+        turnContext: { phase: 'synthesis', currentRound: 3, maxRounds: 3, isFinalTurn: true },
+      });
+      const synthSys = synthReq.body.systemInstruction?.parts[0].text || '';
+      expect(synthSys).toContain('关联交易非关联化实锤');
+      expect(synthSys).toContain('任何表内现金流或缓释均不可冲抵');
+    });
+
     it('injects stage-aware budgets, anti-repetition rules, and generalized search verification by turnContext phase', () => {
       const techSession = createGroupChatSessionFromTemplate('tech_review');
       const pm = techSession.members[0];

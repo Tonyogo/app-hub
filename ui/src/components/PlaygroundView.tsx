@@ -87,6 +87,15 @@ import { ScrollToBottomPill } from './chat/ScrollToBottomPill';
 import { ChatPlusTray, type ChatPlusTrayItem } from './chat/ChatPlusTray';
 import { PlaygroundTurnItem } from './chat/PlaygroundTurnItem';
 import { GroundingSourcesBlock } from './chat/GroundingSourcesBlock';
+import { ChatExportMenu } from './chat/ChatExportMenu';
+import {
+  formatPlaygroundSessionAsMarkdown,
+  formatPlaygroundSessionAsJson,
+  sanitizeExportFilename,
+  triggerTextFileDownload,
+  copyTextToClipboard,
+  type ChatExportLabels,
+} from '../utils/chatExportHelper';
 
 export interface PlaygroundViewProps {
   adminKey?: string;
@@ -102,7 +111,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   isFullscreen = false,
 }) => {
   const { t } = useTranslation();
-  const { info: showInfoToast, warning: showWarningToast } = useToast();
+  const {
+    info: showInfoToast,
+    warning: showWarningToast,
+    success: showSuccessToast,
+    error: showErrorToast,
+  } = useToast();
 
   // Multi-session state initialization
   const initialSessionsRef = useRef<PlaygroundChatSession[] | null>(null);
@@ -732,6 +746,119 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setSearchEnabled(false);
     setStream(true);
   };
+
+  // Build live snapshot of active Playground session for export
+  const buildActiveExportSession = useCallback((): PlaygroundChatSession => {
+    const existing = sessions.find((s) => s.id === activeSessionId);
+    const now = Date.now();
+    return {
+      id: activeSessionId,
+      title: displayTitle,
+      isCustomTitle,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      protocol: 'gemini',
+      searchEnabled,
+      model,
+      isCustomModel,
+      customModelName,
+      temperature,
+      maxTokens,
+      stream,
+      thinkingEnabled,
+      systemInstruction,
+      turns,
+    };
+  }, [
+    sessions,
+    activeSessionId,
+    displayTitle,
+    isCustomTitle,
+    searchEnabled,
+    model,
+    isCustomModel,
+    customModelName,
+    temperature,
+    maxTokens,
+    stream,
+    thinkingEnabled,
+    systemInstruction,
+    turns,
+  ]);
+
+  const buildPlaygroundExportLabels = useCallback(
+    (): ChatExportLabels => ({
+      userRole: t('playground.userRole', 'User'),
+      modelRole: t('playground.modelRole', 'Model'),
+      systemInstruction: t('playground.systemInstructions', 'System Instructions'),
+      thinkingProcess: t('chatExport.thinkingProcess', 'Thinking Process'),
+      attachments: t('chatExport.attachments', 'Attachments'),
+      searchSources: t('playground.searchSources', 'Search Sources'),
+      searchQueries: t('playground.searchQueries', 'Search Queries'),
+      modelLabel: t('playground.model', 'Model'),
+      exportedAtLabel: t('chatExport.exportedAtLabel', 'Exported At'),
+      temperatureLabel: t('playground.temperature', 'Temperature'),
+      maxTokensLabel: t('playground.maxTokens', 'Max Output Tokens'),
+      thinkingLabel: t('playground.thinkingToolChip', 'Thinking'),
+      searchLabel: t('playground.searchToolChip', 'Google Search'),
+      enabledLabel: t('chatExport.enabledLabel', 'On'),
+      disabledLabel: t('chatExport.disabledLabel', 'Off'),
+      errorLabel: t('common.error', 'Error'),
+      untitledPlayground: t('playground.untitledChat', 'New Chat'),
+    }),
+    [t]
+  );
+
+  const handleExportMarkdown = useCallback(() => {
+    if (turns.length === 0) return;
+    const snapshot = buildActiveExportSession();
+    const markdown = formatPlaygroundSessionAsMarkdown(snapshot, {
+      labels: buildPlaygroundExportLabels(),
+      effectiveModel,
+    });
+    const filename = sanitizeExportFilename(snapshot.title, 'playground-chat', 'md');
+    triggerTextFileDownload(markdown, filename, 'text/markdown;charset=utf-8');
+    showSuccessToast(t('chatExport.exportedMarkdownToast', 'Exported Markdown file'));
+  }, [
+    turns.length,
+    buildActiveExportSession,
+    buildPlaygroundExportLabels,
+    effectiveModel,
+    showSuccessToast,
+    t,
+  ]);
+
+  const handleExportJson = useCallback(() => {
+    if (turns.length === 0) return;
+    const snapshot = buildActiveExportSession();
+    const json = formatPlaygroundSessionAsJson(snapshot, { effectiveModel });
+    const filename = sanitizeExportFilename(snapshot.title, 'playground-chat', 'json');
+    triggerTextFileDownload(json, filename, 'application/json;charset=utf-8');
+    showSuccessToast(t('chatExport.exportedJsonToast', 'Exported JSON file'));
+  }, [turns.length, buildActiveExportSession, effectiveModel, showSuccessToast, t]);
+
+  const handleCopyMarkdown = useCallback(async () => {
+    if (turns.length === 0) return;
+    const snapshot = buildActiveExportSession();
+    const markdown = formatPlaygroundSessionAsMarkdown(snapshot, {
+      labels: buildPlaygroundExportLabels(),
+      effectiveModel,
+    });
+    const copied = await copyTextToClipboard(markdown);
+    if (copied) {
+      showSuccessToast(t('chatExport.copiedMarkdownToast', 'Copied Markdown transcript'));
+    } else {
+      showErrorToast(t('chatExport.copyFailedToast', 'Failed to copy to clipboard'));
+    }
+  }, [
+    turns.length,
+    buildActiveExportSession,
+    buildPlaygroundExportLabels,
+    effectiveModel,
+    showSuccessToast,
+    showErrorToast,
+    t,
+  ]);
 
   const plusTrayItems: ChatPlusTrayItem[] = useMemo(
     () => [
@@ -1484,8 +1611,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </button>
           </div>
 
-          {/* Right: New Chat (+) + Settings */}
+          {/* Right: Export + New Chat (+) + Settings */}
           <div className="flex items-center gap-1 shrink-0">
+            <ChatExportMenu
+              variant="mobile"
+              testId="playground-export-mobile-btn"
+              disabled={turns.length === 0}
+              onExportMarkdown={handleExportMarkdown}
+              onExportJson={handleExportJson}
+              onCopyMarkdown={handleCopyMarkdown}
+            />
             <button
               type="button"
               onClick={handleNewChat}
@@ -1563,7 +1698,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             )}
           </div>
 
-          {/* Right: New Chat + More Menu (⋯) + Run Settings Toggle */}
+          {/* Right: New Chat + Export + More Menu (⋯) + Run Settings Toggle */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* New Chat Button */}
             <button
@@ -1574,6 +1709,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             >
               <Plus className="w-4 h-4" />
             </button>
+
+            {/* Export Chat Menu */}
+            <ChatExportMenu
+              variant="desktop"
+              testId="playground-export-desktop-btn"
+              disabled={turns.length === 0}
+              onExportMarkdown={handleExportMarkdown}
+              onExportJson={handleExportJson}
+              onCopyMarkdown={handleCopyMarkdown}
+            />
 
             {/* More Actions Dropdown (⋯) */}
             <div className="relative">

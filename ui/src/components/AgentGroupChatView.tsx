@@ -33,6 +33,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useToast } from './ToastContext';
 import { resolveTintedTone } from '../theme/toneHelpers';
 import ThinkingBlock from './chat/ThinkingBlock';
 import MarkdownContent from './chat/MarkdownContent';
@@ -86,6 +87,15 @@ import { ScrollToBottomPill } from './chat/ScrollToBottomPill';
 import { ChatPlusTray, type ChatPlusTrayItem } from './chat/ChatPlusTray';
 import { GroupChatMessageItem } from './chat/GroupChatMessageItem';
 import { ParallelAuditGroupCard } from './chat/ParallelAuditGroupCard';
+import { ChatExportMenu } from './chat/ChatExportMenu';
+import {
+  formatGroupChatSessionAsMarkdown,
+  formatGroupChatSessionAsJson,
+  sanitizeExportFilename,
+  triggerTextFileDownload,
+  copyTextToClipboard,
+  type ChatExportLabels,
+} from '../utils/chatExportHelper';
 
 interface StreamSingleTurnResult {
   messagePatch: Partial<GroupChatMessage>;
@@ -288,6 +298,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   presetModels,
 }) => {
   const { t } = useTranslation();
+  const { success: showSuccessToast, error: showErrorToast } = useToast();
 
   // Sessions state
   const [sessions, setSessions] = useState<GroupChatSession[]>(() =>
@@ -1251,6 +1262,66 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     void executeSpeakerQueue(initialQueue, activeSession, true);
   }, [activeSession, executeSpeakerQueue, isStreaming]);
 
+  const buildGroupChatExportLabels = useCallback(
+    (): ChatExportLabels => ({
+      thinkingProcess: t('chatExport.thinkingProcess', 'Thinking Process'),
+      searchSources: t('playground.searchSources', 'Search Sources'),
+      searchQueries: t('playground.searchQueries', 'Search Queries'),
+      roundtableTopic: t('groupChat.sessionTopic', 'Roundtable Topic'),
+      participants: t('chatExport.participants', 'Participants'),
+      orchestrationMode: t('chatExport.orchestrationMode', 'Orchestration Mode'),
+      modeAuditSynthesis: t('groupChat.modeAuditSynthesis', 'Audit & Verdict'),
+      modePhasedDebate: t('groupChat.modePhasedDebate', 'Phased Debate'),
+      phaseAudit: t('chatExport.phaseAudit', 'Parallel Audit'),
+      phaseRebuttal: t('chatExport.phaseRebuttal', 'Cross-Review'),
+      phaseSynthesis: t('chatExport.phaseSynthesis', 'Final Verdict'),
+      summaryBadge: t('chatExport.summaryBadge', 'Roundtable Summary'),
+      consensusBadge: t('chatExport.consensusBadge', 'Consensus Reached'),
+      passedBadge: t('chatExport.passedBadge', 'Passed'),
+      nextMentionPrefix: t('chatExport.nextMentionPrefix', 'Invited'),
+      modelLabel: t('groupChat.model', 'Model'),
+      exportedAtLabel: t('chatExport.exportedAtLabel', 'Exported At'),
+      thinkingLabel: t('groupChat.thinkingEnabled', 'Thinking'),
+      searchLabel: t('groupChat.webSearchBadge', 'Web Search'),
+      maxAutoRoundsLabel: t('groupChat.maxAutoRounds', 'Max Auto Rounds'),
+      standbyLabel: t('chatExport.standbyLabel', 'Standby'),
+      errorLabel: t('common.error', 'Error'),
+      untitledRoundtable: t('groupChat.title', 'Agent Roundtable'),
+    }),
+    [t]
+  );
+
+  const handleExportMarkdown = useCallback(() => {
+    if (activeSession.messages.length === 0) return;
+    const markdown = formatGroupChatSessionAsMarkdown(activeSession, {
+      labels: buildGroupChatExportLabels(),
+    });
+    const filename = sanitizeExportFilename(activeSession.title, 'roundtable-chat', 'md');
+    triggerTextFileDownload(markdown, filename, 'text/markdown;charset=utf-8');
+    showSuccessToast(t('chatExport.exportedMarkdownToast', 'Exported Markdown file'));
+  }, [activeSession, buildGroupChatExportLabels, showSuccessToast, t]);
+
+  const handleExportJson = useCallback(() => {
+    if (activeSession.messages.length === 0) return;
+    const json = formatGroupChatSessionAsJson(activeSession);
+    const filename = sanitizeExportFilename(activeSession.title, 'roundtable-chat', 'json');
+    triggerTextFileDownload(json, filename, 'application/json;charset=utf-8');
+    showSuccessToast(t('chatExport.exportedJsonToast', 'Exported JSON file'));
+  }, [activeSession, showSuccessToast, t]);
+
+  const handleCopyMarkdown = useCallback(async () => {
+    if (activeSession.messages.length === 0) return;
+    const markdown = formatGroupChatSessionAsMarkdown(activeSession, {
+      labels: buildGroupChatExportLabels(),
+    });
+    const copied = await copyTextToClipboard(markdown);
+    if (copied) {
+      showSuccessToast(t('chatExport.copiedMarkdownToast', 'Copied Markdown transcript'));
+    } else {
+      showErrorToast(t('chatExport.copyFailedToast', 'Failed to copy to clipboard'));
+    }
+  }, [activeSession, buildGroupChatExportLabels, showSuccessToast, showErrorToast, t]);
+
   // Plus tray items for mobile quick actions
   const plusTrayItems: ChatPlusTrayItem[] = useMemo(
     () => [
@@ -1877,8 +1948,16 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
             </button>
           </div>
 
-          {/* Right: Roster Toggle with Active Count */}
+          {/* Right: Export + Roster Toggle with Active Count */}
           <div className="flex items-center gap-1 shrink-0">
+            <ChatExportMenu
+              variant="mobile"
+              testId="groupchat-export-mobile-btn"
+              disabled={activeSession.messages.length === 0}
+              onExportMarkdown={handleExportMarkdown}
+              onExportJson={handleExportJson}
+              onCopyMarkdown={handleCopyMarkdown}
+            />
             <button
               type="button"
               onClick={() => handleToggleDrawer('right')}
@@ -1959,6 +2038,15 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                 </div>
               )}
             </div>
+
+            <ChatExportMenu
+              variant="desktop"
+              testId="groupchat-export-desktop-btn"
+              disabled={activeSession.messages.length === 0}
+              onExportMarkdown={handleExportMarkdown}
+              onExportJson={handleExportJson}
+              onCopyMarkdown={handleCopyMarkdown}
+            />
 
             <button
               type="button"

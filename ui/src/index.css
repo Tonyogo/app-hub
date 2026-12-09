@@ -839,6 +839,26 @@
   .ui-mobile-popover-top-md {
     top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
+
+  /* 移动端融合状态药丸内段：隐藏独立外框并收窄高度至 26px，桌面端保留原始 .ui-header-pill */
+  .ui-header-pill.ui-mobile-capsule-seg {
+    background-color: transparent;
+    border-color: transparent;
+    height: 1.625rem;
+    border-radius: 9999px;
+  }
+
+  .ui-header-pill.ui-mobile-capsule-seg:hover {
+    background-color: var(--bg-surface-hover);
+    border-color: transparent;
+  }
+
+  .ui-header-pill.ui-mobile-capsule-seg.ui-header-pill-active,
+  .ui-header-pill.ui-mobile-capsule-seg.ui-header-pill-active:hover {
+    background-color: var(--accent-soft-bg);
+    border-color: transparent;
+    color: var(--accent-text);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

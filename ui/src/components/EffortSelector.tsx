@@ -21,15 +21,18 @@ function SignalBars({ level, className }: { level: EffortLevel; className?: stri
   const dimColor = 'bg-zinc-300 dark:bg-zinc-700/60';
 
   return (
-    <div className={`flex items-end space-x-[2px] h-3.5 ${className || ''}`} aria-hidden="true">
+    <div
+      className={`flex items-end space-x-[2.5px] h-[13px] ${className || ''}`}
+      aria-hidden="true"
+    >
       <span
-        className={`w-[2.5px] h-1.5 rounded-full transition-colors ${litCount >= 1 ? barColor : dimColor}`}
+        className={`w-[3px] h-[5px] rounded-full transition-colors ${litCount >= 1 ? barColor : dimColor}`}
       />
       <span
-        className={`w-[2.5px] h-2.5 rounded-full transition-colors ${litCount >= 2 ? barColor : dimColor}`}
+        className={`w-[3px] h-[9px] rounded-full transition-colors ${litCount >= 2 ? barColor : dimColor}`}
       />
       <span
-        className={`w-[2.5px] h-3.5 rounded-full transition-colors ${litCount >= 3 ? barColor : dimColor}`}
+        className={`w-[3px] h-[13px] rounded-full transition-colors ${litCount >= 3 ? barColor : dimColor}`}
       />
     </div>
   );
@@ -77,7 +80,7 @@ export const EffortSelector: React.FC<EffortSelectorProps> = ({
         type="button"
         disabled={disabled || isSwitching}
         onClick={() => setIsOpen(!isOpen)}
-        className={`ui-header-pill h-8 w-8 sm:w-auto inline-flex items-center justify-center px-0 sm:px-2.5 sm:space-x-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
+        className={`ui-header-pill ui-mobile-capsule-seg h-8 w-auto inline-flex items-center justify-center pl-2.5 pr-2 sm:px-2.5 sm:space-x-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
           isOpen ? 'ui-header-pill-active' : ''
         } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         title={`${t('effort.title')}: ${t(`effort.${safeEffortLevel}`)}`}

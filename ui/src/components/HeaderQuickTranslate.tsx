@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  forwardRef,
+  useImperativeHandle,
+} from 'react';
 import {
   Languages,
   ArrowRightLeft,
@@ -34,19 +42,38 @@ import CustomSelect from './CustomSelect';
 export interface HeaderQuickTranslateProps {
   adminKey?: string;
   presetModels?: ReadonlyArray<string>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideMobileTrigger?: boolean;
 }
 
-export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
-  adminKey,
-  presetModels,
-}) => {
+export interface HeaderQuickTranslateHandle {
+  open: () => void;
+}
+
+export const HeaderQuickTranslate = forwardRef<
+  HeaderQuickTranslateHandle,
+  HeaderQuickTranslateProps
+>(({ adminKey, presetModels, open, onOpenChange, hideMobileTrigger = false }, ref) => {
   const { t } = useTranslation();
   const effectivePresetModels = useMemo(
     () => resolveEffectivePresetModels(presetModels),
     [presetModels]
   );
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const setIsOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(isOpen) : next;
+      if (!isControlled) {
+        setInternalOpen(resolved);
+      }
+      onOpenChange?.(resolved);
+    },
+    [isControlled, isOpen, onOpenChange]
+  );
   const [sourceText, setSourceText] = useState('');
   const [translatedText, setTranslatedText] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
@@ -295,13 +322,7 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
     }
   };
 
-  const handleToggleOpen = async () => {
-    if (isOpen) {
-      stopTranslation();
-      setIsOpen(false);
-      return;
-    }
-
+  const openWithClipboard = useCallback(async () => {
     setIsOpen(true);
     setClipboardErrorHint(false);
 
@@ -334,6 +355,26 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
     setTimeout(() => {
       textareaRef.current?.focus();
     }, 60);
+  }, [directionMode, effectiveModel, runTranslation, setIsOpen, sourceText, translatedText]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        void openWithClipboard();
+      },
+    }),
+    [openWithClipboard]
+  );
+
+  const handleToggleOpen = async () => {
+    if (isOpen) {
+      stopTranslation();
+      setIsOpen(false);
+      return;
+    }
+
+    await openWithClipboard();
   };
 
   const handleManualPasteClipboard = async () => {
@@ -422,6 +463,14 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, [isOpen, setIsOpen, stopTranslation]);
+
+  const prevIsOpenRef = useRef(isOpen);
+  useEffect(() => {
+    if (prevIsOpenRef.current && !isOpen) {
+      stopTranslation();
+    }
+    prevIsOpenRef.current = isOpen;
   }, [isOpen, stopTranslation]);
 
   // Clean up timers on unmount
@@ -443,7 +492,12 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         : t('quickTranslate.modeToZh');
 
   return (
-    <div ref={containerRef} className="relative inline-block text-left shrink-0">
+    <div
+      ref={containerRef}
+      className={`relative text-left shrink-0 ${
+        hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'
+      }`}
+    >
       {/* Trigger Button */}
       <button
         type="button"
@@ -451,7 +505,9 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
         onClick={handleToggleOpen}
         title={t('quickTranslate.title')}
         aria-label={t('quickTranslate.title')}
-        className={`ui-header-icon h-8 w-8 cursor-pointer ${isOpen ? 'ui-header-icon-active' : ''}`}
+        className={`ui-header-icon h-8 w-8 cursor-pointer ${
+          hideMobileTrigger ? 'hidden md:inline-flex' : ''
+        } ${isOpen ? 'ui-header-icon-active' : ''}`}
       >
         <Languages className="w-4 h-4" />
       </button>
@@ -707,4 +763,6 @@ export const HeaderQuickTranslate: React.FC<HeaderQuickTranslateProps> = ({
       )}
     </div>
   );
-};
+});
+
+HeaderQuickTranslate.displayName = 'HeaderQuickTranslate';

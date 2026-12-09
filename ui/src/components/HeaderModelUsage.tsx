@@ -164,7 +164,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
         aria-label={triggerTitle}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        className={`ui-header-pill h-8 px-1.5 sm:px-2.5 text-xs ${
+        className={`ui-header-pill ui-mobile-capsule-seg h-8 pl-2 pr-2.5 sm:px-2.5 text-xs ${
           hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'
         } items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer ${isOpen ? 'ui-header-pill-active' : ''}`}
       >

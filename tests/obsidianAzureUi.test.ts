@@ -699,14 +699,19 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
   });
 });
 
-describe('Mobile Header Declutter & Primitive Unification', () => {
-  it('aligns external app (embeddedWeb) mobile header with primary views while streamlining logDetail/config and keeping internal chat apps untouched', () => {
+describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & More Quick Actions', () => {
+  it('aligns mobile header left brand medallion, 15px titles, fused status capsule, and More-menu quick actions for Translate & Notifications', () => {
     const app = readUi('App.tsx');
+    const css = readUi('index.css');
 
     // Safe-area top support without shrinking the 48px mobile control row
     expect(app).toContain(
       'pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px]'
     );
+
+    // CSS primitive keeps desktop .ui-header-pill intact while making inner capsule segments borderless on <768px
+    expect(css).toContain('@media (max-width: 767px)');
+    expect(css).toContain('.ui-header-pill.ui-mobile-capsule-seg');
 
     // Single EffortSelector mount + hideMobileExtraControls preserves primary & external app controls
     expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
@@ -718,55 +723,84 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       /data-testid="header-effort-slot"[\s\S]{0,140}hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'/
     );
 
-    // Consistent w-6 h-6 brand logo / external favicon & 14px (text-sm) mobile header title, lightweight icon back button, compact pr-1 sm:pr-2 breathing room
+    // Mobile Header Left: 28x28 brand badge around 18x18 favicon, 24x24 rounded chip around 16x16 embed favicon, 15px titles
     const mobileLeftSection = app.slice(
       app.indexOf('Mobile Header Left'),
       app.indexOf('Right Action Controls')
     );
     expect(app).toContain("import ExternalAppFavicon from './components/ExternalAppFavicon'");
-    expect(mobileLeftSection).toContain('w-6 h-6 shrink-0 select-none');
-    expect(mobileLeftSection).not.toContain('w-7 h-7');
-    expect(mobileLeftSection).not.toContain('ui-badge-accent');
-    expect(mobileLeftSection).toContain('ui-header-icon h-8 w-8 -ml-1.5');
+    expect(mobileLeftSection).toContain('data-testid="mobile-brand-badge"');
+    expect(mobileLeftSection).toContain('w-7 h-7 rounded-lg');
+    expect(mobileLeftSection).toContain('w-[18px] h-[18px] select-none');
     expect(mobileLeftSection).toContain('data-testid="embed-header-favicon"');
-    expect(mobileLeftSection).toContain('<ExternalAppFavicon');
-    expect(mobileLeftSection.match(/pr-1 sm:pr-2 md:hidden/g)?.length).toBe(2);
-    expect(mobileLeftSection.match(/text-sm tracking-tight|font-semibold text-sm/g)?.length).toBe(
-      2
+    expect(mobileLeftSection).toContain(
+      'w-6 h-6 rounded-md bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]'
     );
+    expect(mobileLeftSection).toContain('<ExternalAppFavicon');
+    expect(mobileLeftSection).toContain('sizeClass="w-4 h-4"');
+    expect(mobileLeftSection).toContain('ui-header-icon h-8 w-8 -ml-1.5');
+    expect(mobileLeftSection.match(/pr-1 sm:pr-2 md:hidden/g)?.length).toBe(2);
+    expect(
+      mobileLeftSection.match(/text-\[15px\] tracking-tight|font-semibold text-\[15px\]/g)?.length
+    ).toBe(2);
 
-    // Right controls: hide desktop-only Refresh on mobile, hide QuickTranslate & HeaderModelUsage trigger only on non-embedded secondary views, close More menu when opening ModelUsage, remove bare mobile Refresh/Settings
+    // Right controls: fused mobile status capsule (EffortSelector + divider + HeaderModelUsage), hidden QuickTranslate & Notifications mobile triggers, desktop refresh kept
     expect(app).not.toContain('Mobile Primary View Actions');
+    const capsuleStart = app.indexOf('data-testid="mobile-status-capsule"');
+    const capsuleEnd = app.indexOf('data-testid="header-control-divider"');
+    expect(capsuleStart).toBeGreaterThan(-1);
+    expect(capsuleEnd).toBeGreaterThan(capsuleStart);
+    const mobileStatusCapsuleSection = app.slice(capsuleStart, capsuleEnd);
+    expect(mobileStatusCapsuleSection).toContain(
+      "hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'"
+    );
+    expect(mobileStatusCapsuleSection).toContain('data-testid="header-effort-slot"');
+    expect(mobileStatusCapsuleSection).toContain('<EffortSelector');
+    expect(mobileStatusCapsuleSection).toContain('md:hidden h-3.5 w-px bg-[var(--border-subtle)]');
+    expect(mobileStatusCapsuleSection).toContain('<HeaderModelUsage');
     expect(app).toMatch(
       /data-testid="header-refresh-btn"[\s\S]{0,220}hidden md:inline-flex ui-header-icon/
     );
     expect(app).toContain('data-testid="desktop-menu-theme-btn"');
     expect(app).not.toContain('<ThemeSwitcher variant="header"');
-    expect(app).toMatch(
-      /hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
+    const quickTranslateSection = app.slice(
+      app.indexOf('<HeaderQuickTranslate'),
+      app.indexOf('<HeaderNotifications')
     );
-    expect(app).toMatch(
-      /<HeaderModelUsage[\s\S]{0,320}hideMobileTrigger=\{hideMobileExtraControls\}/
+    expect(quickTranslateSection).toContain('hideMobileTrigger');
+    const notificationsSection = app.slice(
+      app.indexOf('<HeaderNotifications'),
+      app.indexOf('data-testid="header-refresh-btn"')
     );
-    expect(app).toMatch(/<HeaderModelUsage[\s\S]{0,240}if \(nextOpen\) setIsMoreOpen\(false\);/);
+    expect(notificationsSection).toContain('hideMobileTrigger');
+    expect(notificationsSection).toContain('onUnreadCountChange={setMobileUnreadCount}');
+    expect(mobileStatusCapsuleSection).toContain('hideMobileTrigger={hideMobileExtraControls}');
+    expect(mobileStatusCapsuleSection).toMatch(
+      /if \(nextOpen\)\s*\{[\s\S]{0,180}setIsMoreOpen\(false\)/
+    );
 
-    // Unified More button (ui-header-icon h-8 w-8) & complete consistent mobile More menu
+    // Unified More button (rounded-full ui-header-icon h-8 w-8 with unread dot) & More popover quick actions (no duplicate Model Usage row)
     expect(app).toMatch(
-      /data-testid="mobile-more-menu-trigger"[\s\S]{0,240}ui-header-icon h-8 w-8/
+      /data-testid="mobile-more-menu-trigger"[\s\S]{0,260}ui-header-icon h-8 w-8 rounded-full/
     );
+    expect(app).toContain('data-testid="mobile-more-unread-dot"');
     expect(app).toContain('data-testid="mobile-more-menu-popover"');
-    expect(app).toContain('data-testid="mobile-menu-model-usage-btn"');
+    expect(app).toContain('data-testid="mobile-menu-quick-actions"');
+    expect(app).toContain('data-testid="mobile-menu-translate-btn"');
+    expect(app).toContain('data-testid="mobile-menu-notifications-btn"');
+    expect(app).toContain('data-testid="mobile-menu-notifications-badge"');
+    expect(app).not.toContain('data-testid="mobile-menu-model-usage-btn"');
     expect(app).toContain('data-testid="mobile-menu-refresh-btn"');
     expect(app).toContain('data-testid="mobile-menu-config-btn"');
     expect(app).toContain('data-testid="mobile-menu-theme-btn"');
     expect(app).not.toMatch(/mobile-more-menu-popover[\s\S]{0,600}isMobileDetailActive\s*&&/);
   });
 
-  it('aligns EffortSelector mobile 32x32 trigger + safe viewport popover and HeaderModelUsage controlled mobile mode', () => {
+  it('equips EffortSelector, HeaderModelUsage, HeaderQuickTranslate, and HeaderNotifications for fused mobile capsule & controlled More-menu launching', () => {
     const effort = readUi('components/EffortSelector.tsx');
-    expect(effort).toContain(
-      'h-8 w-8 sm:w-auto inline-flex items-center justify-center px-0 sm:px-2.5 sm:space-x-1.5'
-    );
+    expect(effort).toContain('ui-header-pill ui-mobile-capsule-seg');
+    expect(effort).toContain('pl-2.5 pr-2 sm:px-2.5');
+    expect(effort).toContain('w-[3px] h-[5px]');
     expect(effort).toContain('fixed inset-x-3 top-14');
     expect(effort).toContain('sm:right-0 md:left-0 md:right-auto');
 
@@ -779,11 +813,33 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
     );
     expect(usage).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : 'inline-flex'");
-    expect(usage).toContain('ui-header-pill h-8 px-1.5 sm:px-2.5 text-xs');
+    expect(usage).toContain(
+      'ui-header-pill ui-mobile-capsule-seg h-8 pl-2 pr-2.5 sm:px-2.5 text-xs'
+    );
     expect(usage).toContain('items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer');
     expect(usage).toContain('aria-label={triggerTitle}');
     expect(usage).toContain('aria-haspopup="dialog"');
     expect(usage).toContain('aria-expanded={isOpen}');
+
+    const translate = readUi('components/HeaderQuickTranslate.tsx');
+    expect(translate).toContain('open?: boolean;');
+    expect(translate).toContain('onOpenChange?: (open: boolean) => void;');
+    expect(translate).toContain('hideMobileTrigger?: boolean;');
+    expect(translate).toContain('HeaderQuickTranslateHandle');
+    expect(translate).toContain(
+      "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
+    );
+    expect(translate).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
+
+    const notifications = readUi('components/HeaderNotifications.tsx');
+    expect(notifications).toContain('open?: boolean;');
+    expect(notifications).toContain('onOpenChange?: (open: boolean) => void;');
+    expect(notifications).toContain('hideMobileTrigger?: boolean;');
+    expect(notifications).toContain('onUnreadCountChange?: (unreadCount: number) => void;');
+    expect(notifications).toContain(
+      "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
+    );
+    expect(notifications).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
   });
 
   it('unifies PlaygroundView and AgentGroupChatView mobile headers onto ui-header-icon h-8 w-8 and 14px titles without 55% clamp', () => {

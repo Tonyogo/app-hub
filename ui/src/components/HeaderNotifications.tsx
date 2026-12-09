@@ -25,6 +25,10 @@ export interface HeaderNotificationsProps {
   adminKey?: string;
   liveNotification?: NotificationHistoryItem | null;
   refreshTrigger?: number;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideMobileTrigger?: boolean;
+  onUnreadCountChange?: (unreadCount: number) => void;
 }
 
 const LOCAL_STORAGE_LAST_READ_KEY = 'admin_notifications_last_read_ts';
@@ -79,9 +83,25 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   adminKey,
   liveNotification,
   refreshTrigger,
+  open,
+  onOpenChange,
+  hideMobileTrigger = false,
+  onUnreadCountChange,
 }) => {
   const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const setIsOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(isOpen) : next;
+      if (!isControlled) {
+        setInternalOpen(resolved);
+      }
+      onOpenChange?.(resolved);
+    },
+    [isControlled, isOpen, onOpenChange]
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [notifications, setNotifications] = useState<NotificationHistoryItem[]>([]);
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => getStoredLastReadTs());
@@ -178,16 +198,14 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, setIsOpen]);
 
   const handleToggleOpen = () => {
-    setIsOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        markAsRead(notifications);
-      }
-      return next;
-    });
+    const next = !isOpen;
+    if (next) {
+      markAsRead(notifications);
+    }
+    setIsOpen(next);
   };
 
   const handleDeleteItem = async (e: React.MouseEvent, id: string) => {
@@ -240,8 +258,17 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   const unreadCount = countUnreadNotifications(notifications, lastReadTimestamp);
   const unreadBadgeText = formatUnreadBadge(unreadCount);
 
+  useEffect(() => {
+    onUnreadCountChange?.(unreadCount);
+  }, [unreadCount, onUnreadCountChange]);
+
   return (
-    <div ref={containerRef} className="relative inline-block text-left shrink-0">
+    <div
+      ref={containerRef}
+      className={`relative text-left shrink-0 ${
+        hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'
+      }`}
+    >
       {/* Trigger Button */}
       <button
         type="button"
@@ -250,8 +277,8 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         title={t('notifications.title', '消息通知')}
         aria-label={t('notifications.title', '消息通知')}
         className={`relative ui-header-icon h-8 w-8 text-xs cursor-pointer ${
-          isOpen ? 'ui-header-icon-active' : ''
-        }`}
+          hideMobileTrigger ? 'hidden md:inline-flex' : ''
+        } ${isOpen ? 'ui-header-icon-active' : ''}`}
       >
         <Bell className="w-4 h-4 shrink-0" />
         {unreadCount > 0 && (

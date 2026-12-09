@@ -299,7 +299,6 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
 
   it('ui/src/components/HeaderModelUsage.tsx renders Top 6 models with #1-#6 ranks, neutral #4-#6 fallback, scrollable list, and simplified node capsules', () => {
     const headerModelUsageCode = fs.readFileSync(componentPath, 'utf-8');
-    const appContent = fs.readFileSync(appPath, 'utf-8');
     expect(headerModelUsageCode).toContain('statsData.upstreamServers');
     expect(headerModelUsageCode).toContain('data-testid="header-model-nodes"');
     expect(headerModelUsageCode).toContain('ui-badge-success');
@@ -313,7 +312,6 @@ describe('HeaderModelUsage component & App header integration invariants', () =>
     expect(headerModelUsageCode).toContain("['#1', '#2', '#3', '#4', '#5', '#6']");
     expect(headerModelUsageCode).not.toContain('rankBadges[index] || rankBadges[0]');
     expect(headerModelUsageCode).toContain('overflow-y-auto');
-    expect(appContent).toContain("t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')");
   });
 
   it('ui/src/i18n/locales/zh.ts and ui/src/i18n/locales/en.ts define modelUsage locale keys including node usage labels', () => {

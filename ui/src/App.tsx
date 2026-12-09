@@ -27,7 +27,8 @@ import {
   MoreHorizontal,
   Sun,
   Moon,
-  BarChart3,
+  Languages,
+  Bell,
 } from 'lucide-react';
 import type { DiscoverToolId } from './components/DiscoverHubView';
 import type { DiscoverAppItem } from './types/discoverApps';
@@ -67,7 +68,10 @@ import {
   resolveEffectivePresetModels,
 } from './utils/playgroundChatHelper';
 import { HeaderModelUsage } from './components/HeaderModelUsage';
-import { HeaderQuickTranslate } from './components/HeaderQuickTranslate';
+import {
+  HeaderQuickTranslate,
+  type HeaderQuickTranslateHandle,
+} from './components/HeaderQuickTranslate';
 import { HeaderNotifications } from './components/HeaderNotifications';
 import ExternalAppFavicon from './components/ExternalAppFavicon';
 import { DiscoverAppSwitcher } from './components/DiscoverAppSwitcher';
@@ -77,6 +81,7 @@ import {
   buildNotifyStreamUrl,
   parseIncomingNotification,
   normalizeHistoryNotification,
+  formatUnreadBadge,
   type NotificationHistoryItem,
 } from './utils/toastHelpers';
 
@@ -201,7 +206,10 @@ export default function App() {
   const [isMoreOpen, setIsMoreOpen] = useState<boolean>(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [isMobileModelUsageOpen, setIsMobileModelUsageOpen] = useState<boolean>(false);
-  const [mobileTodayRequests, setMobileTodayRequests] = useState<number>(0);
+  const [isMobileQuickTranslateOpen, setIsMobileQuickTranslateOpen] = useState<boolean>(false);
+  const quickTranslateRef = useRef<HeaderQuickTranslateHandle>(null);
+  const [isMobileNotificationsOpen, setIsMobileNotificationsOpen] = useState<boolean>(false);
+  const [mobileUnreadCount, setMobileUnreadCount] = useState<number>(0);
   const configCloseHandlerRef = useRef<(() => void) | null>(null);
   const hasHistoryPushedRef = useRef<boolean>(false);
 
@@ -217,6 +225,8 @@ export default function App() {
   const handleMobileBack = useCallback(() => {
     setIsMoreOpen(false);
     setIsMobileModelUsageOpen(false);
+    setIsMobileQuickTranslateOpen(false);
+    setIsMobileNotificationsOpen(false);
     if (mobileShellState.secondaryViewType === 'config') {
       if (configCloseHandlerRef.current) {
         configCloseHandlerRef.current();
@@ -427,6 +437,8 @@ export default function App() {
       setIsDesktopMenuOpen(false);
       setIsMoreOpen(false);
       setIsMobileModelUsageOpen(false);
+      setIsMobileQuickTranslateOpen(false);
+      setIsMobileNotificationsOpen(false);
       setIsConfigModalOpen(false);
       setConfigModalInitialTab(undefined);
       setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
@@ -981,7 +993,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Mobile Header Left: Lightweight Back + 14px Title (Secondary) vs Logo + 14px Title (Primary) */}
+          {/* Mobile Header Left: Lightweight Back + 15px Title (Secondary) vs Brand Medallion + 15px Title (Primary) */}
           {isMobileDetailActive ? (
             <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1 sm:pr-2 md:hidden">
               <button
@@ -1011,61 +1023,85 @@ export default function App() {
                 {mobileShellState.secondaryViewType === 'embeddedWeb' && activeEmbeddedApp && (
                   <div
                     data-testid="embed-header-favicon"
-                    className="w-6 h-6 flex items-center justify-center shrink-0"
+                    className="w-6 h-6 rounded-md bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0"
                   >
                     <ExternalAppFavicon
                       url={activeEmbeddedApp.url}
                       name={activeEmbeddedApp.name}
                       adminKey={adminKey}
-                      sizeClass="w-5 h-5"
+                      sizeClass="w-4 h-4"
                     />
                   </div>
                 )}
-                <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
+                <span className="text-[var(--text-primary)] font-semibold text-[15px] tracking-tight truncate min-w-0">
                   {getSecondaryViewTitle()}
                 </span>
               </DiscoverAppSwitcher>
             </div>
           ) : (
             <div className="flex items-center gap-2 min-w-0 flex-1 pr-1 sm:pr-2 md:hidden">
-              <img src="/favicon.svg" alt="App Hub Logo" className="w-6 h-6 shrink-0 select-none" />
-              <span className="text-[var(--text-primary)] font-semibold text-sm tracking-tight truncate min-w-0">
+              <div
+                data-testid="mobile-brand-badge"
+                className="w-7 h-7 rounded-lg bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0"
+              >
+                <img
+                  src="/favicon.svg"
+                  alt="App Hub Logo"
+                  className="w-[18px] h-[18px] select-none"
+                />
+              </div>
+              <span className="text-[var(--text-primary)] font-semibold text-[15px] tracking-tight truncate min-w-0">
                 {getActiveTabTitle()}
               </span>
             </div>
           )}
         </div>
 
-        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile 5 Primary+Embedded or 2 Log/Config) */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          {/* Group 1: Runtime Context (Single Responsive EffortSelector + Model Usage) */}
+        {/* Right Action Controls: Unified Global Header Bar (Desktop 2 Groups / Mobile Fused Status Capsule + More) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Group 1: Runtime Context (Fused Status Capsule on mobile; Dual Pills on desktop) */}
           <div
-            data-testid="header-effort-slot"
-            className={`${hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+            data-testid="mobile-status-capsule"
+            className={`${
+              hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'
+            } items-center h-8 rounded-full bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] p-0.5 md:h-auto md:rounded-none md:bg-transparent md:border-0 md:p-0 md:gap-1.5 shrink-0`}
           >
-            <EffortSelector
-              effortLevel={effortLevel}
-              effortModelMappings={effortModelMappings}
-              onSelectEffort={handleSelectEffort}
-              onOpenMappingsConfig={() => {
-                setConfigModalInitialTab('mappings');
-                setIsConfigModalOpen(true);
+            <div
+              data-testid="header-effort-slot"
+              className={`${hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
+            >
+              <EffortSelector
+                effortLevel={effortLevel}
+                effortModelMappings={effortModelMappings}
+                onSelectEffort={handleSelectEffort}
+                onOpenMappingsConfig={() => {
+                  setConfigModalInitialTab('mappings');
+                  setIsConfigModalOpen(true);
+                }}
+              />
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="md:hidden h-3.5 w-px bg-[var(--border-subtle)] mx-0.5 shrink-0"
+            />
+
+            {/* Header Top 6 Model Usage (Trigger on desktop & primary/embedded mobile views; hidden on logDetail/config headers) */}
+            <HeaderModelUsage
+              adminKey={adminKey}
+              refreshTrigger={refreshTrigger}
+              open={isMobileModelUsageOpen}
+              onOpenChange={(nextOpen) => {
+                if (nextOpen) {
+                  setIsMoreOpen(false);
+                  setIsMobileQuickTranslateOpen(false);
+                  setIsMobileNotificationsOpen(false);
+                }
+                setIsMobileModelUsageOpen(nextOpen);
               }}
+              hideMobileTrigger={hideMobileExtraControls}
             />
           </div>
-
-          {/* Header Top 6 Model Usage (Trigger on desktop & primary/embedded mobile views; hidden on logDetail/config headers) */}
-          <HeaderModelUsage
-            adminKey={adminKey}
-            refreshTrigger={refreshTrigger}
-            open={isMobileModelUsageOpen}
-            onOpenChange={(nextOpen) => {
-              if (nextOpen) setIsMoreOpen(false);
-              setIsMobileModelUsageOpen(nextOpen);
-            }}
-            hideMobileTrigger={hideMobileExtraControls}
-            onTotalRequestsChange={setMobileTodayRequests}
-          />
 
           {/* Group Divider */}
           <div
@@ -1074,18 +1110,39 @@ export default function App() {
           />
 
           {/* Group 2: Tools & System */}
-          {/* AI Quick Translate (Primary & external embedded views on mobile, always on desktop) */}
-          <div
-            className={`${hideMobileExtraControls ? 'hidden md:inline-flex' : 'inline-flex'} shrink-0`}
-          >
-            <HeaderQuickTranslate adminKey={adminKey} presetModels={playgroundModels} />
-          </div>
+          {/* AI Quick Translate (Direct trigger on desktop; controlled via More menu on mobile) */}
+          <HeaderQuickTranslate
+            ref={quickTranslateRef}
+            adminKey={adminKey}
+            presetModels={playgroundModels}
+            open={isMobileQuickTranslateOpen}
+            onOpenChange={(nextOpen) => {
+              if (nextOpen) {
+                setIsMoreOpen(false);
+                setIsMobileModelUsageOpen(false);
+                setIsMobileNotificationsOpen(false);
+              }
+              setIsMobileQuickTranslateOpen(nextOpen);
+            }}
+            hideMobileTrigger
+          />
 
-          {/* Header Notifications */}
+          {/* Header Notifications (Direct trigger on desktop; controlled via More menu on mobile) */}
           <HeaderNotifications
             adminKey={adminKey}
             liveNotification={latestNotification}
             refreshTrigger={refreshTrigger}
+            open={isMobileNotificationsOpen}
+            onOpenChange={(nextOpen) => {
+              if (nextOpen) {
+                setIsMoreOpen(false);
+                setIsMobileModelUsageOpen(false);
+                setIsMobileQuickTranslateOpen(false);
+              }
+              setIsMobileNotificationsOpen(nextOpen);
+            }}
+            hideMobileTrigger
+            onUnreadCountChange={setMobileUnreadCount}
           />
 
           {/* Direct Header Refresh Button (Desktop only; mobile accesses refresh inside More menu) */}
@@ -1272,11 +1329,17 @@ export default function App() {
               onClick={() => setIsMoreOpen((prev) => !prev)}
               aria-label={t('nav.more', '更多')}
               title={t('nav.more', '更多')}
-              className={`ui-header-icon h-8 w-8 cursor-pointer ${
+              className={`relative ui-header-icon h-8 w-8 rounded-full cursor-pointer ${
                 isMoreOpen ? 'ui-header-icon-active' : ''
               }`}
             >
               <MoreHorizontal className="w-4 h-4" />
+              {mobileUnreadCount > 0 && (
+                <span
+                  data-testid="mobile-more-unread-dot"
+                  className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[var(--bg-surface)] pointer-events-none"
+                />
+              )}
             </button>
 
             {isMoreOpen && (
@@ -1321,26 +1384,49 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Today Model Usage Summary -> Opens Full Usage Popover */}
-                <button
-                  type="button"
-                  data-testid="mobile-menu-model-usage-btn"
-                  onClick={() => {
-                    setIsMoreOpen(false);
-                    setIsMobileModelUsageOpen(true);
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                {/* Quick Actions Grid (Quick Translate & Notifications) */}
+                <div
+                  data-testid="mobile-menu-quick-actions"
+                  className="grid grid-cols-2 gap-1.5 py-1"
                 >
-                  <div className="flex items-center space-x-2.5 min-w-0">
-                    <BarChart3 className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-                    <span className="truncate">
-                      {t('modelUsage.todayTop6Title', '今日 Top 6 模型调用')}
-                    </span>
-                  </div>
-                  <span className="ml-2 px-1.5 py-0.5 rounded ui-badge-accent font-mono text-[10px] font-semibold tabular-nums shrink-0">
-                    {mobileTodayRequests.toLocaleString()}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    data-testid="mobile-menu-translate-btn"
+                    onClick={() => {
+                      setIsMoreOpen(false);
+                      setIsMobileModelUsageOpen(false);
+                      setIsMobileNotificationsOpen(false);
+                      quickTranslateRef.current?.open();
+                    }}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <Languages className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                    <span className="truncate">{t('quickTranslate.title', '快捷翻译')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="mobile-menu-notifications-btn"
+                    onClick={() => {
+                      setIsMoreOpen(false);
+                      setIsMobileModelUsageOpen(false);
+                      setIsMobileQuickTranslateOpen(false);
+                      setIsMobileNotificationsOpen(true);
+                    }}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                    <span className="truncate">{t('notifications.title', '消息通知')}</span>
+                    {mobileUnreadCount > 0 && (
+                      <span
+                        data-testid="mobile-menu-notifications-badge"
+                        className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono text-[10px] font-bold leading-none tabular-nums shrink-0"
+                      >
+                        {formatUnreadBadge(mobileUnreadCount)}
+                      </span>
+                    )}
+                  </button>
+                </div>
 
                 <div className="my-1 border-t border-[var(--border-subtle)]" />
 

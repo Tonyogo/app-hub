@@ -877,6 +877,10 @@ export default function App() {
     return t(`nav.${activeTab}`);
   };
 
+  const themeToggleTitle = `${t('nav.themeToggle', '切换浅色 / 深色模式')} (${
+    theme === 'light' ? t('nav.themeDark') : t('nav.themeLight')
+  })`;
+
   const isWorkbenchTab =
     activeTab === 'logs' || (activeTab === 'discover' && discoverSubView !== 'hub');
 
@@ -1084,10 +1088,19 @@ export default function App() {
             refreshTrigger={refreshTrigger}
           />
 
-          {/* Direct Header Theme Toggle (Desktop only; mobile accesses theme inside More menu) */}
-          <div className="hidden md:inline-flex shrink-0">
-            <ThemeSwitcher variant="header" />
-          </div>
+          {/* Direct Header Refresh Button (Desktop only; mobile accesses refresh inside More menu) */}
+          <button
+            type="button"
+            data-testid="header-refresh-btn"
+            onClick={handleRefresh}
+            title={t('nav.refreshView', '刷新当前视图')}
+            aria-label={t('nav.refreshView', '刷新当前视图')}
+            className="hidden md:inline-flex ui-header-icon cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
+            />
+          </button>
 
           {/* Fullscreen Button (Desktop) */}
           <button
@@ -1183,19 +1196,29 @@ export default function App() {
                   </span>
                 </div>
 
+                {/* Theme Toggle (Collapsed into desktop utility menu, 2-state light/dark with circular reveal) */}
                 <button
                   type="button"
-                  data-testid="desktop-menu-refresh-btn"
-                  onClick={() => {
-                    setIsDesktopMenuOpen(false);
-                    handleRefresh();
+                  data-testid="desktop-menu-theme-btn"
+                  onClick={(e) => {
+                    toggleTheme(extractOriginFromElement(e.currentTarget));
                   }}
-                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
+                  title={themeToggleTitle}
+                  aria-label={themeToggleTitle}
+                  className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left cursor-pointer"
                 >
-                  <RefreshCw
-                    className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
-                  />
-                  <span>{lang === 'zh' ? '刷新当前视图' : 'Refresh Current View'}</span>
+                  {theme === 'light' ? (
+                    <Sun
+                      key="light"
+                      className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 ui-theme-icon-swap"
+                    />
+                  ) : (
+                    <Moon
+                      key="dark"
+                      className="w-4 h-4 text-[var(--accent-text)] shrink-0 ui-theme-icon-swap"
+                    />
+                  )}
+                  <span>{theme === 'light' ? t('nav.themeLight') : t('nav.themeDark')}</span>
                 </button>
 
                 <button
@@ -1334,7 +1357,7 @@ export default function App() {
                   <RefreshCw
                     className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 ${isRefreshing ? 'animate-spin text-[var(--accent-text)]' : ''}`}
                   />
-                  <span>{lang === 'zh' ? '刷新当前视图' : 'Refresh Current View'}</span>
+                  <span>{t('nav.refreshView', '刷新当前视图')}</span>
                 </button>
 
                 {/* System Config */}
@@ -1358,6 +1381,8 @@ export default function App() {
                   onClick={(e) => {
                     toggleTheme(extractOriginFromElement(e.currentTarget));
                   }}
+                  title={themeToggleTitle}
+                  aria-label={themeToggleTitle}
                   className="w-full flex items-center space-x-2.5 px-3 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-lg transition-colors text-left"
                 >
                   {theme === 'light' ? (

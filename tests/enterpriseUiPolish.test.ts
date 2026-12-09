@@ -52,14 +52,30 @@ describe('Task 1 — Self-hosted fonts, Stripe/Cloudflare elevation tokens & fav
   });
 });
 
-describe('Task 2 — Decluttered 2-group header, active nav underline & direct header ThemeSwitcher', () => {
-  it('renders desktop active nav underline and 2-group right utility bar with direct header ThemeSwitcher and menu refresh', () => {
+describe('Task 2 — Decluttered 2-group header, active nav underline, direct header Refresh & collapsed menu Theme toggle', () => {
+  it('renders desktop active nav underline and 2-group right utility bar with direct header Refresh and collapsed menu Theme toggle', () => {
     const app = readUi('App.tsx');
+    const zh = readUi('i18n/locales/zh.ts');
+    const en = readUi('i18n/locales/en.ts');
+
     expect(app).toContain('bg-[var(--accent-fill)]');
     expect(app).toContain('data-testid="header-control-divider"');
-    expect(app).toContain('<ThemeSwitcher variant="header" />');
-    expect(app).toContain('data-testid="desktop-menu-refresh-btn"');
+    expect(app).toMatch(
+      /data-testid="header-refresh-btn"[\s\S]{0,220}onClick=\{handleRefresh\}[\s\S]{0,220}hidden md:inline-flex ui-header-icon[\s\S]{0,220}<RefreshCw[\s\S]{0,120}isRefreshing \? 'animate-spin text-\[var\(--accent-text\)\]' : ''/
+    );
+    const themeBtnIdx = app.indexOf('data-testid="desktop-menu-theme-btn"');
+    expect(themeBtnIdx).toBeGreaterThan(-1);
+    const desktopThemeBtnBlock = app.slice(themeBtnIdx, app.indexOf('</button>', themeBtnIdx));
+    expect(desktopThemeBtnBlock).toContain(
+      'toggleTheme(extractOriginFromElement(e.currentTarget))'
+    );
+    expect(desktopThemeBtnBlock).toContain('ui-theme-icon-swap');
+    expect(app).toContain('<ThemeSwitcher variant="login" />');
+    expect(app).not.toContain('<ThemeSwitcher variant="header" />');
+    expect(app).not.toContain('data-testid="desktop-menu-refresh-btn"');
     expect(app).not.toContain('<ThemeSwitcher variant="menu" />');
+    expect(zh).toContain("refreshView: '刷新当前视图'");
+    expect(en).toContain("refreshView: 'Refresh Current View'");
   });
 
   it('unifies status pills on .ui-header-pill and icon triggers on .ui-header-icon', () => {

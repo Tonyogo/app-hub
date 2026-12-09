@@ -11,6 +11,7 @@ export const en = {
     themeDark: 'Dark Mode',
     themeLight: 'Light Mode',
     themeToggle: 'Switch Light / Dark Theme',
+    refreshView: 'Refresh Current View',
     github: 'GitHub Repository',
     more: 'More',
     back: 'Back',

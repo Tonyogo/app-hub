@@ -13,6 +13,7 @@ export const zh: Translations = {
     themeDark: '深色模式',
     themeLight: '浅色模式',
     themeToggle: '切换浅色 / 深色模式',
+    refreshView: '刷新当前视图',
     github: 'GitHub 源码',
     more: '更多',
     back: '返回',

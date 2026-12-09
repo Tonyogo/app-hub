@@ -477,7 +477,7 @@ describe('Header Theme Switcher & Animated Circular Reveal', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-theme-transition/);
   });
 
-  it('uses startViewTransition with flushSync & fallback in ThemeContext and renders ThemeSwitcher directly in App header without system mode', () => {
+  it('uses startViewTransition with flushSync & fallback in ThemeContext and collapses theme toggle into utility menus without system mode', () => {
     const ctx = readUi('theme/ThemeContext.tsx');
     const switcher = readUi('components/ThemeSwitcher.tsx');
     const app = readUi('App.tsx');
@@ -495,7 +495,9 @@ describe('Header Theme Switcher & Animated Circular Reveal', () => {
     expect(switcher).not.toContain('themeSystem');
     expect(switcher).not.toContain('Monitor');
 
-    expect(app).toContain('<ThemeSwitcher variant="header" />');
+    expect(app).toContain('data-testid="header-refresh-btn"');
+    expect(app).toContain('data-testid="desktop-menu-theme-btn"');
+    expect(app).not.toContain('<ThemeSwitcher variant="header" />');
     expect(app).not.toContain('<ThemeSwitcher variant="menu" />');
     expect(app).not.toContain('themeSystem');
     expect(app).not.toContain('Monitor');
@@ -733,11 +735,13 @@ describe('Mobile Header Declutter & Primitive Unification', () => {
       2
     );
 
-    // Right controls: hide ThemeSwitcher on mobile, hide QuickTranslate & HeaderModelUsage trigger only on non-embedded secondary views, close More menu when opening ModelUsage, remove bare mobile Refresh/Settings
+    // Right controls: hide desktop-only Refresh on mobile, hide QuickTranslate & HeaderModelUsage trigger only on non-embedded secondary views, close More menu when opening ModelUsage, remove bare mobile Refresh/Settings
     expect(app).not.toContain('Mobile Primary View Actions');
     expect(app).toMatch(
-      /className="hidden md:inline-flex shrink-0">\s*<ThemeSwitcher variant="header"/
+      /data-testid="header-refresh-btn"[\s\S]{0,220}hidden md:inline-flex ui-header-icon/
     );
+    expect(app).toContain('data-testid="desktop-menu-theme-btn"');
+    expect(app).not.toContain('<ThemeSwitcher variant="header"');
     expect(app).toMatch(
       /hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'[\s\S]{0,80}<HeaderQuickTranslate/
     );

@@ -56,7 +56,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.strategy).toBe('weighted');
   });
 
-  it('converts -low, -medium, and -xhigh target model suffixes into Claude output_config.effort and Gemini thinkingBudget (1024 / 8192 / 32768)', async () => {
+  it('converts -low, -medium, and -xhigh target model suffixes into Claude output_config.effort and Gemini thinkingLevel (LOW / MEDIUM / XHIGH)', async () => {
     const cfg = await configManager.getConfig({
       MODEL_MAPPINGS: JSON.stringify({
         'claude-haiku': 'claude-haiku-4-5-low',
@@ -96,7 +96,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(gemLow.targetPath).toBe('v1beta/models/gemini-2.5-flash:generateContent');
     expect(gemLow.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 1024,
+      thinkingLevel: 'LOW',
     });
 
     const gemMed = directPreprocessor.preprocessGeminiDirectRequest(
@@ -107,7 +107,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(gemMed.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
     expect(gemMed.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 8192,
+      thinkingLevel: 'MEDIUM',
     });
 
     const gemXhigh = directPreprocessor.preprocessGeminiDirectRequest(
@@ -118,7 +118,81 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(gemXhigh.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
     expect(gemXhigh.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 32768,
+      thinkingLevel: 'XHIGH',
+    });
+  });
+
+  it('strips conflicting thinkingBudget/snake_case keys when model suffix injects thinkingLevel without mutating input', async () => {
+    const cfg = await configManager.getConfig({
+      MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro': 'gemini-4-argon-xhigh' }),
+    });
+    const originalThinking = {
+      thinkingBudget: 8192,
+      thinking_budget: 4096,
+      thinking_level: 'LOW',
+      customFlag: 'keep',
+    };
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+      generationConfig: {
+        temperature: 0.5,
+        maxOutputTokens: 4096,
+        thinkingConfig: originalThinking,
+      },
+    };
+
+    const res = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro:generateContent',
+      body,
+      cfg
+    );
+
+    expect(res.targetPath).toBe('v1beta/models/gemini-4-argon:generateContent');
+    expect(res.modifiedBody.generationConfig).toEqual({
+      temperature: 0.5,
+      maxOutputTokens: 4096,
+      thinkingConfig: {
+        includeThoughts: true,
+        thinkingLevel: 'XHIGH',
+        customFlag: 'keep',
+      },
+    });
+    expect(originalThinking.thinkingBudget).toBe(8192);
+  });
+
+  it('passes suffixless Gemini thinkingConfig through faithfully (both thinkingLevel and legacy thinkingBudget)', async () => {
+    const cfg = await configManager.getConfig();
+
+    const levelRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-4-latest:generateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        generationConfig: {
+          maxOutputTokens: 4096,
+          thinkingConfig: { includeThoughts: true, thinkingLevel: 'LOW' },
+        },
+      },
+      cfg
+    );
+    expect(levelRes.modifiedBody.generationConfig).toEqual({
+      maxOutputTokens: 4096,
+      thinkingConfig: { includeThoughts: true, thinkingLevel: 'LOW' },
+    });
+
+    const legacyBudgetRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        generationConfig: {
+          maxOutputTokens: 4096,
+          thinkingConfig: { includeThoughts: true, thinkingBudget: 8192 },
+        },
+      },
+      cfg
+    );
+    expect(legacyBudgetRes.modifiedBody.generationConfig).toEqual({
+      maxOutputTokens: 12288,
+      thinkingConfig: { includeThoughts: true, thinkingBudget: 8192 },
     });
   });
 
@@ -163,10 +237,10 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.targetPath).toBe('v1beta/models/gemini-2.5-pro:streamGenerateContent');
     expect(res.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 24576,
+      thinkingLevel: 'HIGH',
     });
 
-    // When maxOutputTokens <= thinkingBudget, expands maxOutputTokens so thinking never starves output text
+    // Preserves maxOutputTokens untouched when thinkingLevel is injected
     const resWithSmallMax = directPreprocessor.preprocessGeminiDirectRequest(
       '/v1beta/models/gemini-pro:streamGenerateContent',
       {
@@ -175,7 +249,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
       },
       cfg
     );
-    expect(resWithSmallMax.modifiedBody.generationConfig.maxOutputTokens).toBe(24576 + 8192);
+    expect(resWithSmallMax.modifiedBody.generationConfig.maxOutputTokens).toBe(8192);
   });
 
   it('extracts API key from query and strips key from upstream query string', () => {
@@ -500,7 +574,7 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(res.targetPath).toBe('v1beta/models/gemini-2.5-pro:generateContent');
     expect(res.modifiedBody.generationConfig.thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 24576,
+      thinkingLevel: 'HIGH',
     });
     expect(res.modifiedBody.contents).toBe(rawGemBody.contents);
     const expectedDeclaration = (

@@ -27,7 +27,11 @@ import {
   buildTurnScrollbarItems,
   generatePlaygroundCodeSnippet,
   resolveEffectivePresetModels,
+  PLAYGROUND_CONTEXT_WINDOW_REFERENCE,
+  calculateTokenUsageRatio,
 } from '../ui/src/utils/playgroundChatHelper';
+import { en } from '../ui/src/i18n/locales/en';
+import { zh } from '../ui/src/i18n/locales/zh';
 
 describe('playgroundChatHelper', () => {
   const sampleTurns: PlaygroundChatTurn[] = [
@@ -688,5 +692,28 @@ describe('playgroundChatHelper', () => {
     );
     expect(groupChatCode).toContain('presetModels');
     expect(groupChatCode).toContain('resolveEffectivePresetModels(presetModels)');
+  });
+
+  it('calculates clamped token usage ratios for the Run Settings context meter', () => {
+    expect(PLAYGROUND_CONTEXT_WINDOW_REFERENCE).toBe(1_048_576);
+    expect(calculateTokenUsageRatio(null)).toBe(0);
+    expect(calculateTokenUsageRatio(undefined)).toBe(0);
+    expect(calculateTokenUsageRatio(0)).toBe(0);
+    expect(calculateTokenUsageRatio(-50)).toBe(0);
+    expect(calculateTokenUsageRatio(Number.NaN)).toBe(0);
+    expect(calculateTokenUsageRatio(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(calculateTokenUsageRatio(1000, 0)).toBe(0);
+    expect(calculateTokenUsageRatio(524_288)).toBe(50);
+    expect(calculateTokenUsageRatio(2_500_000)).toBe(100);
+    expect(calculateTokenUsageRatio(250, 1000)).toBe(25);
+  });
+
+  it('defines matching AI Studio redesign i18n keys in en and zh playground locales', () => {
+    for (const key of ['systemChip', 'tokenCount', 'thoughtsLabel'] as const) {
+      expect(typeof en.playground[key]).toBe('string');
+      expect(en.playground[key].length).toBeGreaterThan(0);
+      expect(typeof zh.playground[key]).toBe('string');
+      expect(zh.playground[key].length).toBeGreaterThan(0);
+    }
   });
 });

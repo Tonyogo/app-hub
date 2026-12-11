@@ -906,3 +906,21 @@ except Exception as e:
     filename: 'request.py',
   };
 }
+
+export const PLAYGROUND_CONTEXT_WINDOW_REFERENCE = 1_048_576;
+
+export function calculateTokenUsageRatio(
+  totalTokens: number | null | undefined,
+  contextWindow: number = PLAYGROUND_CONTEXT_WINDOW_REFERENCE
+): number {
+  if (
+    typeof totalTokens !== 'number' ||
+    !Number.isFinite(totalTokens) ||
+    totalTokens <= 0 ||
+    !Number.isFinite(contextWindow) ||
+    contextWindow <= 0
+  ) {
+    return 0;
+  }
+  return Math.min(100, Math.max(0, Math.round((totalTokens / contextWindow) * 1000) / 10));
+}

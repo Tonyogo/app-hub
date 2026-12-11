@@ -531,6 +531,9 @@ export const en = {
     searchSources: 'Sources',
     searchQueries: 'Search Queries',
     searchToggle: 'Search',
+    systemChip: 'System',
+    tokenCount: 'Token count',
+    thoughtsLabel: 'Thoughts',
   },
   translate: {
     title: 'AI Translate Studio',

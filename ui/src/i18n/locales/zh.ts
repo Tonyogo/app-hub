@@ -521,6 +521,9 @@ export const zh: Translations = {
     searchSources: '参考来源',
     searchQueries: '搜索关键词',
     searchToggle: '联网搜索',
+    systemChip: '系统指令',
+    tokenCount: 'Token 用量',
+    thoughtsLabel: '思考过程',
   },
   translate: {
     title: 'AI 翻译工作台',

@@ -7,6 +7,11 @@ import {
   formatCompactModelLabel,
   extractTopModelsUsage,
   normalizeModelName,
+  DEFAULT_THINKING_LEVEL,
+  THINKING_LEVEL_OPTIONS,
+  normalizeThinkingLevel,
+  toGeminiThinkingLevel,
+  formatThinkingLevelLabel,
 } from '../ui/src/utils/modelHelpers';
 
 describe('modelHelpers - normalizeModelName', () => {
@@ -472,5 +477,41 @@ describe('chartHelpers - dynamic slot layout, adaptive bar width, X ticks, and b
     expect(formatXAxisTimeLabel('2026-11-05 16:00', null, true)).toBe('11-05 16:00');
     expect(formatXAxisTimeLabel('2026-11-05 22:00', '2026-11-05 16:00', true)).toBe('22:00');
     expect(formatXAxisTimeLabel('2026-11-06 04:00', '2026-11-05 22:00', true)).toBe('11-06 04:00');
+  });
+});
+
+describe('thinking level helpers', () => {
+  it('exposes the 4 Gemini 3 thinking level options in order', () => {
+    expect(DEFAULT_THINKING_LEVEL).toBe('high');
+    expect(THINKING_LEVEL_OPTIONS).toEqual([
+      { value: 'low', label: 'Low', apiValue: 'LOW' },
+      { value: 'medium', label: 'Medium', apiValue: 'MEDIUM' },
+      { value: 'high', label: 'High', apiValue: 'HIGH' },
+      { value: 'xhigh', label: 'XHigh', apiValue: 'XHIGH' },
+    ]);
+  });
+
+  it('normalizes valid/case-insensitive values and falls back safely on missing or invalid values', () => {
+    expect(normalizeThinkingLevel('LOW')).toBe('low');
+    expect(normalizeThinkingLevel(' medium ')).toBe('medium');
+    expect(normalizeThinkingLevel('High')).toBe('high');
+    expect(normalizeThinkingLevel('XHIGH')).toBe('xhigh');
+    expect(normalizeThinkingLevel(undefined)).toBe('high');
+    expect(normalizeThinkingLevel('')).toBe('high');
+    expect(normalizeThinkingLevel('ultra')).toBe('high');
+    expect(normalizeThinkingLevel(null, 'medium')).toBe('medium');
+  });
+
+  it('converts to uppercase Gemini API enum and display labels', () => {
+    expect(toGeminiThinkingLevel('low')).toBe('LOW');
+    expect(toGeminiThinkingLevel('medium')).toBe('MEDIUM');
+    expect(toGeminiThinkingLevel('high')).toBe('HIGH');
+    expect(toGeminiThinkingLevel('xhigh')).toBe('XHIGH');
+    expect(toGeminiThinkingLevel(undefined)).toBe('HIGH');
+    expect(toGeminiThinkingLevel('invalid')).toBe('HIGH');
+
+    expect(formatThinkingLevelLabel('low')).toBe('Low');
+    expect(formatThinkingLevelLabel('xhigh')).toBe('XHigh');
+    expect(formatThinkingLevelLabel(undefined)).toBe('High');
   });
 });

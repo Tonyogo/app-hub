@@ -1,4 +1,56 @@
 export type ModelEffortSuffix = 'low' | 'medium' | 'high' | 'xhigh';
+export type GeminiThinkingLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH';
+
+export const DEFAULT_THINKING_LEVEL: ModelEffortSuffix = 'high';
+
+export interface ThinkingLevelOption {
+  value: ModelEffortSuffix;
+  label: string;
+  apiValue: GeminiThinkingLevel;
+}
+
+export const THINKING_LEVEL_OPTIONS: readonly ThinkingLevelOption[] = [
+  { value: 'low', label: 'Low', apiValue: 'LOW' },
+  { value: 'medium', label: 'Medium', apiValue: 'MEDIUM' },
+  { value: 'high', label: 'High', apiValue: 'HIGH' },
+  { value: 'xhigh', label: 'XHigh', apiValue: 'XHIGH' },
+] as const;
+
+export function normalizeThinkingLevel(
+  raw?: unknown,
+  fallback: ModelEffortSuffix = DEFAULT_THINKING_LEVEL
+): ModelEffortSuffix {
+  const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (
+    normalized === 'low' ||
+    normalized === 'medium' ||
+    normalized === 'high' ||
+    normalized === 'xhigh'
+  ) {
+    return normalized;
+  }
+  return fallback;
+}
+
+export function toGeminiThinkingLevel(raw?: unknown): GeminiThinkingLevel {
+  const level = normalizeThinkingLevel(raw, DEFAULT_THINKING_LEVEL);
+  switch (level) {
+    case 'low':
+      return 'LOW';
+    case 'medium':
+      return 'MEDIUM';
+    case 'xhigh':
+      return 'XHIGH';
+    default:
+      return 'HIGH';
+  }
+}
+
+export function formatThinkingLevelLabel(raw?: unknown): string {
+  const level = normalizeThinkingLevel(raw, DEFAULT_THINKING_LEVEL);
+  const found = THINKING_LEVEL_OPTIONS.find((opt) => opt.value === level);
+  return found ? found.label : 'High';
+}
 
 export interface NormalizedModelInfo {
   baseModel: string;

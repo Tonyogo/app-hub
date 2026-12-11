@@ -1,6 +1,7 @@
 import defaultConfigJson from '../../../config/defaultConfig.json';
 import type { SelectOptionItem } from './logPayloadHelpers';
 import type { PlaygroundAttachment } from './fileAttachmentHelper';
+import { ModelEffortSuffix, normalizeThinkingLevel, toGeminiThinkingLevel } from './modelHelpers';
 
 export type { PlaygroundAttachment };
 
@@ -71,6 +72,7 @@ export interface PlaygroundRunSettings {
   maxTokens: number;
   stream: boolean;
   thinkingEnabled: boolean;
+  thinkingLevel?: ModelEffortSuffix;
   searchEnabled: boolean;
   systemInstruction: string;
   apiKey: string;
@@ -145,7 +147,7 @@ export function buildPlaygroundRequest(
   if (settings.thinkingEnabled) {
     generationConfig.thinkingConfig = {
       includeThoughts: true,
-      thinkingBudget: 24576,
+      thinkingLevel: toGeminiThinkingLevel(settings.thinkingLevel),
     };
   }
 
@@ -470,6 +472,7 @@ export interface PlaygroundChatSession {
   maxTokens: number;
   stream: boolean;
   thinkingEnabled: boolean;
+  thinkingLevel?: ModelEffortSuffix;
   systemInstruction: string;
   turns: PlaygroundChatTurn[];
 }
@@ -493,6 +496,7 @@ export function createPlaygroundSession(
     maxTokens: typeof partial.maxTokens === 'number' ? partial.maxTokens : 8192,
     stream: partial.stream !== false,
     thinkingEnabled: Boolean(partial.thinkingEnabled),
+    thinkingLevel: normalizeThinkingLevel(partial.thinkingLevel),
     systemInstruction: partial.systemInstruction || '',
     turns: Array.isArray(partial.turns) ? [...partial.turns] : [],
   };
@@ -617,6 +621,7 @@ export function loadPlaygroundSessionsFromStorage(
           maxTokens: typeof item.maxTokens === 'number' ? item.maxTokens : 8192,
           stream: item.stream !== false,
           thinkingEnabled: Boolean(item.thinkingEnabled),
+          thinkingLevel: normalizeThinkingLevel(item.thinkingLevel),
           systemInstruction:
             typeof item.systemInstruction === 'string' ? item.systemInstruction : '',
           turns: Array.isArray(item.turns) ? (item.turns as PlaygroundChatTurn[]) : [],
@@ -655,6 +660,7 @@ export function savePlaygroundSessionsToStorage(
     maxTokens: s.maxTokens,
     stream: s.stream,
     thinkingEnabled: s.thinkingEnabled,
+    thinkingLevel: normalizeThinkingLevel(s.thinkingLevel),
     systemInstruction: s.systemInstruction,
     turns: s.turns.map((turn) => {
       if (!turn.attachments || turn.attachments.length === 0) {

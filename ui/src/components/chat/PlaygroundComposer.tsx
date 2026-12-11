@@ -14,6 +14,11 @@ import {
 import { useTranslation } from '../../i18n/LanguageContext';
 import { PlaygroundAttachment, formatFileSize } from '../../utils/fileAttachmentHelper';
 import { isMobileScreenOrDevice } from '../../utils/mobileViewportHelper';
+import {
+  ModelEffortSuffix,
+  THINKING_LEVEL_OPTIONS,
+  formatThinkingLevelLabel,
+} from '../../utils/modelHelpers';
 import { ChatPlusTray, ChatPlusTrayItem } from './ChatPlusTray';
 import { ScrollToBottomPill } from './ScrollToBottomPill';
 
@@ -26,6 +31,7 @@ export interface PlaygroundComposerProps {
   stagedAttachments: ReadonlyArray<PlaygroundAttachment>;
   isStreaming: boolean;
   thinkingEnabled: boolean;
+  thinkingLevel: ModelEffortSuffix;
   searchEnabled: boolean;
   isToolsPopoverOpen: boolean;
   isPlusTrayOpen: boolean;
@@ -46,6 +52,7 @@ export interface PlaygroundComposerProps {
   onToggleToolsPopover: () => void;
   onCloseToolsPopover: () => void;
   onToggleThinking: () => void;
+  onChangeThinkingLevel: (level: ModelEffortSuffix) => void;
   onToggleSearch: () => void;
   onSend: () => void;
   onStop: () => void;
@@ -60,6 +67,7 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
   stagedAttachments,
   isStreaming,
   thinkingEnabled,
+  thinkingLevel,
   searchEnabled,
   isToolsPopoverOpen,
   isPlusTrayOpen,
@@ -80,6 +88,7 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
   onToggleToolsPopover,
   onCloseToolsPopover,
   onToggleThinking,
+  onChangeThinkingLevel,
   onToggleSearch,
   onSend,
   onStop,
@@ -282,23 +291,44 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
                     </div>
 
                     {/* Thinking Mode toggle */}
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--text-secondary)]">
-                        {t('playground.thinkingMode', 'Thinking Mode')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onToggleThinking}
-                        className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
-                          thinkingEnabled ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
-                        }`}
-                      >
-                        <div
-                          className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
-                            thinkingEnabled ? 'translate-x-4' : 'translate-x-0'
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[var(--text-secondary)]">
+                          {t('playground.thinkingMode', 'Thinking Mode')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onToggleThinking}
+                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+                            thinkingEnabled ? 'bg-amber-500' : 'bg-zinc-300 dark:bg-zinc-700'
                           }`}
-                        />
-                      </button>
+                        >
+                          <div
+                            className={`bg-white w-4 h-4 rounded-full shadow transform transition-transform duration-200 ${
+                              thinkingEnabled ? 'translate-x-4' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                      {thinkingEnabled && (
+                        <div className="grid grid-cols-4 gap-1">
+                          {THINKING_LEVEL_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              data-testid={`playground-composer-thinking-level-${opt.value}`}
+                              onClick={() => onChangeThinkingLevel(opt.value)}
+                              className={`px-1 py-1 rounded-md text-[10px] font-medium border transition-colors cursor-pointer ${
+                                thinkingLevel === opt.value
+                                  ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
+                                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     {/* Google Search toggle */}
@@ -329,7 +359,10 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
             {thinkingEnabled && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium ui-badge-warning">
                 <Sparkles className="w-3 h-3 text-amber-700 dark:text-amber-400" />
-                <span>{t('playground.thinkingToolChip', 'Thinking')}</span>
+                <span>
+                  {t('playground.thinkingToolChip', 'Thinking')} ·{' '}
+                  {formatThinkingLevelLabel(thinkingLevel)}
+                </span>
                 <button
                   type="button"
                   onClick={onToggleThinking}

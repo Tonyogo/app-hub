@@ -5,6 +5,11 @@ import { useToast } from './ToastContext';
 import ConfirmDialog from './ConfirmDialog';
 import { PlaygroundAttachment, readFileAsAttachment } from '../utils/fileAttachmentHelper';
 import {
+  DEFAULT_THINKING_LEVEL,
+  ModelEffortSuffix,
+  normalizeThinkingLevel,
+} from '../utils/modelHelpers';
+import {
   PLAYGROUND_CUSTOM_MODEL_VALUE,
   resolvePlaygroundSamplingPreset,
   calculateSessionTotalTokens,
@@ -96,6 +101,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [isCustomModel, setIsCustomModel] = useState<boolean>(firstSession.isCustomModel);
   const [customModelName, setCustomModelName] = useState<string>(firstSession.customModelName);
   const [thinkingEnabled, setThinkingEnabled] = useState<boolean>(firstSession.thinkingEnabled);
+  const [thinkingLevel, setThinkingLevel] = useState<ModelEffortSuffix>(() =>
+    normalizeThinkingLevel(firstSession.thinkingLevel)
+  );
   const [stream, setStream] = useState<boolean>(firstSession.stream);
   const [temperature, setTemperature] = useState<number>(firstSession.temperature);
   const [maxTokens, setMaxTokens] = useState<number>(firstSession.maxTokens);
@@ -279,6 +287,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       maxTokens,
       stream,
       thinkingEnabled,
+      thinkingLevel,
       searchEnabled,
       systemInstruction,
       apiKey,
@@ -290,6 +299,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       maxTokens,
       stream,
       thinkingEnabled,
+      thinkingLevel,
       searchEnabled,
       systemInstruction,
       apiKey,
@@ -391,6 +401,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         existing.isCustomModel === isCustomModel &&
         existing.customModelName === customModelName &&
         existing.thinkingEnabled === thinkingEnabled &&
+        normalizeThinkingLevel(existing.thinkingLevel) === thinkingLevel &&
         existing.stream === stream &&
         existing.temperature === temperature &&
         existing.maxTokens === maxTokens &&
@@ -421,6 +432,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         maxTokens,
         stream,
         thinkingEnabled,
+        thinkingLevel,
         systemInstruction,
         turns,
       };
@@ -437,6 +449,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     isCustomModel,
     customModelName,
     thinkingEnabled,
+    thinkingLevel,
     stream,
     temperature,
     maxTokens,
@@ -560,6 +573,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       model,
       isCustomModel,
       customModelName,
+      thinkingEnabled,
+      thinkingLevel,
     });
     setSessions((prev) => {
       const next = upsertPlaygroundSession(prev, fresh);
@@ -595,6 +610,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setIsCustomModel(session.isCustomModel);
     setCustomModelName(session.customModelName);
     setThinkingEnabled(session.thinkingEnabled);
+    setThinkingLevel(normalizeThinkingLevel(session.thinkingLevel));
     setStream(session.stream);
     setTemperature(session.temperature);
     setMaxTokens(session.maxTokens);
@@ -647,6 +663,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       setIsCustomModel(nextActive.isCustomModel);
       setCustomModelName(nextActive.customModelName);
       setThinkingEnabled(nextActive.thinkingEnabled);
+      setThinkingLevel(normalizeThinkingLevel(nextActive.thinkingLevel));
       setStream(nextActive.stream);
       setTemperature(nextActive.temperature);
       setMaxTokens(nextActive.maxTokens);
@@ -673,6 +690,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       model,
       isCustomModel,
       customModelName,
+      thinkingEnabled,
+      thinkingLevel,
     });
     setSessions([fresh]);
     savePlaygroundSessionsToStorage([]);
@@ -707,6 +726,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       maxTokens,
       stream,
       thinkingEnabled,
+      thinkingLevel,
       searchEnabled,
       systemInstruction,
       turns: JSON.parse(JSON.stringify(turns)),
@@ -730,6 +750,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     maxTokens,
     stream,
     thinkingEnabled,
+    thinkingLevel,
     searchEnabled,
     systemInstruction,
     turns,
@@ -742,6 +763,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     setTemperature(1.0);
     setMaxTokens(8192);
     setThinkingEnabled(false);
+    setThinkingLevel(DEFAULT_THINKING_LEVEL);
     setSearchEnabled(false);
     setStream(true);
   };
@@ -764,6 +786,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       maxTokens,
       stream,
       thinkingEnabled,
+      thinkingLevel,
       systemInstruction,
       turns,
     };
@@ -780,6 +803,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     maxTokens,
     stream,
     thinkingEnabled,
+    thinkingLevel,
     systemInstruction,
     turns,
   ]);
@@ -1630,6 +1654,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               stagedAttachments={stagedAttachments}
               isStreaming={isStreaming}
               thinkingEnabled={thinkingEnabled}
+              thinkingLevel={thinkingLevel}
               searchEnabled={searchEnabled}
               isToolsPopoverOpen={isToolsPopoverOpen}
               isPlusTrayOpen={isPlusTrayOpen}
@@ -1658,6 +1683,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onToggleToolsPopover={() => setIsToolsPopoverOpen((prev) => !prev)}
               onCloseToolsPopover={() => setIsToolsPopoverOpen(false)}
               onToggleThinking={() => setThinkingEnabled((prev) => !prev)}
+              onChangeThinkingLevel={setThinkingLevel}
               onToggleSearch={() => setSearchEnabled((prev) => !prev)}
               onSend={() => void handleSend()}
               onStop={handleStop}
@@ -1679,6 +1705,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         maxTokens={maxTokens}
         stream={stream}
         thinkingEnabled={thinkingEnabled}
+        thinkingLevel={thinkingLevel}
         searchEnabled={searchEnabled}
         systemInstruction={systemInstruction}
         systemInstructionPreview={systemInstructionPreview}
@@ -1693,6 +1720,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         onChangeCustomModelName={setCustomModelName}
         onChangeTemperature={setTemperature}
         onToggleThinking={() => setThinkingEnabled((prev) => !prev)}
+        onChangeThinkingLevel={setThinkingLevel}
         onToggleSearch={() => setSearchEnabled((prev) => !prev)}
         onToggleSystemOpen={() => setIsSystemOpen((prev) => !prev)}
         onChangeSystemInstruction={setSystemInstruction}

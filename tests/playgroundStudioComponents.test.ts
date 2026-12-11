@@ -57,6 +57,11 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
     expect(composer).not.toContain('ui-composer-shell overflow-hidden');
     expect(composer).toContain('data-testid="playground-tools-trigger"');
     expect(composer).toContain('data-testid="playground-tools-popover"');
+    expect(composer).toContain('thinkingLevel');
+    expect(composer).toContain('onChangeThinkingLevel');
+    expect(composer).toContain('THINKING_LEVEL_OPTIONS');
+    expect(composer).toContain('playground-composer-thinking-level-');
+    expect(composer).toContain('formatThinkingLevelLabel');
     expect(composer).toContain('w-60 ui-popover p-3 z-40');
     expect(composer).toMatch(
       /onFocus=\{onPromptFocus\}[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?placeholder=\{t\(\s*'playground\.promptPlaceholder'[\s\S]*?text-base md:text-xs/
@@ -74,6 +79,10 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
     expect(settings).toContain('top-0 bottom-0');
     expect(settings).toContain('calculateTokenUsageRatio');
     expect(settings).toContain('PLAYGROUND_CONTEXT_WINDOW_REFERENCE');
+    expect(settings).toContain('thinkingLevel');
+    expect(settings).toContain('onChangeThinkingLevel');
+    expect(settings).toContain('THINKING_LEVEL_OPTIONS');
+    expect(settings).toContain('playground-thinking-level-');
     expect(settings).not.toContain(
       'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3'
     );
@@ -111,7 +120,10 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
 
     const resetMatch = playground.match(/const handleResetSettings = \(\) => \{[\s\S]*?\};/);
     expect(resetMatch).toBeTruthy();
+    expect(resetMatch?.[0]).toContain('setThinkingLevel(DEFAULT_THINKING_LEVEL)');
     expect(resetMatch?.[0]).not.toContain('setSystemInstruction');
+    expect(playground).toContain('thinkingLevel={thinkingLevel}');
+    expect(playground).toContain('onChangeThinkingLevel={setThinkingLevel}');
 
     expect(playground).toMatch(
       /if \(previewImageUrl\)[\s\S]*?if \(isCodeModalOpen\)[\s\S]*?if \(isMoreMenuOpen \|\| isToolsPopoverOpen\)[\s\S]*?if \(editingTurnId\)[\s\S]*?if \(isSystemBarOpen\)/

@@ -9,6 +9,7 @@ import {
   calculateTokenUsageRatio,
   PlaygroundSamplingPreset,
 } from '../../utils/playgroundChatHelper';
+import { ModelEffortSuffix, THINKING_LEVEL_OPTIONS } from '../../utils/modelHelpers';
 
 export interface PlaygroundRunSettingsProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export interface PlaygroundRunSettingsProps {
   maxTokens: number;
   stream: boolean;
   thinkingEnabled: boolean;
+  thinkingLevel: ModelEffortSuffix;
   searchEnabled: boolean;
   systemInstruction: string;
   systemInstructionPreview: string;
@@ -36,6 +38,7 @@ export interface PlaygroundRunSettingsProps {
   onChangeCustomModelName: (value: string) => void;
   onChangeTemperature: (value: number) => void;
   onToggleThinking: () => void;
+  onChangeThinkingLevel: (level: ModelEffortSuffix) => void;
   onToggleSearch: () => void;
   onToggleSystemOpen: () => void;
   onChangeSystemInstruction: (value: string) => void;
@@ -58,6 +61,7 @@ export const PlaygroundRunSettings: React.FC<PlaygroundRunSettingsProps> = ({
   maxTokens,
   stream,
   thinkingEnabled,
+  thinkingLevel,
   searchEnabled,
   systemInstruction,
   systemInstructionPreview,
@@ -72,6 +76,7 @@ export const PlaygroundRunSettings: React.FC<PlaygroundRunSettingsProps> = ({
   onChangeCustomModelName,
   onChangeTemperature,
   onToggleThinking,
+  onChangeThinkingLevel,
   onToggleSearch,
   onToggleSystemOpen,
   onChangeSystemInstruction,
@@ -238,6 +243,31 @@ export const PlaygroundRunSettings: React.FC<PlaygroundRunSettingsProps> = ({
                 />
               </button>
             </div>
+
+            {thinkingEnabled && (
+              <div className="space-y-1.5 pt-0.5">
+                <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  {t('playground.thinkingLevel', 'Thinking Level')}
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {THINKING_LEVEL_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`playground-thinking-level-${opt.value}`}
+                      onClick={() => onChangeThinkingLevel(opt.value)}
+                      className={`px-1.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                        thinkingLevel === opt.value
+                          ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">

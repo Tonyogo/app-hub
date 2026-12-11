@@ -76,8 +76,94 @@ describe('playgroundChatHelper', () => {
     expect(req.body.generationConfig).toMatchObject({
       temperature: 0.7,
       maxOutputTokens: 4096,
-      thinkingConfig: { includeThoughts: true, thinkingBudget: 24576 },
+      thinkingConfig: { includeThoughts: true, thinkingLevel: 'HIGH' },
     });
+  });
+
+  it('emits 4-tier Gemini 3 thinkingLevel values, migrates legacy sessions, and omits thinkingConfig when disabled', () => {
+    const baseSettings: PlaygroundRunSettings = {
+      model: 'gemini-4-latest',
+      temperature: 1.0,
+      maxTokens: 8192,
+      stream: true,
+      thinkingEnabled: true,
+      thinkingLevel: 'low',
+      searchEnabled: false,
+      systemInstruction: '',
+      apiKey: '',
+    };
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, { ...baseSettings, thinkingLevel: 'low' }).body
+        .generationConfig.thinkingConfig
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' });
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, { ...baseSettings, thinkingLevel: 'medium' }).body
+        .generationConfig.thinkingConfig
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'MEDIUM' });
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, { ...baseSettings, thinkingLevel: 'high' }).body
+        .generationConfig.thinkingConfig
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' });
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, { ...baseSettings, thinkingLevel: 'xhigh' }).body
+        .generationConfig.thinkingConfig
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'XHIGH' });
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, {
+        ...baseSettings,
+        thinkingLevel: 'ultra' as PlaygroundRunSettings['thinkingLevel'],
+      }).body.generationConfig.thinkingConfig
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' });
+
+    expect(
+      buildPlaygroundRequest(sampleTurns, { ...baseSettings, thinkingEnabled: false }).body
+        .generationConfig.thinkingConfig
+    ).toBeUndefined();
+
+    const xhighCurl = buildPlaygroundCurlCommand('https://app-hub.example.com', sampleTurns, {
+      ...baseSettings,
+      thinkingLevel: 'xhigh',
+    });
+    expect(xhighCurl).toContain('"thinkingLevel": "XHIGH"');
+    expect(xhighCurl).not.toContain('thinkingBudget');
+
+    expect(createPlaygroundSession().thinkingLevel).toBe('high');
+
+    const storageMap = new Map<string, string>([
+      [
+        'app_hub_playground_sessions_v1',
+        JSON.stringify([
+          { id: 'legacy-no-level', thinkingEnabled: true, updatedAt: 300, turns: [] },
+          {
+            id: 'corrupt-level',
+            thinkingEnabled: true,
+            thinkingLevel: 'ultra',
+            updatedAt: 200,
+            turns: [],
+          },
+          {
+            id: 'valid-xhigh',
+            thinkingEnabled: true,
+            thinkingLevel: 'xhigh',
+            updatedAt: 100,
+            turns: [],
+          },
+        ]),
+      ],
+    ]);
+    const loaded = loadPlaygroundSessionsFromStorage({
+      getItem: (k) => storageMap.get(k) ?? null,
+    });
+    expect(loaded.map((s) => ({ id: s.id, thinkingLevel: s.thinkingLevel }))).toEqual([
+      { id: 'legacy-no-level', thinkingLevel: 'high' },
+      { id: 'corrupt-level', thinkingLevel: 'high' },
+      { id: 'valid-xhigh', thinkingLevel: 'xhigh' },
+    ]);
   });
 
   it('injects tools: [{ googleSearch: {} }] when searchEnabled is true and generates cURL command', () => {

@@ -18,8 +18,10 @@ import {
 } from '../types';
 import {
   applyThinkingConfig,
-  ensureMaxOutputTokensForThinking,
-  resolveThinkingBudget,
+  GeminiThinkingLevel,
+  mapBudgetTokensToThinkingLevel,
+  normalizeThinkingEffort,
+  resolveThinkingLevel,
   ThinkingEffortLevel,
 } from './modelThinkingHelper';
 
@@ -1166,45 +1168,36 @@ export function convertClaudeToGeminiRequest(
     generationConfig.stopSequences = claudeReq.stop_sequences;
   }
 
-  let effortLevel: ThinkingEffortLevel | null = null;
-  const rawEffort = claudeReq.output_config?.effort;
-  if (
-    rawEffort === 'low' ||
-    rawEffort === 'medium' ||
-    rawEffort === 'high' ||
-    rawEffort === 'xhigh'
-  ) {
-    effortLevel = rawEffort;
-  } else if (options?.isHighEffort) {
-    effortLevel = 'high';
-  }
+  const effortFromConfig = normalizeThinkingEffort(claudeReq.output_config?.effort);
+  const effectiveEffort: ThinkingEffortLevel | null =
+    effortFromConfig ?? (options?.isHighEffort ? 'high' : null);
 
-  const isThinkingEnabled =
-    typeof claudeReq.thinking === 'object' &&
-    claudeReq.thinking !== null &&
-    (claudeReq.thinking as { type?: string }).type === 'enabled';
-
+  const thinkingObj =
+    typeof claudeReq.thinking === 'object' && claudeReq.thinking !== null
+      ? (claudeReq.thinking as { type?: unknown; budget_tokens?: unknown })
+      : null;
+  const thinkingType =
+    typeof thinkingObj?.type === 'string' ? thinkingObj.type.trim().toLowerCase() : '';
   const explicitBudget =
-    typeof claudeReq.thinking === 'object' &&
-    claudeReq.thinking !== null &&
-    typeof (claudeReq.thinking as { budget_tokens?: number }).budget_tokens === 'number'
-      ? (claudeReq.thinking as { budget_tokens: number }).budget_tokens
+    typeof thinkingObj?.budget_tokens === 'number' &&
+    Number.isFinite(thinkingObj.budget_tokens) &&
+    thinkingObj.budget_tokens > 0
+      ? thinkingObj.budget_tokens
       : null;
 
-  if (effortLevel || isThinkingEnabled) {
-    const budgetTokens =
-      explicitBudget !== null
-        ? explicitBudget
-        : effortLevel
-          ? resolveThinkingBudget(effortLevel)
-          : 24576;
-    applyThinkingConfig(generationConfig as Record<string, unknown>, budgetTokens);
+  let targetLevel: GeminiThinkingLevel | null = null;
+  if (effectiveEffort !== null) {
+    targetLevel = resolveThinkingLevel(effectiveEffort);
+  } else if (thinkingType === 'disabled') {
+    targetLevel = null;
+  } else if (thinkingType === 'enabled') {
+    targetLevel = explicitBudget !== null ? mapBudgetTokensToThinkingLevel(explicitBudget) : 'HIGH';
+  } else if (thinkingType === 'adaptive') {
+    targetLevel = 'HIGH';
   }
 
-  if (Object.keys(generationConfig).length > 0) {
-    generationConfig = ensureMaxOutputTokensForThinking(
-      generationConfig as Record<string, unknown>
-    ) as GeminiGenerationConfig;
+  if (targetLevel !== null) {
+    applyThinkingConfig(generationConfig as Record<string, unknown>, targetLevel);
   }
 
   const result: GeminiGenerateContentRequest = { contents };

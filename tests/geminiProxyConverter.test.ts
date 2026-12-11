@@ -630,58 +630,66 @@ describe('geminiProxyConverter', () => {
         },
       });
       expect(geminiReq.generationConfig).toEqual({
-        maxOutputTokens: 20096,
+        maxOutputTokens: 4096,
         temperature: 0.7,
         topP: 0.9,
         topK: 40,
         stopSequences: ['\nUser:'],
         thinkingConfig: {
           includeThoughts: true,
-          thinkingBudget: 16000,
+          thinkingLevel: 'HIGH',
         },
       });
     });
 
-    it('expands maxOutputTokens when maxOutputTokens <= thinkingBudget without starving output text', () => {
-      // output_config: { effort: 'high' } (budget: 24576) + max_tokens: 8192 -> maxOutputTokens === 32768
+    it('leaves maxOutputTokens untouched for thinkingLevel configs and expands only legacy thinkingBudget configs', () => {
       const highReq: ClaudeRequest = {
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         max_tokens: 8192,
         output_config: { effort: 'high' },
         messages: [{ role: 'user', content: 'Hi' }],
       };
       const highRes = convertClaudeToGeminiRequest(highReq);
-      expect(highRes.generationConfig?.maxOutputTokens).toBe(32768);
+      expect(highRes.generationConfig?.maxOutputTokens).toBe(8192);
+      expect(highRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'HIGH',
+      });
 
-      // output_config: { effort: 'xhigh' } (budget: 32768) + max_tokens: 32768 -> maxOutputTokens === 65536
       const xhighReq: ClaudeRequest = {
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         max_tokens: 32768,
         output_config: { effort: 'xhigh' },
         messages: [{ role: 'user', content: 'Hi' }],
       };
       const xhighRes = convertClaudeToGeminiRequest(xhighReq);
-      expect(xhighRes.generationConfig?.maxOutputTokens).toBe(65536);
+      expect(xhighRes.generationConfig?.maxOutputTokens).toBe(32768);
+      expect(xhighRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'XHIGH',
+      });
 
-      // Explicit thinking: { type: 'enabled', budget_tokens: 40000 } + max_tokens: 35000 -> maxOutputTokens === 65536 (capped at MAX_AUTO_EXPANDED_OUTPUT_TOKENS)
       const explicitReq: ClaudeRequest = {
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         max_tokens: 35000,
         thinking: { type: 'enabled', budget_tokens: 40000 },
         messages: [{ role: 'user', content: 'Hi' }],
       };
       const explicitRes = convertClaudeToGeminiRequest(explicitReq);
-      expect(explicitRes.generationConfig?.maxOutputTokens).toBe(MAX_AUTO_EXPANDED_OUTPUT_TOKENS);
+      expect(explicitRes.generationConfig?.maxOutputTokens).toBe(35000);
+      expect(explicitRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'XHIGH',
+      });
 
-      // output_config: { effort: 'medium' } (budget: 8192) + max_tokens: 16384 -> maxOutputTokens === 16384 (untouched when maxOut > budget)
-      const medReq: ClaudeRequest = {
-        model: 'gemini-2.5-flash',
-        max_tokens: 16384,
-        output_config: { effort: 'medium' },
-        messages: [{ role: 'user', content: 'Hi' }],
+      // Legacy pass-through thinkingBudget expansion still works when invoked directly
+      const legacyBudgetCfg = {
+        maxOutputTokens: 35000,
+        thinkingConfig: { thinkingBudget: 40000, includeThoughts: true },
       };
-      const medRes = convertClaudeToGeminiRequest(medReq);
-      expect(medRes.generationConfig?.maxOutputTokens).toBe(16384);
+      expect(ensureMaxOutputTokensForThinking(legacyBudgetCfg).maxOutputTokens).toBe(
+        MAX_AUTO_EXPANDED_OUTPUT_TOKENS
+      );
 
       // Direct call to ensureMaxOutputTokensForThinking(cfg) returns exact same reference when no expansion needed
       const untouchedCfg = {
@@ -691,47 +699,47 @@ describe('geminiProxyConverter', () => {
       expect(ensureMaxOutputTokensForThinking(untouchedCfg)).toBe(untouchedCfg);
     });
 
-    it('injects thinkingConfig default budget 24576 when isHighEffort or output_config.effort is high', () => {
+    it('injects thinkingLevel HIGH when isHighEffort or output_config.effort is high', () => {
       const req: ClaudeRequest = {
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         output_config: { effort: 'high' },
         messages: [{ role: 'user', content: 'Hi' }],
       };
       const res = convertClaudeToGeminiRequest(req);
       expect(res.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 24576,
+        thinkingLevel: 'HIGH',
       });
 
       const resWithOptions = convertClaudeToGeminiRequest(
-        { model: 'gemini-2.5-flash', messages: [{ role: 'user', content: 'Hi' }] },
+        { model: 'gemini-4-latest', messages: [{ role: 'user', content: 'Hi' }] },
         { isHighEffort: true }
       );
       expect(resWithOptions.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 24576,
+        thinkingLevel: 'HIGH',
       });
     });
 
-    it('maps output_config.effort low/medium/high to thinkingBudget 1024/8192/24576 while respecting explicit budget_tokens', () => {
+    it('prioritizes output_config.effort (including max -> XHIGH) over thinking.budget_tokens and handles adaptive/disabled/invalid budgets', () => {
       const lowRes = convertClaudeToGeminiRequest({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         output_config: { effort: 'low' },
         messages: [{ role: 'user', content: 'Hi' }],
       });
       expect(lowRes.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 1024,
+        thinkingLevel: 'LOW',
       });
 
       const medRes = convertClaudeToGeminiRequest({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-4-latest',
         output_config: { effort: 'medium' },
         messages: [{ role: 'user', content: 'Hi' }],
       });
       expect(medRes.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 8192,
+        thinkingLevel: 'MEDIUM',
       });
 
       const xhighRes = convertClaudeToGeminiRequest({
@@ -741,18 +749,107 @@ describe('geminiProxyConverter', () => {
       });
       expect(xhighRes.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 32768,
+        thinkingLevel: 'XHIGH',
       });
 
-      const explicitOverrideRes = convertClaudeToGeminiRequest({
-        model: 'gemini-2.5-flash',
+      // effort wins over budget_tokens
+      const effortOverBudget = convertClaudeToGeminiRequest({
+        model: 'gemini-4-latest',
         output_config: { effort: 'low' },
-        thinking: { type: 'enabled', budget_tokens: 16000 },
+        thinking: { type: 'enabled', budget_tokens: 32000 },
         messages: [{ role: 'user', content: 'Hi' }],
       });
-      expect(explicitOverrideRes.generationConfig?.thinkingConfig).toEqual({
+      expect(effortOverBudget.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 16000,
+        thinkingLevel: 'LOW',
+      });
+
+      // Claude 'max' / mixed-case 'MAX' normalizes to XHIGH
+      const maxEffort = convertClaudeToGeminiRequest({
+        model: 'gemini-4-latest',
+        output_config: { effort: 'MAX' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(maxEffort.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'XHIGH',
+      });
+
+      // budget_tokens bucket mapping across all 4 tiers
+      expect(
+        convertClaudeToGeminiRequest({
+          model: 'gemini-4-latest',
+          thinking: { type: 'enabled', budget_tokens: 1024 },
+          messages: [{ role: 'user', content: 'Hi' }],
+        }).generationConfig?.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' });
+
+      expect(
+        convertClaudeToGeminiRequest({
+          model: 'gemini-4-latest',
+          thinking: { type: 'enabled', budget_tokens: 8192 },
+          messages: [{ role: 'user', content: 'Hi' }],
+        }).generationConfig?.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'MEDIUM' });
+
+      expect(
+        convertClaudeToGeminiRequest({
+          model: 'gemini-4-latest',
+          thinking: { type: 'enabled', budget_tokens: 24576 },
+          messages: [{ role: 'user', content: 'Hi' }],
+        }).generationConfig?.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' });
+
+      expect(
+        convertClaudeToGeminiRequest({
+          model: 'gemini-4-latest',
+          thinking: { type: 'enabled', budget_tokens: 32768 },
+          messages: [{ role: 'user', content: 'Hi' }],
+        }).generationConfig?.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'XHIGH' });
+
+      // Non-positive or NaN budget_tokens must NOT map to LOW; defaults to HIGH
+      for (const badBudget of [0, -100, Number.NaN]) {
+        const res = convertClaudeToGeminiRequest({
+          model: 'gemini-4-latest',
+          thinking: { type: 'enabled', budget_tokens: badBudget },
+          messages: [{ role: 'user', content: 'Hi' }],
+        });
+        expect(res.generationConfig?.thinkingConfig).toEqual({
+          includeThoughts: true,
+          thinkingLevel: 'HIGH',
+        });
+      }
+
+      // adaptive -> HIGH
+      const adaptiveRes = convertClaudeToGeminiRequest({
+        model: 'gemini-4-latest',
+        thinking: { type: 'adaptive' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(adaptiveRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'HIGH',
+      });
+
+      // disabled without effort -> no thinkingConfig
+      const disabledRes = convertClaudeToGeminiRequest({
+        model: 'gemini-4-latest',
+        thinking: { type: 'disabled' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(disabledRes.generationConfig?.thinkingConfig).toBeUndefined();
+
+      // disabled paired with explicit effort (e.g. from gateway suffix) -> effort wins
+      const disabledWithEffortRes = convertClaudeToGeminiRequest({
+        model: 'gemini-4-latest',
+        output_config: { effort: 'high' },
+        thinking: { type: 'disabled' },
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+      expect(disabledWithEffortRes.generationConfig?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingLevel: 'HIGH',
       });
     });
 

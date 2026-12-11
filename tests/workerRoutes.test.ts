@@ -1290,7 +1290,7 @@ describe('Worker Routes Integration', () => {
       expect(calledBody.contents).toBeDefined();
       expect(calledBody.generationConfig?.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 24576,
+        thinkingLevel: 'HIGH',
       });
 
       const data = (await res.json()) as any;

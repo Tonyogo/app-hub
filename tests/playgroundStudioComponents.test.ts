@@ -94,4 +94,25 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
     expect(modal).toContain('max-h-[85dvh]');
     expect(modal).not.toContain('bg-[var(--bg-surface-sub)]');
   });
+
+  it('PlaygroundView orchestrates single-DOM composer, bidirectional system instructions, and layered Escape', () => {
+    const playground = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),
+      'utf-8'
+    );
+
+    expect(playground.match(/<PlaygroundComposer\b/g)?.length).toBe(1);
+    expect(playground).toContain('<PlaygroundSystemBar');
+    expect(playground).toContain('<PlaygroundRunSettings');
+    expect(playground).toContain('value={systemInstruction}');
+    expect(playground).toContain('systemInstruction={systemInstruction}');
+
+    const resetMatch = playground.match(/const handleResetSettings = \(\) => \{[\s\S]*?\};/);
+    expect(resetMatch).toBeTruthy();
+    expect(resetMatch?.[0]).not.toContain('setSystemInstruction');
+
+    expect(playground).toMatch(
+      /if \(previewImageUrl\)[\s\S]*?if \(isCodeModalOpen\)[\s\S]*?if \(isMoreMenuOpen \|\| isToolsPopoverOpen\)[\s\S]*?if \(editingTurnId\)[\s\S]*?if \(isSystemBarOpen\)/
+    );
+  });
 });

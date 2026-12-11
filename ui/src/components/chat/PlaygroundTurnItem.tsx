@@ -10,6 +10,7 @@ import {
   Maximize2,
   AlertCircle,
   Clock,
+  Sparkles,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import type { PlaygroundChatTurn } from '../../utils/playgroundChatHelper';
@@ -159,7 +160,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                 value={editingText}
                 onChange={(e) => onChangeEditText(e.target.value)}
                 rows={3}
-                className="w-full text-sm md:text-xs font-mono rounded-xl border border-[var(--accent-fill)] bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] focus:outline-none"
+                className="w-full text-base md:text-xs font-mono rounded-xl border border-[var(--accent-fill)] bg-[var(--bg-surface)] p-2.5 text-[var(--text-primary)] focus:outline-none"
                 autoFocus
               />
               <div className="flex items-center justify-end gap-2">
@@ -182,7 +183,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
           ) : (
             <div
               onClick={handleBubbleClick}
-              className="ml-auto max-w-[82%] md:max-w-[75%] rounded-2xl rounded-tr-sm bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)] px-3.5 py-2.5 md:px-4 md:py-3 text-[15px] md:text-[13px] leading-relaxed shadow-xs break-words whitespace-pre-wrap active:opacity-90 select-text"
+              className="ml-auto max-w-[82%] md:max-w-[75%] rounded-[20px] rounded-br-md bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--text-primary)] px-4 py-2.5 text-[15px] md:text-[14px] leading-relaxed break-words whitespace-pre-wrap active:opacity-90 select-text"
             >
               {turn.content}
             </div>
@@ -244,7 +245,10 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
       {!isUser && (
         <div className="flex flex-col items-start w-full py-1">
           {showAuthorHeader && (
-            <div className="hidden md:flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mb-1.5 pl-1 select-none">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] mb-2 select-none">
+              <div className="w-5 h-5 rounded-full bg-[var(--accent-soft-bg)] border border-[var(--accent-soft-border)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                <Sparkles className="w-3 h-3" />
+              </div>
               <span className="font-semibold text-[var(--text-primary)]">
                 {t('playground.modelRole', 'Model')}
               </span>
@@ -253,10 +257,11 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             </div>
           )}
 
-          {/* Thinking process card */}
+          {/* Thinking process */}
           {turn.thinking && (
-            <div className="w-full max-w-[92%] md:max-w-[88%] mb-1.5">
+            <div className="w-full mb-2.5">
               <ThinkingBlock
+                variant="studio"
                 thinking={turn.thinking}
                 defaultExpanded={!turn.content && !isStreamingTurn}
                 isStreaming={isStreamingTurn}
@@ -265,12 +270,10 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             </div>
           )}
 
-          {/* Model Bubble Body */}
+          {/* Model Document Stream */}
           <div
             onClick={handleBubbleClick}
-            className={`mr-auto max-w-[92%] md:max-w-[88%] rounded-2xl rounded-tl-sm bg-[var(--bg-surface)] border border-[var(--border-subtle)] md:hover:border-[var(--border-hover)] px-3.5 py-2.5 md:px-4 md:py-3.5 text-[15px] md:text-xs leading-relaxed shadow-xs break-words transition-colors active:opacity-95 ${
-              isEditing ? 'w-full' : ''
-            }`}
+            className="w-full text-[15px] md:text-[14px] leading-[1.7] text-[var(--text-primary)] break-words transition-opacity active:opacity-95"
           >
             {isEditing ? (
               <div className="space-y-2">
@@ -278,7 +281,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
                   value={editingText}
                   onChange={(e) => onChangeEditText(e.target.value)}
                   rows={4}
-                  className="w-full text-sm md:text-xs font-mono rounded-lg border border-[var(--accent-soft-border)] bg-[var(--bg-input)] p-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-base md:text-xs font-mono rounded-lg border border-[var(--accent-soft-border)] bg-[var(--bg-input)] p-2 text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-blue-500"
                   autoFocus
                 />
                 <div className="flex items-center gap-2">
@@ -341,7 +344,7 @@ export const PlaygroundTurnItem: React.FC<PlaygroundTurnItemProps> = React.memo(
             >
               {typeof turn.latencyMs === 'number' && (
                 <div className="group/stat relative inline-block">
-                  <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] cursor-default">
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ui-badge-neutral cursor-default">
                     <Clock className="w-3 h-3 text-[var(--text-muted)]" />
                     <span>{(turn.latencyMs / 1000).toFixed(1)}s</span>
                   </div>

@@ -357,5 +357,14 @@ describe('ConversationView - Gemini & Claude block parsers', () => {
       expect(code).toContain('parseAssistantResponseToBlocks');
       expect(code).toContain('parseContentToBlocks');
     });
+
+    it('ThinkingBlock supports optional studio pill variant while preserving default card contract', () => {
+      const thinkingBlockRaw = fs.readFileSync(thinkingBlockPath, 'utf-8');
+      expect(thinkingBlockRaw).toContain("variant?: 'default' | 'studio'");
+      expect(thinkingBlockRaw).toContain("variant === 'studio'");
+      expect(thinkingBlockRaw).toContain('border-l-2 border-[var(--accent-soft-border)]');
+      expect(thinkingBlockRaw).toContain('bg-[var(--bg-surface-sub)]');
+      expect(thinkingBlockRaw).toContain('[overflow-wrap:anywhere]');
+    });
   });
 });

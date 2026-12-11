@@ -8,6 +8,7 @@ export interface ThinkingBlockProps {
   defaultExpanded?: boolean;
   isStreaming?: boolean;
   durationMs?: number;
+  variant?: 'default' | 'studio';
 }
 
 export default function ThinkingBlock({
@@ -15,6 +16,7 @@ export default function ThinkingBlock({
   defaultExpanded = false,
   isStreaming = false,
   durationMs,
+  variant = 'default',
 }: ThinkingBlockProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -46,6 +48,67 @@ export default function ThinkingBlock({
   const handleToggle = () => {
     setExpanded((prev) => !prev);
   };
+
+  if (variant === 'studio') {
+    return (
+      <div className="my-1.5 w-full min-w-0">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={handleToggle}
+          className="inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-[var(--bg-surface)] dark:bg-white/[0.04] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
+        >
+          <Sparkles
+            className={`w-3.5 h-3.5 text-[var(--accent-text)] shrink-0 ${
+              isStreaming ? 'animate-pulse' : ''
+            }`}
+          />
+          <span className="font-medium text-[var(--text-primary)] shrink-0">
+            {t('playground.thoughtsLabel', 'Thoughts')}
+          </span>
+          {durationStr && (
+            <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+              {durationStr}
+            </span>
+          )}
+          {!expanded && latestHeading && (
+            <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">
+              · {latestHeading}
+            </span>
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-200 ${
+              expanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {expanded && (
+          <div className="mt-2 ml-2 pl-3.5 pr-3 py-2.5 border-l-2 border-[var(--accent-soft-border)] bg-[var(--code-bg)] rounded-r-xl text-xs font-mono text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-h-96 overflow-y-auto min-w-0">
+            <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--border-subtle)] select-none">
+              <span className="text-[10px] text-[var(--text-muted)]">{formattedCount}</span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="flex items-center gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[10px] px-1.5 py-0.5 rounded-md hover:bg-[var(--bg-surface-hover)] transition-colors cursor-pointer shrink-0"
+                title="Copy thinking"
+              >
+                {copied ? (
+                  <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>
+                  {copied ? t('logs.messageCopied', 'Copied!') : t('logs.copyMessage', 'Copy')}
+                </span>
+              </button>
+            </div>
+            {thinking}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="my-2 rounded-xl border border-[var(--accent-soft-border)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] shadow-2xs overflow-hidden transition-all text-xs font-mono w-full min-w-0">

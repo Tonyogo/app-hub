@@ -888,7 +888,13 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(turnItem).toContain('flex flex-col items-end w-full');
     expect(turnItem).toContain('flex flex-col items-start w-full');
     expect(turnItem).toContain('ml-auto max-w-[82%] md:max-w-[75%]');
-    expect(turnItem).toContain('mr-auto max-w-[92%] md:max-w-[88%]');
+    expect(turnItem).toContain('rounded-[20px] rounded-br-md');
+    expect(turnItem).toContain('variant="studio"');
     expect(turnItem).toContain('whitespace-pre-wrap');
+    expect(turnItem).toContain('ui-popover text-[10px]');
+    expect(turnItem).not.toContain(
+      'mr-auto max-w-[92%] md:max-w-[88%] rounded-2xl rounded-tl-sm bg-[var(--bg-surface)] border'
+    );
+    expect(turnItem).not.toContain('bg-[var(--bg-surface-sub)]');
   });
 });

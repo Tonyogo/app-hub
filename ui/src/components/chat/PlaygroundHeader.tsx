@@ -135,9 +135,7 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
             onClick={onToggleSettings}
             className="flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] truncate max-w-full"
           >
-            {thinkingEnabled && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-            )}
+            {thinkingEnabled && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />}
             {searchEnabled && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />}
             <span className="truncate">{effectiveModel}</span>
           </button>

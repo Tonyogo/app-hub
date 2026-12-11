@@ -319,6 +319,10 @@ describe('chatExportHelper', () => {
         path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),
         'utf-8'
       );
+      const playgroundHeaderSrc = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/PlaygroundHeader.tsx'),
+        'utf-8'
+      );
       const groupChatSrc = fs.readFileSync(
         path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
         'utf-8'
@@ -328,8 +332,9 @@ describe('chatExportHelper', () => {
         'utf-8'
       );
 
-      expect(playgroundSrc).toContain('playground-export-mobile-btn');
-      expect(playgroundSrc).toContain('playground-export-desktop-btn');
+      expect(playgroundSrc).toContain('<PlaygroundHeader');
+      expect(playgroundHeaderSrc).toContain('playground-export-mobile-btn');
+      expect(playgroundHeaderSrc).toContain('playground-export-desktop-btn');
       expect(groupChatSrc).toContain('groupchat-export-mobile-btn');
       expect(groupChatSrc).toContain('groupchat-export-desktop-btn');
 

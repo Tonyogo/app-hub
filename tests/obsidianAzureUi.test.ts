@@ -372,12 +372,19 @@ describe('Task 5 — Recessed sidebar depth & unified workbench craft', () => {
 
   it('upgrades PlaygroundView with recessed --bg-sidebar drawers, ui-btn-primary New Chat, ui-ambient-stage + ui-brand-medallion zero state, and ui-composer-shell', () => {
     const playground = readUi('components/PlaygroundView.tsx');
-    expect(playground).toContain('bg-[var(--bg-sidebar)]');
-    expect(playground).toContain('ui-btn-primary');
+    const historySidebar = readUi('components/chat/PlaygroundHistorySidebar.tsx');
+    const runSettings = readUi('components/chat/PlaygroundRunSettings.tsx');
+    const composer = readUi('components/chat/PlaygroundComposer.tsx');
+    expect(historySidebar).toContain('bg-[var(--bg-sidebar)]');
+    expect(runSettings).toContain('bg-[var(--bg-sidebar)]');
+    expect(historySidebar).toContain('ui-btn-primary');
     expect(playground).toContain('ui-ambient-stage');
     expect(playground).toContain('ui-brand-medallion');
-    expect(playground).toContain('ui-composer-shell');
+    expect(composer).toContain('ui-composer-shell');
     expect(playground).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(historySidebar).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(runSettings).not.toContain('bg-[var(--bg-surface-sub)]');
+    expect(composer).not.toContain('bg-[var(--bg-surface-sub)]');
   });
 
   it('upgrades AgentGroupChatView with recessed --bg-sidebar drawers, ui-ambient-stage + ui-brand-medallion empty state, ui-composer-shell, and ui-btn-primary Send CTA', () => {
@@ -632,14 +639,16 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
 
   it('unifies ConfigModal, PlaygroundView modals, and AgentGroupChatView member modal with document.body Portals, ui-modal-shell, dvh bounds, Escape handling, and .ui-popover', () => {
     const config = readUi('components/ConfigModal.tsx');
-    const playground = readUi('components/PlaygroundView.tsx');
+    const playgroundCodeModal = readUi('components/chat/PlaygroundCodeModal.tsx');
+    const playgroundHeader = readUi('components/chat/PlaygroundHeader.tsx');
+    const playgroundComposer = readUi('components/chat/PlaygroundComposer.tsx');
     const groupChat = readUi('components/AgentGroupChatView.tsx');
     const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');
     const css = readUi('index.css');
 
     for (const [name, src] of [
       ['ConfigModal.tsx', config],
-      ['PlaygroundView.tsx', playground],
+      ['PlaygroundCodeModal.tsx', playgroundCodeModal],
       ['AgentGroupChatView.tsx', groupChat],
     ] as const) {
       expect(src, `${name} should import createPortal`).toContain(
@@ -655,14 +664,14 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
     }
 
     expect(config).toContain('md:h-[86dvh]');
-    expect(playground).toContain('max-h-[88dvh]');
-    expect(playground).toContain('max-h-[85dvh]');
+    expect(playgroundCodeModal).toContain('max-h-[88dvh]');
+    expect(playgroundCodeModal).toContain('max-h-[85dvh]');
     expect(groupChat).toContain('max-h-[88dvh]');
     expect(groupChat).toContain('handleCloseMemberModal');
     expect(groupChat).toMatch(/useEffect[\s\S]{0,400}e\.key === 'Escape'/);
 
-    expect(playground).toContain('w-48 ui-popover py-1 z-40');
-    expect(playground).toContain('w-60 ui-popover p-3 z-40');
+    expect(playgroundHeader).toContain('w-48 ui-popover py-1 z-40');
+    expect(playgroundComposer).toContain('w-60 ui-popover p-3 z-40');
     expect(turnItem).toContain('ui-popover text-[10px]');
 
     expect(css).toMatch(/^\s*\.ui-node-topline-healthy::before,/m);
@@ -843,10 +852,10 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
   });
 
   it('unifies PlaygroundView and AgentGroupChatView mobile headers onto ui-header-icon h-8 w-8 and 14px titles without 55% clamp', () => {
-    const playground = readUi('components/PlaygroundView.tsx');
-    const pgMobileHeader = playground.slice(
-      playground.indexOf('Mobile Single Header (< md)'),
-      playground.indexOf('Top Header Bar (AI Studio v3')
+    const playgroundHeader = readUi('components/chat/PlaygroundHeader.tsx');
+    const pgMobileHeader = playgroundHeader.slice(
+      playgroundHeader.indexOf('Mobile Single Header (< md)'),
+      playgroundHeader.indexOf('Top Header Bar (AI Studio v3')
     );
     expect(pgMobileHeader).not.toContain('max-w-[55%]');
     expect(pgMobileHeader).toContain('min-w-0 flex-1');
@@ -867,20 +876,20 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
   });
 
   it('prevents PlaygroundView composer shell overflow-hidden from clipping the upward Tools popover', () => {
-    const playground = readUi('components/PlaygroundView.tsx');
-    expect(playground).toContain('composer-safe-bottom shrink-0 relative z-20');
-    expect(playground).not.toContain('ui-composer-shell shadow-xs overflow-hidden flex flex-col');
-    expect(playground).toContain('ui-composer-shell shadow-xs flex flex-col');
-    expect(playground).toContain('rounded-b-[11px]');
-    expect(playground).toContain('data-testid="playground-tools-trigger"');
-    expect(playground).toContain('data-testid="playground-tools-popover"');
-    expect(playground).toContain('toolsPopoverRef');
+    const composer = readUi('components/chat/PlaygroundComposer.tsx');
+    expect(composer).toContain('composer-safe-bottom shrink-0 relative z-20');
+    expect(composer).not.toContain('ui-composer-shell shadow-sm overflow-hidden');
+    expect(composer).not.toContain('ui-composer-shell overflow-hidden');
+    expect(composer).toContain('rounded-[24px] ui-composer-shell shadow-sm flex flex-col');
+    expect(composer).toContain('data-testid="playground-tools-trigger"');
+    expect(composer).toContain('data-testid="playground-tools-popover"');
+    expect(composer).toContain('toolsPopoverRef');
   });
 
-  it('centers PlaygroundView message stream to max-w-[1000px] and uses right-user / left-model bubble layout on desktop and mobile', () => {
+  it('centers PlaygroundView message stream to max-w-[840px] and uses right-user / left-model bubble layout on desktop and mobile', () => {
     const playground = readUi('components/PlaygroundView.tsx');
     expect(playground).toContain(
-      'min-h-full flex flex-col justify-end max-w-[1000px] w-full mx-auto'
+      'min-h-full flex flex-col justify-end max-w-[840px] w-full mx-auto'
     );
 
     const turnItem = readUi('components/chat/PlaygroundTurnItem.tsx');

@@ -74,7 +74,9 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
     expect(settings).toContain('top-0 bottom-0');
     expect(settings).toContain('calculateTokenUsageRatio');
     expect(settings).toContain('PLAYGROUND_CONTEXT_WINDOW_REFERENCE');
-    expect(settings).not.toContain('rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3');
+    expect(settings).not.toContain(
+      'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3'
+    );
     expect(settings).toMatch(
       /placeholder=\{t\(\s*'playground\.systemInstructionsPlaceholder'[\s\S]*?className="[^"]*text-base md:text-xs/
     );

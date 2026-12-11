@@ -516,6 +516,7 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     const app = readUi('App.tsx');
     const config = readUi('components/ConfigModal.tsx');
     const playground = readUi('components/PlaygroundView.tsx');
+    const playgroundRunSettings = readUi('components/chat/PlaygroundRunSettings.tsx');
 
     // Sidebars unified on pure white bg-[var(--bg-surface)]
     expect(groupChat).not.toContain(
@@ -550,7 +551,8 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     expect(translate).not.toContain('text-blue-600 focus:ring-blue-500/30');
     expect(groupChat).toContain('accent-[var(--accent-fill)]');
     expect(groupChat).not.toContain('text-blue-600 focus:ring-blue-500');
-    expect(playground).toContain('accent-[var(--accent-fill)]');
+    expect(playgroundRunSettings).toContain('accent-[var(--accent-fill)]');
+    expect(playgroundRunSettings).not.toContain('accent-blue-600');
     expect(playground).not.toContain('accent-blue-600');
 
     expect(dash).toContain('stroke="var(--chart-grid)"');

@@ -506,6 +506,22 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
   const indexHtmlPath = path.resolve(__dirname, '../ui/index.html');
   const indexCssPath = path.resolve(__dirname, '../ui/src/index.css');
   const playgroundViewPath = path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx');
+  const playgroundComposerPath = path.resolve(
+    __dirname,
+    '../ui/src/components/chat/PlaygroundComposer.tsx'
+  );
+  const playgroundSystemBarPath = path.resolve(
+    __dirname,
+    '../ui/src/components/chat/PlaygroundSystemBar.tsx'
+  );
+  const playgroundRunSettingsPath = path.resolve(
+    __dirname,
+    '../ui/src/components/chat/PlaygroundRunSettings.tsx'
+  );
+  const playgroundHistorySidebarPath = path.resolve(
+    __dirname,
+    '../ui/src/components/chat/PlaygroundHistorySidebar.tsx'
+  );
   const headerQuickTranslatePath = path.resolve(
     __dirname,
     '../ui/src/components/HeaderQuickTranslate.tsx'
@@ -515,6 +531,10 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
   const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
   const indexCss = fs.readFileSync(indexCssPath, 'utf-8');
   const playgroundView = fs.readFileSync(playgroundViewPath, 'utf-8');
+  const playgroundComposer = fs.readFileSync(playgroundComposerPath, 'utf-8');
+  const playgroundSystemBar = fs.readFileSync(playgroundSystemBarPath, 'utf-8');
+  const playgroundRunSettings = fs.readFileSync(playgroundRunSettingsPath, 'utf-8');
+  const playgroundHistorySidebar = fs.readFileSync(playgroundHistorySidebarPath, 'utf-8');
   const headerQuickTranslate = fs.readFileSync(headerQuickTranslatePath, 'utf-8');
   const appTsx = fs.readFileSync(appPath, 'utf-8');
 
@@ -533,11 +553,14 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
   });
 
   it('ui/src/components/PlaygroundView.tsx uses text-base md:text-xs on composer and system instruction textareas', () => {
-    expect(playgroundView).toContain('text-base md:text-xs');
-    expect(playgroundView).toMatch(
+    expect(playgroundComposer).toContain('text-base md:text-xs');
+    expect(playgroundSystemBar).toMatch(
       /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.systemInstructionsPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
     );
-    expect(playgroundView).toMatch(
+    expect(playgroundRunSettings).toMatch(
+      /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.systemInstructionsPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
+    );
+    expect(playgroundComposer).toMatch(
       /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
     );
   });
@@ -577,10 +600,11 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
   });
 
   it('ui/src/components/PlaygroundView.tsx applies composer-safe-bottom and scrolls on prompt focus', () => {
-    expect(playgroundView).toContain('composer-safe-bottom');
-    expect(playgroundView).toMatch(
-      /<textarea[\s\S]*?onFocus=\{handlePromptFocus\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+    expect(playgroundComposer).toContain('composer-safe-bottom');
+    expect(playgroundComposer).toMatch(
+      /<textarea[\s\S]*?onFocus=\{onPromptFocus\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
     );
+    expect(playgroundView).toContain('onPromptFocus={handlePromptFocus}');
   });
 
   it('ui/src/components/PlaygroundView.tsx recovers scroll and anchors conversation on keyboard dismiss', () => {
@@ -590,21 +614,23 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(playgroundView).toMatch(
       /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\.\/utils\/mobileViewportHelper['"]/
     );
-    expect(playgroundView).toMatch(
-      /<textarea[\s\S]*?onBlur=\{handlePromptBlur\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+    expect(playgroundComposer).toMatch(
+      /<textarea[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
     );
+    expect(playgroundView).toContain('onPromptBlur={handlePromptBlur}');
     expect(playgroundView).toContain('min-h-full flex flex-col justify-end');
   });
 
   it('ui/src/components/PlaygroundView.tsx implements WeChat-style mobile shell, smart scroll, memoized turns, plus tray, and full-height drawers', () => {
     expect(playgroundView).toContain('useChatScrollController');
     expect(playgroundView).toContain('useAutoResizeTextarea');
-    expect(playgroundView).toContain('ScrollToBottomPill');
-    expect(playgroundView).toContain('ChatPlusTray');
+    expect(playgroundComposer).toContain('ScrollToBottomPill');
+    expect(playgroundComposer).toContain('ChatPlusTray');
     expect(playgroundView).toContain('PlaygroundTurnItem');
     expect(playgroundView).toContain('onMobileBack');
-    expect(playgroundView).toMatch(/onPointerDown=\{[^}]*preventDefault/);
-    expect(playgroundView).toContain('top-0 bottom-0');
+    expect(playgroundComposer).toMatch(/onPointerDown=\{[^}]*preventDefault/);
+    expect(playgroundHistorySidebar).toContain('top-0 bottom-0');
+    expect(playgroundRunSettings).toContain('top-0 bottom-0');
     expect(playgroundView).not.toContain('focusTimer60');
     expect(playgroundView).not.toContain('blurTimer60');
   });

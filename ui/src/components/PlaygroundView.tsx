@@ -1617,7 +1617,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           {/* Single-DOM Composer Slot */}
           <div
             key="playground-composer-slot"
-            className={turns.length === 0 ? 'order-3 md:order-2 w-full shrink-0' : 'w-full shrink-0'}
+            className={
+              turns.length === 0 ? 'order-3 md:order-2 w-full shrink-0' : 'w-full shrink-0'
+            }
           >
             <PlaygroundComposer
               variant={turns.length === 0 ? 'hero' : 'docked'}

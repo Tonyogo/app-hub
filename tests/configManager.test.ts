@@ -6,7 +6,11 @@ import {
   parseModelEffortSuffix,
   applyThinkingConfig,
   applyThinkingConfigHigh,
-  THINKING_BUDGET_BY_EFFORT,
+  THINKING_LEVEL_BY_EFFORT,
+  resolveThinkingLevel,
+  normalizeThinkingEffort,
+  mapBudgetTokensToThinkingLevel,
+  ensureMaxOutputTokensForThinking,
 } from '../src/services/modelThinkingHelper';
 
 describe('modelThinkingHelper & ConfigManager', () => {
@@ -14,17 +18,17 @@ describe('modelThinkingHelper & ConfigManager', () => {
     configManager.resetMemoryCache();
   });
 
-  it('parses -high suffix and injects thinkingConfig', () => {
-    expect(parseModelThinkingSuffix('gemini-2.5-pro-high')).toEqual({
-      baseModel: 'gemini-2.5-pro',
+  it('parses -high suffix and injects thinkingLevel HIGH', () => {
+    expect(parseModelThinkingSuffix('gemini-4-argon-high')).toEqual({
+      baseModel: 'gemini-4-argon',
       isHigh: true,
     });
-    const genCfg: Record<string, any> = {};
+    const genCfg: Record<string, unknown> = {};
     applyThinkingConfigHigh(genCfg);
-    expect(genCfg.thinkingConfig).toEqual({ includeThoughts: true, thinkingBudget: 24576 });
+    expect(genCfg.thinkingConfig).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' });
   });
 
-  it('parses -low, -medium, and -high suffixes and injects tier-specific thinkingBudget (1024/8192/24576)', () => {
+  it('parses -low, -medium, -high, -xhigh suffixes and maps to uppercase Gemini thinkingLevel while stripping mutually exclusive keys immutably', () => {
     expect(parseModelEffortSuffix('gemini-2.5-pro-low')).toEqual({
       baseModel: 'gemini-2.5-pro',
       effortLevel: 'low',
@@ -75,29 +79,74 @@ describe('modelThinkingHelper & ConfigManager', () => {
       isHigh: false,
     });
 
-    expect(THINKING_BUDGET_BY_EFFORT).toEqual({
-      low: 1024,
-      medium: 8192,
-      high: 24576,
-      xhigh: 32768,
+    expect(THINKING_LEVEL_BY_EFFORT).toEqual({
+      low: 'LOW',
+      medium: 'MEDIUM',
+      high: 'HIGH',
+      xhigh: 'XHIGH',
     });
+    expect(resolveThinkingLevel('low')).toBe('LOW');
+    expect(resolveThinkingLevel('xhigh')).toBe('XHIGH');
+
+    expect(normalizeThinkingEffort('LOW')).toBe('low');
+    expect(normalizeThinkingEffort(' Medium ')).toBe('medium');
+    expect(normalizeThinkingEffort('HIGH')).toBe('high');
+    expect(normalizeThinkingEffort('XHIGH')).toBe('xhigh');
+    expect(normalizeThinkingEffort('max')).toBe('xhigh');
+    expect(normalizeThinkingEffort('MAX')).toBe('xhigh');
+    expect(normalizeThinkingEffort('unknown')).toBeNull();
+    expect(normalizeThinkingEffort(null)).toBeNull();
+
+    expect(mapBudgetTokensToThinkingLevel(1024)).toBe('LOW');
+    expect(mapBudgetTokensToThinkingLevel(2048)).toBe('LOW');
+    expect(mapBudgetTokensToThinkingLevel(2049)).toBe('MEDIUM');
+    expect(mapBudgetTokensToThinkingLevel(8192)).toBe('MEDIUM');
+    expect(mapBudgetTokensToThinkingLevel(12288)).toBe('MEDIUM');
+    expect(mapBudgetTokensToThinkingLevel(12289)).toBe('HIGH');
+    expect(mapBudgetTokensToThinkingLevel(24576)).toBe('HIGH');
+    expect(mapBudgetTokensToThinkingLevel(28672)).toBe('HIGH');
+    expect(mapBudgetTokensToThinkingLevel(28673)).toBe('XHIGH');
+    expect(mapBudgetTokensToThinkingLevel(32768)).toBe('XHIGH');
 
     expect(applyThinkingConfig({}, 'low').thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 1024,
+      thinkingLevel: 'LOW',
     });
     expect(applyThinkingConfig({}, 'medium').thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 8192,
+      thinkingLevel: 'MEDIUM',
     });
     expect(applyThinkingConfig({}, 'high').thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 24576,
+      thinkingLevel: 'HIGH',
     });
     expect(applyThinkingConfig({}, 'xhigh').thinkingConfig).toEqual({
       includeThoughts: true,
-      thinkingBudget: 32768,
+      thinkingLevel: 'XHIGH',
     });
+
+    const originalThinking = {
+      thinkingBudget: 8192,
+      thinking_budget: 4096,
+      thinking_level: 'LOW',
+      customFlag: true,
+    };
+    const genCfg: Record<string, unknown> = { thinkingConfig: originalThinking };
+    applyThinkingConfig(genCfg, 'xhigh');
+
+    expect(genCfg.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingLevel: 'XHIGH',
+      customFlag: true,
+    });
+    expect(originalThinking.thinkingBudget).toBe(8192);
+    expect(genCfg.thinkingConfig).not.toBe(originalThinking);
+
+    const levelCfg = {
+      maxOutputTokens: 4096,
+      thinkingConfig: { includeThoughts: true, thinkingLevel: 'HIGH' },
+    };
+    expect(ensureMaxOutputTokensForThinking(levelCfg)).toBe(levelCfg);
   });
 
   it('falls back legacy xhigh effortLevel to medium and normalizes legacy updates back to medium', async () => {

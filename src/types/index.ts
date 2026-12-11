@@ -431,8 +431,11 @@ export interface GeminiToolConfig {
   includeServerSideToolInvocations?: boolean;
 }
 
+export type GeminiThinkingLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH';
+
 export interface GeminiThinkingConfig {
   includeThoughts?: boolean;
+  thinkingLevel?: GeminiThinkingLevel;
   thinkingBudget?: number;
 }
 

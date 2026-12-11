@@ -1,3 +1,6 @@
+import type { GeminiThinkingLevel } from '../types';
+
+export type { GeminiThinkingLevel };
 export type ThinkingEffortLevel = 'low' | 'medium' | 'high' | 'xhigh';
 
 export interface ModelThinkingInfo {
@@ -11,11 +14,11 @@ export interface ModelEffortInfo {
   isHigh: boolean;
 }
 
-export const THINKING_BUDGET_BY_EFFORT: Record<ThinkingEffortLevel, number> = {
-  low: 1024,
-  medium: 8192,
-  high: 24576,
-  xhigh: 32768,
+export const THINKING_LEVEL_BY_EFFORT: Record<ThinkingEffortLevel, GeminiThinkingLevel> = {
+  low: 'LOW',
+  medium: 'MEDIUM',
+  high: 'HIGH',
+  xhigh: 'XHIGH',
 };
 
 /**
@@ -53,32 +56,70 @@ export function parseModelThinkingSuffix(model?: string): ModelThinkingInfo {
 }
 
 /**
- * Resolves the numeric thinking budget in tokens for an effort level.
+ * Resolves the Gemini 3 thinkingLevel enum value for an effort tier.
  */
-export function resolveThinkingBudget(effort: ThinkingEffortLevel): number {
-  return THINKING_BUDGET_BY_EFFORT[effort];
+export function resolveThinkingLevel(effort: ThinkingEffortLevel): GeminiThinkingLevel {
+  return THINKING_LEVEL_BY_EFFORT[effort];
 }
 
 /**
- * Injects thinkingConfig for the specified effort level or budget tokens into generationConfig.
+ * Normalizes an effort string (case-insensitive, mapping Claude 'max' -> 'xhigh').
+ */
+export function normalizeThinkingEffort(raw?: unknown): ThinkingEffortLevel | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toLowerCase();
+  if (
+    normalized === 'low' ||
+    normalized === 'medium' ||
+    normalized === 'high' ||
+    normalized === 'xhigh'
+  ) {
+    return normalized;
+  }
+  if (normalized === 'max') {
+    return 'xhigh';
+  }
+  return null;
+}
+
+/**
+ * Maps legacy numeric Claude thinking.budget_tokens into Gemini 3 thinkingLevel buckets.
+ */
+export function mapBudgetTokensToThinkingLevel(budgetTokens: number): GeminiThinkingLevel {
+  if (budgetTokens <= 2048) return 'LOW';
+  if (budgetTokens <= 12288) return 'MEDIUM';
+  if (budgetTokens <= 28672) return 'HIGH';
+  return 'XHIGH';
+}
+
+/**
+ * Injects Gemini 3 thinkingConfig (`includeThoughts: true`, `thinkingLevel`) into generationConfig
+ * while removing mutually exclusive budget or snake_case fields without mutating the input thinkingConfig.
  */
 export function applyThinkingConfig(
   generationConfig: Record<string, unknown> = {},
-  effortOrBudget: ThinkingEffortLevel | number = 'high'
+  effortOrLevel: ThinkingEffortLevel | GeminiThinkingLevel = 'high'
 ): Record<string, unknown> {
-  const budgetTokens =
-    typeof effortOrBudget === 'number' ? effortOrBudget : resolveThinkingBudget(effortOrBudget);
-  const existing = (
+  const normalizedEffort = normalizeThinkingEffort(effortOrLevel);
+  const thinkingLevel: GeminiThinkingLevel = normalizedEffort
+    ? resolveThinkingLevel(normalizedEffort)
+    : 'HIGH';
+
+  const existing =
     generationConfig.thinkingConfig &&
     typeof generationConfig.thinkingConfig === 'object' &&
     !Array.isArray(generationConfig.thinkingConfig)
-      ? generationConfig.thinkingConfig
-      : {}
-  ) as Record<string, unknown>;
+      ? { ...(generationConfig.thinkingConfig as Record<string, unknown>) }
+      : {};
+
+  delete existing.thinkingBudget;
+  delete existing.thinking_budget;
+  delete existing.thinking_level;
+
   generationConfig.thinkingConfig = {
     ...existing,
     includeThoughts: true,
-    thinkingBudget: budgetTokens,
+    thinkingLevel,
   };
   return generationConfig;
 }
@@ -87,17 +128,16 @@ export function applyThinkingConfig(
  * Injects thinkingConfig for high effort level.
  */
 export function applyThinkingConfigHigh(
-  generationConfig: Record<string, unknown> = {},
-  budgetTokens: number = 24576
+  generationConfig: Record<string, unknown> = {}
 ): Record<string, unknown> {
-  return applyThinkingConfig(generationConfig, budgetTokens);
+  return applyThinkingConfig(generationConfig, 'high');
 }
 
 export const MAX_AUTO_EXPANDED_OUTPUT_TOKENS = 65536;
 
 /**
- * Ensures maxOutputTokens is large enough when thinkingConfig is active so thinking budget does not starve text generation.
- * Copy-on-Write: returns the original generationConfig reference unchanged if no expansion is needed.
+ * Ensures maxOutputTokens is large enough when legacy pass-through thinkingBudget is active.
+ * Copy-on-Write: returns the original generationConfig reference unchanged for thinkingLevel configs.
  */
 export function ensureMaxOutputTokensForThinking(
   generationConfig: Record<string, unknown>

@@ -3,6 +3,12 @@ import {
   extractLatestThoughtHeading,
   type GroundingMetadata,
 } from './playgroundChatHelper';
+import {
+  type GeminiThinkingLevel,
+  type ModelEffortSuffix,
+  normalizeThinkingLevel,
+  toGeminiThinkingLevel,
+} from './modelHelpers';
 
 export { PLAYGROUND_DEFAULT_MODELS };
 
@@ -15,6 +21,7 @@ export interface GroupAgentMember {
   model: string;
   isCustomModel?: boolean;
   thinkingEnabled: boolean;
+  thinkingLevel?: ModelEffortSuffix;
   searchEnabled?: boolean;
   temperature: number;
   enabled: boolean;
@@ -125,7 +132,7 @@ export interface GeminiGroupChatRequestSpec {
       maxOutputTokens: number;
       thinkingConfig?: {
         includeThoughts: boolean;
-        thinkingBudget: number;
+        thinkingLevel: GeminiThinkingLevel;
       };
     };
   };
@@ -941,7 +948,7 @@ export function buildGeminiGroupChatRequest(
     maxOutputTokens: number;
     thinkingConfig?: {
       includeThoughts: boolean;
-      thinkingBudget: number;
+      thinkingLevel: GeminiThinkingLevel;
     };
   } = {
     temperature: typeof currentAgent.temperature === 'number' ? currentAgent.temperature : 0.8,
@@ -951,7 +958,7 @@ export function buildGeminiGroupChatRequest(
   if (currentAgent.thinkingEnabled) {
     generationConfig.thinkingConfig = {
       includeThoughts: true,
-      thinkingBudget: 24576,
+      thinkingLevel: toGeminiThinkingLevel(currentAgent.thinkingLevel),
     };
   }
 
@@ -1370,6 +1377,7 @@ export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupCh
             model: resolvedModel,
             isCustomModel: Boolean(m.isCustomModel),
             thinkingEnabled: Boolean(m.thinkingEnabled),
+            thinkingLevel: normalizeThinkingLevel(m.thinkingLevel),
             searchEnabled: Boolean(m.searchEnabled),
             temperature: typeof m.temperature === 'number' ? m.temperature : 0.8,
             enabled: m.enabled !== false,

@@ -481,14 +481,59 @@ describe('agentGroupChatHelper', () => {
       expect(reqEmpty.body.contents[0].role).toBe('user');
     });
 
-    it('injects thinkingConfig when thinkingEnabled is true', () => {
+    it('injects thinkingConfig with Gemini 3 thinkingLevel across all 4 tiers and migrates legacy members', () => {
       const session = createGroupChatSessionFromTemplate('tech_review');
       const arch = session.members.find((m) => m.thinkingEnabled)!;
       const req = buildGeminiGroupChatRequest(session, arch);
       expect(req.body.generationConfig.thinkingConfig).toEqual({
         includeThoughts: true,
-        thinkingBudget: 24576,
+        thinkingLevel: 'HIGH',
       });
+
+      expect(
+        buildGeminiGroupChatRequest(session, { ...arch, thinkingLevel: 'low' }).body
+          .generationConfig.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'LOW' });
+
+      expect(
+        buildGeminiGroupChatRequest(session, { ...arch, thinkingLevel: 'medium' }).body
+          .generationConfig.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'MEDIUM' });
+
+      expect(
+        buildGeminiGroupChatRequest(session, { ...arch, thinkingLevel: 'xhigh' }).body
+          .generationConfig.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'XHIGH' });
+
+      expect(
+        buildGeminiGroupChatRequest(session, {
+          ...arch,
+          thinkingLevel: 'invalid' as GroupAgentMember['thinkingLevel'],
+        }).body.generationConfig.thinkingConfig
+      ).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' });
+
+      // Storage migration preserves valid thinkingLevel and defaults missing/corrupt to 'high'
+      const stored = JSON.stringify([
+        {
+          id: 's-thinking-mig',
+          templateId: 'tech_review',
+          members: [
+            { id: 'm-legacy', name: 'Legacy', thinkingEnabled: true },
+            { id: 'm-xhigh', name: 'XHigh', thinkingEnabled: true, thinkingLevel: 'xhigh' },
+            { id: 'm-corrupt', name: 'Corrupt', thinkingEnabled: true, thinkingLevel: 'bad' },
+          ],
+          messages: [],
+        },
+      ]);
+      const loaded = loadGroupChatSessionsFromStorage({
+        getItem: () => stored,
+        setItem: vi.fn(),
+      });
+      expect(loaded[0].members.map((m) => ({ id: m.id, thinkingLevel: m.thinkingLevel }))).toEqual([
+        { id: 'm-legacy', thinkingLevel: 'high' },
+        { id: 'm-xhigh', thinkingLevel: 'xhigh' },
+        { id: 'm-corrupt', thinkingLevel: 'high' },
+      ]);
     });
 
     it('handles summary mode with dedicated summary prompt', () => {

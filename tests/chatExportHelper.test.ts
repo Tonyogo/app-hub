@@ -111,6 +111,7 @@ describe('chatExportHelper', () => {
 
       expect(md).toContain('# Edge Gateway Design');
       expect(md).toContain('`gemini-4-hydrogen-high`');
+      expect(md).toContain('On (High)');
       expect(md).toContain('## System Instruction');
       expect(md).toContain('You are a distributed systems architect.');
       expect(md).toContain('`diagram.png` (image, 2.0 KB)');
@@ -122,6 +123,12 @@ describe('chatExportHelper', () => {
       expect(md).toContain('`cloudflare workers kv ttl`');
       expect(md).toContain('[Cloudflare KV Docs](https://developers.cloudflare.com/kv/)');
       expect(md).toContain('### Model [Error]');
+
+      const xhighMd = formatPlaygroundSessionAsMarkdown(
+        { ...sampleSession, thinkingLevel: 'xhigh' },
+        { exportedAt: fixedDate }
+      );
+      expect(xhighMd).toContain('On (XHigh)');
     });
 
     it('formats Playground session as JSON and strips binary image blobs', () => {
@@ -284,6 +291,7 @@ describe('chatExportHelper', () => {
       expect(md).toContain('评估边缘网关多节点健康检查策略');
       expect(md).toContain('## 参会成员');
       expect(md).toContain('**安全顾问** (合规审查) — `gemini-flash-lite-latest` · 旁听');
+      expect(md).toContain('**首席架构师** (高可用与容灾) — `gemini-4-latest` · Thinking (High)');
       expect(md).toContain('### 主持人 ·');
       expect(md).toContain('### 产品经理 · 需求与体验 ·');
       expect(md).toContain('并行盲审 | 点名邀请 @首席架构师');

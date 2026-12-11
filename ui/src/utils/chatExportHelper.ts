@@ -1,4 +1,5 @@
 import { formatFileSize, type PlaygroundAttachment } from './fileAttachmentHelper';
+import { formatThinkingLevelLabel } from './modelHelpers';
 import type {
   PlaygroundChatSession,
   PlaygroundChatTurn,
@@ -302,8 +303,11 @@ export function formatPlaygroundSessionAsMarkdown(
 
   lines.push(`- **${labels.exportedAtLabel}**: ${formatExportTimestamp(exportedAt.getTime())}`);
   lines.push(`- **${labels.modelLabel}**: \`${effectiveModel}\``);
+  const thinkingSummary = session.thinkingEnabled
+    ? `${labels.enabledLabel} (${formatThinkingLevelLabel(session.thinkingLevel)})`
+    : labels.disabledLabel;
   lines.push(
-    `- **${labels.temperatureLabel}**: ${session.temperature} | **${labels.maxTokensLabel}**: ${session.maxTokens} | **${labels.thinkingLabel}**: ${session.thinkingEnabled ? labels.enabledLabel : labels.disabledLabel} | **${labels.searchLabel}**: ${session.searchEnabled ? labels.enabledLabel : labels.disabledLabel}`
+    `- **${labels.temperatureLabel}**: ${session.temperature} | **${labels.maxTokensLabel}**: ${session.maxTokens} | **${labels.thinkingLabel}**: ${thinkingSummary} | **${labels.searchLabel}**: ${session.searchEnabled ? labels.enabledLabel : labels.disabledLabel}`
   );
 
   if (session.systemInstruction && session.systemInstruction.trim().length > 0) {
@@ -378,7 +382,9 @@ function formatGroupMemberLine(
   labels: Required<ChatExportLabels>
 ): string {
   const flags: string[] = [`\`${member.model}\``];
-  if (member.thinkingEnabled) flags.push(labels.thinkingLabel);
+  if (member.thinkingEnabled) {
+    flags.push(`${labels.thinkingLabel} (${formatThinkingLevelLabel(member.thinkingLevel)})`);
+  }
   if (member.searchEnabled) flags.push(labels.searchLabel);
   if (!member.enabled) flags.push(labels.standbyLabel);
   const rolePart = member.roleTitle ? ` (${member.roleTitle})` : '';

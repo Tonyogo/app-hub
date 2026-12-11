@@ -74,6 +74,12 @@ import {
   type GroundingMetadata,
 } from '../utils/playgroundChatHelper';
 import {
+  DEFAULT_THINKING_LEVEL,
+  THINKING_LEVEL_OPTIONS,
+  formatThinkingLevelLabel,
+  normalizeThinkingLevel,
+} from '../utils/modelHelpers';
+import {
   isMobileScreenOrDevice,
   getInitialGroupChatDrawers,
   resolveGroupChatDrawerToggle,
@@ -1605,7 +1611,10 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   // Open member edit modal
   const handleOpenEditMember = (member: GroupAgentMember) => {
     setEditingMember(member);
-    setMemberFormData({ ...member });
+    setMemberFormData({
+      ...member,
+      thinkingLevel: normalizeThinkingLevel(member.thinkingLevel),
+    });
   };
 
   // Open add member modal
@@ -1619,6 +1628,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       systemPrompt: '',
       model: 'gemini-flash-latest',
       thinkingEnabled: false,
+      thinkingLevel: DEFAULT_THINKING_LEVEL,
       searchEnabled: false,
       temperature: 0.8,
       enabled: true,
@@ -1635,6 +1645,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           ? ({
               ...m,
               ...memberFormData,
+              thinkingLevel: normalizeThinkingLevel(memberFormData.thinkingLevel),
               searchEnabled: Boolean(memberFormData.searchEnabled),
             } as GroupAgentMember)
           : m
@@ -1654,6 +1665,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
         model: memberFormData.model || 'gemini-flash-latest',
         isCustomModel: memberFormData.isCustomModel,
         thinkingEnabled: Boolean(memberFormData.thinkingEnabled),
+        thinkingLevel: normalizeThinkingLevel(memberFormData.thinkingLevel),
         searchEnabled: Boolean(memberFormData.searchEnabled),
         temperature:
           typeof memberFormData.temperature === 'number' ? memberFormData.temperature : 0.8,
@@ -2454,7 +2466,13 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                                   </span>
                                 )}
                                 {m.thinkingEnabled && (
-                                  <Sparkles className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
+                                  <span
+                                    className="inline-flex items-center gap-0.5 text-[9px] px-1 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/25 font-medium shrink-0"
+                                    title={`${t('groupChat.thinkingLevel', '思考等级')}: ${formatThinkingLevelLabel(m.thinkingLevel)}`}
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                    <span>{formatThinkingLevelLabel(m.thinkingLevel)}</span>
+                                  </span>
                                 )}
                                 {m.searchEnabled && (
                                   <Globe className="w-3 h-3 text-sky-700 dark:text-sky-400 shrink-0" />
@@ -2634,26 +2652,57 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                      <div>
-                        <div className="font-medium text-[var(--text-primary)]">
-                          {t('groupChat.thinkingEnabled', '思维链 (Thinking)')}
+                    <div className="p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-medium text-[var(--text-primary)]">
+                            {t('groupChat.thinkingEnabled', '思维链 (Thinking)')}
+                          </div>
+                          <div className="text-[10px] text-[var(--text-muted)]">
+                            {t('groupChat.thinkingEnabledDesc', '开启后按所选思考等级输出推理过程')}
+                          </div>
                         </div>
-                        <div className="text-[10px] text-[var(--text-muted)]">
-                          开启后调用高思维预算输出深度推理过程
-                        </div>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(memberFormData.thinkingEnabled)}
+                          onChange={(e) =>
+                            setMemberFormData({
+                              ...memberFormData,
+                              thinkingEnabled: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
+                        />
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(memberFormData.thinkingEnabled)}
-                        onChange={(e) =>
-                          setMemberFormData({
-                            ...memberFormData,
-                            thinkingEnabled: e.target.checked,
-                          })
-                        }
-                        className="w-4 h-4 rounded accent-[var(--accent-fill)] focus:ring-blue-500/20 cursor-pointer"
-                      />
+                      {Boolean(memberFormData.thinkingEnabled) && (
+                        <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                          {THINKING_LEVEL_OPTIONS.map((opt) => {
+                            const activeLevel = normalizeThinkingLevel(
+                              memberFormData.thinkingLevel
+                            );
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                data-testid={`groupchat-thinking-level-${opt.value}`}
+                                onClick={() =>
+                                  setMemberFormData({
+                                    ...memberFormData,
+                                    thinkingLevel: opt.value,
+                                  })
+                                }
+                                className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                                  activeLevel === opt.value
+                                    ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
+                                    : 'bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">

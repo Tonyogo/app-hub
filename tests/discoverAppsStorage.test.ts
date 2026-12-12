@@ -61,8 +61,8 @@ describe('discoverAppsStorage', () => {
       'utf-8'
     );
     expect(playgroundRaw).toContain("t('playground.aiStudioTitle', 'AI Chat Workbench')");
-    expect(playgroundRaw).toContain(
-      "t(\n                  'playground.aiStudioSubtitle',\n                  'Interactive multi-turn chat and prototyping workbench'\n                )"
+    expect(playgroundRaw).toMatch(
+      /t\(\s*'playground\.aiStudioSubtitle',\s*'Interactive multi-turn chat and prototyping workbench'\s*\)/
     );
 
     const configModalRaw = fs.readFileSync(

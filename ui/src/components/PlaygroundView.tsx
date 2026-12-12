@@ -499,6 +499,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
     if (isPinnedToBottom || turns.length > 0) {
       scrollToBottom('auto');
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => {
+          if (chatContainerRef.current) {
+            syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
+          }
+        });
+      }
     }
   };
 
@@ -1484,54 +1491,78 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
         {/* Center Workbench Stage (Single-DOM Composer across Hero and Docked states) */}
         <div
-          className={`flex-1 min-h-0 flex flex-col relative ${
-            turns.length === 0
-              ? 'justify-between md:justify-center overflow-y-auto overscroll-contain bg-[var(--bg-surface)]'
-              : 'bg-[var(--bg-surface)]'
+          className={`flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)] ${
+            turns.length === 0 ? 'md:justify-center' : ''
           }`}
         >
           {turns.length === 0 ? (
-            <div className="order-1 ui-ambient-stage rounded-xl flex flex-col items-center justify-center text-center max-w-xl w-full mx-auto px-4 pt-6 pb-4 md:pb-6 select-none">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center mb-3">
-                <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
-                {t('playground.aiStudioTitle', 'AI Chat Workbench')}
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)] max-w-md mb-4 leading-relaxed">
-                {t(
-                  'playground.aiStudioSubtitle',
-                  'Interactive multi-turn chat and prototyping workbench'
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-between md:contents">
+              <div className="order-1 ui-ambient-stage rounded-xl flex flex-col items-center justify-center text-center max-w-xl w-full mx-auto px-4 pt-6 pb-4 md:pb-6 select-none">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center mb-3">
+                  <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
+                  {t('playground.aiStudioTitle', 'AI Chat Workbench')}
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] max-w-md mb-4 leading-relaxed">
+                  {t(
+                    'playground.aiStudioSubtitle',
+                    'Interactive multi-turn chat and prototyping workbench'
+                  )}
+                </p>
+
+                {/* Inline Model Switcher */}
+                <div className="flex items-center justify-center w-full max-w-xs sm:w-72">
+                  <div className="w-full">
+                    <CustomSelect
+                      size="sm"
+                      value={selectModelValue}
+                      onChange={handleModelDropdownChange}
+                      options={modelSelectOptions}
+                      icon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
+                    />
+                  </div>
+                </div>
+
+                {isCustomModel && (
+                  <div className="w-full max-w-xs sm:w-72 mt-2.5">
+                    <input
+                      type="text"
+                      value={customModelName}
+                      onChange={(e) => setCustomModelName(e.target.value)}
+                      placeholder={t(
+                        'playground.customModelPlaceholder',
+                        'Enter model ID, e.g. gemini-2.5-pro'
+                      )}
+                      className="w-full ui-input px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
                 )}
-              </p>
-
-              {/* Inline Model Switcher */}
-              <div className="flex items-center justify-center w-full max-w-xs sm:w-72">
-                <div className="w-full">
-                  <CustomSelect
-                    size="sm"
-                    value={selectModelValue}
-                    onChange={handleModelDropdownChange}
-                    options={modelSelectOptions}
-                    icon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
-                  />
-                </div>
               </div>
 
-              {isCustomModel && (
-                <div className="w-full max-w-xs sm:w-72 mt-2.5">
-                  <input
-                    type="text"
-                    value={customModelName}
-                    onChange={(e) => setCustomModelName(e.target.value)}
-                    placeholder={t(
-                      'playground.customModelPlaceholder',
-                      'Enter model ID, e.g. gemini-2.5-pro'
-                    )}
-                    className="w-full ui-input px-3 py-2 text-xs font-mono"
-                  />
+              {/* Starter Prompt Pills (Empty state: above composer on mobile, below composer on desktop) */}
+              <div className="order-2 md:order-3 px-3 sm:px-5 pb-2 md:pt-4">
+                <div className="max-w-[840px] w-full mx-auto flex flex-wrap items-center justify-center gap-2">
+                  {starterPrompts.map((s, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setInputPrompt(s.prompt);
+                        textareaRef.current?.focus();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer max-w-full"
+                      title={s.prompt}
+                    >
+                      <span className="font-semibold text-[var(--accent-text)] shrink-0">
+                        {s.title}
+                      </span>
+                      <span className="text-[var(--text-muted)]">·</span>
+                      <span className="truncate max-w-[200px] sm:max-w-[230px]">{s.prompt}</span>
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
             </div>
           ) : (
             <div
@@ -1606,32 +1637,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
                       {item.label}
                     </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Starter Prompt Pills (Empty state: above composer on mobile, below composer on desktop) */}
-          {turns.length === 0 && (
-            <div className="order-2 md:order-3 px-3 sm:px-5 pb-2 md:pt-4">
-              <div className="max-w-[840px] w-full mx-auto flex flex-wrap items-center justify-center gap-2">
-                {starterPrompts.map((s, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setInputPrompt(s.prompt);
-                      textareaRef.current?.focus();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer max-w-full"
-                    title={s.prompt}
-                  >
-                    <span className="font-semibold text-[var(--accent-text)] shrink-0">
-                      {s.title}
-                    </span>
-                    <span className="text-[var(--text-muted)]">·</span>
-                    <span className="truncate max-w-[200px] sm:max-w-[230px]">{s.prompt}</span>
                   </button>
                 ))}
               </div>

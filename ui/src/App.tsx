@@ -339,6 +339,14 @@ export default function App() {
 
     let lastSnapshot: ViewportMetricsSnapshot | null = null;
     let focusOutSettleTimer: ReturnType<typeof setTimeout> | null = null;
+    let focusInSettleTimers: ReturnType<typeof setTimeout>[] = [];
+
+    const clearFocusInSettleTimers = () => {
+      for (const timer of focusInSettleTimers) {
+        clearTimeout(timer);
+      }
+      focusInSettleTimers = [];
+    };
 
     const scheduler = createViewportRafScheduler((mode) => {
       if (mode === 'reset') {
@@ -356,10 +364,18 @@ export default function App() {
         clearTimeout(focusOutSettleTimer);
         focusOutSettleTimer = null;
       }
+      clearFocusInSettleTimers();
       scheduler.schedule('sync');
+      // iOS Safari / PWA keyboard animation takes ~250-350ms; schedule settle syncs
+      // (diff-guarded via lastSnapshot) so displaced layout scroll or final height never sticks.
+      focusInSettleTimers = [
+        setTimeout(() => scheduler.schedule('sync'), 120),
+        setTimeout(() => scheduler.schedule('sync'), 320),
+      ];
     };
 
     const handleFocusOut = () => {
+      clearFocusInSettleTimers();
       scheduler.schedule('reset');
       if (focusOutSettleTimer) clearTimeout(focusOutSettleTimer);
       focusOutSettleTimer = setTimeout(() => {
@@ -374,16 +390,19 @@ export default function App() {
     window.addEventListener('focusin', handleFocusIn);
     window.addEventListener('focusout', handleFocusOut);
     window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, { passive: true });
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
 
     return () => {
+      clearFocusInSettleTimers();
       if (focusOutSettleTimer) clearTimeout(focusOutSettleTimer);
       scheduler.cancel();
 
       window.removeEventListener('focusin', handleFocusIn);
       window.removeEventListener('focusout', handleFocusOut);
       window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange);
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
       window.visualViewport?.removeEventListener('scroll', handleViewportChange);
     };

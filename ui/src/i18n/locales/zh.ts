@@ -963,6 +963,7 @@ export const zh: Translations = {
     quickMention: '快捷点名',
     speakSingle: '让 TA 单独发言',
     inputPlaceholder: '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)',
+    mobileInputPlaceholder: '发表观点或 @成员名...',
     stopDiscussion: '停止讨论',
     speakingStatus: '🎙️ {name} 正在发言 · 队列剩余 {count} 人',
     consensusBadge: '✅ 达成共识',

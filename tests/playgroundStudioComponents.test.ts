@@ -64,8 +64,9 @@ describe('Google AI Studio Chat Workbench Modular Components', () => {
     expect(composer).toContain('formatThinkingLevelLabel');
     expect(composer).toContain('w-60 ui-popover p-3 z-40');
     expect(composer).toMatch(
-      /onFocus=\{onPromptFocus\}[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?placeholder=\{t\(\s*'playground\.promptPlaceholder'[\s\S]*?text-base md:text-xs/
+      /onFocus=\{onPromptFocus\}[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?playground\.mobilePromptPlaceholder[\s\S]*?playground\.promptPlaceholder[\s\S]*?text-base md:text-xs[\s\S]*?leading-6 md:leading-relaxed/
     );
+    expect(composer).toContain('textareaRef.current?.focus()');
     expect(composer).toContain('onPointerDown');
     expect(composer).toContain('preventDefault');
     expect(composer).toContain('ScrollToBottomPill');

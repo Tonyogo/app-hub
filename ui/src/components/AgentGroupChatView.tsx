@@ -435,6 +435,13 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     }
     if (isPinnedToBottom || (activeSession?.messages?.length ?? 0) > 0) {
       scrollToBottom('auto');
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => {
+          if (chatContainerRef.current) {
+            syncChatContainerScrollToBottom(chatContainerRef.current, 'auto');
+          }
+        });
+      }
     }
   };
 
@@ -2084,7 +2091,7 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-3 sm:space-y-4 min-w-0 bg-[var(--bg-canvas)] md:bg-[var(--bg-surface)]"
         >
           {activeSession.messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full min-h-[300px] ui-ambient-stage rounded-xl text-center max-w-md mx-auto space-y-4">
+            <div className="flex flex-col items-center justify-center min-h-full py-6 ui-ambient-stage rounded-xl text-center max-w-md mx-auto space-y-4">
               <div className="w-14 h-14 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center">
                 <Users className="w-7 h-7" />
               </div>
@@ -2221,8 +2228,16 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
           </div>
 
           {/* Input Box & Action Buttons */}
-          <div className="rounded-xl ui-composer-shell overflow-hidden flex flex-col">
-            <div className="flex items-end gap-1.5 p-1.5 md:p-0 md:block">
+          <div className="rounded-[24px] md:rounded-xl ui-composer-shell overflow-hidden flex flex-col">
+            <div
+              onClick={(e) => {
+                const target = e.target as HTMLElement | null;
+                if (!target?.closest('button, textarea, input')) {
+                  inputRef.current?.focus();
+                }
+              }}
+              className="flex items-end gap-1.5 px-2.5 py-2 md:p-0 md:block"
+            >
               {/* Mobile [ + ] toggle */}
               <button
                 type="button"
@@ -2252,11 +2267,15 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                 onBlur={handlePromptBlur}
                 onKeyDown={handleKeyDown}
                 enterKeyHint={isMobileScreenOrDevice() ? 'enter' : 'send'}
-                placeholder={t(
-                  'groupChat.inputPlaceholder',
-                  '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
-                )}
-                className="flex-1 md:w-full p-2 md:p-3 text-base md:text-xs bg-transparent border-0 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-relaxed"
+                placeholder={
+                  isMobileScreenOrDevice()
+                    ? t('groupChat.mobileInputPlaceholder', 'Share a thought or @mention...')
+                    : t(
+                        'groupChat.inputPlaceholder',
+                        '发表主持观点或提出新议题... (Enter 发送，Shift+Enter 换行，支持 @成员名)'
+                      )
+                }
+                className="flex-1 min-w-0 md:w-full px-1.5 py-2 md:p-3 text-base md:text-xs bg-transparent border-0 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-6 md:leading-relaxed font-sans"
               />
 
               {/* Mobile Circular Send / Stop */}

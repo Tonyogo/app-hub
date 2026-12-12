@@ -170,7 +170,15 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
         )}
 
         {/* Input Row: single <textarea> wrapped in responsive layout */}
-        <div className="flex items-end gap-1.5 px-2.5 py-2 md:px-4 md:pt-3.5 md:pb-1.5 md:block">
+        <div
+          onClick={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (!target?.closest('button, textarea, input')) {
+              textareaRef.current?.focus();
+            }
+          }}
+          className="flex items-end gap-1.5 px-2.5 py-2 md:px-4 md:pt-3.5 md:pb-1.5 md:block"
+        >
           {/* Mobile [ + ] toggle */}
           <button
             type="button"
@@ -194,12 +202,16 @@ export const PlaygroundComposer: React.FC<PlaygroundComposerProps> = ({
             onFocus={onPromptFocus}
             onBlur={onPromptBlur}
             enterKeyHint={isMobileScreenOrDevice() ? 'enter' : 'send'}
-            placeholder={t(
-              'playground.promptPlaceholder',
-              'Type your message... (Shift + Enter for new line, Enter to send)'
-            )}
+            placeholder={
+              isMobileScreenOrDevice()
+                ? t('playground.mobilePromptPlaceholder', 'Message...')
+                : t(
+                    'playground.promptPlaceholder',
+                    'Type your message... (Shift + Enter for new line, Enter to send)'
+                  )
+            }
             rows={1}
-            className="flex-1 md:w-full text-base md:text-xs px-1.5 py-1 md:p-0 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-relaxed font-sans"
+            className="flex-1 min-w-0 md:w-full text-base md:text-xs px-1.5 py-2 md:p-0 bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none resize-none leading-6 md:leading-relaxed font-sans"
           />
 
           {/* Mobile circular Send / Stop button */}

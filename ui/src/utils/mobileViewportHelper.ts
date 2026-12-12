@@ -412,6 +412,32 @@ export function syncMobileVisualViewport(
     };
   }
 
+  const docEl = targetDoc?.documentElement;
+  const bodyEl = targetDoc?.body;
+  const isWindowScrolled =
+    (typeof targetWin?.scrollX === 'number' && targetWin.scrollX !== 0) ||
+    (typeof targetWin?.scrollY === 'number' && targetWin.scrollY !== 0);
+
+  const isDocScrolled =
+    (typeof docEl?.scrollTop === 'number' && docEl.scrollTop !== 0) ||
+    (typeof docEl?.scrollLeft === 'number' && docEl.scrollLeft !== 0) ||
+    (typeof bodyEl?.scrollTop === 'number' && bodyEl.scrollTop !== 0) ||
+    (typeof bodyEl?.scrollLeft === 'number' && bodyEl.scrollLeft !== 0);
+
+  // Reset layout viewport scroll before reading visualViewport.offsetTop so
+  // --app-viewport-offset-top does not capture a stale pre-reset offset on iOS Safari.
+  if (isWindowScrolled || isDocScrolled) {
+    targetWin?.scrollTo?.(0, 0);
+    if (docEl) {
+      docEl.scrollTop = 0;
+      docEl.scrollLeft = 0;
+    }
+    if (bodyEl) {
+      bodyEl.scrollTop = 0;
+      bodyEl.scrollLeft = 0;
+    }
+  }
+
   const rawHeight =
     targetWin?.visualViewport?.height ??
     targetWin?.innerHeight ??
@@ -429,7 +455,6 @@ export function syncMobileVisualViewport(
 
   const isKeyboardOpen = viewportHeight !== null && layoutHeight - viewportHeight > 100;
 
-  const docEl = targetDoc?.documentElement;
   const isMetricsUnchanged =
     lastSnapshot !== null &&
     lastSnapshot !== undefined &&
@@ -443,29 +468,6 @@ export function syncMobileVisualViewport(
       docEl.style?.setProperty?.('--app-viewport-offset-top', `${offsetTop}px`);
     }
     docEl.setAttribute?.('data-keyboard-open', isKeyboardOpen ? 'true' : 'false');
-  }
-
-  const bodyEl = targetDoc?.body;
-  const isWindowScrolled =
-    (typeof targetWin?.scrollX === 'number' && targetWin.scrollX !== 0) ||
-    (typeof targetWin?.scrollY === 'number' && targetWin.scrollY !== 0);
-
-  const isDocScrolled =
-    (typeof docEl?.scrollTop === 'number' && docEl.scrollTop !== 0) ||
-    (typeof docEl?.scrollLeft === 'number' && docEl.scrollLeft !== 0) ||
-    (typeof bodyEl?.scrollTop === 'number' && bodyEl.scrollTop !== 0) ||
-    (typeof bodyEl?.scrollLeft === 'number' && bodyEl.scrollLeft !== 0);
-
-  if (isWindowScrolled || isDocScrolled) {
-    targetWin?.scrollTo?.(0, 0);
-    if (docEl) {
-      docEl.scrollTop = 0;
-      docEl.scrollLeft = 0;
-    }
-    if (bodyEl) {
-      bodyEl.scrollTop = 0;
-      bodyEl.scrollLeft = 0;
-    }
   }
 
   return {

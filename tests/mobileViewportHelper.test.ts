@@ -432,6 +432,53 @@ describe('mobileViewportHelper - syncMobileVisualViewport', () => {
     expect(setAttribute).toHaveBeenCalledWith('data-keyboard-open', 'false');
   });
 
+  it('reads visualViewport.offsetTop after resetting displaced window scroll so --app-viewport-offset-top does not capture stale offset', () => {
+    const setProperty = vi.fn();
+    const setAttribute = vi.fn();
+    let currentScrollY = 180;
+    let currentOffsetTop = 180;
+
+    const win = {
+      innerHeight: 844,
+      get scrollX() {
+        return 0;
+      },
+      get scrollY() {
+        return currentScrollY;
+      },
+      scrollTo: vi.fn(() => {
+        currentScrollY = 0;
+        currentOffsetTop = 0;
+      }),
+      visualViewport: {
+        height: 508,
+        get offsetTop() {
+          return currentOffsetTop;
+        },
+        scale: 1,
+      },
+    };
+    const docEl = {
+      scrollTop: 0,
+      scrollLeft: 0,
+      style: { setProperty },
+      setAttribute,
+    };
+
+    const result = syncMobileVisualViewport(win, {
+      documentElement: docEl,
+      body: { scrollTop: 0, scrollLeft: 0 },
+    });
+
+    expect(win.scrollTo).toHaveBeenCalledWith(0, 0);
+    expect(result).toEqual({
+      viewportHeight: 508,
+      offsetTop: 0,
+      isKeyboardOpen: true,
+    });
+    expect(setProperty).toHaveBeenCalledWith('--app-viewport-offset-top', '0px');
+  });
+
   it('safely returns default result when window and document are null', () => {
     expect(syncMobileVisualViewport(null, null)).toEqual({
       viewportHeight: null,
@@ -561,7 +608,7 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
       /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.systemInstructionsPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
     );
     expect(playgroundComposer).toMatch(
-      /<textarea[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"][\s\S]*?className="[^"]*text-base md:text-xs/
+      /<textarea[\s\S]*?playground\.mobilePromptPlaceholder[\s\S]*?playground\.promptPlaceholder[\s\S]*?className="[^"]*text-base md:text-xs/
     );
   });
 
@@ -588,23 +635,28 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
     expect(indexCss).toMatch(/html\[data-keyboard-open=['"]true['"]\]\s+\.composer-safe-bottom/);
   });
 
-  it('ui/src/App.tsx integrates syncMobileVisualViewport and applies app-shell-viewport class', () => {
+  it('ui/src/App.tsx integrates syncMobileVisualViewport, settle timers on focusin, window scroll guard, and app-shell-viewport class', () => {
     expect(appTsx).toMatch(
       /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\/utils\/mobileViewportHelper['"]/
     );
     expect(appTsx).toContain('syncMobileVisualViewport(window, document');
     expect(appTsx).toContain('app-shell-viewport');
     expect(appTsx).toContain("'focusin'");
+    expect(appTsx).toContain('focusInSettleTimers');
+    expect(appTsx).toMatch(/window\.addEventListener\(['"]scroll['"]/);
     expect(appTsx).toMatch(/visualViewport\??\.addEventListener\(['"]resize['"]/);
     expect(appTsx).toMatch(/visualViewport\??\.addEventListener\(['"]scroll['"]/);
   });
 
-  it('ui/src/components/PlaygroundView.tsx applies composer-safe-bottom and scrolls on prompt focus', () => {
+  it('ui/src/components/PlaygroundView.tsx applies composer-safe-bottom, pins empty-state composer outside mobile scroll area, and scrolls on prompt focus', () => {
     expect(playgroundComposer).toContain('composer-safe-bottom');
     expect(playgroundComposer).toMatch(
-      /<textarea[\s\S]*?onFocus=\{onPromptFocus\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+      /<textarea[\s\S]*?onFocus=\{onPromptFocus\}[\s\S]*?playground\.mobilePromptPlaceholder[\s\S]*?playground\.promptPlaceholder/
     );
     expect(playgroundView).toContain('onPromptFocus={handlePromptFocus}');
+    expect(playgroundView).toContain(
+      'flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-between md:contents'
+    );
   });
 
   it('ui/src/components/PlaygroundView.tsx recovers scroll and anchors conversation on keyboard dismiss', () => {
@@ -615,7 +667,7 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
       /import\s*\{[^}]*syncMobileVisualViewport[^}]*\}\s*from\s*['"]\.\.\/utils\/mobileViewportHelper['"]/
     );
     expect(playgroundComposer).toMatch(
-      /<textarea[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?placeholder=\{t\(\s*['"]playground\.promptPlaceholder['"]/
+      /<textarea[\s\S]*?onBlur=\{onPromptBlur\}[\s\S]*?playground\.mobilePromptPlaceholder[\s\S]*?playground\.promptPlaceholder/
     );
     expect(playgroundView).toContain('onPromptBlur={handlePromptBlur}');
     expect(playgroundView).toContain('min-h-full flex flex-col justify-end');

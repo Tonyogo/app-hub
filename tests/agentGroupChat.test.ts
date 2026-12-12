@@ -2216,6 +2216,12 @@ describe('agentGroupChatHelper', () => {
       expect(viewRaw).toContain('fixed right-0 top-0 bottom-0 z-30');
       expect(viewRaw).toContain('composer-safe-bottom');
       expect(viewRaw).toContain('text-base md:text-xs');
+      expect(viewRaw).toContain('groupChat.mobileInputPlaceholder');
+      expect(viewRaw).toContain('groupChat.inputPlaceholder');
+      expect(viewRaw).toContain('leading-6 md:leading-relaxed');
+      expect(viewRaw).toContain('inputRef.current?.focus()');
+      expect(viewRaw).toContain('min-h-full py-6');
+      expect(viewRaw).not.toContain('min-h-[300px]');
       expect(viewRaw).toContain('grid-cols-1 sm:grid-cols-2');
       expect(viewRaw).toContain('onFocus={handlePromptFocus}');
       expect(viewRaw).toContain('onBlur={handlePromptBlur}');

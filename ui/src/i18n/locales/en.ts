@@ -992,6 +992,7 @@ export const en = {
     speakSingle: 'Ask Agent to Speak',
     inputPlaceholder:
       'Share your perspective or introduce an issue... (Enter to send, @name to direct)',
+    mobileInputPlaceholder: 'Share a thought or @mention...',
     stopDiscussion: 'Stop Discussion',
     speakingStatus: '🎙️ {name} is speaking · {count} remaining in queue',
     consensusBadge: '✅ Consensus Reached',

@@ -722,17 +722,17 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(css).toContain('@media (max-width: 767px)');
     expect(css).toContain('.ui-header-pill.ui-mobile-capsule-seg');
 
-    // Single EffortSelector mount + hideMobileExtraControls preserves primary & external app controls
+    // Single EffortSelector mount + hideMobileExtraControls preserves primary, external app & logDetail controls
     expect(app.match(/<EffortSelector\b/g)?.length).toBe(1);
     expect(app).toContain(
-      "const hideMobileExtraControls =\n    isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';"
+      "const hideMobileExtraControls =\n    isMobileDetailActive &&\n    mobileShellState.secondaryViewType !== 'embeddedWeb' &&\n    mobileShellState.secondaryViewType !== 'logDetail';"
     );
     expect(app).toContain('data-testid="header-effort-slot"');
     expect(app).toMatch(
       /data-testid="header-effort-slot"[\s\S]{0,140}hideMobileExtraControls \? 'hidden md:inline-flex' : 'inline-flex'/
     );
 
-    // Mobile Header Left: 28x28 brand badge around 18x18 favicon, 24x24 rounded chip around 16x16 embed favicon, 15px titles
+    // Mobile Header Left: 28x28 brand badge around 18x18 favicon, 24x24 rounded chip around 16x16 embed favicon & logDetail icon, 15px titles
     const mobileLeftSection = app.slice(
       app.indexOf('Mobile Header Left'),
       app.indexOf('Right Action Controls')
@@ -742,6 +742,10 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(mobileLeftSection).toContain('w-7 h-7 rounded-lg');
     expect(mobileLeftSection).toContain('w-[18px] h-[18px] select-none');
     expect(mobileLeftSection).toContain('data-testid="embed-header-favicon"');
+    expect(mobileLeftSection).toContain('data-testid="log-detail-header-icon"');
+    expect(mobileLeftSection).toContain(
+      '<FileText className="w-3.5 h-3.5 text-[var(--accent-text)]" />'
+    );
     expect(mobileLeftSection).toContain(
       'w-6 h-6 rounded-md bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)]'
     );

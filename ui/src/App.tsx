@@ -924,7 +924,9 @@ export default function App() {
     !isConfigModalOpen;
 
   const hideMobileExtraControls =
-    isMobileDetailActive && mobileShellState.secondaryViewType !== 'embeddedWeb';
+    isMobileDetailActive &&
+    mobileShellState.secondaryViewType !== 'embeddedWeb' &&
+    mobileShellState.secondaryViewType !== 'logDetail';
 
   const isEmbeddedViewVisible =
     activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
@@ -1050,6 +1052,14 @@ export default function App() {
                       adminKey={adminKey}
                       sizeClass="w-4 h-4"
                     />
+                  </div>
+                )}
+                {mobileShellState.secondaryViewType === 'logDetail' && (
+                  <div
+                    data-testid="log-detail-header-icon"
+                    className="w-6 h-6 rounded-md bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   </div>
                 )}
                 <span className="text-[var(--text-primary)] font-semibold text-[15px] tracking-tight truncate min-w-0">

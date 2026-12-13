@@ -640,7 +640,7 @@ export const zh: Translations = {
     playgroundModelsClear: '清空',
     geminiModelsThinkingTiersOnlyTitle: 'Gemini 模型列表按别名展开 4 档思考等级',
     geminiModelsThinkingTiersOnlyDesc:
-      '开启后，GET /v1beta/models 严格按上方常用模型别名列表与顺序返回（仅匹配上游且支持思考的模型按其实际档位在 -low / -medium / -high / -xhigh 中展开，其余保留单条并隐藏多余上游模型）；关闭时原样透传上游完整列表。',
+      '开启后，GET /v1beta/models 仅保留命中上游的上方常用模型别名并按顺序返回（支持思考的模型按实际档位在 -low / -medium / -high / -xhigh 中展开，不支持的保留单条，未命中的直接忽略）；关闭时原样透传上游完整列表。',
     networkAndTokensSection: '网络超时与 Token 统计',
     contextCleanroomSection: '协议净室与工具拦截',
     auditAndRuntimeSection: '审计日志与运行时策略',

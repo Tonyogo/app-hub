@@ -1221,7 +1221,7 @@ describe('Worker Routes Integration', () => {
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
-  it('expands only directly upstream-matched thinking-capable playgroundModels according to supported tiers on GET /v1beta/models, keeps others as single items, and routes suffixed preset requests end-to-end', async () => {
+  it('expands only directly upstream-matched thinking-capable playgroundModels according to supported tiers on GET /v1beta/models, keeps matched non-thinking single, omits unmatched presets, and routes suffixed preset requests end-to-end', async () => {
     const presetEnv = {
       ...env,
       MODEL_MAPPINGS: JSON.stringify({
@@ -1239,7 +1239,6 @@ describe('Worker Routes Integration', () => {
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-high',
       'models/gemini-pro-latest-xhigh',
-      'models/gemini-4-latest',
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -1367,14 +1366,8 @@ describe('Worker Routes Integration', () => {
       supportedGenerationMethods: ['generateContent'],
     });
 
-    const g4Single = listBody.models.find((m) => m.name === 'models/gemini-4-latest');
-    expect(g4Single).toMatchObject({
-      name: 'models/gemini-4-latest',
-      displayName: 'gemini-4-latest',
-      inputTokenLimit: 1048576,
-      outputTokenLimit: 65536,
-      supportedGenerationMethods: ['generateContent', 'countTokens'],
-    });
+    // Unmatched preset gemini-4-latest is ignored and omitted
+    expect(listBody.models.find((m) => m.name === 'models/gemini-4-latest')).toBeUndefined();
 
     await Promise.all(waitUntilPromises);
 

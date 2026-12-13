@@ -189,13 +189,6 @@ export function ensureMaxOutputTokensForThinking(
   return generationConfig;
 }
 
-export const DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA: Readonly<Record<string, unknown>> = {
-  version: '001',
-  inputTokenLimit: 1048576,
-  outputTokenLimit: 65536,
-  supportedGenerationMethods: ['generateContent', 'countTokens'],
-};
-
 const EXPLICIT_THINKING_LEVEL_LIST_KEYS = [
   'supportedThinkingLevels',
   'supported_thinking_levels',
@@ -285,9 +278,9 @@ function normalizeGeminiModelIdLower(rawName: string): string {
 
 /**
  * Builds a Gemini GET /v1beta/models response strictly from `presetModels` in configured order.
- * Only models directly matched in upstream results that declare thinking support are expanded into
- * their supported `-low` / `-medium` / `-high` / `-xhigh` variants; all other aliases remain a single
- * entry (inheriting upstream metadata if matched, or standard Gemini defaults if unmatched).
+ * Only models directly matched in upstream results are included; unmatched aliases are ignored.
+ * Matched models that declare thinking support expand into their supported `-low` / `-medium` /
+ * `-high` / `-xhigh` variants, while non-thinking or explicitly suffixed aliases remain a single entry.
  * Strips `nextPageToken` so clients do not fetch raw upstream pages.
  */
 export function expandGeminiModelsWithThinkingTiers(
@@ -338,10 +331,12 @@ export function expandGeminiModelsWithThinkingTiers(
     seenAliases.add(bareLower);
 
     const directMatch = upstreamById.get(bareLower);
-    const template: Record<string, unknown> =
-      directMatch ?? DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA;
+    if (!directMatch) {
+      continue;
+    }
+
     const directDisplayName =
-      directMatch && typeof directMatch.displayName === 'string' && directMatch.displayName.trim()
+      typeof directMatch.displayName === 'string' && directMatch.displayName.trim()
         ? directMatch.displayName.trim()
         : '';
     const baseDisplayName = directDisplayName || bareAlias;
@@ -350,7 +345,7 @@ export function expandGeminiModelsWithThinkingTiers(
       if (!emittedNames.has(bareLower)) {
         emittedNames.add(bareLower);
         expandedModels.push({
-          ...template,
+          ...directMatch,
           name: `models/${bareAlias}`,
           displayName: baseDisplayName,
         });
@@ -358,12 +353,12 @@ export function expandGeminiModelsWithThinkingTiers(
       continue;
     }
 
-    const supportedTiers = directMatch ? resolveModelSupportedThinkingTiers(directMatch) : [];
+    const supportedTiers = resolveModelSupportedThinkingTiers(directMatch);
     if (supportedTiers.length === 0) {
       if (!emittedNames.has(bareLower)) {
         emittedNames.add(bareLower);
         expandedModels.push({
-          ...template,
+          ...directMatch,
           name: `models/${bareAlias}`,
           displayName: baseDisplayName,
         });
@@ -380,14 +375,14 @@ export function expandGeminiModelsWithThinkingTiers(
 
       emittedNames.add(suffixedBareLower);
       expandedModels.push({
-        ...template,
+        ...directMatch,
         name: `models/${suffixedBare}`,
         displayName: `${baseDisplayName} (${tier.displayLabel})`,
       });
     }
   }
 
-  if (expandedModels.length === 0) {
+  if (seenAliases.size === 0) {
     return { data: rawBody, changed: false };
   }
 

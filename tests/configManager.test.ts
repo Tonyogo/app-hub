@@ -14,7 +14,6 @@ import {
   expandGeminiModelsWithThinkingTiers,
   resolveModelSupportedThinkingTiers,
   THINKING_TIER_DESCRIPTORS,
-  DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
 } from '../src/services/modelThinkingHelper';
 
 describe('modelThinkingHelper & ConfigManager', () => {
@@ -368,7 +367,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(parsed[1].type).toBe('proxy');
   });
 
-  it('expands only upstream-matched thinking-capable preset models according to their supported tiers while keeping non-thinking, unmatched, and suffixed entries as single items', () => {
+  it('expands only upstream-matched thinking-capable preset models according to their supported tiers, keeps matched non-thinking/suffixed entries single, and omits unmatched aliases', () => {
     expect(THINKING_TIER_DESCRIPTORS.map((d) => d.suffix)).toEqual([
       'low',
       'medium',
@@ -438,6 +437,13 @@ describe('modelThinkingHelper & ConfigManager', () => {
           displayName: 'Minimal Only',
           supportedThinkingLevels: ['MINIMAL'],
         },
+        {
+          // Explicitly suffixed model present in upstream -> stays single entry
+          name: 'models/gemini-custom-xhigh',
+          displayName: 'Gemini Custom XHigh',
+          inputTokenLimit: 1048576,
+          thinking: true,
+        },
       ],
       nextPageToken: 'page-token-2',
     };
@@ -468,7 +474,6 @@ describe('modelThinkingHelper & ConfigManager', () => {
       'models/gemini-flash-latest-xhigh',
       'models/gemini-flash-lite-latest',
       'models/gemini-minimal-only',
-      'models/gemini-unmatched-alias',
       'models/gemini-custom-xhigh',
     ]);
 
@@ -512,21 +517,15 @@ describe('modelThinkingHelper & ConfigManager', () => {
       supportedThinkingLevels: ['MINIMAL'],
     });
 
-    // Unmatched alias stays single entry with synthetic default metadata (no 4-tier expansion)
+    // Explicitly suffixed matched preset emits once without double-suffixing
     expect(data.models[8]).toEqual({
-      ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
-      name: 'models/gemini-unmatched-alias',
-      displayName: 'gemini-unmatched-alias',
-    });
-
-    // Explicitly suffixed preset emits once without double-suffixing
-    expect(data.models[9]).toEqual({
-      ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
       name: 'models/gemini-custom-xhigh',
-      displayName: 'gemini-custom-xhigh',
+      displayName: 'Gemini Custom XHigh',
+      inputTokenLimit: 1048576,
+      thinking: true,
     });
 
-    // Zero-overlap upstream and empty upstream still emit single entries per preset alias and strip nextPageToken
+    // Zero-overlap upstream and empty upstream omit unmatched aliases, return empty models array, and strip nextPageToken
     for (const edgePayload of [
       { models: [{ name: 'models/gemini-2.5-pro', thinking: true }], nextPageToken: 'p2' },
       { models: [] },
@@ -539,17 +538,15 @@ describe('modelThinkingHelper & ConfigManager', () => {
       };
       expect(edgeData.nextPageToken).toBeUndefined();
       expect('nextPageToken' in edgeData).toBe(false);
-      expect(edgeData.models).toEqual([
-        {
-          ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
-          name: 'models/gemini-pro-latest',
-          displayName: 'gemini-pro-latest',
-        },
-      ]);
+      expect(edgeData.models).toEqual([]);
     }
 
     // Guard cases return rawBody unchanged
     expect(expandGeminiModelsWithThinkingTiers(upstreamPayload, [])).toEqual({
+      data: upstreamPayload,
+      changed: false,
+    });
+    expect(expandGeminiModelsWithThinkingTiers(upstreamPayload, ['   ', ''])).toEqual({
       data: upstreamPayload,
       changed: false,
     });

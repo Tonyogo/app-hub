@@ -184,6 +184,17 @@ export function ensureMaxOutputTokensForThinking(
   return generationConfig;
 }
 
+export interface ExpandGeminiModelsOptions {
+  resolveMappedTarget?: (alias: string) => string | undefined;
+}
+
+export const DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA: Readonly<Record<string, unknown>> = {
+  version: '001',
+  inputTokenLimit: 1048576,
+  outputTokenLimit: 65536,
+  supportedGenerationMethods: ['generateContent', 'countTokens'],
+};
+
 function normalizeGeminiModelIdLower(rawName: string): string {
   return rawName
     .trim()
@@ -192,13 +203,15 @@ function normalizeGeminiModelIdLower(rawName: string): string {
 }
 
 /**
- * Filters a Gemini GET /v1beta/models response to only preset models matched in `presetModels`,
- * replacing each matched unsuffixed model with its 4 thinking-tier variants (`-low`, `-medium`,
- * `-high`, `-xhigh`). Falls back to returning the original payload unchanged if zero models match.
+ * Builds a Gemini GET /v1beta/models response strictly from `presetModels` in configured order,
+ * expanding unsuffixed aliases into 4 thinking-tier variants (`-low`, `-medium`, `-high`, `-xhigh`),
+ * inheriting metadata directly or via `resolveMappedTarget`, and synthesizing standard Gemini defaults
+ * otherwise. Strips `nextPageToken` so clients do not fetch raw upstream pages.
  */
 export function expandGeminiModelsWithThinkingTiers(
   rawBody: unknown,
-  presetModels?: readonly string[]
+  presetModels?: readonly string[],
+  options?: ExpandGeminiModelsOptions
 ): { data: unknown; changed: boolean } {
   if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
     return { data: rawBody, changed: false };
@@ -209,61 +222,90 @@ export function expandGeminiModelsWithThinkingTiers(
     return { data: rawBody, changed: false };
   }
 
-  const presetSet = new Set<string>();
-  for (const item of presetModels) {
-    if (typeof item !== 'string') continue;
-    const normalized = normalizeGeminiModelIdLower(item);
-    if (normalized) {
-      presetSet.add(normalized);
-    }
-  }
-  if (presetSet.size === 0) {
-    return { data: rawBody, changed: false };
-  }
-
-  const emittedNames = new Set<string>();
-  const expandedModels: unknown[] = [];
-
+  const upstreamById = new Map<string, Record<string, unknown>>();
   for (const entry of bodyObj.models) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       continue;
     }
-
     const rec = entry as Record<string, unknown>;
     const rawName = typeof rec.name === 'string' ? rec.name.trim() : '';
     if (!rawName) {
       continue;
     }
+    const key = normalizeGeminiModelIdLower(rawName);
+    if (key && !upstreamById.has(key)) {
+      upstreamById.set(key, rec);
+    }
+  }
 
-    const prefixMatch = rawName.match(/^(models\/)/i);
-    const prefix = prefixMatch ? prefixMatch[1] : '';
-    const bareName = prefix ? rawName.slice(prefix.length) : rawName;
-    const bareLower = bareName.toLowerCase();
+  const seenAliases = new Set<string>();
+  const emittedNames = new Set<string>();
+  const expandedModels: unknown[] = [];
 
-    if (!bareName || !presetSet.has(bareLower)) {
+  for (const item of presetModels) {
+    if (typeof item !== 'string') continue;
+    const bareAlias = item
+      .trim()
+      .replace(/^models\//i, '')
+      .trim();
+    if (!bareAlias) continue;
+
+    const bareLower = bareAlias.toLowerCase();
+    if (seenAliases.has(bareLower)) {
       continue;
     }
+    seenAliases.add(bareLower);
 
-    if (parseModelEffortSuffix(bareName).effortLevel !== null) {
-      continue;
+    const directMatch = upstreamById.get(bareLower);
+    let mappedMatch: Record<string, unknown> | undefined;
+    if (!directMatch && options?.resolveMappedTarget) {
+      const mapped = options.resolveMappedTarget(bareAlias);
+      if (typeof mapped === 'string' && mapped.trim().length > 0) {
+        const mappedClean = mapped
+          .trim()
+          .replace(/^models\//i, '')
+          .trim();
+        const mappedBase = parseModelEffortSuffix(mappedClean).baseModel || mappedClean;
+        const mappedKey = normalizeGeminiModelIdLower(mappedBase);
+        if (mappedKey) {
+          mappedMatch = upstreamById.get(mappedKey);
+        }
+      }
     }
 
-    const baseDisplayName = typeof rec.displayName === 'string' ? rec.displayName.trim() : '';
+    const template: Record<string, unknown> =
+      directMatch ?? mappedMatch ?? DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA;
+    const directDisplayName =
+      directMatch && typeof directMatch.displayName === 'string' && directMatch.displayName.trim()
+        ? directMatch.displayName.trim()
+        : '';
+    const baseDisplayName = directDisplayName || bareAlias;
+
+    if (parseModelEffortSuffix(bareAlias).effortLevel !== null) {
+      if (!emittedNames.has(bareLower)) {
+        emittedNames.add(bareLower);
+        expandedModels.push({
+          ...template,
+          name: `models/${bareAlias}`,
+          displayName: baseDisplayName,
+        });
+      }
+      continue;
+    }
 
     for (const tier of THINKING_TIER_DESCRIPTORS) {
-      const suffixedBare = `${bareName}-${tier.suffix}`;
+      const suffixedBare = `${bareAlias}-${tier.suffix}`;
       const suffixedBareLower = suffixedBare.toLowerCase();
       if (emittedNames.has(suffixedBareLower)) {
         continue;
       }
 
       emittedNames.add(suffixedBareLower);
-      const expandedItem: Record<string, unknown> = {
-        ...rec,
-        name: `${prefix}${suffixedBare}`,
-        ...(baseDisplayName ? { displayName: `${baseDisplayName} (${tier.displayLabel})` } : {}),
-      };
-      expandedModels.push(expandedItem);
+      expandedModels.push({
+        ...template,
+        name: `models/${suffixedBare}`,
+        displayName: `${baseDisplayName} (${tier.displayLabel})`,
+      });
     }
   }
 
@@ -271,9 +313,10 @@ export function expandGeminiModelsWithThinkingTiers(
     return { data: rawBody, changed: false };
   }
 
+  const { nextPageToken: _omitted, ...restBody } = bodyObj;
   return {
     data: {
-      ...bodyObj,
+      ...restBody,
       models: expandedModels,
     },
     changed: true,

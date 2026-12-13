@@ -13,6 +13,7 @@ import {
   ensureMaxOutputTokensForThinking,
   expandGeminiModelsWithThinkingTiers,
   THINKING_TIER_DESCRIPTORS,
+  DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
 } from '../src/services/modelThinkingHelper';
 
 describe('modelThinkingHelper & ConfigManager', () => {
@@ -362,7 +363,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(parsed[1].type).toBe('proxy');
   });
 
-  it('filters Gemini models to only 4 thinking tiers for matched preset models with zero-match fallback and deduplication', () => {
+  it('drives Gemini 4 thinking-tier expansion strictly from presetModels order with mapped inheritance, synthetic fallback, deduplication, and nextPageToken removal', () => {
     expect(THINKING_TIER_DESCRIPTORS.map((d) => d.suffix)).toEqual([
       'low',
       'medium',
@@ -373,95 +374,134 @@ describe('modelThinkingHelper & ConfigManager', () => {
     const upstreamPayload = {
       models: [
         {
-          name: 'models/gemini-pro-latest',
-          version: '001',
-          displayName: 'Gemini Pro Latest',
-          description: 'Flagship reasoning model',
-          inputTokenLimit: 1048576,
-          outputTokenLimit: 65536,
-          supportedGenerationMethods: ['generateContent', 'countTokens'],
+          name: 'models/gemini-3.8-flash',
+          version: '002',
+          displayName: 'Gemini 3.8 Flash',
+          inputTokenLimit: 2000000,
+          outputTokenLimit: 32768,
+          supportedGenerationMethods: ['generateContent'],
           thinking: true,
         },
         {
-          // Upstream preexisting suffixed entry -> ignored during filtering, 4 tiers emitted cleanly without duplicates
-          name: 'models/gemini-pro-latest-high',
-          displayName: 'Upstream Preexisting High',
-        },
-        {
-          // Not in preset list -> omitted when tiers-only filter is active
-          name: 'models/gemini-2.5-pro',
-          displayName: 'Gemini 2.5 Pro',
-        },
-        {
-          // Already has an effort suffix even if listed -> should not double-expand
-          name: 'models/gemini-4-latest-low',
-          displayName: 'Gemini 4 Latest Low',
-        },
-        {
-          // Without models/ prefix and without displayName -> preserves format
-          name: 'gemini-flash-latest',
+          name: 'models/gemini-flash-latest',
+          version: '001',
+          displayName: 'Gemini Flash Latest',
           inputTokenLimit: 1048576,
+          outputTokenLimit: 65536,
+          supportedGenerationMethods: ['generateContent', 'countTokens'],
         },
       ],
       nextPageToken: 'page-token-2',
     };
 
-    const expanded = expandGeminiModelsWithThinkingTiers(upstreamPayload, [
-      'models/gemini-pro-latest',
-      'gemini-flash-latest',
-      'gemini-4-latest-low',
-      'gemini-not-returned-by-upstream',
-    ]);
+    const expanded = expandGeminiModelsWithThinkingTiers(
+      upstreamPayload,
+      [
+        'models/gemini-pro-latest',
+        'gemini-flash-latest',
+        'GEMINI-FLASH-LATEST',
+        'gemini-4-latest',
+        'gemini-custom-xhigh',
+      ],
+      {
+        resolveMappedTarget: (alias: string): string | undefined =>
+          alias === 'gemini-pro-latest' ? 'gemini-3.8-flash' : undefined,
+      }
+    );
 
     expect(expanded.changed).toBe(true);
     const data = expanded.data as {
       models: Array<Record<string, unknown>>;
-      nextPageToken: string;
+      nextPageToken?: string;
     };
-    expect(data.nextPageToken).toBe('page-token-2');
+    expect(data.nextPageToken).toBeUndefined();
+    expect('nextPageToken' in data).toBe(false);
     expect(data.models.map((m) => m.name)).toEqual([
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-medium',
       'models/gemini-pro-latest-high',
       'models/gemini-pro-latest-xhigh',
-      'gemini-flash-latest-low',
-      'gemini-flash-latest-medium',
-      'gemini-flash-latest-high',
-      'gemini-flash-latest-xhigh',
+      'models/gemini-flash-latest-low',
+      'models/gemini-flash-latest-medium',
+      'models/gemini-flash-latest-high',
+      'models/gemini-flash-latest-xhigh',
+      'models/gemini-4-latest-low',
+      'models/gemini-4-latest-medium',
+      'models/gemini-4-latest-high',
+      'models/gemini-4-latest-xhigh',
+      'models/gemini-custom-xhigh',
     ]);
 
-    // Metadata inheritance & displayName suffix
+    // Mapped upstream inheritance keeps displayName anchored to alias
     expect(data.models[0]).toEqual({
       name: 'models/gemini-pro-latest-low',
-      version: '001',
-      displayName: 'Gemini Pro Latest (Low)',
-      description: 'Flagship reasoning model',
-      inputTokenLimit: 1048576,
-      outputTokenLimit: 65536,
-      supportedGenerationMethods: ['generateContent', 'countTokens'],
+      version: '002',
+      displayName: 'gemini-pro-latest (Low)',
+      inputTokenLimit: 2000000,
+      outputTokenLimit: 32768,
+      supportedGenerationMethods: ['generateContent'],
       thinking: true,
     });
-    expect(data.models[3]).toMatchObject({
-      name: 'models/gemini-pro-latest-xhigh',
-      displayName: 'Gemini Pro Latest (XHigh)',
-    });
-    // Without displayName originally, no displayName is fabricated
-    expect(data.models[4]).toEqual({
-      name: 'gemini-flash-latest-low',
+
+    // Direct upstream match preserves upstream displayName
+    expect(data.models[6]).toMatchObject({
+      name: 'models/gemini-flash-latest-high',
+      displayName: 'Gemini Flash Latest (High)',
       inputTokenLimit: 1048576,
+      outputTokenLimit: 65536,
     });
 
-    // Unchanged cases: empty presets, zero-match safety fallback, non-object/missing models array
+    // Unmatched alias receives synthetic default metadata
+    expect(data.models[11]).toEqual({
+      ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
+      name: 'models/gemini-4-latest-xhigh',
+      displayName: 'gemini-4-latest (XHigh)',
+    });
+
+    // Explicitly suffixed preset emits once without double-suffixing
+    expect(data.models[12]).toEqual({
+      ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
+      name: 'models/gemini-custom-xhigh',
+      displayName: 'gemini-custom-xhigh',
+    });
+
+    // Zero-overlap upstream and empty upstream still emit preset aliases with synthetic defaults and strip nextPageToken
+    for (const edgePayload of [
+      { models: [{ name: 'models/gemini-2.5-pro' }], nextPageToken: 'p2' },
+      { models: [] },
+    ]) {
+      const edgeExpanded = expandGeminiModelsWithThinkingTiers(edgePayload, ['gemini-pro-latest']);
+      expect(edgeExpanded.changed).toBe(true);
+      const edgeData = edgeExpanded.data as {
+        models: Array<Record<string, unknown>>;
+        nextPageToken?: string;
+      };
+      expect(edgeData.nextPageToken).toBeUndefined();
+      expect('nextPageToken' in edgeData).toBe(false);
+      expect(edgeData.models.map((m) => m.name)).toEqual([
+        'models/gemini-pro-latest-low',
+        'models/gemini-pro-latest-medium',
+        'models/gemini-pro-latest-high',
+        'models/gemini-pro-latest-xhigh',
+      ]);
+      expect(edgeData.models[0]).toEqual({
+        ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
+        name: 'models/gemini-pro-latest-low',
+        displayName: 'gemini-pro-latest (Low)',
+      });
+    }
+
+    // Guard cases return rawBody unchanged
     expect(expandGeminiModelsWithThinkingTiers(upstreamPayload, [])).toEqual({
       data: upstreamPayload,
       changed: false,
     });
-    expect(
-      expandGeminiModelsWithThinkingTiers({ models: [{ name: 'models/gemini-2.5-pro' }] }, [
-        'gemini-pro-latest',
-      ])
-    ).toEqual({
-      data: { models: [{ name: 'models/gemini-2.5-pro' }] },
+    expect(expandGeminiModelsWithThinkingTiers(['not-an-object'], ['gemini-pro-latest'])).toEqual({
+      data: ['not-an-object'],
+      changed: false,
+    });
+    expect(expandGeminiModelsWithThinkingTiers(null, ['gemini-pro-latest'])).toEqual({
+      data: null,
       changed: false,
     });
     expect(expandGeminiModelsWithThinkingTiers({ error: 'bad' }, ['gemini-pro-latest'])).toEqual({

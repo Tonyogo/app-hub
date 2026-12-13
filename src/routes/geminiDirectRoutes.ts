@@ -3,7 +3,10 @@ import { Env } from '../types';
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { directPreprocessor } from '../services/directPreprocessor';
-import { parseModelEffortSuffix } from '../services/modelThinkingHelper';
+import {
+  expandGeminiModelsWithThinkingTiers,
+  parseModelEffortSuffix,
+} from '../services/modelThinkingHelper';
 import { payloadLogger } from '../services/payloadLogger';
 import {
   buildDirectGeminiHeaders,
@@ -273,6 +276,50 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       });
 
       return new Response(clientStream, {
+        status: upstreamRes.status,
+        headers: resHeaders,
+      });
+    }
+
+    const isGeminiModelsListRequest =
+      methodUpper === 'GET' && cleanPath.replace(/\/+$/, '') === 'v1beta/models';
+    const shouldInspectModelsList =
+      !isPassthroughMode &&
+      isGeminiModelsListRequest &&
+      upstreamRes.status >= 200 &&
+      upstreamRes.status < 300 &&
+      isJsonContentType(upstreamContentType) &&
+      Array.isArray(config.playgroundModels) &&
+      config.playgroundModels.length > 0;
+
+    if (shouldInspectModelsList) {
+      const rawModelsText = await upstreamRes.text();
+      let parsedModelsBody: unknown;
+      try {
+        parsedModelsBody = rawModelsText ? JSON.parse(rawModelsText) : undefined;
+      } catch {
+        parsedModelsBody = undefined;
+      }
+      const expanded = expandGeminiModelsWithThinkingTiers(
+        parsedModelsBody,
+        config.playgroundModels
+      );
+      const responseText = expanded.changed ? JSON.stringify(expanded.data) : rawModelsText;
+      const logResponsePayload = expanded.changed
+        ? expanded.data
+        : parsedModelsBody !== undefined
+          ? parsedModelsBody
+          : rawModelsText
+            ? { raw: rawModelsText }
+            : null;
+
+      recorder.recordJsonResponse(c, txCtx, {
+        upstreamRes,
+        parsedResponse: logResponsePayload,
+        isStreamFlag: false,
+      });
+
+      return new Response(responseText, {
         status: upstreamRes.status,
         headers: resHeaders,
       });

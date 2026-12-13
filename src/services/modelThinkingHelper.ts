@@ -14,6 +14,18 @@ export interface ModelEffortInfo {
   isHigh: boolean;
 }
 
+export interface ThinkingTierDescriptor {
+  suffix: ThinkingEffortLevel;
+  displayLabel: string;
+}
+
+export const THINKING_TIER_DESCRIPTORS: readonly ThinkingTierDescriptor[] = [
+  { suffix: 'low', displayLabel: 'Low' },
+  { suffix: 'medium', displayLabel: 'Medium' },
+  { suffix: 'high', displayLabel: 'High' },
+  { suffix: 'xhigh', displayLabel: 'XHigh' },
+] as const;
+
 export const THINKING_LEVEL_BY_EFFORT: Record<ThinkingEffortLevel, GeminiThinkingLevel> = {
   low: 'LOW',
   medium: 'MEDIUM',
@@ -170,4 +182,114 @@ export function ensureMaxOutputTokensForThinking(
   }
 
   return generationConfig;
+}
+
+function normalizeGeminiModelIdLower(rawName: string): string {
+  return rawName
+    .trim()
+    .replace(/^models\//i, '')
+    .toLowerCase();
+}
+
+/**
+ * Expands matching preset models in a Gemini GET /v1beta/models response into
+ * `[original, -low, -medium, -high, -xhigh]` variants while preserving metadata and order.
+ */
+export function expandGeminiModelsWithThinkingTiers(
+  rawBody: unknown,
+  presetModels?: readonly string[]
+): { data: unknown; changed: boolean } {
+  if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+    return { data: rawBody, changed: false };
+  }
+
+  const bodyObj = rawBody as Record<string, unknown>;
+  if (!Array.isArray(bodyObj.models) || !Array.isArray(presetModels) || presetModels.length === 0) {
+    return { data: rawBody, changed: false };
+  }
+
+  const presetSet = new Set<string>();
+  for (const item of presetModels) {
+    if (typeof item !== 'string') continue;
+    const normalized = normalizeGeminiModelIdLower(item);
+    if (normalized) {
+      presetSet.add(normalized);
+    }
+  }
+  if (presetSet.size === 0) {
+    return { data: rawBody, changed: false };
+  }
+
+  const existingNames = new Set<string>();
+  for (const entry of bodyObj.models) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const rawName = (entry as Record<string, unknown>).name;
+    if (typeof rawName === 'string') {
+      const normalized = normalizeGeminiModelIdLower(rawName);
+      if (normalized) {
+        existingNames.add(normalized);
+      }
+    }
+  }
+
+  const expandedModels: unknown[] = [];
+  let changed = false;
+
+  for (const entry of bodyObj.models) {
+    expandedModels.push(entry);
+
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+
+    const rec = entry as Record<string, unknown>;
+    const rawName = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (!rawName) {
+      continue;
+    }
+
+    const prefixMatch = rawName.match(/^(models\/)/i);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    const bareName = prefix ? rawName.slice(prefix.length) : rawName;
+    const bareLower = bareName.toLowerCase();
+
+    if (!bareName || !presetSet.has(bareLower)) {
+      continue;
+    }
+
+    if (parseModelEffortSuffix(bareName).effortLevel !== null) {
+      continue;
+    }
+
+    const baseDisplayName = typeof rec.displayName === 'string' ? rec.displayName.trim() : '';
+
+    for (const tier of THINKING_TIER_DESCRIPTORS) {
+      const suffixedBare = `${bareName}-${tier.suffix}`;
+      const suffixedBareLower = suffixedBare.toLowerCase();
+      if (existingNames.has(suffixedBareLower)) {
+        continue;
+      }
+
+      existingNames.add(suffixedBareLower);
+      const expandedItem: Record<string, unknown> = {
+        ...rec,
+        name: `${prefix}${suffixedBare}`,
+        ...(baseDisplayName ? { displayName: `${baseDisplayName} (${tier.displayLabel})` } : {}),
+      };
+      expandedModels.push(expandedItem);
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return { data: rawBody, changed: false };
+  }
+
+  return {
+    data: {
+      ...bodyObj,
+      models: expandedModels,
+    },
+    changed: true,
+  };
 }

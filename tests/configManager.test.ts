@@ -11,6 +11,8 @@ import {
   normalizeThinkingEffort,
   mapBudgetTokensToThinkingLevel,
   ensureMaxOutputTokensForThinking,
+  expandGeminiModelsWithThinkingTiers,
+  THINKING_TIER_DESCRIPTORS,
 } from '../src/services/modelThinkingHelper';
 
 describe('modelThinkingHelper & ConfigManager', () => {
@@ -350,5 +352,117 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(parsed[0].weight).toBe(3);
     expect(parsed[0].name).toBe('RawClaude');
     expect(parsed[1].type).toBe('proxy');
+  });
+
+  it('expands preset Gemini models into 4 thinking tiers while keeping original, metadata, non-preset entries, and deduplication', () => {
+    expect(THINKING_TIER_DESCRIPTORS.map((d) => d.suffix)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ]);
+
+    const upstreamPayload = {
+      models: [
+        {
+          name: 'models/gemini-pro-latest',
+          version: '001',
+          displayName: 'Gemini Pro Latest',
+          description: 'Flagship reasoning model',
+          inputTokenLimit: 1048576,
+          outputTokenLimit: 65536,
+          supportedGenerationMethods: ['generateContent', 'countTokens'],
+          thinking: true,
+        },
+        {
+          // Already present in upstream -> should not duplicate
+          name: 'models/gemini-pro-latest-high',
+          displayName: 'Upstream Preexisting High',
+        },
+        {
+          // Not in preset list -> should stay unexpanded
+          name: 'models/gemini-2.5-pro',
+          displayName: 'Gemini 2.5 Pro',
+        },
+        {
+          // Already has an effort suffix even if listed -> should not double-expand
+          name: 'models/gemini-4-latest-low',
+          displayName: 'Gemini 4 Latest Low',
+        },
+        {
+          // Without models/ prefix and without displayName -> preserves format
+          name: 'gemini-flash-latest',
+          inputTokenLimit: 1048576,
+        },
+      ],
+      nextPageToken: 'page-token-2',
+    };
+
+    const expanded = expandGeminiModelsWithThinkingTiers(upstreamPayload, [
+      'models/gemini-pro-latest',
+      'gemini-flash-latest',
+      'gemini-4-latest-low',
+      'gemini-not-returned-by-upstream',
+    ]);
+
+    expect(expanded.changed).toBe(true);
+    const data = expanded.data as {
+      models: Array<Record<string, unknown>>;
+      nextPageToken: string;
+    };
+    expect(data.nextPageToken).toBe('page-token-2');
+    expect(data.models.map((m) => m.name)).toEqual([
+      'models/gemini-pro-latest',
+      'models/gemini-pro-latest-low',
+      'models/gemini-pro-latest-medium',
+      'models/gemini-pro-latest-xhigh',
+      'models/gemini-pro-latest-high',
+      'models/gemini-2.5-pro',
+      'models/gemini-4-latest-low',
+      'gemini-flash-latest',
+      'gemini-flash-latest-low',
+      'gemini-flash-latest-medium',
+      'gemini-flash-latest-high',
+      'gemini-flash-latest-xhigh',
+    ]);
+
+    // Metadata inheritance & displayName suffix
+    expect(data.models[1]).toEqual({
+      name: 'models/gemini-pro-latest-low',
+      version: '001',
+      displayName: 'Gemini Pro Latest (Low)',
+      description: 'Flagship reasoning model',
+      inputTokenLimit: 1048576,
+      outputTokenLimit: 65536,
+      supportedGenerationMethods: ['generateContent', 'countTokens'],
+      thinking: true,
+    });
+    expect(data.models[3]).toMatchObject({
+      name: 'models/gemini-pro-latest-xhigh',
+      displayName: 'Gemini Pro Latest (XHigh)',
+    });
+    // Without displayName originally, no displayName is fabricated
+    expect(data.models[8]).toEqual({
+      name: 'gemini-flash-latest-low',
+      inputTokenLimit: 1048576,
+    });
+
+    // Unchanged cases: empty presets, non-matching upstream, non-object/missing models array
+    expect(expandGeminiModelsWithThinkingTiers(upstreamPayload, [])).toEqual({
+      data: upstreamPayload,
+      changed: false,
+    });
+    expect(
+      expandGeminiModelsWithThinkingTiers({ models: [{ name: 'models/gemini-2.5-pro' }] }, [
+        'gemini-pro-latest',
+      ])
+    ).toEqual({
+      data: { models: [{ name: 'models/gemini-2.5-pro' }] },
+      changed: false,
+    });
+    expect(expandGeminiModelsWithThinkingTiers({ error: 'bad' }, ['gemini-pro-latest'])).toEqual({
+      data: { error: 'bad' },
+      changed: false,
+    });
   });
 });

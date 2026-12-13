@@ -1217,6 +1217,158 @@ describe('Worker Routes Integration', () => {
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
+  it('expands matched playgroundModels in GET /v1beta/models into 4 thinking tiers, skips passthrough, and routes suffixed preset requests end-to-end', async () => {
+    const presetEnv = {
+      ...env,
+      MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro-latest': 'gemini-3.8-flash-high' }),
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const urlStr = String(input);
+      if (urlStr.endsWith('/v1beta/models') && (init?.method || 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-pro-latest',
+                displayName: 'Gemini Pro Latest',
+                supportedGenerationMethods: ['generateContent'],
+              },
+              {
+                name: 'models/gemini-2.5-pro',
+                displayName: 'Gemini 2.5 Pro',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+            nextPageToken: 'next-1',
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Content-Length': '999',
+            },
+          }
+        );
+      }
+
+      if (urlStr.includes('/v1beta/models/gemini-3.8-flash:generateContent')) {
+        const reqBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [
+                    { text: `level=${reqBody?.generationConfig?.thinkingConfig?.thinkingLevel}` },
+                  ],
+                },
+                finishReason: 'STOP',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response('Unexpected upstream URL: ' + urlStr, { status: 404 });
+    });
+
+    const waitUntilPromises: Promise<unknown>[] = [];
+    const executionCtx = {
+      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
+      passThroughOnException: () => {},
+    } as unknown as ExecutionContext;
+
+    // 1. Direct mode GET /v1beta/models expands preset gemini-pro-latest (and not gemini-2.5-pro or missing presets)
+    const listRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      presetEnv,
+      executionCtx
+    );
+    expect(listRes.status).toBe(200);
+    expect(listRes.headers.get('content-length')).toBeNull();
+    const listBody = (await listRes.json()) as {
+      models: Array<{ name: string; displayName?: string }>;
+      nextPageToken?: string;
+    };
+    expect(listBody.nextPageToken).toBe('next-1');
+    expect(listBody.models.map((m) => m.name)).toEqual([
+      'models/gemini-pro-latest',
+      'models/gemini-pro-latest-low',
+      'models/gemini-pro-latest-medium',
+      'models/gemini-pro-latest-high',
+      'models/gemini-pro-latest-xhigh',
+      'models/gemini-2.5-pro',
+    ]);
+    expect(listBody.models[4].displayName).toBe('Gemini Pro Latest (XHigh)');
+
+    await Promise.all(waitUntilPromises);
+
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=10',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ date: string; hour: string; filename: string }>;
+    };
+    expect(logsData.logs).toHaveLength(1);
+    const detailRes = await app.request(
+      `http://localhost/api/admin/logs/${logsData.logs[0].date}/${logsData.logs[0].hour}/${logsData.logs[0].filename}`,
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const detailData = (await detailRes.json()) as {
+      response: { models: Array<{ name: string }> };
+    };
+    expect(detailData.response.models.map((m) => m.name)).toEqual([
+      'models/gemini-pro-latest',
+      'models/gemini-pro-latest-low',
+      'models/gemini-pro-latest-medium',
+      'models/gemini-pro-latest-high',
+      'models/gemini-pro-latest-xhigh',
+      'models/gemini-2.5-pro',
+    ]);
+
+    // 2. End-to-end POST with expanded preset suffix resolves base modelMappings (gemini-pro-latest -> gemini-3.8-flash-high) and applies client suffix (LOW)
+    const genRes = await app.request(
+      'http://localhost/v1beta/models/gemini-pro-latest-low:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaClientKey' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hello' }] }] }),
+      },
+      presetEnv
+    );
+    expect(genRes.status).toBe(200);
+    const genBody = (await genRes.json()) as {
+      candidates: Array<{ content: { parts: Array<{ text: string }> } }>;
+    };
+    expect(genBody.candidates[0].content.parts[0].text).toBe('level=LOW');
+
+    // 3. Passthrough mode keeps GET /v1beta/models verbatim without expansion
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const passthroughEnv = {
+      ...env,
+      GEMINI_BASE_URL: 'https://passthrough.example.com#name=Passthrough&type=passthrough',
+    };
+    const passRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      passthroughEnv
+    );
+    expect(passRes.status).toBe(200);
+    const passBody = (await passRes.json()) as { models: Array<{ name: string }> };
+    expect(passBody.models.map((m) => m.name)).toEqual([
+      'models/gemini-pro-latest',
+      'models/gemini-2.5-pro',
+    ]);
+  });
+
   describe('Upstream Proxy Mode Integration', () => {
     const proxyEnv = {
       GEMINI_BASE_URL: 'https://gemini-proxy.example.com#name=GeminiProxy&type=proxy',

@@ -865,4 +865,60 @@ describe('DirectPreprocessor & RequestHelper', () => {
       parts: [{ inlineData: { mimeType: 'text/plain', data: 'abc' } }, { text: 'Be concise.' }],
     });
   });
+
+  it('resolves suffixed preset aliases via base modelMappings fallback while letting exact mapping override and client suffix override mapped suffix', async () => {
+    const cfg = await configManager.getConfig({
+      MODEL_MAPPINGS: JSON.stringify({
+        'gemini-pro-latest': 'gemini-3.8-flash-high',
+        'gemini-pro-latest-low': 'gemini-3.7-flash-low',
+        'gemini-balanced': {
+          targets: ['gemini-3.8-flash-high', 'gemini-4-argon'],
+          strategy: 'round-robin',
+        },
+      }),
+    });
+
+    // Exact mapping overrides base fallback
+    const exactLow = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro-latest-low:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(exactLow.targetPath).toBe('v1beta/models/gemini-3.7-flash:generateContent');
+    expect(exactLow.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingLevel: 'LOW',
+    });
+
+    // Base fallback strips mapped -high suffix and applies client -xhigh suffix
+    const fallbackXhigh = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro-latest-xhigh:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(fallbackXhigh.targetPath).toBe('v1beta/models/gemini-3.8-flash:generateContent');
+    expect(fallbackXhigh.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingLevel: 'XHIGH',
+    });
+
+    // Base fallback strips mapped -high suffix and applies client -medium suffix
+    const fallbackMedium = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-pro-latest-medium:generateContent',
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      cfg
+    );
+    expect(fallbackMedium.targetPath).toBe('v1beta/models/gemini-3.8-flash:generateContent');
+    expect(fallbackMedium.modifiedBody.generationConfig.thinkingConfig).toEqual({
+      includeThoughts: true,
+      thinkingLevel: 'MEDIUM',
+    });
+
+    // Multi-target mapping preserves strategy and applies client suffix
+    directPreprocessor.resetCounters({ randomizeColdStart: false });
+    const rrInfo1 = directPreprocessor.getModelMappingInfo('gemini-balanced-low', cfg, true);
+    const rrInfo2 = directPreprocessor.getModelMappingInfo('gemini-balanced-xhigh', cfg, true);
+    expect(rrInfo1).toEqual({ targetModel: 'gemini-3.8-flash-low', strategy: 'round-robin' });
+    expect(rrInfo2).toEqual({ targetModel: 'gemini-4-argon-xhigh', strategy: 'round-robin' });
+  });
 });

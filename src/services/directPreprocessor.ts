@@ -67,6 +67,68 @@ export class DirectPreprocessor {
     this.randomizeColdStart = options?.randomizeColdStart ?? false;
   }
 
+  private lookupDirectModelMapping(
+    lookupKey: string,
+    config: RuntimeConfig,
+    advanceCounter: boolean
+  ): { targetModel: string; strategy?: SchedulingStrategy } | null {
+    if (!lookupKey || !config.modelMappings || typeof config.modelMappings !== 'object') {
+      return null;
+    }
+
+    const mapping = config.modelMappings[lookupKey];
+    if (!mapping) {
+      return null;
+    }
+
+    if (typeof mapping === 'string') {
+      return { targetModel: mapping };
+    }
+
+    if (Array.isArray(mapping)) {
+      if (mapping.length === 0) return null;
+      if (mapping.length === 1) return { targetModel: mapping[0] };
+      const len = mapping.length;
+      const counter = !this.roundRobinCounters.has(lookupKey)
+        ? this.randomizeColdStart
+          ? Math.floor(Math.random() * len)
+          : 0
+        : this.roundRobinCounters.get(lookupKey)!;
+      const chosen = mapping[counter % len];
+      if (advanceCounter) {
+        this.roundRobinCounters.set(lookupKey, (counter + 1) % len);
+      }
+      return { targetModel: chosen };
+    }
+
+    if (typeof mapping === 'object' && mapping !== null) {
+      if (Array.isArray(mapping.targets) && mapping.targets.length > 0) {
+        if (mapping.targets.length === 1) {
+          return { targetModel: mapping.targets[0], strategy: mapping.strategy };
+        }
+        const len = mapping.targets.length;
+        const counter = !this.roundRobinCounters.has(lookupKey)
+          ? this.randomizeColdStart
+            ? Math.floor(Math.random() * len)
+            : 0
+          : this.roundRobinCounters.get(lookupKey)!;
+        const chosen = mapping.targets[counter % len];
+        if (advanceCounter) {
+          this.roundRobinCounters.set(lookupKey, (counter + 1) % len);
+        }
+        return { targetModel: chosen, strategy: mapping.strategy };
+      }
+      if (mapping.target) {
+        return {
+          targetModel: mapping.target,
+          strategy: mapping.strategy,
+        };
+      }
+    }
+
+    return null;
+  }
+
   public getModelMappingInfo(
     rawModel: string,
     config: RuntimeConfig,
@@ -74,54 +136,34 @@ export class DirectPreprocessor {
   ): { targetModel: string; strategy?: SchedulingStrategy } {
     if (!rawModel) return { targetModel: rawModel };
 
-    if (config.modelMappings && typeof config.modelMappings === 'object') {
-      const mapping = config.modelMappings[rawModel];
-      if (mapping) {
-        if (typeof mapping === 'string') {
-          return { targetModel: mapping };
-        }
-        if (Array.isArray(mapping)) {
-          if (mapping.length === 0) return { targetModel: rawModel };
-          if (mapping.length === 1) return { targetModel: mapping[0] };
-          const len = mapping.length;
-          const counter = !this.roundRobinCounters.has(rawModel)
-            ? this.randomizeColdStart
-              ? Math.floor(Math.random() * len)
-              : 0
-            : this.roundRobinCounters.get(rawModel)!;
-          const chosen = mapping[counter % len];
-          if (advanceCounter) {
-            this.roundRobinCounters.set(rawModel, (counter + 1) % len);
-          }
-          return { targetModel: chosen };
-        }
-        if (typeof mapping === 'object' && mapping !== null) {
-          if (Array.isArray(mapping.targets) && mapping.targets.length > 0) {
-            if (mapping.targets.length === 1) {
-              return { targetModel: mapping.targets[0], strategy: mapping.strategy };
-            }
-            const len = mapping.targets.length;
-            const counter = !this.roundRobinCounters.has(rawModel)
-              ? this.randomizeColdStart
-                ? Math.floor(Math.random() * len)
-                : 0
-              : this.roundRobinCounters.get(rawModel)!;
-            const chosen = mapping.targets[counter % len];
-            if (advanceCounter) {
-              this.roundRobinCounters.set(rawModel, (counter + 1) % len);
-            }
-            return { targetModel: chosen, strategy: mapping.strategy };
-          }
-          if (mapping.target) {
-            return {
-              targetModel: mapping.target,
-              strategy: mapping.strategy,
-            };
-          }
-        }
+    const exactMatch = this.lookupDirectModelMapping(rawModel, config, advanceCounter);
+    if (exactMatch) {
+      return exactMatch;
+    }
+
+    const cleanRaw = rawModel.replace(/^models\//, '');
+    if (cleanRaw !== rawModel) {
+      const cleanExactMatch = this.lookupDirectModelMapping(cleanRaw, config, advanceCounter);
+      if (cleanExactMatch) {
+        return cleanExactMatch;
       }
     }
-    return { targetModel: rawModel.replace(/^models\//, '') };
+
+    const suffixInfo = parseModelEffortSuffix(cleanRaw);
+    if (suffixInfo.effortLevel && suffixInfo.baseModel) {
+      const baseMatch = this.lookupDirectModelMapping(suffixInfo.baseModel, config, advanceCounter);
+      if (baseMatch && baseMatch.targetModel) {
+        const cleanTarget = baseMatch.targetModel.replace(/^models\//, '');
+        const targetBase = parseModelEffortSuffix(cleanTarget).baseModel || cleanTarget;
+        const targetPrefix = baseMatch.targetModel.startsWith('models/') ? 'models/' : '';
+        return {
+          targetModel: `${targetPrefix}${targetBase}-${suffixInfo.effortLevel}`,
+          ...(baseMatch.strategy !== undefined ? { strategy: baseMatch.strategy } : {}),
+        };
+      }
+    }
+
+    return { targetModel: cleanRaw };
   }
 
   public cleanSystemContent(rawText: string, stripFingerprints: boolean): string | null {

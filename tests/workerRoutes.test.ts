@@ -1238,6 +1238,7 @@ describe('Worker Routes Integration', () => {
       'models/gemini-flash-latest-xhigh',
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-high',
+      'models/gemini-pro-latest-xhigh',
       'models/gemini-4-latest',
     ];
 
@@ -1277,14 +1278,14 @@ describe('Worker Routes Integration', () => {
                 thinking: true,
               },
               {
-                // Directly matched with explicit tier subset -> expands only low & high
+                // Directly matched with explicit tier subset (maps EXTRA_HIGH -> -xhigh)
                 name: 'models/gemini-pro-latest',
                 displayName: 'Gemini Pro Latest',
                 inputTokenLimit: 2000000,
                 outputTokenLimit: 32768,
                 supportedGenerationMethods: ['generateContent'],
                 thinking: true,
-                supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
+                supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH', 'EXTRA_HIGH'],
               },
               {
                 // Unrelated upstream model -> hidden when toggle is on

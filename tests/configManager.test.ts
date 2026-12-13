@@ -98,6 +98,10 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(normalizeThinkingEffort('XHIGH')).toBe('xhigh');
     expect(normalizeThinkingEffort('max')).toBe('xhigh');
     expect(normalizeThinkingEffort('MAX')).toBe('xhigh');
+    expect(normalizeThinkingEffort('EXTRA_HIGH')).toBe('xhigh');
+    expect(normalizeThinkingEffort('extra_high')).toBe('xhigh');
+    expect(normalizeThinkingEffort('extra-high')).toBe('xhigh');
+    expect(normalizeThinkingEffort('extrahigh')).toBe('xhigh');
     expect(normalizeThinkingEffort('unknown')).toBeNull();
     expect(normalizeThinkingEffort(null)).toBeNull();
 
@@ -374,13 +378,13 @@ describe('modelThinkingHelper & ConfigManager', () => {
 
     expect(
       resolveModelSupportedThinkingTiers({
-        supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
+        supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH', 'EXTRA_HIGH'],
       }).map((t) => t.suffix)
-    ).toEqual(['low', 'high']);
+    ).toEqual(['low', 'high', 'xhigh']);
 
     expect(
       resolveModelSupportedThinkingTiers({
-        thinking: { levels: ['medium', 'max'] },
+        thinking: { levels: ['medium', 'extra-high'] },
       }).map((t) => t.suffix)
     ).toEqual(['medium', 'xhigh']);
 

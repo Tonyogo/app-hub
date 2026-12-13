@@ -75,7 +75,7 @@ export function resolveThinkingLevel(effort: ThinkingEffortLevel): GeminiThinkin
 }
 
 /**
- * Normalizes an effort string (case-insensitive, mapping Claude 'max' -> 'xhigh').
+ * Normalizes an effort string (case-insensitive, mapping Claude 'max' and Gemini 'EXTRA_HIGH' -> 'xhigh').
  */
 export function normalizeThinkingEffort(raw?: unknown): ThinkingEffortLevel | null {
   if (typeof raw !== 'string') return null;
@@ -88,7 +88,12 @@ export function normalizeThinkingEffort(raw?: unknown): ThinkingEffortLevel | nu
   ) {
     return normalized;
   }
-  if (normalized === 'max') {
+  if (
+    normalized === 'max' ||
+    normalized === 'extra_high' ||
+    normalized === 'extra-high' ||
+    normalized === 'extrahigh'
+  ) {
     return 'xhigh';
   }
   return null;

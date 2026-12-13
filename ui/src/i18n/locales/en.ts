@@ -578,6 +578,9 @@ export const en = {
     modalTitle: 'System Settings',
     modalSub: 'Manage upstream gateway nodes, model routing, protocol cleanroom, and audit logging',
     loading: 'Loading current settings...',
+    loadErrorTitle: 'Failed to Load Settings',
+    loadErrorDesc:
+      'Unable to fetch current configuration. The server may be restarting or unreachable.',
     toastSaved: '✓ Configuration updated live!',
     alertInvalidJson: 'Invalid MODEL_MAPPINGS JSON syntax: ',
     alertSaveFail: 'Failed to update configuration',

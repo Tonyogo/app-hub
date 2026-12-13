@@ -8,6 +8,7 @@ import React, {
   lazy as reactLazy,
 } from 'react';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import ConfigModal from './components/ConfigModal';
 import { createLazyWithRetry } from './utils/chunkRecoveryHelper';
 import {
   LayoutDashboard,
@@ -85,7 +86,7 @@ import {
   type NotificationHistoryItem,
 } from './utils/toastHelpers';
 
-const lazy = createLazyWithRetry(reactLazy);
+const lazy = createLazyWithRetry(reactLazy, React.createElement);
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
@@ -93,7 +94,6 @@ const PlaygroundView = lazy(() => import('./components/PlaygroundView'));
 const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));
 const DiscoverHubView = lazy(() => import('./components/DiscoverHubView'));
 const EmbeddedWebView = lazy(() => import('./components/EmbeddedWebView'));
-const ConfigModal = lazy(() => import('./components/ConfigModal'));
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[200px] h-full text-[var(--text-muted)] gap-3">
@@ -1794,34 +1794,40 @@ export default function App() {
 
       {/* Global Config Modal */}
       {isConfigModalOpen && (
-        <AppErrorBoundary resetKey={`config:${isConfigModalOpen}`}>
-          <Suspense fallback={null}>
-            <ConfigModal
-              isOpen={isConfigModalOpen}
-              onClose={() => {
-                setIsConfigModalOpen(false);
-                setConfigModalInitialTab(undefined);
-                configCloseHandlerRef.current = null;
-              }}
-              adminKey={adminKey}
-              initialTab={configModalInitialTab}
-              onRegisterCloseHandler={(handler) => {
-                configCloseHandlerRef.current = handler;
-              }}
-              onSaved={() => {
-                setRefreshTrigger((prev) => prev + 1);
-                const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
-                fetch('/api/admin/status', { headers })
-                  .then((res) => (res.ok ? res.json() : null))
-                  .then((data) => {
-                    if (data?.config) {
-                      syncEffortStateFromConfig(data.config);
-                    }
-                  })
-                  .catch(() => {});
-              }}
-            />
-          </Suspense>
+        <AppErrorBoundary
+          variant="modal"
+          resetKey={`config:${isConfigModalOpen}`}
+          onClose={() => {
+            setIsConfigModalOpen(false);
+            setConfigModalInitialTab(undefined);
+            configCloseHandlerRef.current = null;
+          }}
+        >
+          <ConfigModal
+            isOpen={isConfigModalOpen}
+            onClose={() => {
+              setIsConfigModalOpen(false);
+              setConfigModalInitialTab(undefined);
+              configCloseHandlerRef.current = null;
+            }}
+            adminKey={adminKey}
+            initialTab={configModalInitialTab}
+            onRegisterCloseHandler={(handler) => {
+              configCloseHandlerRef.current = handler;
+            }}
+            onSaved={() => {
+              setRefreshTrigger((prev) => prev + 1);
+              const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+              fetch('/api/admin/status', { headers })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                  if (data?.config) {
+                    syncEffortStateFromConfig(data.config);
+                  }
+                })
+                .catch(() => {});
+            }}
+          />
         </AppErrorBoundary>
       )}
     </div>

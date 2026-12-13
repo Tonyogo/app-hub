@@ -3,10 +3,15 @@ import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import {
   CHUNK_RELOAD_COOLDOWN_MS,
+  CHUNK_RELOAD_QUERY_PARAM,
   CHUNK_RELOAD_STORAGE_KEY,
   isChunkLoadError,
   attemptChunkErrorAutoReload,
+  buildCacheBustedReloadUrl,
+  cleanChunkReloadQueryParam,
+  createLazyWithRetry,
   loadWithChunkRetry,
+  resetChunkReloadRuntimeState,
 } from '../ui/src/utils/chunkRecoveryHelper';
 
 describe('chunkRecoveryHelper', () => {
@@ -153,5 +158,168 @@ describe('chunkRecoveryHelper', () => {
     );
     expect(boundaryRaw).toContain('getDerivedStateFromError');
     expect(boundaryRaw).toContain('isChunkLoadError');
+  });
+
+  it('recognizes Safari Load failed, MIME mismatch HTML fallback, and invalid lazy module errors', () => {
+    expect(isChunkLoadError(new TypeError('Load failed'))).toBe(true);
+    expect(
+      isChunkLoadError(
+        new TypeError(
+          'Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of "text/html".'
+        )
+      )
+    ).toBe(true);
+    expect(isChunkLoadError(new SyntaxError("Unexpected token '<'"))).toBe(true);
+    expect(isChunkLoadError(new Error('Invalid or empty lazy module (stale chunk preload)'))).toBe(
+      true
+    );
+    expect(isChunkLoadError(new Error('Failed to load user profile'))).toBe(false);
+  });
+
+  it('builds cache-busted reload URLs preserving query/hash and strips the reload query param on boot', () => {
+    const busted = buildCacheBustedReloadUrl(
+      'https://hub.example.com/?tab=logs#top',
+      1700000000000
+    );
+    expect(busted).toBe(
+      `https://hub.example.com/?tab=logs&${CHUNK_RELOAD_QUERY_PARAM}=1700000000000#top`
+    );
+
+    const replaceState = vi.fn();
+    const cleaned = cleanChunkReloadQueryParam({
+      location: {
+        href: `https://hub.example.com/?tab=logs&${CHUNK_RELOAD_QUERY_PARAM}=1700000000000#top`,
+      },
+      history: { replaceState },
+    });
+    expect(cleaned).toBe(true);
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/?tab=logs#top');
+
+    const untouched = cleanChunkReloadQueryParam({
+      location: { href: 'https://hub.example.com/?tab=logs' },
+      history: { replaceState },
+    });
+    expect(untouched).toBe(false);
+  });
+
+  it('treats undefined/invalid lazy module resolution as a chunk error and falls back after reload timeout instead of hanging forever', async () => {
+    resetChunkReloadRuntimeState();
+
+    // 1. Factory resolves to undefined (e.g. vite:preloadError called preventDefault) with cooldown active -> rejects with chunk error
+    await expect(
+      loadWithChunkRetry(async () => undefined as unknown as { default: string }, {
+        retryDelayMs: 0,
+        attemptReload: () => false,
+        reloadFallbackTimeoutMs: 10,
+      })
+    ).rejects.toThrow(/Invalid or empty lazy module/i);
+
+    // 2. When auto-reload triggers but browser fails to unload -> rejects cleanly after reloadFallbackTimeoutMs
+    const reloadSpy = vi.fn(() => true);
+    await expect(
+      loadWithChunkRetry(
+        async () => {
+          throw new TypeError('Failed to fetch dynamically imported module');
+        },
+        { retryDelayMs: 0, attemptReload: reloadSpy, reloadFallbackTimeoutMs: 15 }
+      )
+    ).rejects.toThrow(/Failed to fetch dynamically imported module/i);
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+    // 3. When vite:preloadError just triggered reload, undefined module waits briefly without double-reloading
+    const store: Record<string, string> = {};
+    const mockStorage = {
+      getItem: (key: string) => store[key] ?? null,
+      setItem: (key: string, val: string) => {
+        store[key] = val;
+      },
+    };
+    const preloadReloadFn = vi.fn();
+    expect(
+      attemptChunkErrorAutoReload({
+        storage: mockStorage,
+        reloadFn: preloadReloadFn,
+        now: Date.now(),
+      })
+    ).toBe(true);
+
+    const secondReloadAttempt = vi.fn(() => true);
+    await expect(
+      loadWithChunkRetry(async () => undefined as unknown as { default: string }, {
+        retryDelayMs: 0,
+        attemptReload: secondReloadAttempt,
+        reloadFallbackTimeoutMs: 15,
+      })
+    ).rejects.toThrow(/Invalid or empty lazy module/i);
+    expect(secondReloadAttempt).not.toHaveBeenCalled();
+
+    resetChunkReloadRuntimeState();
+  });
+
+  it('rebuilds the inner lazy component after a failed load so ErrorBoundary retries execute factory fresh', async () => {
+    resetChunkReloadRuntimeState();
+    let createdCount = 0;
+    const loadedFactories: Array<() => Promise<{ default: () => null }>> = [];
+    const fakeReactLazy = ((factory: () => Promise<{ default: () => null }>) => {
+      createdCount += 1;
+      loadedFactories.push(factory);
+      return function FakeLazy() {
+        return null;
+      };
+    }) as unknown as Parameters<typeof createLazyWithRetry>[0];
+
+    let attempt = 0;
+    const renderedTypes: unknown[] = [];
+    const fakeCreateElement = ((type: unknown, props: unknown) => {
+      renderedTypes.push(type);
+      return { type, props };
+    }) as unknown as Parameters<typeof createLazyWithRetry>[1];
+
+    const retryableLazy = createLazyWithRetry(fakeReactLazy, fakeCreateElement);
+    const Wrapped = retryableLazy(async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw new Error('non-chunk boom');
+      }
+      return { default: () => null };
+    }) as unknown as (props: Record<string, unknown>) => unknown;
+
+    expect(createdCount).toBe(1);
+    Wrapped({ adminKey: 'k' });
+    await expect(loadedFactories[0]()).rejects.toThrow('non-chunk boom');
+    // After failure, a fresh lazy instance must have been prepared for the next render/retry
+    expect(createdCount).toBe(2);
+    Wrapped({ adminKey: 'k' });
+    expect(renderedTypes).toHaveLength(2);
+    expect(renderedTypes[0]).not.toBe(renderedTypes[1]);
+
+    const recovered = await loadedFactories[1]();
+    expect(typeof recovered.default).toBe('function');
+  });
+
+  it('statically bundles ConfigModal with modal AppErrorBoundary and handles config fetch failures gracefully', () => {
+    const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+    expect(appRaw).toContain("import ConfigModal from './components/ConfigModal';");
+    expect(appRaw).not.toContain("lazy(() => import('./components/ConfigModal'))");
+    expect(appRaw).toContain('variant="modal"');
+    expect(appRaw).not.toMatch(/<Suspense\s+fallback=\{null\}>\s*<ConfigModal/);
+
+    const mainRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/main.tsx'), 'utf-8');
+    expect(mainRaw).toContain('cleanChunkReloadQueryParam');
+
+    const boundaryRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/AppErrorBoundary.tsx'),
+      'utf-8'
+    );
+    expect(boundaryRaw).toContain("variant?: 'inline' | 'modal'");
+    expect(boundaryRaw).toContain('createPortal');
+    expect(boundaryRaw).toContain('triggerHardReload');
+
+    const configModalRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
+      'utf-8'
+    );
+    expect(configModalRaw).toContain('loadError');
+    expect(configModalRaw).toContain('if (!r.ok)');
   });
 });

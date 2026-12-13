@@ -8,8 +8,12 @@ import { LanguageProvider } from './i18n/LanguageContext';
 import { ThemeProvider } from './theme/ThemeContext';
 import { ToastProvider } from './components/ToastContext';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
-import { installChunkPreloadErrorListener } from './utils/chunkRecoveryHelper';
+import {
+  cleanChunkReloadQueryParam,
+  installChunkPreloadErrorListener,
+} from './utils/chunkRecoveryHelper';
 
+cleanChunkReloadQueryParam();
 installChunkPreloadErrorListener();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

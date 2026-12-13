@@ -211,6 +211,7 @@ export default function ConfigModal({
   const [playgroundModelInput, setPlaygroundModelInput] = useState<string>('');
 
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
 
   const activeTotalWeight = useMemo(() => {
@@ -298,10 +299,19 @@ export default function ConfigModal({
 
   const fetchConfig = () => {
     setLoading(true);
+    setLoadError(null);
     const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
     fetch('/api/admin/status', { headers })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) {
+          throw new Error(`HTTP ${r.status}`);
+        }
+        return r.json();
+      })
       .then((data) => {
+        if (!data?.config) {
+          throw new Error('Invalid status payload');
+        }
         if (data?.config) {
           setStripSystemFingerprints(data.config.stripSystemFingerprints !== false);
           if (Array.isArray(data.config.ignoredTools)) {
@@ -425,7 +435,10 @@ export default function ConfigModal({
           setRevealedServerKeys({});
         }
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        setLoadError(msg || 'Failed to load configuration');
+      })
       .finally(() => setLoading(false));
   };
 
@@ -1094,6 +1107,31 @@ export default function ConfigModal({
           <div className="p-16 text-center text-[var(--text-muted)] text-xs flex flex-col items-center justify-center space-y-3 flex-1">
             <RefreshCw className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
             <span>{t('config.loading')}</span>
+          </div>
+        ) : loadError ? (
+          <div className="p-12 text-center flex flex-col items-center justify-center space-y-4 flex-1">
+            <div className="w-11 h-11 rounded-2xl ui-badge-danger flex items-center justify-center">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1 max-w-sm">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                {t('config.loadErrorTitle', '加载系统配置失败')}
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {t('config.loadErrorDesc', '无法获取最新配置，可能是服务正在重启或网络异常。')}
+              </p>
+              <p className="text-[11px] font-mono text-[var(--text-muted)] bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] rounded-lg px-2.5 py-1 break-all">
+                {loadError}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchConfig}
+              className="ui-btn-primary px-4 py-2 text-xs flex items-center space-x-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t('nav.retryLoad', '重试')}</span>
+            </button>
           </div>
         ) : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">

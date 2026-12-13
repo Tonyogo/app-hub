@@ -567,6 +567,8 @@ export const zh: Translations = {
     modalTitle: '系统配置',
     modalSub: '集中管理上游网关节点、模型路由映射、协议净室与日志审计策略',
     loading: '正在加载当前配置...',
+    loadErrorTitle: '加载系统配置失败',
+    loadErrorDesc: '无法获取最新配置，可能是服务正在重启或网络异常。',
     toastSaved: '✓ 配置已实时更新生效！',
     alertInvalidJson: 'MODEL_MAPPINGS JSON 格式错误: ',
     alertSaveFail: '更新配置失败',

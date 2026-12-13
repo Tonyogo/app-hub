@@ -2517,5 +2517,96 @@ describe('agentGroupChatHelper', () => {
         /handleDeleteSession[\s\S]*?activeStreamingSessionIdRef\.current === sessionId[\s\S]*?abortControllerRef\.current\?\.abort\(\)/
       );
     });
+
+    it('defaults group chat sessions to 16384 maxTokens, enforces thinking/summary output floors, exposes maxTokens selector, and tracks MAX_TOKENS finishReason', async () => {
+      const helper = await import('../ui/src/utils/agentGroupChatHelper');
+      expect(helper.DEFAULT_GROUP_CHAT_MAX_TOKENS).toBe(16384);
+
+      const newSession = helper.createGroupChatSessionFromTemplate('tech_review');
+      expect(newSession.maxTokens).toBe(16384);
+
+      // Legacy localStorage session without maxTokens migrates to 16384
+      const restored = helper.loadGroupChatSessionsFromStorage({
+        getItem: () =>
+          JSON.stringify([
+            {
+              id: 's-no-max',
+              templateId: 'tech_review',
+              members: newSession.members,
+              messages: [],
+            },
+          ]),
+        setItem: vi.fn(),
+      });
+      expect(restored[0].maxTokens).toBe(16384);
+
+      // Even if a legacy session saved 4096, thinking-enabled agents receive sufficient output token floor
+      const legacyLowSession: GroupChatSession = {
+        ...newSession,
+        maxTokens: 4096,
+      };
+      const nonThinkingAgent: GroupAgentMember = {
+        ...newSession.members[0],
+        thinkingEnabled: false,
+      };
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, nonThinkingAgent).body.generationConfig
+          .maxOutputTokens
+      ).toBe(4096);
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, nonThinkingAgent, { isSummary: true })
+          .body.generationConfig.maxOutputTokens
+      ).toBe(16384);
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, {
+          ...nonThinkingAgent,
+          thinkingEnabled: true,
+          thinkingLevel: 'low',
+        }).body.generationConfig.maxOutputTokens
+      ).toBe(16384);
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, {
+          ...nonThinkingAgent,
+          thinkingEnabled: true,
+          thinkingLevel: 'medium',
+        }).body.generationConfig.maxOutputTokens
+      ).toBe(24576);
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, {
+          ...nonThinkingAgent,
+          thinkingEnabled: true,
+          thinkingLevel: 'high',
+        }).body.generationConfig.maxOutputTokens
+      ).toBe(32768);
+      expect(
+        helper.buildGeminiGroupChatRequest(legacyLowSession, {
+          ...nonThinkingAgent,
+          thinkingEnabled: true,
+          thinkingLevel: 'xhigh',
+        }).body.generationConfig.maxOutputTokens
+      ).toBe(65536);
+
+      // UI wiring: maxTokens selector in AgentGroupChatView + finishReason capture & truncation badges
+      const viewRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/AgentGroupChatView.tsx'),
+        'utf-8'
+      );
+      expect(viewRaw).toContain('groupchat-max-tokens-select');
+      expect(viewRaw).toContain('delta.finishReason');
+      expect(viewRaw).toContain('finishReason: latestFinishReason');
+
+      const msgItemRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/GroupChatMessageItem.tsx'),
+        'utf-8'
+      );
+      expect(msgItemRaw).toContain('groupchat-truncated-badge');
+      expect(msgItemRaw).toContain("msg.finishReason === 'MAX_TOKENS'");
+
+      const parallelCardRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/chat/ParallelAuditGroupCard.tsx'),
+        'utf-8'
+      );
+      expect(parallelCardRaw).toContain("msg.finishReason === 'MAX_TOKENS'");
+    });
   });
 });

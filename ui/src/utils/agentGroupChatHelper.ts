@@ -12,6 +12,38 @@ import {
 
 export { PLAYGROUND_DEFAULT_MODELS };
 
+export const DEFAULT_GROUP_CHAT_MAX_TOKENS = 16384;
+export const MAX_GROUP_CHAT_OUTPUT_TOKENS = 65536;
+export const GROUP_CHAT_MAX_TOKENS_OPTIONS = [4096, 8192, 16384, 32768, 65536] as const;
+
+const THINKING_OUTPUT_FLOOR_BY_LEVEL: Record<ModelEffortSuffix, number> = {
+  low: 16384,
+  medium: 24576,
+  high: 32768,
+  xhigh: 65536,
+};
+
+export function resolveEffectiveGroupChatMaxOutputTokens(
+  sessionMaxTokens: number | undefined,
+  agent: Pick<GroupAgentMember, 'thinkingEnabled' | 'thinkingLevel'>,
+  options?: { isSummary?: boolean }
+): number {
+  const rawBase =
+    typeof sessionMaxTokens === 'number' &&
+    Number.isFinite(sessionMaxTokens) &&
+    sessionMaxTokens > 0
+      ? Math.round(sessionMaxTokens)
+      : DEFAULT_GROUP_CHAT_MAX_TOKENS;
+  const clampedBase = Math.min(MAX_GROUP_CHAT_OUTPUT_TOKENS, Math.max(512, rawBase));
+
+  const thinkingFloor = agent.thinkingEnabled
+    ? THINKING_OUTPUT_FLOOR_BY_LEVEL[normalizeThinkingLevel(agent.thinkingLevel)]
+    : 0;
+  const summaryFloor = options?.isSummary ? DEFAULT_GROUP_CHAT_MAX_TOKENS : 0;
+
+  return Math.min(MAX_GROUP_CHAT_OUTPUT_TOKENS, Math.max(clampedBase, thinkingFloor, summaryFloor));
+}
+
 export interface GroupAgentMember {
   id: string;
   name: string;
@@ -52,6 +84,7 @@ export interface GroupChatMessage {
   latencyMs?: number;
   inputTokens?: number;
   outputTokens?: number;
+  finishReason?: string;
   isError?: boolean;
   timestamp: number;
 }
@@ -521,7 +554,7 @@ export function createGroupChatSessionFromTemplate(
     synthesizerAgentId: template.synthesizerAgentId,
     topic: template.defaultTopic,
     maxAutoRounds: template.defaultAutoRounds,
-    maxTokens: 4096,
+    maxTokens: DEFAULT_GROUP_CHAT_MAX_TOKENS,
     members: clonedMembers,
     messages: [],
     createdAt: now,
@@ -952,7 +985,11 @@ export function buildGeminiGroupChatRequest(
     };
   } = {
     temperature: typeof currentAgent.temperature === 'number' ? currentAgent.temperature : 0.8,
-    maxOutputTokens: session.maxTokens || 4096,
+    maxOutputTokens: resolveEffectiveGroupChatMaxOutputTokens(
+      session.maxTokens,
+      currentAgent,
+      options
+    ),
   };
 
   if (currentAgent.thinkingEnabled) {
@@ -1409,7 +1446,10 @@ export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupCh
           typeof s.maxAutoRounds === 'number'
             ? s.maxAutoRounds
             : (matchedTemplate?.defaultAutoRounds ?? 1),
-        maxTokens: typeof s.maxTokens === 'number' ? s.maxTokens : 4096,
+        maxTokens:
+          typeof s.maxTokens === 'number' && Number.isFinite(s.maxTokens) && s.maxTokens > 0
+            ? s.maxTokens
+            : DEFAULT_GROUP_CHAT_MAX_TOKENS,
         members: restoredMembers,
         messages: Array.isArray(s.messages) ? s.messages : [],
         createdAt: typeof s.createdAt === 'number' ? s.createdAt : Date.now(),

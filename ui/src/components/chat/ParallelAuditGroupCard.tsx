@@ -265,6 +265,25 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
             ) : null}
 
             {msg.groundingMetadata && <GroundingSourcesBlock metadata={msg.groundingMetadata} />}
+
+            {!isMsgStreaming && msg.finishReason && msg.finishReason !== 'STOP' && !msg.isError && (
+              <div
+                data-testid="groupchat-truncated-badge"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-warning text-[11px] font-medium"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {msg.finishReason === 'MAX_TOKENS'
+                    ? t(
+                        'groupChat.truncatedMaxTokens',
+                        '输出达到最大长度上限 (MAX_TOKENS)，内容可能未说完，可在右侧调高最大输出长度后重试。'
+                      )
+                    : t('groupChat.interruptedReason', '生成中断: {reason}', {
+                        reason: msg.finishReason,
+                      })}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Per-Specialist Action Bar */}

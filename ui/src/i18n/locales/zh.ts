@@ -940,6 +940,11 @@ export const zh: Translations = {
     sessionTopicPlaceholder: '输入本次圆桌讨论的共享议题、约束条件或背景材料...',
     maxAutoRounds: '单次最大自动讨论轮数',
     roundsUnit: '{n} 轮',
+    maxTokens: '单次最大输出长度 (Tokens)',
+    maxTokensHint: '含思维链推理消耗；开启思考模式或总结时会自动提升至安全下限。',
+    truncatedMaxTokens:
+      '输出达到最大长度上限 (MAX_TOKENS)，内容可能未说完，可在右侧调高最大输出长度后重试。',
+    interruptedReason: '生成中断: {reason}',
     rosterTitle: '在席成员阵容',
     addMember: '新增成员',
     editMember: '编辑成员',

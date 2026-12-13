@@ -968,6 +968,12 @@ export const en = {
       'Enter the topic, constraints, or background material for this discussion...',
     maxAutoRounds: 'Max Auto Rounds',
     roundsUnit: '{n} Rounds',
+    maxTokens: 'Max Output Tokens',
+    maxTokensHint:
+      'Includes thinking tokens; thinking-enabled agents and summaries automatically apply safe minimum floors.',
+    truncatedMaxTokens:
+      'Output hit the max token limit (MAX_TOKENS) and may be incomplete. Increase Max Output Tokens in the right panel and retry.',
+    interruptedReason: 'Generation interrupted: {reason}',
     rosterTitle: 'Roster & Members',
     addMember: 'Add Member',
     editMember: 'Edit Member',

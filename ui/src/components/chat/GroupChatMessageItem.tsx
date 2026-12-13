@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Copy, Trash2, RotateCcw, Globe } from 'lucide-react';
+import { Check, Copy, Trash2, RotateCcw, Globe, AlertTriangle } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { resolveTintedTone } from '../../theme/toneHelpers';
 import type { GroupChatMessage } from '../../utils/agentGroupChatHelper';
@@ -171,6 +171,28 @@ export const GroupChatMessageItem: React.FC<GroupChatMessageItemProps> = React.m
           ) : null}
 
           {msg.groundingMetadata && <GroundingSourcesBlock metadata={msg.groundingMetadata} />}
+
+          {!isStreamingMessage &&
+            msg.finishReason &&
+            msg.finishReason !== 'STOP' &&
+            !msg.isError && (
+              <div
+                data-testid="groupchat-truncated-badge"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ui-badge-warning text-[11px] font-medium"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {msg.finishReason === 'MAX_TOKENS'
+                    ? t(
+                        'groupChat.truncatedMaxTokens',
+                        '输出达到最大长度上限 (MAX_TOKENS)，内容可能未说完，可在右侧调高最大输出长度后重试。'
+                      )
+                    : t('groupChat.interruptedReason', '生成中断: {reason}', {
+                        reason: msg.finishReason,
+                      })}
+                </span>
+              </div>
+            )}
 
           {/* Directive Indicators */}
           {(msg.nextAgentMention || msg.reachedConsensus) && (

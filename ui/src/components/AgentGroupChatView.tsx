@@ -50,6 +50,8 @@ import {
   PRESET_GROUP_TEMPLATES,
   AVATAR_GRADIENT_OPTIONS,
   PLAYGROUND_DEFAULT_MODELS,
+  DEFAULT_GROUP_CHAT_MAX_TOKENS,
+  GROUP_CHAT_MAX_TOKENS_OPTIONS,
   createGroupChatSessionFromTemplate,
   extractMentionedAgentIds,
   parseAgentControlDirectives,
@@ -125,6 +127,7 @@ async function streamSingleAgentTurn(params: {
   let latestGroundingMetadata: GroundingMetadata | undefined;
   let totalInputTokens: number | undefined;
   let totalOutputTokens: number | undefined;
+  let latestFinishReason: string | undefined;
   let streamErrorMessage: string | undefined;
   let sseBuffer = '';
 
@@ -178,6 +181,10 @@ async function streamSingleAgentTurn(params: {
         streamErrorMessage = delta.errorMessage;
         changed = true;
       }
+      if (delta.finishReason) {
+        latestFinishReason = delta.finishReason;
+        changed = true;
+      }
       return changed;
     };
 
@@ -206,6 +213,7 @@ async function streamSingleAgentTurn(params: {
           groundingMetadata: latestGroundingMetadata,
           inputTokens: totalInputTokens,
           outputTokens: totalOutputTokens,
+          finishReason: latestFinishReason,
           latencyMs: Date.now() - startTime,
         });
       }
@@ -232,6 +240,7 @@ async function streamSingleAgentTurn(params: {
           phase,
           inputTokens: totalInputTokens,
           outputTokens: totalOutputTokens,
+          finishReason: latestFinishReason,
           latencyMs: Date.now() - startTime,
         },
       };
@@ -245,6 +254,7 @@ async function streamSingleAgentTurn(params: {
           phase,
           inputTokens: totalInputTokens,
           outputTokens: totalOutputTokens,
+          finishReason: latestFinishReason,
           latencyMs: Date.now() - startTime,
         },
       };
@@ -263,6 +273,7 @@ async function streamSingleAgentTurn(params: {
         phase,
         inputTokens: totalInputTokens,
         outputTokens: totalOutputTokens,
+        finishReason: latestFinishReason,
         latencyMs: Date.now() - startTime,
       },
     };
@@ -276,6 +287,7 @@ async function streamSingleAgentTurn(params: {
           phase,
           inputTokens: totalInputTokens,
           outputTokens: totalOutputTokens,
+          finishReason: latestFinishReason,
           latencyMs: Date.now() - startTime,
         },
       };
@@ -1732,6 +1744,22 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
     { value: '4', label: t('groupChat.roundsUnit', '4 轮', { n: 4 }) },
   ];
 
+  const maxTokensOptions = useMemo(() => {
+    const current = activeSession.maxTokens || DEFAULT_GROUP_CHAT_MAX_TOKENS;
+    const values = GROUP_CHAT_MAX_TOKENS_OPTIONS.includes(
+      current as (typeof GROUP_CHAT_MAX_TOKENS_OPTIONS)[number]
+    )
+      ? [...GROUP_CHAT_MAX_TOKENS_OPTIONS]
+      : [...GROUP_CHAT_MAX_TOKENS_OPTIONS, current].sort((a, b) => a - b);
+    return values.map((val) => ({
+      value: String(val),
+      label:
+        val === DEFAULT_GROUP_CHAT_MAX_TOKENS
+          ? `${val.toLocaleString()} (${t('common.default', '默认')})`
+          : val.toLocaleString(),
+    }));
+  }, [activeSession.maxTokens, t]);
+
   const isMemberModalOpen = Boolean(editingMember || isAddMemberOpen);
   const handleCloseMemberModal = useCallback(() => {
     setEditingMember(null);
@@ -2435,6 +2463,36 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
                     })
                   }
                 />
+              </div>
+
+              {/* Max Output Tokens Selector */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-semibold text-[var(--text-primary)]">
+                    {t('groupChat.maxTokens', '单次最大输出长度 (Tokens)')}
+                  </label>
+                  <span className="text-[10px] font-mono text-[var(--accent-text)] shrink-0">
+                    {(activeSession.maxTokens || DEFAULT_GROUP_CHAT_MAX_TOKENS).toLocaleString()}
+                  </span>
+                </div>
+                <div data-testid="groupchat-max-tokens-select">
+                  <CustomSelect
+                    value={String(activeSession.maxTokens || DEFAULT_GROUP_CHAT_MAX_TOKENS)}
+                    options={maxTokensOptions}
+                    onChange={(val) =>
+                      updateSession({
+                        ...activeSession,
+                        maxTokens: parseInt(val, 10) || DEFAULT_GROUP_CHAT_MAX_TOKENS,
+                      })
+                    }
+                  />
+                </div>
+                <p className="text-[10px] text-[var(--text-muted)] leading-relaxed">
+                  {t(
+                    'groupChat.maxTokensHint',
+                    '含思维链推理消耗；开启思考模式或总结时会自动提升至安全下限。'
+                  )}
+                </p>
               </div>
 
               {/* Member Roster List */}

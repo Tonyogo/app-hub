@@ -126,6 +126,7 @@ interface ConfigSnapshot {
   countTokensModel: string;
   timeZone: string;
   playgroundModels: string[];
+  geminiModelsThinkingTiersOnly: boolean;
   effortLevel: EffortLevel;
   effortMappingsRaw: Record<EffortLevel, string>;
 }
@@ -206,6 +207,7 @@ export default function ConfigModal({
   const [playgroundModels, setPlaygroundModels] = useState<string[]>([
     ...DEFAULT_PLAYGROUND_MODELS,
   ]);
+  const [geminiModelsThinkingTiersOnly, setGeminiModelsThinkingTiersOnly] = useState<boolean>(true);
   const [playgroundModelInput, setPlaygroundModelInput] = useState<string>('');
 
   const [loading, setLoading] = useState<boolean>(false);
@@ -362,6 +364,8 @@ export default function ConfigModal({
             ? data.config.playgroundModels
             : [...DEFAULT_PLAYGROUND_MODELS];
           setPlaygroundModels(presetModels);
+          const tiersOnly = data.config.geminiModelsThinkingTiersOnly !== false;
+          setGeminiModelsThinkingTiersOnly(tiersOnly);
 
           const lvl: EffortLevel =
             data.config.effortLevel && ['low', 'medium', 'high'].includes(data.config.effortLevel)
@@ -412,6 +416,7 @@ export default function ConfigModal({
             countTokensModel: data.config.countTokensModel || '',
             timeZone: tz,
             playgroundModels: [...presetModels],
+            geminiModelsThinkingTiersOnly: tiersOnly,
             effortLevel: lvl,
             effortMappingsRaw: { ...initialRaw },
           };
@@ -585,6 +590,7 @@ export default function ConfigModal({
           countTokensModel,
           timeZone,
           playgroundModels,
+          geminiModelsThinkingTiersOnly,
           effortLevel: activeEffortLevel,
           effortModelMappings: parsedEffortMappings,
           modelMappings: parsedEffortMappings[activeEffortLevel],
@@ -610,6 +616,7 @@ export default function ConfigModal({
           countTokensModel,
           timeZone,
           playgroundModels: [...playgroundModels],
+          geminiModelsThinkingTiersOnly,
           effortLevel: activeEffortLevel,
           effortMappingsRaw: { ...effortMappingsRaw },
         };
@@ -673,6 +680,7 @@ export default function ConfigModal({
     setCountTokensModel(snap.countTokensModel);
     setTimeZone(snap.timeZone || 'Asia/Shanghai');
     setPlaygroundModels([...(snap.playgroundModels || DEFAULT_PLAYGROUND_MODELS)]);
+    setGeminiModelsThinkingTiersOnly(snap.geminiModelsThinkingTiersOnly !== false);
     setPlaygroundModelInput('');
     setActiveEffortLevel(snap.effortLevel);
     setEditingEffortTab(snap.effortLevel);
@@ -742,6 +750,10 @@ export default function ConfigModal({
       count++;
       generalDirty = true;
     }
+    if (geminiModelsThinkingTiersOnly !== snap.geminiModelsThinkingTiersOnly) {
+      count++;
+      generalDirty = true;
+    }
     dirtyTabs.general = generalDirty;
 
     let upstreamDirty = false;
@@ -803,6 +815,7 @@ export default function ConfigModal({
     enableTransactionLogs,
     timeZone,
     playgroundModels,
+    geminiModelsThinkingTiersOnly,
     countTokensModel,
     upstreamTimeoutMs,
     upstreamServers,
@@ -2626,6 +2639,39 @@ export default function ConfigModal({
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>{t('config.playgroundModelsAdd', '添加')}</span>
+                        </button>
+                      </div>
+
+                      {/* Toggle: Return only 4 thinking-tier variants on GET /v1beta/models */}
+                      <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <span className="text-xs font-semibold text-[var(--text-primary)] block">
+                            {t('config.geminiModelsThinkingTiersOnlyTitle')}
+                          </span>
+                          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
+                            {t('config.geminiModelsThinkingTiersOnlyDesc')}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={geminiModelsThinkingTiersOnly}
+                          data-testid="gemini-models-thinking-tiers-only-toggle"
+                          onClick={() =>
+                            setGeminiModelsThinkingTiersOnly(!geminiModelsThinkingTiersOnly)
+                          }
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                            geminiModelsThinkingTiersOnly
+                              ? 'bg-emerald-500'
+                              : 'bg-zinc-300 dark:bg-zinc-700'
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                              geminiModelsThinkingTiersOnly ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
                         </button>
                       </div>
                     </div>

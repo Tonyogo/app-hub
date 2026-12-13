@@ -1217,7 +1217,7 @@ describe('Worker Routes Integration', () => {
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
-  it('expands matched playgroundModels in GET /v1beta/models into 4 thinking tiers, skips passthrough, and routes suffixed preset requests end-to-end', async () => {
+  it('returns only 4 thinking-tier variants for matched playgroundModels on GET /v1beta/models by default, passes through when disabled or passthrough, and routes suffixed preset requests end-to-end', async () => {
     const presetEnv = {
       ...env,
       MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro-latest': 'gemini-3.8-flash-high' }),
@@ -1281,7 +1281,7 @@ describe('Worker Routes Integration', () => {
       passThroughOnException: () => {},
     } as unknown as ExecutionContext;
 
-    // 1. Direct mode GET /v1beta/models expands preset gemini-pro-latest (and not gemini-2.5-pro or missing presets)
+    // 1. Direct mode GET /v1beta/models (default geminiModelsThinkingTiersOnly=true) returns only 4 tiers for matched preset gemini-pro-latest
     const listRes = await app.request(
       'http://localhost/v1beta/models',
       { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
@@ -1296,14 +1296,12 @@ describe('Worker Routes Integration', () => {
     };
     expect(listBody.nextPageToken).toBe('next-1');
     expect(listBody.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest',
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-medium',
       'models/gemini-pro-latest-high',
       'models/gemini-pro-latest-xhigh',
-      'models/gemini-2.5-pro',
     ]);
-    expect(listBody.models[4].displayName).toBe('Gemini Pro Latest (XHigh)');
+    expect(listBody.models[3].displayName).toBe('Gemini Pro Latest (XHigh)');
 
     await Promise.all(waitUntilPromises);
 
@@ -1325,12 +1323,10 @@ describe('Worker Routes Integration', () => {
       response: { models: Array<{ name: string }> };
     };
     expect(detailData.response.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest',
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-medium',
       'models/gemini-pro-latest-high',
       'models/gemini-pro-latest-xhigh',
-      'models/gemini-2.5-pro',
     ]);
 
     // 2. End-to-end POST with expanded preset suffix resolves base modelMappings (gemini-pro-latest -> gemini-3.8-flash-high) and applies client suffix (LOW)
@@ -1349,7 +1345,22 @@ describe('Worker Routes Integration', () => {
     };
     expect(genBody.candidates[0].content.parts[0].text).toBe('level=LOW');
 
-    // 3. Passthrough mode keeps GET /v1beta/models verbatim without expansion
+    // 3. When geminiModelsThinkingTiersOnly is disabled, GET /v1beta/models passes through raw upstream models untouched
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const rawListRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      { ...presetEnv, GEMINI_MODELS_THINKING_TIERS_ONLY: 'false' }
+    );
+    expect(rawListRes.status).toBe(200);
+    const rawListBody = (await rawListRes.json()) as { models: Array<{ name: string }> };
+    expect(rawListBody.models.map((m) => m.name)).toEqual([
+      'models/gemini-pro-latest',
+      'models/gemini-2.5-pro',
+    ]);
+
+    // 4. Passthrough mode keeps GET /v1beta/models verbatim without expansion
     configManager.resetMemoryCache();
     upstreamManager.reset();
     const passthroughEnv = {

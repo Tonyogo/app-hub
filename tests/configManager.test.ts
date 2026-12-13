@@ -314,6 +314,14 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(cfg.discoverApps).toEqual(defaultConfigJson.discoverApps);
     expect(cfg.customWebApps).toEqual(defaultConfigJson.customWebApps);
     expect(cfg.playgroundModels).toEqual(defaultConfigJson.playgroundModels);
+    expect(cfg.geminiModelsThinkingTiersOnly).toBe(true);
+    expect(cfg.geminiModelsThinkingTiersOnly).toBe(defaultConfigJson.geminiModelsThinkingTiersOnly);
+
+    configManager.resetMemoryCache();
+    const envDisabledCfg = await configManager.getConfig({
+      GEMINI_MODELS_THINKING_TIERS_ONLY: 'false',
+    });
+    expect(envDisabledCfg.geminiModelsThinkingTiersOnly).toBe(false);
   });
 
   it('coalesces concurrent getConfig calls onto a single in-flight KV read on cold start', async () => {
@@ -354,7 +362,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(parsed[1].type).toBe('proxy');
   });
 
-  it('expands preset Gemini models into 4 thinking tiers while keeping original, metadata, non-preset entries, and deduplication', () => {
+  it('filters Gemini models to only 4 thinking tiers for matched preset models with zero-match fallback and deduplication', () => {
     expect(THINKING_TIER_DESCRIPTORS.map((d) => d.suffix)).toEqual([
       'low',
       'medium',
@@ -375,12 +383,12 @@ describe('modelThinkingHelper & ConfigManager', () => {
           thinking: true,
         },
         {
-          // Already present in upstream -> should not duplicate
+          // Upstream preexisting suffixed entry -> ignored during filtering, 4 tiers emitted cleanly without duplicates
           name: 'models/gemini-pro-latest-high',
           displayName: 'Upstream Preexisting High',
         },
         {
-          // Not in preset list -> should stay unexpanded
+          // Not in preset list -> omitted when tiers-only filter is active
           name: 'models/gemini-2.5-pro',
           displayName: 'Gemini 2.5 Pro',
         },
@@ -412,14 +420,10 @@ describe('modelThinkingHelper & ConfigManager', () => {
     };
     expect(data.nextPageToken).toBe('page-token-2');
     expect(data.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest',
       'models/gemini-pro-latest-low',
       'models/gemini-pro-latest-medium',
-      'models/gemini-pro-latest-xhigh',
       'models/gemini-pro-latest-high',
-      'models/gemini-2.5-pro',
-      'models/gemini-4-latest-low',
-      'gemini-flash-latest',
+      'models/gemini-pro-latest-xhigh',
       'gemini-flash-latest-low',
       'gemini-flash-latest-medium',
       'gemini-flash-latest-high',
@@ -427,7 +431,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     ]);
 
     // Metadata inheritance & displayName suffix
-    expect(data.models[1]).toEqual({
+    expect(data.models[0]).toEqual({
       name: 'models/gemini-pro-latest-low',
       version: '001',
       displayName: 'Gemini Pro Latest (Low)',
@@ -442,12 +446,12 @@ describe('modelThinkingHelper & ConfigManager', () => {
       displayName: 'Gemini Pro Latest (XHigh)',
     });
     // Without displayName originally, no displayName is fabricated
-    expect(data.models[8]).toEqual({
+    expect(data.models[4]).toEqual({
       name: 'gemini-flash-latest-low',
       inputTokenLimit: 1048576,
     });
 
-    // Unchanged cases: empty presets, non-matching upstream, non-object/missing models array
+    // Unchanged cases: empty presets, zero-match safety fallback, non-object/missing models array
     expect(expandGeminiModelsWithThinkingTiers(upstreamPayload, [])).toEqual({
       data: upstreamPayload,
       changed: false,

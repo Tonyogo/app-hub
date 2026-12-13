@@ -651,6 +651,9 @@ export const en = {
     playgroundModelsAdd: 'Add',
     playgroundModelsLoadDefault: 'Load Defaults',
     playgroundModelsClear: 'Clear All',
+    geminiModelsThinkingTiersOnlyTitle: 'Return Only 4-Tier Thinking Models for Gemini',
+    geminiModelsThinkingTiersOnlyDesc:
+      'When enabled, GET /v1beta/models returns only the -low / -medium / -high / -xhigh variants of matched preset models above (hiding other upstream models). When disabled, the raw upstream model list is passed through unchanged.',
     networkAndTokensSection: 'Network Timeouts & Token Counting',
     contextCleanroomSection: 'Protocol Cleanroom & Tool Filtering',
     auditAndRuntimeSection: 'Audit Logging & Runtime Policy',

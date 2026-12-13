@@ -285,6 +285,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       methodUpper === 'GET' && cleanPath.replace(/\/+$/, '') === 'v1beta/models';
     const shouldInspectModelsList =
       !isPassthroughMode &&
+      config.geminiModelsThinkingTiersOnly !== false &&
       isGeminiModelsListRequest &&
       upstreamRes.status >= 200 &&
       upstreamRes.status < 300 &&

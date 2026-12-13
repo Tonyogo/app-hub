@@ -145,6 +145,7 @@ export interface RuntimeConfig {
   enableTransactionLogs: boolean;
   logRetentionDays: number;
   playgroundModels?: string[];
+  geminiModelsThinkingTiersOnly: boolean;
   customWebApps?: CustomWebAppConfig[];
   discoverApps?: DiscoverAppConfig[];
 }
@@ -164,6 +165,7 @@ export interface DefaultConfigFile {
   effortModelMappings?: EffortModelMappings;
   ignoredTools?: string[];
   playgroundModels?: string[];
+  geminiModelsThinkingTiersOnly?: boolean;
   discoverApps?: DiscoverAppConfig[];
   customWebApps?: CustomWebAppConfig[];
 }
@@ -197,6 +199,7 @@ export interface Env {
   ENABLE_TRANSACTION_LOGS?: string;
   ENABLE_RESPONSE_LOGS?: string;
   LOG_RETENTION_DAYS?: string;
+  GEMINI_MODELS_THINKING_TIERS_ONLY?: string;
   DB?: D1Database;
   LOGS_DB?: D1Database;
   STORAGE_BUCKET?: R2Bucket;

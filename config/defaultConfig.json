@@ -42,6 +42,7 @@
     "gemini-pro-latest",
     "gemini-4-latest"
   ],
+  "geminiModelsThinkingTiersOnly": true,
   "discoverApps": [
     {
       "id": "playground",

@@ -192,8 +192,9 @@ function normalizeGeminiModelIdLower(rawName: string): string {
 }
 
 /**
- * Expands matching preset models in a Gemini GET /v1beta/models response into
- * `[original, -low, -medium, -high, -xhigh]` variants while preserving metadata and order.
+ * Filters a Gemini GET /v1beta/models response to only preset models matched in `presetModels`,
+ * replacing each matched unsuffixed model with its 4 thinking-tier variants (`-low`, `-medium`,
+ * `-high`, `-xhigh`). Falls back to returning the original payload unchanged if zero models match.
  */
 export function expandGeminiModelsWithThinkingTiers(
   rawBody: unknown,
@@ -220,24 +221,10 @@ export function expandGeminiModelsWithThinkingTiers(
     return { data: rawBody, changed: false };
   }
 
-  const existingNames = new Set<string>();
-  for (const entry of bodyObj.models) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const rawName = (entry as Record<string, unknown>).name;
-    if (typeof rawName === 'string') {
-      const normalized = normalizeGeminiModelIdLower(rawName);
-      if (normalized) {
-        existingNames.add(normalized);
-      }
-    }
-  }
-
+  const emittedNames = new Set<string>();
   const expandedModels: unknown[] = [];
-  let changed = false;
 
   for (const entry of bodyObj.models) {
-    expandedModels.push(entry);
-
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       continue;
     }
@@ -266,22 +253,21 @@ export function expandGeminiModelsWithThinkingTiers(
     for (const tier of THINKING_TIER_DESCRIPTORS) {
       const suffixedBare = `${bareName}-${tier.suffix}`;
       const suffixedBareLower = suffixedBare.toLowerCase();
-      if (existingNames.has(suffixedBareLower)) {
+      if (emittedNames.has(suffixedBareLower)) {
         continue;
       }
 
-      existingNames.add(suffixedBareLower);
+      emittedNames.add(suffixedBareLower);
       const expandedItem: Record<string, unknown> = {
         ...rec,
         name: `${prefix}${suffixedBare}`,
         ...(baseDisplayName ? { displayName: `${baseDisplayName} (${tier.displayLabel})` } : {}),
       };
       expandedModels.push(expandedItem);
-      changed = true;
     }
   }
 
-  if (!changed) {
+  if (expandedModels.length === 0) {
     return { data: rawBody, changed: false };
   }
 

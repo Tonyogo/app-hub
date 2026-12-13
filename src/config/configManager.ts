@@ -501,6 +501,17 @@ export class ConfigManager {
         ? [...defaultFileConfig.playgroundModels]
         : undefined;
 
+    const defaultGeminiModelsThinkingTiersOnly =
+      defaultFileConfig.geminiModelsThinkingTiersOnly !== undefined
+        ? Boolean(defaultFileConfig.geminiModelsThinkingTiersOnly)
+        : true;
+    const geminiModelsThinkingTiersOnly =
+      overrides.geminiModelsThinkingTiersOnly !== undefined
+        ? Boolean(overrides.geminiModelsThinkingTiersOnly)
+        : env?.GEMINI_MODELS_THINKING_TIERS_ONLY !== undefined
+          ? env.GEMINI_MODELS_THINKING_TIERS_ONLY !== 'false'
+          : defaultGeminiModelsThinkingTiersOnly;
+
     const customWebApps = Array.isArray(overrides.customWebApps)
       ? overrides.customWebApps
       : Array.isArray(defaultFileConfig.customWebApps)
@@ -528,6 +539,7 @@ export class ConfigManager {
       enableTransactionLogs,
       logRetentionDays,
       playgroundModels,
+      geminiModelsThinkingTiersOnly,
       customWebApps,
       discoverApps,
     };

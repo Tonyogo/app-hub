@@ -637,6 +637,9 @@ export const zh: Translations = {
     playgroundModelsAdd: '添加',
     playgroundModelsLoadDefault: '加载预设',
     playgroundModelsClear: '清空',
+    geminiModelsThinkingTiersOnlyTitle: 'Gemini 模型列表仅返回 4 档思考等级',
+    geminiModelsThinkingTiersOnlyDesc:
+      '开启后，GET /v1beta/models 仅返回命中上方预设模型的 -low / -medium / -high / -xhigh 四档模型（隐藏其他上游模型）；关闭时原样透传上游完整列表。',
     networkAndTokensSection: '网络超时与 Token 统计',
     contextCleanroomSection: '协议净室与工具拦截',
     auditAndRuntimeSection: '审计日志与运行时策略',

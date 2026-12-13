@@ -4,6 +4,8 @@ import { Env } from '../src/types';
 import { configManager } from '../src/config/configManager';
 import { upstreamManager } from '../src/services/upstreamManager';
 import { payloadLogger } from '../src/services/payloadLogger';
+import { directPreprocessor } from '../src/services/directPreprocessor';
+import defaultConfigJson from '../config/defaultConfig.json';
 
 describe('Worker Routes Integration', () => {
   const env = {
@@ -1061,10 +1063,12 @@ describe('Worker Routes Integration', () => {
       passThroughOnException: () => {},
     } as unknown as ExecutionContext;
 
+    const rawForwardEnv = { ...env, GEMINI_MODELS_THINKING_TIERS_ONLY: 'false' };
+
     const listRes = await app.request(
       'http://localhost/v1beta/models?key=AIzaClientKey&pageSize=50',
       { method: 'GET' },
-      env,
+      rawForwardEnv,
       executionCtx
     );
     expect(listRes.status).toBe(200);
@@ -1074,7 +1078,7 @@ describe('Worker Routes Integration', () => {
     const detailRes = await app.request(
       'http://localhost/v1beta/models/gemini-2.5-pro-high',
       { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
-      env,
+      rawForwardEnv,
       executionCtx
     );
     expect(detailRes.status).toBe(200);
@@ -1217,21 +1221,47 @@ describe('Worker Routes Integration', () => {
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
-  it('returns only 4 thinking-tier variants for matched playgroundModels on GET /v1beta/models by default, passes through when disabled or passthrough, and routes suffixed preset requests end-to-end', async () => {
+  it('builds GET /v1beta/models strictly in playgroundModels order with mapped metadata inheritance, counter invariance, toggle-off/passthrough/error passthrough, and routes suffixed preset requests end-to-end', async () => {
     const presetEnv = {
       ...env,
-      MODEL_MAPPINGS: JSON.stringify({ 'gemini-pro-latest': 'gemini-3.8-flash-high' }),
+      MODEL_MAPPINGS: JSON.stringify({
+        'gemini-pro-latest': {
+          targets: ['gemini-3.8-flash-high', 'gemini-4-argon'],
+          strategy: 'round-robin',
+        },
+      }),
     };
+
+    let returnModelsError = false;
+    const expectedPresetNames = defaultConfigJson.playgroundModels.flatMap((alias) => [
+      `models/${alias}-low`,
+      `models/${alias}-medium`,
+      `models/${alias}-high`,
+      `models/${alias}-xhigh`,
+    ]);
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const urlStr = String(input);
       if (urlStr.endsWith('/v1beta/models') && (init?.method || 'GET') === 'GET') {
+        if (returnModelsError) {
+          return new Response(
+            JSON.stringify({
+              error: { code: 500, message: 'Upstream models failed', status: 'INTERNAL' },
+            }),
+            {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
         return new Response(
           JSON.stringify({
             models: [
               {
-                name: 'models/gemini-pro-latest',
-                displayName: 'Gemini Pro Latest',
+                name: 'models/gemini-3.8-flash',
+                displayName: 'Gemini 3.8 Flash',
+                inputTokenLimit: 2000000,
+                outputTokenLimit: 32768,
                 supportedGenerationMethods: ['generateContent'],
               },
               {
@@ -1281,7 +1311,9 @@ describe('Worker Routes Integration', () => {
       passThroughOnException: () => {},
     } as unknown as ExecutionContext;
 
-    // 1. Direct mode GET /v1beta/models (default geminiModelsThinkingTiersOnly=true) returns only 4 tiers for matched preset gemini-pro-latest
+    directPreprocessor.resetCounters({ randomizeColdStart: false });
+
+    // 1. Direct mode GET /v1beta/models (default geminiModelsThinkingTiersOnly=true) returns 16 models in exact playgroundModels order
     const listRes = await app.request(
       'http://localhost/v1beta/models',
       { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
@@ -1291,17 +1323,36 @@ describe('Worker Routes Integration', () => {
     expect(listRes.status).toBe(200);
     expect(listRes.headers.get('content-length')).toBeNull();
     const listBody = (await listRes.json()) as {
-      models: Array<{ name: string; displayName?: string }>;
+      models: Array<{
+        name: string;
+        displayName?: string;
+        inputTokenLimit?: number;
+        outputTokenLimit?: number;
+        supportedGenerationMethods?: string[];
+      }>;
       nextPageToken?: string;
     };
-    expect(listBody.nextPageToken).toBe('next-1');
-    expect(listBody.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest-low',
-      'models/gemini-pro-latest-medium',
-      'models/gemini-pro-latest-high',
-      'models/gemini-pro-latest-xhigh',
-    ]);
-    expect(listBody.models[3].displayName).toBe('Gemini Pro Latest (XHigh)');
+    expect(listBody.nextPageToken).toBeUndefined();
+    expect('nextPageToken' in listBody).toBe(false);
+    expect(listBody.models.map((m) => m.name)).toEqual(expectedPresetNames);
+
+    const proXhigh = listBody.models.find((m) => m.name === 'models/gemini-pro-latest-xhigh');
+    expect(proXhigh).toMatchObject({
+      name: 'models/gemini-pro-latest-xhigh',
+      displayName: 'gemini-pro-latest (XHigh)',
+      inputTokenLimit: 2000000,
+      outputTokenLimit: 32768,
+      supportedGenerationMethods: ['generateContent'],
+    });
+
+    const g4Low = listBody.models.find((m) => m.name === 'models/gemini-4-latest-low');
+    expect(g4Low).toMatchObject({
+      name: 'models/gemini-4-latest-low',
+      displayName: 'gemini-4-latest (Low)',
+      inputTokenLimit: 1048576,
+      outputTokenLimit: 65536,
+      supportedGenerationMethods: ['generateContent', 'countTokens'],
+    });
 
     await Promise.all(waitUntilPromises);
 
@@ -1320,16 +1371,12 @@ describe('Worker Routes Integration', () => {
       env
     );
     const detailData = (await detailRes.json()) as {
-      response: { models: Array<{ name: string }> };
+      response: { models: Array<{ name: string }>; nextPageToken?: string };
     };
-    expect(detailData.response.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest-low',
-      'models/gemini-pro-latest-medium',
-      'models/gemini-pro-latest-high',
-      'models/gemini-pro-latest-xhigh',
-    ]);
+    expect(detailData.response.nextPageToken).toBeUndefined();
+    expect(detailData.response.models.map((m) => m.name)).toEqual(expectedPresetNames);
 
-    // 2. End-to-end POST with expanded preset suffix resolves base modelMappings (gemini-pro-latest -> gemini-3.8-flash-high) and applies client suffix (LOW)
+    // 2. GET /v1beta/models did NOT advance round-robin counter: next POST hits first target (gemini-3.8-flash) with thinkingLevel LOW
     const genRes = await app.request(
       'http://localhost/v1beta/models/gemini-pro-latest-low:generateContent',
       {
@@ -1345,7 +1392,7 @@ describe('Worker Routes Integration', () => {
     };
     expect(genBody.candidates[0].content.parts[0].text).toBe('level=LOW');
 
-    // 3. When geminiModelsThinkingTiersOnly is disabled, GET /v1beta/models passes through raw upstream models untouched
+    // 3. When geminiModelsThinkingTiersOnly is disabled, GET /v1beta/models passes through raw upstream models and nextPageToken untouched
     configManager.resetMemoryCache();
     upstreamManager.reset();
     const rawListRes = await app.request(
@@ -1354,9 +1401,13 @@ describe('Worker Routes Integration', () => {
       { ...presetEnv, GEMINI_MODELS_THINKING_TIERS_ONLY: 'false' }
     );
     expect(rawListRes.status).toBe(200);
-    const rawListBody = (await rawListRes.json()) as { models: Array<{ name: string }> };
+    const rawListBody = (await rawListRes.json()) as {
+      models: Array<{ name: string }>;
+      nextPageToken?: string;
+    };
+    expect(rawListBody.nextPageToken).toBe('next-1');
     expect(rawListBody.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest',
+      'models/gemini-3.8-flash',
       'models/gemini-2.5-pro',
     ]);
 
@@ -1373,11 +1424,32 @@ describe('Worker Routes Integration', () => {
       passthroughEnv
     );
     expect(passRes.status).toBe(200);
-    const passBody = (await passRes.json()) as { models: Array<{ name: string }> };
+    const passBody = (await passRes.json()) as {
+      models: Array<{ name: string }>;
+      nextPageToken?: string;
+    };
+    expect(passBody.nextPageToken).toBe('next-1');
     expect(passBody.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest',
+      'models/gemini-3.8-flash',
       'models/gemini-2.5-pro',
     ]);
+
+    // 5. Upstream non-2xx error passes through untouched
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    returnModelsError = true;
+    const errRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      presetEnv
+    );
+    expect(errRes.status).toBe(500);
+    const errBody = (await errRes.json()) as {
+      error: { code: number; message: string; status: string };
+    };
+    expect(errBody).toEqual({
+      error: { code: 500, message: 'Upstream models failed', status: 'INTERNAL' },
+    });
   });
 
   describe('Upstream Proxy Mode Integration', () => {

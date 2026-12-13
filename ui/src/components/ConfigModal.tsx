@@ -2559,12 +2559,12 @@ export default function ConfigModal({
                       </div>
                     </div>
 
-                    {/* Section 2: Playground & Quick Translate Preset Models */}
+                    {/* Section 2: Common Model Aliases */}
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3">
                       <div className="flex items-start sm:items-center justify-between gap-2 flex-col sm:flex-row">
                         <div>
                           <span className="text-xs font-semibold text-[var(--text-primary)] block">
-                            {t('config.playgroundModelsTitle', '工作台与快捷翻译预设模型')}
+                            {t('config.playgroundModelsTitle', '常用模型别名')}
                           </span>
                           <p className="text-[10px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                             {t('config.playgroundModelsDesc')}

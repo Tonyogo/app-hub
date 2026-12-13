@@ -643,17 +643,18 @@ export const en = {
     timeZoneTitle: 'Analytics & Log Timezone',
     timeZoneDesc:
       'Baseline timezone used for daily traffic aggregation and log archive partitioning.',
-    playgroundModelsTitle: 'Playground & Quick Translate Models',
+    playgroundModelsTitle: 'Common Model Aliases',
     playgroundModelsDesc:
-      'Preset model list displayed in the AI Chat Workbench and header Quick Translate selector.',
-    playgroundModelsPlaceholder: 'Enter model ID (e.g. gemini-2.5-pro), press Enter or Add...',
-    playgroundModelsEmpty: 'No preset models configured; falling back to system defaults.',
+      'Quick-pick model aliases shared by AI Chat Workbench, Agent Roundtable, Quick Translate, and Gemini clients such as AGY CLI (shown in configured order).',
+    playgroundModelsPlaceholder:
+      'Enter model alias (e.g. gemini-pro-latest), press Enter or Add...',
+    playgroundModelsEmpty: 'No common model aliases configured; falling back to system defaults.',
     playgroundModelsAdd: 'Add',
     playgroundModelsLoadDefault: 'Load Defaults',
     playgroundModelsClear: 'Clear All',
-    geminiModelsThinkingTiersOnlyTitle: 'Return Only 4-Tier Thinking Models for Gemini',
+    geminiModelsThinkingTiersOnlyTitle: 'Expand Aliases into 4 Thinking Tiers for Gemini',
     geminiModelsThinkingTiersOnlyDesc:
-      'When enabled, GET /v1beta/models returns only the -low / -medium / -high / -xhigh variants of matched preset models above (hiding other upstream models). When disabled, the raw upstream model list is passed through unchanged.',
+      'When enabled, GET /v1beta/models returns the -low / -medium / -high / -xhigh variants strictly in the order of the common model aliases above (hiding other upstream models). When disabled, passes through the raw upstream list.',
     networkAndTokensSection: 'Network Timeouts & Token Counting',
     contextCleanroomSection: 'Protocol Cleanroom & Tool Filtering',
     auditAndRuntimeSection: 'Audit Logging & Runtime Policy',

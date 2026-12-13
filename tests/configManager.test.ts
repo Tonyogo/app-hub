@@ -12,6 +12,7 @@ import {
   mapBudgetTokensToThinkingLevel,
   ensureMaxOutputTokensForThinking,
   expandGeminiModelsWithThinkingTiers,
+  resolveModelSupportedThinkingTiers,
   THINKING_TIER_DESCRIPTORS,
   DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
 } from '../src/services/modelThinkingHelper';
@@ -363,7 +364,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(parsed[1].type).toBe('proxy');
   });
 
-  it('drives Gemini 4 thinking-tier expansion strictly from presetModels order with mapped inheritance, synthetic fallback, deduplication, and nextPageToken removal', () => {
+  it('expands only upstream-matched thinking-capable preset models according to their supported tiers while keeping non-thinking, unmatched, and suffixed entries as single items', () => {
     expect(THINKING_TIER_DESCRIPTORS.map((d) => d.suffix)).toEqual([
       'low',
       'medium',
@@ -371,43 +372,81 @@ describe('modelThinkingHelper & ConfigManager', () => {
       'xhigh',
     ]);
 
+    expect(
+      resolveModelSupportedThinkingTiers({
+        supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
+      }).map((t) => t.suffix)
+    ).toEqual(['low', 'high']);
+
+    expect(
+      resolveModelSupportedThinkingTiers({
+        thinking: { levels: ['medium', 'max'] },
+      }).map((t) => t.suffix)
+    ).toEqual(['medium', 'xhigh']);
+
+    expect(resolveModelSupportedThinkingTiers({ supportedThinkingLevels: ['MINIMAL'] })).toEqual(
+      []
+    );
+    expect(resolveModelSupportedThinkingTiers({ thinking: true }).map((t) => t.suffix)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+    ]);
+    expect(resolveModelSupportedThinkingTiers({ thinking: false })).toEqual([]);
+
     const upstreamPayload = {
       models: [
         {
-          name: 'models/gemini-3.8-flash',
+          // Explicit supportedThinkingLevels subset (ignores MINIMAL, keeps low & high)
+          name: 'models/gemini-pro-latest',
           version: '002',
-          displayName: 'Gemini 3.8 Flash',
+          displayName: 'Gemini Pro Latest',
           inputTokenLimit: 2000000,
           outputTokenLimit: 32768,
           supportedGenerationMethods: ['generateContent'],
           thinking: true,
+          supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
         },
         {
+          // thinking: true without explicit array -> expands all 4 tiers
           name: 'models/gemini-flash-latest',
           version: '001',
           displayName: 'Gemini Flash Latest',
           inputTokenLimit: 1048576,
           outputTokenLimit: 65536,
           supportedGenerationMethods: ['generateContent', 'countTokens'],
+          thinking: true,
+        },
+        {
+          // Matched upstream without thinking support -> stays single entry
+          name: 'models/gemini-flash-lite-latest',
+          version: '001',
+          displayName: 'Gemini Flash Lite',
+          inputTokenLimit: 1048576,
+          outputTokenLimit: 8192,
+          supportedGenerationMethods: ['generateContent'],
+          thinking: false,
+        },
+        {
+          // Explicit empty intersection -> stays single entry
+          name: 'models/gemini-minimal-only',
+          displayName: 'Minimal Only',
+          supportedThinkingLevels: ['MINIMAL'],
         },
       ],
       nextPageToken: 'page-token-2',
     };
 
-    const expanded = expandGeminiModelsWithThinkingTiers(
-      upstreamPayload,
-      [
-        'models/gemini-pro-latest',
-        'gemini-flash-latest',
-        'GEMINI-FLASH-LATEST',
-        'gemini-4-latest',
-        'gemini-custom-xhigh',
-      ],
-      {
-        resolveMappedTarget: (alias: string): string | undefined =>
-          alias === 'gemini-pro-latest' ? 'gemini-3.8-flash' : undefined,
-      }
-    );
+    const expanded = expandGeminiModelsWithThinkingTiers(upstreamPayload, [
+      'models/gemini-pro-latest',
+      'gemini-flash-latest',
+      'GEMINI-FLASH-LATEST',
+      'gemini-flash-lite-latest',
+      'gemini-minimal-only',
+      'gemini-unmatched-alias',
+      'gemini-custom-xhigh',
+    ]);
 
     expect(expanded.changed).toBe(true);
     const data = expanded.data as {
@@ -418,56 +457,74 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect('nextPageToken' in data).toBe(false);
     expect(data.models.map((m) => m.name)).toEqual([
       'models/gemini-pro-latest-low',
-      'models/gemini-pro-latest-medium',
       'models/gemini-pro-latest-high',
-      'models/gemini-pro-latest-xhigh',
       'models/gemini-flash-latest-low',
       'models/gemini-flash-latest-medium',
       'models/gemini-flash-latest-high',
       'models/gemini-flash-latest-xhigh',
-      'models/gemini-4-latest-low',
-      'models/gemini-4-latest-medium',
-      'models/gemini-4-latest-high',
-      'models/gemini-4-latest-xhigh',
+      'models/gemini-flash-lite-latest',
+      'models/gemini-minimal-only',
+      'models/gemini-unmatched-alias',
       'models/gemini-custom-xhigh',
     ]);
 
-    // Mapped upstream inheritance keeps displayName anchored to alias
+    // Explicit supported tier expansion inherits upstream metadata & displayName
     expect(data.models[0]).toEqual({
       name: 'models/gemini-pro-latest-low',
       version: '002',
-      displayName: 'gemini-pro-latest (Low)',
+      displayName: 'Gemini Pro Latest (Low)',
       inputTokenLimit: 2000000,
       outputTokenLimit: 32768,
       supportedGenerationMethods: ['generateContent'],
       thinking: true,
+      supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
+    });
+    expect(data.models[1]).toMatchObject({
+      name: 'models/gemini-pro-latest-high',
+      displayName: 'Gemini Pro Latest (High)',
     });
 
-    // Direct upstream match preserves upstream displayName
-    expect(data.models[6]).toMatchObject({
-      name: 'models/gemini-flash-latest-high',
-      displayName: 'Gemini Flash Latest (High)',
+    // thinking: true without array expands all 4 tiers
+    expect(data.models[5]).toMatchObject({
+      name: 'models/gemini-flash-latest-xhigh',
+      displayName: 'Gemini Flash Latest (XHigh)',
+    });
+
+    // Matched non-thinking model stays single entry with upstream metadata
+    expect(data.models[6]).toEqual({
+      name: 'models/gemini-flash-lite-latest',
+      version: '001',
+      displayName: 'Gemini Flash Lite',
       inputTokenLimit: 1048576,
-      outputTokenLimit: 65536,
+      outputTokenLimit: 8192,
+      supportedGenerationMethods: ['generateContent'],
+      thinking: false,
     });
 
-    // Unmatched alias receives synthetic default metadata
-    expect(data.models[11]).toEqual({
+    // Empty supported-tier intersection stays single entry
+    expect(data.models[7]).toEqual({
+      name: 'models/gemini-minimal-only',
+      displayName: 'Minimal Only',
+      supportedThinkingLevels: ['MINIMAL'],
+    });
+
+    // Unmatched alias stays single entry with synthetic default metadata (no 4-tier expansion)
+    expect(data.models[8]).toEqual({
       ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
-      name: 'models/gemini-4-latest-xhigh',
-      displayName: 'gemini-4-latest (XHigh)',
+      name: 'models/gemini-unmatched-alias',
+      displayName: 'gemini-unmatched-alias',
     });
 
     // Explicitly suffixed preset emits once without double-suffixing
-    expect(data.models[12]).toEqual({
+    expect(data.models[9]).toEqual({
       ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
       name: 'models/gemini-custom-xhigh',
       displayName: 'gemini-custom-xhigh',
     });
 
-    // Zero-overlap upstream and empty upstream still emit preset aliases with synthetic defaults and strip nextPageToken
+    // Zero-overlap upstream and empty upstream still emit single entries per preset alias and strip nextPageToken
     for (const edgePayload of [
-      { models: [{ name: 'models/gemini-2.5-pro' }], nextPageToken: 'p2' },
+      { models: [{ name: 'models/gemini-2.5-pro', thinking: true }], nextPageToken: 'p2' },
       { models: [] },
     ]) {
       const edgeExpanded = expandGeminiModelsWithThinkingTiers(edgePayload, ['gemini-pro-latest']);
@@ -478,17 +535,13 @@ describe('modelThinkingHelper & ConfigManager', () => {
       };
       expect(edgeData.nextPageToken).toBeUndefined();
       expect('nextPageToken' in edgeData).toBe(false);
-      expect(edgeData.models.map((m) => m.name)).toEqual([
-        'models/gemini-pro-latest-low',
-        'models/gemini-pro-latest-medium',
-        'models/gemini-pro-latest-high',
-        'models/gemini-pro-latest-xhigh',
+      expect(edgeData.models).toEqual([
+        {
+          ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
+          name: 'models/gemini-pro-latest',
+          displayName: 'gemini-pro-latest',
+        },
       ]);
-      expect(edgeData.models[0]).toEqual({
-        ...DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA,
-        name: 'models/gemini-pro-latest-low',
-        displayName: 'gemini-pro-latest (Low)',
-      });
     }
 
     // Guard cases return rawBody unchanged

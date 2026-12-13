@@ -517,6 +517,8 @@ export interface GeminiModelInfo {
   inputTokenLimit?: number;
   outputTokenLimit?: number;
   supportedGenerationMethods?: string[];
+  thinking?: boolean | Record<string, unknown>;
+  supportedThinkingLevels?: string[];
 }
 
 export interface GeminiModelsListResponse {

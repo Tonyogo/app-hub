@@ -303,19 +303,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       }
       const expanded = expandGeminiModelsWithThinkingTiers(
         parsedModelsBody,
-        config.playgroundModels,
-        {
-          resolveMappedTarget: (alias: string): string | undefined => {
-            const resolved = directPreprocessor.getModelMappingInfo(
-              alias,
-              config,
-              false
-            ).targetModel;
-            if (!resolved) return undefined;
-            const base = parseModelEffortSuffix(resolved.replace(/^models\//i, '')).baseModel;
-            return base || undefined;
-          },
-        }
+        config.playgroundModels
       );
       const responseText = expanded.changed ? JSON.stringify(expanded.data) : rawModelsText;
       const logResponsePayload = expanded.changed

@@ -654,7 +654,7 @@ export const en = {
     playgroundModelsClear: 'Clear All',
     geminiModelsThinkingTiersOnlyTitle: 'Expand Aliases into 4 Thinking Tiers for Gemini',
     geminiModelsThinkingTiersOnlyDesc:
-      'When enabled, GET /v1beta/models returns the -low / -medium / -high / -xhigh variants strictly in the order of the common model aliases above (hiding other upstream models). When disabled, passes through the raw upstream list.',
+      'When enabled, GET /v1beta/models returns models strictly in the order of the common model aliases above (only upstream-matched models with thinking support expand across their supported -low / -medium / -high / -xhigh tiers, while others remain single entries and unrelated upstream models are hidden). When disabled, passes through the raw upstream list.',
     networkAndTokensSection: 'Network Timeouts & Token Counting',
     contextCleanroomSection: 'Protocol Cleanroom & Tool Filtering',
     auditAndRuntimeSection: 'Audit Logging & Runtime Policy',

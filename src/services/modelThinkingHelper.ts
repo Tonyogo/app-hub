@@ -184,16 +184,92 @@ export function ensureMaxOutputTokensForThinking(
   return generationConfig;
 }
 
-export interface ExpandGeminiModelsOptions {
-  resolveMappedTarget?: (alias: string) => string | undefined;
-}
-
 export const DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA: Readonly<Record<string, unknown>> = {
   version: '001',
   inputTokenLimit: 1048576,
   outputTokenLimit: 65536,
   supportedGenerationMethods: ['generateContent', 'countTokens'],
 };
+
+const EXPLICIT_THINKING_LEVEL_LIST_KEYS = [
+  'supportedThinkingLevels',
+  'supported_thinking_levels',
+  'thinkingLevels',
+  'thinking_levels',
+  'supportedEffortLevels',
+  'effortLevels',
+] as const;
+
+const NESTED_THINKING_OBJECT_KEYS = [
+  'thinking',
+  'thinkingCapabilities',
+  'thinking_capabilities',
+] as const;
+
+const NESTED_LEVEL_LIST_KEYS = [
+  'supportedLevels',
+  'supported_levels',
+  'supportedThinkingLevels',
+  'supported_thinking_levels',
+  'levels',
+  'thinkingLevels',
+  'thinking_levels',
+] as const;
+
+function findExplicitThinkingLevelList(rec: Record<string, unknown>): unknown[] | null {
+  for (const key of EXPLICIT_THINKING_LEVEL_LIST_KEYS) {
+    if (Array.isArray(rec[key])) {
+      return rec[key] as unknown[];
+    }
+  }
+  for (const objKey of NESTED_THINKING_OBJECT_KEYS) {
+    const nested = rec[objKey];
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      const nestedRec = nested as Record<string, unknown>;
+      for (const listKey of NESTED_LEVEL_LIST_KEYS) {
+        if (Array.isArray(nestedRec[listKey])) {
+          return nestedRec[listKey] as unknown[];
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves which of the 4 canonical thinking tiers (`low`, `medium`, `high`, `xhigh`)
+ * an upstream Gemini model supports based on its metadata.
+ */
+export function resolveModelSupportedThinkingTiers(
+  modelRecord: Record<string, unknown>
+): readonly ThinkingTierDescriptor[] {
+  const explicitList = findExplicitThinkingLevelList(modelRecord);
+  if (explicitList !== null) {
+    const supported = new Set<ThinkingEffortLevel>();
+    for (const rawItem of explicitList) {
+      const normalized = normalizeThinkingEffort(rawItem);
+      if (normalized) {
+        supported.add(normalized);
+      }
+    }
+    return THINKING_TIER_DESCRIPTORS.filter((tier) => supported.has(tier.suffix));
+  }
+
+  if (modelRecord.thinking === true) {
+    return THINKING_TIER_DESCRIPTORS;
+  }
+
+  if (
+    modelRecord.thinking &&
+    typeof modelRecord.thinking === 'object' &&
+    !Array.isArray(modelRecord.thinking) &&
+    (modelRecord.thinking as Record<string, unknown>).supported === true
+  ) {
+    return THINKING_TIER_DESCRIPTORS;
+  }
+
+  return [];
+}
 
 function normalizeGeminiModelIdLower(rawName: string): string {
   return rawName
@@ -203,15 +279,15 @@ function normalizeGeminiModelIdLower(rawName: string): string {
 }
 
 /**
- * Builds a Gemini GET /v1beta/models response strictly from `presetModels` in configured order,
- * expanding unsuffixed aliases into 4 thinking-tier variants (`-low`, `-medium`, `-high`, `-xhigh`),
- * inheriting metadata directly or via `resolveMappedTarget`, and synthesizing standard Gemini defaults
- * otherwise. Strips `nextPageToken` so clients do not fetch raw upstream pages.
+ * Builds a Gemini GET /v1beta/models response strictly from `presetModels` in configured order.
+ * Only models directly matched in upstream results that declare thinking support are expanded into
+ * their supported `-low` / `-medium` / `-high` / `-xhigh` variants; all other aliases remain a single
+ * entry (inheriting upstream metadata if matched, or standard Gemini defaults if unmatched).
+ * Strips `nextPageToken` so clients do not fetch raw upstream pages.
  */
 export function expandGeminiModelsWithThinkingTiers(
   rawBody: unknown,
-  presetModels?: readonly string[],
-  options?: ExpandGeminiModelsOptions
+  presetModels?: readonly string[]
 ): { data: unknown; changed: boolean } {
   if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
     return { data: rawBody, changed: false };
@@ -257,24 +333,8 @@ export function expandGeminiModelsWithThinkingTiers(
     seenAliases.add(bareLower);
 
     const directMatch = upstreamById.get(bareLower);
-    let mappedMatch: Record<string, unknown> | undefined;
-    if (!directMatch && options?.resolveMappedTarget) {
-      const mapped = options.resolveMappedTarget(bareAlias);
-      if (typeof mapped === 'string' && mapped.trim().length > 0) {
-        const mappedClean = mapped
-          .trim()
-          .replace(/^models\//i, '')
-          .trim();
-        const mappedBase = parseModelEffortSuffix(mappedClean).baseModel || mappedClean;
-        const mappedKey = normalizeGeminiModelIdLower(mappedBase);
-        if (mappedKey) {
-          mappedMatch = upstreamById.get(mappedKey);
-        }
-      }
-    }
-
     const template: Record<string, unknown> =
-      directMatch ?? mappedMatch ?? DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA;
+      directMatch ?? DEFAULT_SYNTHETIC_GEMINI_MODEL_METADATA;
     const directDisplayName =
       directMatch && typeof directMatch.displayName === 'string' && directMatch.displayName.trim()
         ? directMatch.displayName.trim()
@@ -293,7 +353,20 @@ export function expandGeminiModelsWithThinkingTiers(
       continue;
     }
 
-    for (const tier of THINKING_TIER_DESCRIPTORS) {
+    const supportedTiers = directMatch ? resolveModelSupportedThinkingTiers(directMatch) : [];
+    if (supportedTiers.length === 0) {
+      if (!emittedNames.has(bareLower)) {
+        emittedNames.add(bareLower);
+        expandedModels.push({
+          ...template,
+          name: `models/${bareAlias}`,
+          displayName: baseDisplayName,
+        });
+      }
+      continue;
+    }
+
+    for (const tier of supportedTiers) {
       const suffixedBare = `${bareAlias}-${tier.suffix}`;
       const suffixedBareLower = suffixedBare.toLowerCase();
       if (emittedNames.has(suffixedBareLower)) {

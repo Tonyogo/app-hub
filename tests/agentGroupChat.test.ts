@@ -2518,14 +2518,14 @@ describe('agentGroupChatHelper', () => {
       );
     });
 
-    it('defaults group chat sessions to 16384 maxTokens, enforces thinking/summary output floors, exposes maxTokens selector, and tracks MAX_TOKENS finishReason', async () => {
+    it('defaults group chat sessions to 32768 maxTokens, enforces thinking/summary output floors, exposes maxTokens selector, and tracks MAX_TOKENS finishReason', async () => {
       const helper = await import('../ui/src/utils/agentGroupChatHelper');
-      expect(helper.DEFAULT_GROUP_CHAT_MAX_TOKENS).toBe(16384);
+      expect(helper.DEFAULT_GROUP_CHAT_MAX_TOKENS).toBe(32768);
 
       const newSession = helper.createGroupChatSessionFromTemplate('tech_review');
-      expect(newSession.maxTokens).toBe(16384);
+      expect(newSession.maxTokens).toBe(32768);
 
-      // Legacy localStorage session without maxTokens migrates to 16384
+      // Legacy localStorage session without maxTokens migrates to 32768
       const restored = helper.loadGroupChatSessionsFromStorage({
         getItem: () =>
           JSON.stringify([
@@ -2538,7 +2538,7 @@ describe('agentGroupChatHelper', () => {
           ]),
         setItem: vi.fn(),
       });
-      expect(restored[0].maxTokens).toBe(16384);
+      expect(restored[0].maxTokens).toBe(32768);
 
       // Even if a legacy session saved 4096, thinking-enabled agents receive sufficient output token floor
       const legacyLowSession: GroupChatSession = {
@@ -2556,7 +2556,7 @@ describe('agentGroupChatHelper', () => {
       expect(
         helper.buildGeminiGroupChatRequest(legacyLowSession, nonThinkingAgent, { isSummary: true })
           .body.generationConfig.maxOutputTokens
-      ).toBe(16384);
+      ).toBe(32768);
       expect(
         helper.buildGeminiGroupChatRequest(legacyLowSession, {
           ...nonThinkingAgent,

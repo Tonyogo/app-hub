@@ -7,6 +7,7 @@ import {
   activateEmbeddedPoolApp,
   type EmbeddedAppPoolEntry,
 } from '../ui/src/utils/embeddedAppPool';
+import { filterAvailableSplitApps } from '../ui/src/utils/discoverSwitcherHelper';
 import {
   MAX_DISCOVER_SPLIT_PANES,
   MIN_PANE_WIDTH_PCT,
@@ -472,6 +473,85 @@ describe('DiscoverPaneFrame & DiscoverWorkspaceStage contracts', () => {
     expect(stage).toContain('data-discover-pane-id');
     expect(stage).toContain("window.matchMedia('(min-width: 768px)')");
     expect(stage).toContain('resolveVisiblePanesForViewport(workspace, isDesktop)');
+  });
+});
+
+describe('DiscoverHubView & DiscoverAppSwitcher desktop split entry points', () => {
+  it('filterAvailableSplitApps excludes disabled apps and openPaneIds while preserving order and grouping', () => {
+    const apps: DiscoverAppItem[] = [
+      {
+        id: 'playground',
+        type: 'builtin',
+        name: 'AI Playground',
+        icon: 'Play',
+        color: 'from-emerald-500 to-teal-600',
+        enabled: true,
+        order: 0,
+      },
+      {
+        id: 'agentGroupChat',
+        type: 'builtin',
+        name: 'Agent Roundtable',
+        icon: 'Users',
+        color: 'from-violet-500 to-purple-600',
+        enabled: true,
+        order: 1,
+      },
+      makeDiscoverCustomApp('custom-1', { order: 2 }),
+      makeDiscoverCustomApp('custom-disabled', { enabled: false, order: 3 }),
+      makeDiscoverCustomApp('custom-2', { order: 4 }),
+    ];
+
+    const available = filterAvailableSplitApps(apps, ['playground', 'custom-1']);
+    expect(available.builtinApps.map((a) => a.id)).toEqual(['agentGroupChat']);
+    expect(available.customApps.map((a) => a.id)).toEqual(['custom-2']);
+    expect(available.totalCount).toBe(2);
+  });
+
+  it('DiscoverHubView exposes desktop-only split buttons and badges with stopPropagation (Review Focus #5)', () => {
+    const hub = readUi('components/DiscoverHubView.tsx');
+
+    expect(hub).toContain('splitAppIds?: string[]');
+    expect(hub).toContain('onSplitSelectTool?: (tool: DiscoverToolId) => void');
+    expect(hub).toContain('onSplitSelectCustomApp?: (app: CustomWebAppItem) => void');
+    expect(hub).toContain('data-testid={`discover-split-open-${app.id}`}');
+    expect(hub).toContain('data-testid={`discover-split-badge-${app.id}`}');
+    expect(hub).toContain('handleSplitLaunchApp');
+
+    // Mobile section (md:hidden) must NOT contain split controls
+    const mobileMarker = '1. Mobile WeChat Style Discover Page';
+    const desktopMarker = '2. Desktop Two-Tier Discover Hub';
+    const mobileStart = hub.indexOf(mobileMarker);
+    const desktopStart = hub.indexOf(desktopMarker);
+    expect(mobileStart).toBeGreaterThan(-1);
+    expect(desktopStart).toBeGreaterThan(mobileStart);
+    const mobileBlock = hub.slice(mobileStart, desktopStart);
+    expect(mobileBlock).not.toContain('discover-split-open-');
+    expect(mobileBlock).not.toContain('discover-split-badge-');
+
+    // Desktop section split button stops propagation on click and keydown
+    const desktopBlock = hub.slice(desktopStart);
+    expect(desktopBlock).toContain('discover-split-open-');
+    expect(desktopBlock).toContain('onKeyDown={(e) => e.stopPropagation()}');
+  });
+
+  it('DiscoverAppSwitcher provides desktop split count, add-split popover, row + button, and solo action without mobile leakage', () => {
+    const switcher = readUi('components/DiscoverAppSwitcher.tsx');
+
+    expect(switcher).toContain('splitPaneIds?: string[]');
+    expect(switcher).toContain('maxSplitPanes?: number');
+    expect(switcher).toContain('onAddSplitTool?: (tool: DiscoverToolId) => void');
+    expect(switcher).toContain('onAddSplitCustomApp?: (app: CustomWebAppItem) => void');
+    expect(switcher).toContain('onSoloFocusedPane?: () => void');
+    expect(switcher).toContain('data-testid="discover-switcher-split-count"');
+    expect(switcher).toContain('data-testid="discover-add-split-trigger"');
+    expect(switcher).toContain('data-testid="discover-add-split-popover"');
+    expect(switcher).toContain('data-testid={`discover-switcher-add-split-${app.id}`}');
+    expect(switcher).toContain('data-testid="discover-switcher-solo-pane"');
+    expect(switcher).toContain('filterAvailableSplitApps');
+    expect(switcher).not.toContain('text-zinc-400');
+    expect(switcher).not.toMatch(/\bslate-/);
+    expect(switcher).not.toContain('Monitor');
   });
 });
 

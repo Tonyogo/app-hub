@@ -66,6 +66,15 @@ export function groupDiscoverSwitcherApps(apps: DiscoverAppItem[]): GroupedDisco
   };
 }
 
+export function filterAvailableSplitApps(
+  apps: DiscoverAppItem[],
+  openPaneIds: ReadonlyArray<string>
+): GroupedDiscoverSwitcherApps {
+  const openSet = new Set(openPaneIds);
+  const filtered = Array.isArray(apps) ? apps.filter((app) => !openSet.has(app.id)) : [];
+  return groupDiscoverSwitcherApps(filtered);
+}
+
 export function toCustomWebAppItemFromDiscover(app: DiscoverAppItem): CustomWebAppItem {
   return {
     id: app.id,

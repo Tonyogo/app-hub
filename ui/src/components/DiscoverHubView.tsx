@@ -12,6 +12,7 @@ import {
   Plus,
   Settings2,
   Server,
+  Columns2,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { resolveTintedTone } from '../theme/toneHelpers';
@@ -43,8 +44,11 @@ export interface DiscoverHubViewProps {
   adminKey: string;
   initialApps?: DiscoverAppItem[];
   keepAliveAppIds?: string[];
+  splitAppIds?: string[];
   onSelectTool: (tool: DiscoverToolId) => void;
   onSelectCustomApp?: (app: CustomWebAppItem) => void;
+  onSplitSelectTool?: (tool: DiscoverToolId) => void;
+  onSplitSelectCustomApp?: (app: CustomWebAppItem) => void;
   onAppsChange?: (apps: DiscoverAppItem[]) => void;
 }
 
@@ -52,12 +56,16 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   adminKey,
   initialApps,
   keepAliveAppIds = [],
+  splitAppIds = [],
   onSelectTool,
   onSelectCustomApp,
+  onSplitSelectTool,
+  onSplitSelectCustomApp,
   onAppsChange,
 }) => {
   const { t } = useTranslation();
   const keepAliveSet = new Set(keepAliveAppIds);
+  const splitSet = new Set(splitAppIds);
   const [apps, setApps] = useState<DiscoverAppItem[]>(() =>
     initialApps && initialApps.length > 0 ? initialApps : loadDiscoverApps()
   );
@@ -143,6 +151,29 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
       } else if (app.url) {
         window.open(app.url, '_blank');
       }
+    }
+  };
+
+  const handleSplitLaunchApp = (
+    e: React.MouseEvent | React.KeyboardEvent,
+    app: DiscoverAppItem
+  ): void => {
+    e.stopPropagation();
+    if (app.type === 'builtin') {
+      onSplitSelectTool?.(app.id as DiscoverToolId);
+      return;
+    }
+    if (app.url?.trim()) {
+      onSplitSelectCustomApp?.({
+        id: app.id,
+        name: app.name,
+        url: app.url,
+        description: app.description,
+        icon: app.icon,
+        color: app.color,
+        useGateway: app.useGateway,
+        createdAt: app.createdAt || Date.now(),
+      });
     }
   };
 
@@ -423,9 +454,19 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                             >
                               {renderAppIcon(app, 'w-5 h-5')}
                             </div>
-                            <span className="text-[10px] font-mono tracking-wider px-2 py-0.5 rounded-md ui-badge-neutral font-medium shrink-0">
-                              {categoryPill}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {splitSet.has(app.id) && (
+                                <span
+                                  data-testid={`discover-split-badge-${app.id}`}
+                                  className="text-[10px] font-medium px-2 py-0.5 rounded-md ui-badge-accent shrink-0"
+                                >
+                                  {t('discover.inSplitView', '已并列')}
+                                </span>
+                              )}
+                              <span className="text-[10px] font-mono tracking-wider px-2 py-0.5 rounded-md ui-badge-neutral font-medium shrink-0">
+                                {categoryPill}
+                              </span>
+                            </div>
                           </div>
 
                           <h4 className="text-base font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
@@ -448,7 +489,23 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
                         <div className="pt-4 mt-5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
                           <span>{ctaLabel}</span>
-                          <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                          <div className="flex items-center gap-2 shrink-0">
+                            {onSplitSelectTool && (
+                              <button
+                                type="button"
+                                data-testid={`discover-split-open-${app.id}`}
+                                onClick={(e) => handleSplitLaunchApp(e, app)}
+                                onKeyDown={(e) => e.stopPropagation()}
+                                title={t('discover.splitOpen', '并列打开')}
+                                aria-label={t('discover.splitOpen', '并列打开')}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
+                              >
+                                <Columns2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{t('discover.splitOpen', '并列打开')}</span>
+                              </button>
+                            )}
+                            <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                          </div>
                         </div>
                       </div>
                     );
@@ -498,6 +555,14 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                             {renderAppIcon(app, 'w-5 h-5')}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {splitSet.has(app.id) && (
+                              <span
+                                data-testid={`discover-split-badge-${app.id}`}
+                                className="text-[10px] font-medium px-2 py-0.5 rounded-md ui-badge-accent shrink-0"
+                              >
+                                {t('discover.inSplitView', '已并列')}
+                              </span>
+                            )}
                             {keepAliveSet.has(app.id) && (
                               <span
                                 data-testid={`discover-keepalive-badge-${app.id}`}
@@ -529,23 +594,41 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
                         ) : null}
                       </div>
                       <div className="pt-4 mt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs font-medium text-[var(--accent-text)]">
-                        <span>{t('discover.openEmbedded', '内嵌打开')}</span>
-                        {app.url ? (
-                          <button
-                            type="button"
-                            data-testid={`discover-open-external-${app.id}`}
-                            onClick={(e) => handleOpenExternalApp(e, app.url)}
-                            onKeyDown={(e) => e.stopPropagation()}
-                            title={t('discover.openExternal', '在新窗口打开')}
-                            aria-label={t('discover.openExternal', '在新窗口打开')}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                            <span>{t('discover.openExternal', '在新窗口打开')}</span>
-                          </button>
-                        ) : (
-                          <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                        )}
+                        <span className="truncate">{t('discover.openEmbedded', '内嵌打开')}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onSplitSelectCustomApp && app.url && (
+                            <button
+                              type="button"
+                              data-testid={`discover-split-open-${app.id}`}
+                              onClick={(e) => handleSplitLaunchApp(e, app)}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              title={t('discover.splitOpen', '并列打开')}
+                              aria-label={t('discover.splitOpen', '并列打开')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
+                            >
+                              <Columns2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t('discover.splitOpen', '并列打开')}</span>
+                            </button>
+                          )}
+                          {app.url ? (
+                            <button
+                              type="button"
+                              data-testid={`discover-open-external-${app.id}`}
+                              onClick={(e) => handleOpenExternalApp(e, app.url)}
+                              onKeyDown={(e) => e.stopPropagation()}
+                              title={t('discover.openExternal', '在新窗口打开')}
+                              aria-label={t('discover.openExternal', '在新窗口打开')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer shrink-0"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                              <span className="hidden xl:inline">
+                                {t('discover.openExternal', '在新窗口打开')}
+                              </span>
+                            </button>
+                          ) : (
+                            <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}

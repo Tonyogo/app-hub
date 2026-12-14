@@ -427,3 +427,51 @@ describe('i18n & pane-ready view props', () => {
   });
 });
 
+describe('DiscoverPaneFrame & DiscoverWorkspaceStage contracts', () => {
+  it('DiscoverPaneFrame renders pass-through when !isSplitMode and framed header with actions when isSplitMode', () => {
+    const frame = readUi('components/DiscoverPaneFrame.tsx');
+
+    expect(frame).toContain('export interface DiscoverPaneFrameProps');
+    expect(frame).toContain('if (!isSplitMode)');
+    expect(frame).toContain('data-testid={`discover-pane-header-${paneId}`}');
+    expect(frame).toContain("data-focused={isFocused ? 'true' : 'false'}");
+    expect(frame).toContain('data-testid={`discover-pane-reload-${paneId}`}');
+    expect(frame).toContain('data-testid={`discover-pane-solo-${paneId}`}');
+    expect(frame).toContain('data-testid={`discover-pane-close-${paneId}`}');
+    expect(frame).toContain('onPointerDownCapture={() => onFocus(paneId)}');
+    expect(frame).toContain('onFocusCapture={() => onFocus(paneId)}');
+    expect(frame).toContain('e.stopPropagation()');
+  });
+
+  it('DiscoverWorkspaceStage renders fixed-order keep-alive slots with CSS order, dividers, drag shield, and iframe blur focus detection (Review Focus #4)', () => {
+    const stage = readUi('components/DiscoverWorkspaceStage.tsx');
+
+    expect(stage).toContain('export interface BuiltinWorkbenchReloadKeys');
+    expect(stage).toContain('export interface DiscoverWorkspaceStageProps');
+    expect(stage).toContain('data-testid="discover-workspace-stage"');
+    expect(stage).toContain('data-testid="builtin-keepalive-slot-playground"');
+    expect(stage).toContain('data-testid="builtin-keepalive-slot-agentGroupChat"');
+    expect(stage).toContain('data-testid={`embedded-keepalive-slot-${entry.app.id}`}');
+    expect(stage).toContain('key={`${entry.app.id}_${entry.reloadKey}`}');
+    expect(stage).toContain('order: visibleIndex * 2');
+    expect(stage).toContain('data-testid={`discover-split-divider-${dividerIndex}`}');
+    expect(stage).toContain('order: dividerIndex * 2 + 1');
+    expect(stage).toContain('computePaneFlexBasis');
+    expect(stage).toContain('el.inert = !isSlotVisible');
+    expect(stage).toContain('aria-hidden={!isSlotVisible}');
+    expect(stage).toContain('isActive={isSlotVisible}');
+    expect(stage).toContain('data-testid="discover-drag-shield"');
+    expect(stage).toContain("window.addEventListener('pointermove'");
+    expect(stage).toContain("window.addEventListener('pointerup'");
+    expect(stage).toContain("window.addEventListener('pointercancel'");
+    expect(stage).toContain("window.addEventListener('blur'");
+    expect(stage).toContain("window.removeEventListener('pointermove'");
+    expect(stage).toContain("window.removeEventListener('pointerup'");
+    expect(stage).toContain("window.removeEventListener('pointercancel'");
+    expect(stage).toContain("window.removeEventListener('blur'");
+    expect(stage).toContain('data-discover-pane-id');
+    expect(stage).toContain("window.matchMedia('(min-width: 768px)')");
+    expect(stage).toContain('resolveVisiblePanesForViewport(workspace, isDesktop)');
+  });
+});
+

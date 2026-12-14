@@ -33,13 +33,20 @@ function hasCustomAppChanged(prev: CustomWebAppItem, next: CustomWebAppItem): bo
   );
 }
 
-function findLowestSeqIndex(entries: EmbeddedAppPoolEntry[], protectedAppId?: string): number {
+function findLowestSeqIndex(
+  entries: EmbeddedAppPoolEntry[],
+  protectedAppId?: string,
+  protectedAppIds?: ReadonlySet<string>
+): number {
   let targetIndex = -1;
   let lowestSeq = Number.POSITIVE_INFINITY;
 
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
     if (protectedAppId && entry.app.id === protectedAppId) {
+      continue;
+    }
+    if (protectedAppIds?.has(entry.app.id)) {
       continue;
     }
     if (entry.lastAccessedSeq < lowestSeq) {
@@ -58,7 +65,8 @@ function findLowestSeqIndex(entries: EmbeddedAppPoolEntry[], protectedAppId?: st
 export function activateEmbeddedPoolApp(
   pool: EmbeddedAppPoolEntry[],
   app: CustomWebAppItem,
-  maxSize: number = MAX_EMBEDDED_KEEP_ALIVE
+  maxSize: number = MAX_EMBEDDED_KEEP_ALIVE,
+  protectedAppIds?: ReadonlySet<string>
 ): EmbeddedAppPoolEntry[] {
   if (!app?.id || !app?.url?.trim()) {
     return pool;
@@ -86,7 +94,10 @@ export function activateEmbeddedPoolApp(
     );
 
     while (updated.length > limit) {
-      const evictIndex = findLowestSeqIndex(updated, app.id);
+      let evictIndex = findLowestSeqIndex(updated, app.id, protectedAppIds);
+      if (evictIndex < 0) {
+        evictIndex = findLowestSeqIndex(updated, app.id);
+      }
       if (evictIndex < 0) break;
       updated.splice(evictIndex, 1);
     }
@@ -96,7 +107,10 @@ export function activateEmbeddedPoolApp(
 
   const surviving = [...pool];
   while (surviving.length >= limit) {
-    const evictIndex = findLowestSeqIndex(surviving);
+    let evictIndex = findLowestSeqIndex(surviving, app.id, protectedAppIds);
+    if (evictIndex < 0) {
+      evictIndex = findLowestSeqIndex(surviving, app.id);
+    }
     if (evictIndex < 0) break;
     surviving.splice(evictIndex, 1);
   }

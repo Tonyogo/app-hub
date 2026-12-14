@@ -1,0 +1,372 @@
+import { describe, it, expect } from 'vitest';
+import type { CustomWebAppItem } from '../ui/src/types/customWebApps';
+import type { DiscoverAppItem } from '../ui/src/types/discoverApps';
+import {
+  activateEmbeddedPoolApp,
+  type EmbeddedAppPoolEntry,
+} from '../ui/src/utils/embeddedAppPool';
+import {
+  MAX_DISCOVER_SPLIT_PANES,
+  MIN_PANE_WIDTH_PCT,
+  MIN_PANE_WIDTH_PX,
+  SPLIT_DIVIDER_WIDTH_PX,
+  createBuiltinPane,
+  createEmbeddedPane,
+  createInitialDiscoverWorkspace,
+  createEqualPaneWidths,
+  normalizePaneWidths,
+  openSinglePane,
+  addSplitPane,
+  replaceFocusedPane,
+  focusPane,
+  closePane,
+  soloPane,
+  reorderPanes,
+  resizeAdjacentPanes,
+  resetPaneWidths,
+  closeWorkspaceToHub,
+  reconcileWorkspaceWithDiscoverApps,
+  resolveVisiblePanesForViewport,
+  deriveDiscoverSubView,
+  deriveActiveEmbeddedApp,
+  collectVisibleEmbeddedAppIds,
+  computePaneFlexBasis,
+} from '../ui/src/utils/discoverWorkspaceHelper';
+
+const makeCustomApp = (
+  id: string,
+  overrides: Partial<CustomWebAppItem> = {}
+): CustomWebAppItem => ({
+  id,
+  name: `App ${id}`,
+  url: `https://${id}.example.com`,
+  description: `Description ${id}`,
+  icon: 'Globe',
+  color: 'from-blue-500 to-cyan-600',
+  useGateway: false,
+  createdAt: 1700000000000,
+  ...overrides,
+});
+
+const makeDiscoverCustomApp = (
+  id: string,
+  overrides: Partial<DiscoverAppItem> = {}
+): DiscoverAppItem => ({
+  id,
+  type: 'custom',
+  name: `App ${id}`,
+  url: `https://${id}.example.com`,
+  description: `Description ${id}`,
+  icon: 'Globe',
+  color: 'from-blue-500 to-cyan-600',
+  enabled: true,
+  order: 0,
+  useGateway: false,
+  createdAt: 1700000000000,
+  ...overrides,
+});
+
+function sumWidths(widths: ReadonlyArray<number>): number {
+  return widths.reduce((acc, w) => acc + w, 0);
+}
+
+describe('discoverWorkspaceHelper — pure split-pane state machine', () => {
+  it('exposes expected constants and initial states', () => {
+    expect(MAX_DISCOVER_SPLIT_PANES).toBe(3);
+    expect(MIN_PANE_WIDTH_PCT).toBe(20);
+    expect(MIN_PANE_WIDTH_PX).toBe(280);
+    expect(SPLIT_DIVIDER_WIDTH_PX).toBe(8);
+
+    const empty = createInitialDiscoverWorkspace();
+    expect(empty).toEqual({
+      isOpen: false,
+      panes: [],
+      focusedPaneId: null,
+      paneWidths: [],
+    });
+
+    const initialPg = createInitialDiscoverWorkspace('playground');
+    expect(initialPg).toEqual({
+      isOpen: true,
+      panes: [{ id: 'playground', kind: 'playground' }],
+      focusedPaneId: 'playground',
+      paneWidths: [100],
+    });
+  });
+
+  it('creates equal widths summing cleanly to 100 and normalizes invalid arrays', () => {
+    expect(createEqualPaneWidths(0)).toEqual([]);
+    expect(createEqualPaneWidths(1)).toEqual([100]);
+    expect(createEqualPaneWidths(2)).toEqual([50, 50]);
+    expect(createEqualPaneWidths(3)).toEqual([33.3333, 33.3333, 33.3334]);
+    expect(sumWidths(createEqualPaneWidths(3))).toBeCloseTo(100, 6);
+
+    const normalized = normalizePaneWidths([20, 60]);
+    expect(normalized).toEqual([25, 75]);
+    expect(normalizePaneWidths([0, -5])).toEqual([50, 50]);
+    expect(normalizePaneWidths([Number.NaN, 50])).toEqual([50, 50]);
+    expect(normalizePaneWidths([])).toEqual([]);
+  });
+
+  it('validates custom apps and supports openSinglePane / addSplitPane (1 -> 2 -> 3, dedupe, limit)', () => {
+    expect(createEmbeddedPane(makeCustomApp('', { url: 'https://x.com' }))).toBeNull();
+    expect(createEmbeddedPane(makeCustomApp('x', { url: '   ' }))).toBeNull();
+
+    const pg = createBuiltinPane('playground');
+    const roundTable = createBuiltinPane('agentGroupChat');
+    const appA = makeCustomApp('app-a');
+    const appB = makeCustomApp('app-b');
+    const paneA = createEmbeddedPane(appA)!;
+    const paneB = createEmbeddedPane(appB)!;
+
+    // Single open
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    expect(state.isOpen).toBe(true);
+    expect(state.panes.map((p) => p.id)).toEqual(['playground']);
+    expect(state.focusedPaneId).toBe('playground');
+    expect(state.paneWidths).toEqual([100]);
+
+    // Append 2nd pane
+    const r2 = addSplitPane(state, paneA);
+    expect(r2.status).toBe('added');
+    state = r2.state;
+    expect(state.panes.map((p) => p.id)).toEqual(['playground', 'app-a']);
+    expect(state.focusedPaneId).toBe('app-a');
+    expect(state.paneWidths).toEqual([50, 50]);
+
+    // Append 3rd pane
+    const r3 = addSplitPane(state, roundTable);
+    expect(r3.status).toBe('added');
+    state = r3.state;
+    expect(state.panes.map((p) => p.id)).toEqual(['playground', 'app-a', 'agentGroupChat']);
+    expect(state.focusedPaneId).toBe('agentGroupChat');
+    expect(state.paneWidths).toEqual([33.3333, 33.3333, 33.3334]);
+
+    // Duplicate app focuses existing pane, updates metadata, and preserves order
+    const updatedPaneA = createEmbeddedPane(makeCustomApp('app-a', { name: 'Updated App A' }))!;
+    const rDup = addSplitPane(state, updatedPaneA);
+    expect(rDup.status).toBe('focused');
+    state = rDup.state;
+    expect(state.panes.map((p) => p.id)).toEqual(['playground', 'app-a', 'agentGroupChat']);
+    expect(state.panes[1].customApp?.name).toBe('Updated App A');
+    expect(state.focusedPaneId).toBe('app-a');
+
+    // 4th distinct app returns limit_reached without mutating state
+    const r4 = addSplitPane(state, paneB);
+    expect(r4.status).toBe('limit_reached');
+    expect(r4.state).toBe(state);
+
+    // Null pane is ignored
+    const rNull = addSplitPane(state, null);
+    expect(rNull.state).toBe(state);
+  });
+
+  it('replaces focused pane while preserving sibling order and widths, or focuses if already open', () => {
+    const pg = createBuiltinPane('playground');
+    const rt = createBuiltinPane('agentGroupChat');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+    const paneB = createEmbeddedPane(makeCustomApp('b'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = { ...state, paneWidths: [35, 65] };
+    state = focusPane(state, 'playground');
+
+    // Replace focused slot (playground) with paneB -> preserves [paneB, paneA] and [35, 65]
+    const replaced = replaceFocusedPane(state, paneB);
+    expect(replaced.panes.map((p) => p.id)).toEqual(['b', 'a']);
+    expect(replaced.paneWidths).toEqual([35, 65]);
+    expect(replaced.focusedPaneId).toBe('b');
+
+    // Replacing with an already-open pane ('a') focuses it instead of duplicating
+    const focusedExisting = replaceFocusedPane(replaced, paneA);
+    expect(focusedExisting.panes.map((p) => p.id)).toEqual(['b', 'a']);
+    expect(focusedExisting.focusedPaneId).toBe('a');
+
+    // Replacing when panes is empty acts like openSinglePane
+    const fromEmpty = replaceFocusedPane(createInitialDiscoverWorkspace(), rt);
+    expect(fromEmpty.isOpen).toBe(true);
+    expect(fromEmpty.panes.map((p) => p.id)).toEqual(['agentGroupChat']);
+  });
+
+  it('handles focusPane, closePane (right/left neighbor shift, normalization, collapse), soloPane, and closeWorkspaceToHub', () => {
+    const pg = createBuiltinPane('playground');
+    const rt = createBuiltinPane('agentGroupChat');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = addSplitPane(state, rt).state;
+    state = { ...state, paneWidths: [20, 30, 50] };
+
+    // focusPane returns exact reference if already focused
+    const focusedMid = focusPane(state, 'a');
+    expect(focusedMid.focusedPaneId).toBe('a');
+    expect(focusPane(focusedMid, 'a')).toBe(focusedMid);
+
+    // Close middle focused pane -> shifts focus to right neighbor ('agentGroupChat') and normalizes [20, 50] -> [28.57..., 71.42...]
+    const afterCloseMid = closePane(focusedMid, 'a');
+    expect(afterCloseMid.panes.map((p) => p.id)).toEqual(['playground', 'agentGroupChat']);
+    expect(afterCloseMid.focusedPaneId).toBe('agentGroupChat');
+    expect(sumWidths(afterCloseMid.paneWidths)).toBeCloseTo(100, 6);
+    expect(afterCloseMid.paneWidths[0]).toBeCloseTo((20 / 70) * 100, 3);
+    expect(afterCloseMid.paneWidths[1]).toBeCloseTo((50 / 70) * 100, 3);
+
+    // Close right-most focused pane -> shifts focus to left neighbor ('playground')
+    const afterCloseRight = closePane(afterCloseMid, 'agentGroupChat');
+    expect(afterCloseRight.panes.map((p) => p.id)).toEqual(['playground']);
+    expect(afterCloseRight.focusedPaneId).toBe('playground');
+    expect(afterCloseRight.paneWidths).toEqual([100]);
+
+    // Close last pane -> collapses to Hub
+    const collapsed = closePane(afterCloseRight, 'playground');
+    expect(collapsed).toEqual({
+      isOpen: false,
+      panes: [],
+      focusedPaneId: null,
+      paneWidths: [],
+    });
+
+    // soloPane collapses multi-pane to target single pane
+    const soloed = soloPane(state, 'a');
+    expect(soloed.isOpen).toBe(true);
+    expect(soloed.panes.map((p) => p.id)).toEqual(['a']);
+    expect(soloed.focusedPaneId).toBe('a');
+    expect(soloed.paneWidths).toEqual([100]);
+
+    // closeWorkspaceToHub sets isOpen: false while preserving panes so Hub split-open can append
+    const hubState = closeWorkspaceToHub(state);
+    expect(hubState.isOpen).toBe(false);
+    expect(hubState.panes.map((p) => p.id)).toEqual(['playground', 'a', 'agentGroupChat']);
+    expect(hubState.focusedPaneId).toBe('agentGroupChat');
+  });
+
+  it('reorders panes while carrying each pane width and preserving focus', () => {
+    const pg = createBuiltinPane('playground');
+    const rt = createBuiltinPane('agentGroupChat');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = addSplitPane(state, rt).state;
+    state = { ...state, paneWidths: [25, 45, 30], focusedPaneId: 'a' };
+
+    const reordered = reorderPanes(state, 0, 2);
+    expect(reordered.panes.map((p) => p.id)).toEqual(['a', 'agentGroupChat', 'playground']);
+    expect(reordered.paneWidths).toEqual([45, 30, 25]);
+    expect(reordered.focusedPaneId).toBe('a');
+
+    // No-op on invalid or equal indices
+    expect(reorderPanes(state, 1, 1)).toBe(state);
+    expect(reorderPanes(state, -1, 1)).toBe(state);
+    expect(reorderPanes(state, 0, 5)).toBe(state);
+  });
+
+  it('resizes adjacent panes, clamps safely on narrow 768px 3-pane viewports, and resets widths', () => {
+    const pg = createBuiltinPane('playground');
+    const rt = createBuiltinPane('agentGroupChat');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = addSplitPane(state, rt).state;
+
+    // Normal desktop drag (1200px container, divider 0)
+    const resized = resizeAdjacentPanes(state, 0, 120, 1200);
+    expect(resized.paneWidths[0]).toBeGreaterThan(33.3333);
+    expect(resized.paneWidths[1]).toBeLessThan(33.3333);
+    expect(resized.paneWidths[2]).toBe(33.3334);
+    expect(sumWidths(resized.paneWidths)).toBeCloseTo(100, 6);
+
+    // Review Focus #1: Narrow desktop 768px viewport where 3 * 280px = 840px > 768px
+    const extremeLeft = resizeAdjacentPanes(state, 0, -5000, 768);
+    const extremeRight = resizeAdjacentPanes(state, 0, 5000, 768);
+    for (const candidate of [extremeLeft, extremeRight]) {
+      expect(candidate.paneWidths.every((w) => Number.isFinite(w) && w > 0)).toBe(true);
+      expect(sumWidths(candidate.paneWidths)).toBeCloseTo(100, 6);
+    }
+
+    const reset = resetPaneWidths(resized);
+    expect(reset.paneWidths).toEqual([33.3333, 33.3333, 33.3334]);
+  });
+
+  it('reconciles workspace with cloud discover apps (Review Focus #3)', () => {
+    const pg = createBuiltinPane('playground');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+    const paneB = createEmbeddedPane(makeCustomApp('b'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = addSplitPane(state, paneB).state;
+    state = { ...state, paneWidths: [30, 40, 30], focusedPaneId: 'a' };
+
+    // Disable focused custom app 'a', update 'b' metadata
+    const reconciled = reconcileWorkspaceWithDiscoverApps(state, [
+      makeDiscoverCustomApp('a', { enabled: false }),
+      makeDiscoverCustomApp('b', { name: 'App B Renamed' }),
+    ]);
+
+    expect(reconciled.isOpen).toBe(true);
+    expect(reconciled.panes.map((p) => p.id)).toEqual(['playground', 'b']);
+    expect(reconciled.panes[1].customApp?.name).toBe('App B Renamed');
+    expect(reconciled.focusedPaneId).toBe('b');
+    expect(sumWidths(reconciled.paneWidths)).toBeCloseTo(100, 6);
+
+    // When all remaining panes are removed, collapses to Hub (isOpen: false)
+    const onlyCustom = openSinglePane(createInitialDiscoverWorkspace(), paneA);
+    const allRemoved = reconcileWorkspaceWithDiscoverApps(onlyCustom, []);
+    expect(allRemoved).toEqual({
+      isOpen: false,
+      panes: [],
+      focusedPaneId: null,
+      paneWidths: [],
+    });
+  });
+
+  it('projects viewport visibility, derived sub-views, active embedded app, visible IDs, and flex-basis', () => {
+    const pg = createBuiltinPane('playground');
+    const paneA = createEmbeddedPane(makeCustomApp('a'))!;
+
+    let state = openSinglePane(createInitialDiscoverWorkspace(), pg);
+    state = addSplitPane(state, paneA).state;
+    state = { ...state, paneWidths: [40, 60], focusedPaneId: 'a' };
+
+    const desktopProj = resolveVisiblePanesForViewport(state, true);
+    expect(desktopProj.panes.map((p) => p.id)).toEqual(['playground', 'a']);
+    expect(desktopProj.paneWidths).toEqual([40, 60]);
+    expect(desktopProj.focusedPaneId).toBe('a');
+
+    const mobileProj = resolveVisiblePanesForViewport(state, false);
+    expect(mobileProj.panes.map((p) => p.id)).toEqual(['a']);
+    expect(mobileProj.paneWidths).toEqual([100]);
+    expect(mobileProj.focusedPaneId).toBe('a');
+
+    expect(deriveDiscoverSubView(state)).toBe('embeddedWeb');
+    expect(deriveActiveEmbeddedApp(state)?.id).toBe('a');
+    expect(deriveDiscoverSubView(focusPane(state, 'playground'))).toBe('playground');
+    expect(deriveActiveEmbeddedApp(focusPane(state, 'playground'))).toBeNull();
+    expect(deriveDiscoverSubView(closeWorkspaceToHub(state))).toBe('hub');
+    expect(collectVisibleEmbeddedAppIds(state)).toEqual(new Set(['a']));
+    expect(collectVisibleEmbeddedAppIds(closeWorkspaceToHub(state))).toEqual(new Set());
+
+    expect(computePaneFlexBasis(100, 1)).toBe('100%');
+    expect(computePaneFlexBasis(50, 2)).toBe('calc((100% - 8px) * 0.5)');
+    expect(computePaneFlexBasis(33.3333, 3)).toBe('calc((100% - 16px) * 0.333333)');
+  });
+
+  it('protects currently visible split custom apps from LRU eviction (Review Focus #2)', () => {
+    const appA = makeCustomApp('a');
+    const appB = makeCustomApp('b');
+    const appC = makeCustomApp('c');
+    const appD = makeCustomApp('d');
+
+    let pool: EmbeddedAppPoolEntry[] = [];
+    pool = activateEmbeddedPoolApp(pool, appA); // seq 1 (oldest LRU)
+    pool = activateEmbeddedPoolApp(pool, appB); // seq 2
+    pool = activateEmbeddedPoolApp(pool, appC); // seq 3
+
+    // Protect a and b (even though a is oldest LRU), so activating d must evict c
+    const nextPool = activateEmbeddedPoolApp(pool, appD, 3, new Set(['a', 'b']));
+    expect(nextPool.map((e) => e.app.id)).toEqual(['a', 'b', 'd']);
+  });
+});

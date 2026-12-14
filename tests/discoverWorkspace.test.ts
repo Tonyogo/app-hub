@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { CustomWebAppItem } from '../ui/src/types/customWebApps';
 import type { DiscoverAppItem } from '../ui/src/types/discoverApps';
 import {
@@ -370,3 +372,58 @@ describe('discoverWorkspaceHelper — pure split-pane state machine', () => {
     expect(nextPool.map((e) => e.app.id)).toEqual(['a', 'b', 'd']);
   });
 });
+
+const readUi = (relPath: string): string =>
+  fs.readFileSync(path.resolve(__dirname, '../ui/src', relPath), 'utf-8');
+
+describe('i18n & pane-ready view props', () => {
+  const requiredDiscoverKeys = [
+    'splitOpen',
+    'inSplitView',
+    'addSplitPane',
+    'addSplitTitle',
+    'noMoreAppsToSplit',
+    'splitLimitReached',
+    'soloFocusedPane',
+    'soloPane',
+    'closePane',
+    'reloadPane',
+    'dragToReorder',
+    'dragToResize',
+    'doubleClickResetWidths',
+  ] as const;
+
+  it('defines all 13 split-view i18n keys in both zh.ts and en.ts', () => {
+    const zh = readUi('i18n/locales/zh.ts');
+    const en = readUi('i18n/locales/en.ts');
+
+    for (const key of requiredDiscoverKeys) {
+      expect(zh).toContain(`${key}:`);
+      expect(en).toContain(`${key}:`);
+    }
+  });
+
+  it('updates EmbeddedWebView.tsx with isSplitPane, paneId, data-discover-pane-id, and border suppression', () => {
+    const embedded = readUi('components/EmbeddedWebView.tsx');
+    expect(embedded).toContain('isSplitPane?: boolean');
+    expect(embedded).toContain('paneId?: string');
+    expect(embedded).toContain('data-discover-pane-id={paneId ?? app.id}');
+    expect(embedded).toContain('isFullscreen || isSplitPane');
+  });
+
+  it('updates PlaygroundView.tsx and AgentGroupChatView.tsx with isCompactPane overlay drawer mode', () => {
+    const playground = readUi('components/PlaygroundView.tsx');
+    expect(playground).toContain('isCompactPane?: boolean');
+    expect(playground).toContain('wasCompactPaneRef');
+    expect(playground).toContain('isCompactPane || isMobileScreenOrDevice()');
+    expect(playground).toContain('isFullscreen || isCompactPane');
+
+    const groupChat = readUi('components/AgentGroupChatView.tsx');
+    expect(groupChat).toContain('isCompactPane?: boolean');
+    expect(groupChat).toContain('wasCompactPaneRef');
+    expect(groupChat).toContain('isCompactPane || isMobileScreenOrDevice()');
+    expect(groupChat).toContain('absolute left-0 top-0 bottom-0 z-30');
+    expect(groupChat).toContain('absolute right-0 top-0 bottom-0 z-30');
+  });
+});
+

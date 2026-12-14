@@ -308,12 +308,14 @@ export interface AgentGroupChatViewProps {
   adminKey: string;
   onMobileBack?: () => void;
   presetModels?: ReadonlyArray<string>;
+  isCompactPane?: boolean;
 }
 
 export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   adminKey,
   onMobileBack,
   presetModels,
+  isCompactPane = false,
 }) => {
   const { t } = useTranslation();
   const { success: showSuccessToast, error: showErrorToast } = useToast();
@@ -328,12 +330,22 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   });
 
   // Layout drawers
-  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState<boolean>(
-    () => getInitialGroupChatDrawers().isLeftDrawerOpen
+  const [isLeftDrawerOpen, setIsLeftDrawerOpen] = useState<boolean>(() =>
+    isCompactPane ? false : getInitialGroupChatDrawers().isLeftDrawerOpen
   );
-  const [isRightDrawerOpen, setIsRightDrawerOpen] = useState<boolean>(
-    () => getInitialGroupChatDrawers().isRightDrawerOpen
+  const [isRightDrawerOpen, setIsRightDrawerOpen] = useState<boolean>(() =>
+    isCompactPane ? false : getInitialGroupChatDrawers().isRightDrawerOpen
   );
+  const wasCompactPaneRef = useRef<boolean>(isCompactPane);
+
+  useEffect(() => {
+    if (!wasCompactPaneRef.current && isCompactPane) {
+      setIsLeftDrawerOpen(false);
+      setIsRightDrawerOpen(false);
+    }
+    wasCompactPaneRef.current = isCompactPane;
+  }, [isCompactPane]);
+
   const [searchSessionQuery, setSearchSessionQuery] = useState('');
 
   const handleToggleDrawer = useCallback(
@@ -341,12 +353,12 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       const next = resolveGroupChatDrawerToggle(
         target,
         { isLeftDrawerOpen, isRightDrawerOpen },
-        isMobileScreenOrDevice()
+        isCompactPane || isMobileScreenOrDevice()
       );
       setIsLeftDrawerOpen(next.isLeftDrawerOpen);
       setIsRightDrawerOpen(next.isRightDrawerOpen);
     },
-    [isLeftDrawerOpen, isRightDrawerOpen]
+    [isLeftDrawerOpen, isRightDrawerOpen, isCompactPane]
   );
 
   // Chat interaction state
@@ -1781,17 +1793,25 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
   }, [isMemberModalOpen, handleCloseMemberModal]);
 
   return (
-    <div className="relative flex-1 flex w-full h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden">
+    <div className="relative flex-1 flex w-full h-full min-h-0 min-w-0 bg-[var(--bg-canvas)] overflow-hidden">
       {/* ========================================================================= */}
       {/* 1. Left Drawer: Sessions & Templates                                      */}
       {/* ========================================================================= */}
       {isLeftDrawerOpen && (
         <>
           <div
-            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
+            className={`${
+              isCompactPane ? 'absolute' : 'fixed md:hidden'
+            } inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 mobile-drawer-backdrop`}
             onClick={() => setIsLeftDrawerOpen(false)}
           />
-          <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div
+            className={`${
+              isCompactPane
+                ? 'absolute left-0 top-0 bottom-0 z-30 w-72 max-w-[85%] shadow-2xl'
+                : 'fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 lg:w-72 md:shadow-none md:z-auto'
+            } shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel`}
+          >
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
@@ -2397,10 +2417,18 @@ export const AgentGroupChatView: React.FC<AgentGroupChatViewProps> = ({
       {isRightDrawerOpen && (
         <>
           <div
-            className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
+            className={`${
+              isCompactPane ? 'absolute' : 'fixed md:hidden'
+            } inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 mobile-drawer-backdrop`}
             onClick={() => setIsRightDrawerOpen(false)}
           />
-          <div className="fixed right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel">
+          <div
+            className={`${
+              isCompactPane
+                ? 'absolute right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88%] shadow-2xl'
+                : 'fixed right-0 top-0 bottom-0 z-30 w-[19rem] max-w-[88vw] shadow-2xl md:static md:w-72 lg:w-80 md:shadow-none md:z-auto'
+            } shrink-0 border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col overflow-hidden h-full mobile-drawer-panel`}
+          >
             {/* Drawer Header */}
             <div className="p-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">

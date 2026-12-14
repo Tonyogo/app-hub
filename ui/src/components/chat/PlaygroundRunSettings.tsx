@@ -13,6 +13,7 @@ import { ModelEffortSuffix, THINKING_LEVEL_OPTIONS } from '../../utils/modelHelp
 
 export interface PlaygroundRunSettingsProps {
   isOpen: boolean;
+  isCompactPane?: boolean;
   effectiveModel: string;
   selectModelValue: string;
   modelSelectOptions: SelectOptionItem[];
@@ -51,6 +52,7 @@ export interface PlaygroundRunSettingsProps {
 
 export const PlaygroundRunSettings: React.FC<PlaygroundRunSettingsProps> = ({
   isOpen,
+  isCompactPane = false,
   effectiveModel,
   selectModelValue,
   modelSelectOptions,
@@ -94,13 +96,21 @@ export const PlaygroundRunSettings: React.FC<PlaygroundRunSettingsProps> = ({
 
   return (
     <>
-      {/* Mobile-only backdrop */}
+      {/* Mobile / compact-pane backdrop */}
       <div
-        className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
+        className={`${
+          isCompactPane ? 'absolute' : 'fixed md:hidden'
+        } inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 mobile-drawer-backdrop`}
         onClick={onClose}
       />
 
-      <div className="fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-[300px] md:shadow-none md:z-auto border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel">
+      <div
+        className={`${
+          isCompactPane
+            ? 'absolute right-0 top-0 bottom-0 z-30 w-80 max-w-[90%] shadow-2xl'
+            : 'fixed right-0 top-0 bottom-0 z-30 w-80 max-w-[90vw] shadow-2xl md:static md:w-[300px] md:shadow-none md:z-auto'
+        } border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full overflow-y-auto select-none mobile-drawer-panel`}
+      >
         {/* RunSettings Header */}
         <div className="flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] shrink-0">
           <div className="flex items-center space-x-2">

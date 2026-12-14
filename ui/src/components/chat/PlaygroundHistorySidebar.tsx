@@ -8,6 +8,7 @@ import {
 
 export interface PlaygroundHistorySidebarProps {
   isOpen: boolean;
+  isCompactPane?: boolean;
   sessions: ReadonlyArray<PlaygroundChatSession>;
   filteredSessions: ReadonlyArray<PlaygroundChatSession>;
   activeSessionId: string;
@@ -22,6 +23,7 @@ export interface PlaygroundHistorySidebarProps {
 
 export const PlaygroundHistorySidebar: React.FC<PlaygroundHistorySidebarProps> = ({
   isOpen,
+  isCompactPane = false,
   sessions,
   filteredSessions,
   activeSessionId,
@@ -39,13 +41,21 @@ export const PlaygroundHistorySidebar: React.FC<PlaygroundHistorySidebarProps> =
 
   return (
     <>
-      {/* Mobile backdrop */}
+      {/* Mobile / compact-pane backdrop */}
       <div
-        className="fixed inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 md:hidden mobile-drawer-backdrop"
+        className={`${
+          isCompactPane ? 'absolute' : 'fixed md:hidden'
+        } inset-0 top-0 bottom-0 bg-black/40 backdrop-blur-[1px] z-20 mobile-drawer-backdrop`}
         onClick={onClose}
       />
 
-      <div className="fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel">
+      <div
+        className={`${
+          isCompactPane
+            ? 'absolute left-0 top-0 bottom-0 z-30 w-72 max-w-[85%] shadow-2xl'
+            : 'fixed left-0 top-0 bottom-0 z-30 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none md:z-auto'
+        } border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full select-none mobile-drawer-panel`}
+      >
         {/* History Header */}
         <div className="p-3 border-b border-[var(--border-subtle)] flex flex-col gap-2 shrink-0 bg-[var(--bg-sidebar)]">
           <div className="flex items-center justify-between">

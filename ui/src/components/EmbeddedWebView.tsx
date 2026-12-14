@@ -19,6 +19,8 @@ export interface EmbeddedWebViewProps {
   reloadKey?: number;
   isActive?: boolean;
   isFullscreen?: boolean;
+  isSplitPane?: boolean;
+  paneId?: string;
   adminKey?: string;
   onBack?: () => void;
   onEditApp?: (app: CustomWebAppItem) => void;
@@ -31,6 +33,8 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
   reloadKey = 0,
   isActive = true,
   isFullscreen = false,
+  isSplitPane = false,
+  paneId,
   adminKey,
 }) => {
   const { t } = useTranslation();
@@ -198,7 +202,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
       {/* Iframe Viewport Container */}
       <div
         className={`relative w-full flex-1 min-h-0 overflow-hidden bg-[var(--bg-canvas)] h-full ${
-          isFullscreen
+          isFullscreen || isSplitPane
             ? 'border-0 rounded-none'
             : 'border-0 rounded-none md:border md:border-[var(--border-subtle)] md:rounded-2xl md:shadow-sm'
         }`}
@@ -221,6 +225,7 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
           ref={iframeRef}
           key={reloadKey}
           data-testid="embedded-iframe"
+          data-discover-pane-id={paneId ?? app.id}
           src={initialThemedUrl}
           title={app.name}
           tabIndex={isActive ? undefined : -1}

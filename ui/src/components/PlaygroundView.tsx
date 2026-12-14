@@ -68,6 +68,7 @@ export interface PlaygroundViewProps {
   onMobileBack?: () => void;
   presetModels?: ReadonlyArray<string>;
   isFullscreen?: boolean;
+  isCompactPane?: boolean;
 }
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
@@ -75,6 +76,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   onMobileBack,
   presetModels,
   isFullscreen = false,
+  isCompactPane = false,
 }) => {
   const { t } = useTranslation();
   const {
@@ -124,13 +126,22 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
   const [editingTitleText, setEditingTitleText] = useState<string>('');
 
-  // UI state & panels (Desktop starts with Run Settings open; Mobile starts with both closed)
+  // UI state & panels (Desktop starts with Run Settings open; Mobile/compact split starts with both closed)
   const [inputPrompt, setInputPrompt] = useState<string>('');
   const [isSystemBarOpen, setIsSystemBarOpen] = useState<boolean>(false);
   const [isSystemOpen, setIsSystemOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
-    getInitialPlaygroundSettingsOpen()
+    isCompactPane ? false : getInitialPlaygroundSettingsOpen()
   );
+  const wasCompactPaneRef = useRef<boolean>(isCompactPane);
+
+  useEffect(() => {
+    if (!wasCompactPaneRef.current && isCompactPane) {
+      setIsHistoryOpen(false);
+      setIsSettingsOpen(false);
+    }
+    wasCompactPaneRef.current = isCompactPane;
+  }, [isCompactPane]);
   const [isAdvancedGroupOpen, setIsAdvancedGroupOpen] = useState<boolean>(false);
   const [isRawMode, setIsRawMode] = useState<boolean>(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
@@ -378,12 +389,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const next = resolvePlaygroundDrawerToggle(
         target,
         { isHistoryOpen, isSettingsOpen },
-        isMobileScreenOrDevice()
+        isCompactPane || isMobileScreenOrDevice()
       );
       setIsHistoryOpen(next.isHistoryOpen);
       setIsSettingsOpen(next.isSettingsOpen);
     },
-    [isHistoryOpen, isSettingsOpen]
+    [isHistoryOpen, isSettingsOpen, isCompactPane]
   );
 
   // Synchronize changes in active session into sessions array & localStorage
@@ -1404,8 +1415,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
   return (
     <div
-      className={`relative flex-1 flex flex-row h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden ${
-        isFullscreen
+      className={`relative flex-1 flex flex-row h-full min-h-0 min-w-0 bg-[var(--bg-canvas)] overflow-hidden ${
+        isFullscreen || isCompactPane
           ? 'border-0 rounded-none'
           : 'md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm'
       }`}
@@ -1413,6 +1424,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       {/* Column 1: Left Chat History Sidebar */}
       <PlaygroundHistorySidebar
         isOpen={isHistoryOpen}
+        isCompactPane={isCompactPane}
         sessions={sessions}
         filteredSessions={filteredSessions}
         activeSessionId={activeSessionId}
@@ -1700,6 +1712,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       {/* Column 3: Right RunSettings Panel */}
       <PlaygroundRunSettings
         isOpen={isSettingsOpen}
+        isCompactPane={isCompactPane}
         effectiveModel={effectiveModel}
         selectModelValue={selectModelValue}
         modelSelectOptions={modelSelectOptions}

@@ -12,6 +12,7 @@ import {
   isEmbeddedThemeRequest,
   isEmbeddedThemeApplied,
 } from '../theme/themeHelpers';
+import { releaseEmbeddedIframeFocus } from '../utils/embeddedAppPool';
 
 export interface EmbeddedWebViewProps {
   app: CustomWebAppItem;
@@ -138,14 +139,20 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
     };
   }, [resolvePendingAck]);
 
-  // Synchronize theme and credentials whenever state updates or a keep-alive slot becomes active again
+  // Synchronize theme and credentials only while active; release focus when moving to background
   useEffect(() => {
+    if (!isActive) {
+      releaseEmbeddedIframeFocus(iframeRef.current);
+      return;
+    }
     syncIframeState(resolvedTheme);
   }, [syncIframeState, resolvedTheme, isActive]);
 
   const handleIframeLoad = () => {
     setIsLoading(false);
-    syncIframeState(resolvedTheme);
+    if (isActive) {
+      syncIframeState(resolvedTheme);
+    }
   };
 
   // Listen for handshake and theme-ack messages from embedded iframe
@@ -216,6 +223,8 @@ export const EmbeddedWebView: React.FC<EmbeddedWebViewProps> = ({
           data-testid="embedded-iframe"
           src={initialThemedUrl}
           title={app.name}
+          tabIndex={isActive ? undefined : -1}
+          aria-hidden={!isActive}
           onLoad={handleIframeLoad}
           className="w-full h-full border-0 bg-[var(--bg-canvas)]"
           style={{ colorScheme: resolvedTheme }}

@@ -208,3 +208,73 @@ export function reconcileActiveEmbeddedApp(
   const nextApp = toCustomWebAppItem(matched, activeApp.createdAt);
   return hasCustomAppChanged(activeApp, nextApp) ? nextApp : activeApp;
 }
+
+export interface FocusableElementLike {
+  blur?: () => void;
+}
+
+export interface EmbeddedFocusDocumentLike {
+  activeElement?: FocusableElementLike | null;
+}
+
+/**
+ * Resolves the wrapper class for the external embedded keep-alive section.
+ * Uses `hidden` (`display: none`) when inactive so background iframes are removed
+ * from compositing, hit-testing, and focus/IME routing without reloading.
+ */
+export function resolveEmbeddedLayerClass(isVisible: boolean, isFullscreen: boolean): string {
+  if (!isVisible) {
+    return 'hidden';
+  }
+  return `absolute inset-0 z-10 flex flex-col overflow-hidden ${
+    isFullscreen ? 'p-0' : 'p-0 md:p-6'
+  }`;
+}
+
+/**
+ * Resolves the slot class for an individual keep-alive external embedded app.
+ * Uses `hidden` (`display: none`) for inactive slots to eliminate cross-iframe
+ * focus retention, keyboard/IME hijacking, and overlapping WebKit compositor layers.
+ */
+export function resolveEmbeddedSlotClass(isSlotActive: boolean): string {
+  if (!isSlotActive) {
+    return 'hidden';
+  }
+  return 'relative z-10 w-full h-full flex flex-col min-h-0';
+}
+
+/**
+ * Explicitly blurs an embedded iframe when its keep-alive slot becomes inactive.
+ * Only blurs `iframe` (never an unrelated focused element in the active slot).
+ */
+export function releaseEmbeddedIframeFocus(
+  iframe: FocusableElementLike | null | undefined,
+  doc?: EmbeddedFocusDocumentLike | null
+): boolean {
+  if (!iframe) {
+    return false;
+  }
+  let blurred = false;
+  if (typeof iframe.blur === 'function') {
+    try {
+      iframe.blur();
+      blurred = true;
+    } catch {
+      // Ignore blur errors in restricted environments
+    }
+  }
+  if (!blurred) {
+    const globalScope = globalThis as unknown as { document?: EmbeddedFocusDocumentLike };
+    const targetDoc = doc !== undefined ? doc : (globalScope.document ?? null);
+    const activeEl = targetDoc?.activeElement;
+    if (activeEl && activeEl === iframe && typeof activeEl.blur === 'function') {
+      try {
+        activeEl.blur();
+        blurred = true;
+      } catch {
+        // Ignore blur errors
+      }
+    }
+  }
+  return blurred;
+}

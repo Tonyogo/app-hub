@@ -9,6 +9,9 @@ import {
   reloadEmbeddedPoolApp,
   reconcileEmbeddedPoolWithDiscoverApps,
   reconcileActiveEmbeddedApp,
+  resolveEmbeddedLayerClass,
+  resolveEmbeddedSlotClass,
+  releaseEmbeddedIframeFocus,
   type EmbeddedAppPoolEntry,
 } from '../ui/src/utils/embeddedAppPool';
 
@@ -198,5 +201,66 @@ describe('App.tsx & EmbeddedWebView.tsx — Persistent external app keep-alive w
     expect(embedded).toContain('isActive?: boolean');
     expect(embedded).toContain('if (!isActive)');
     expect(embedded).toContain('[reloadKey, app.url, app.useGateway]');
+  });
+
+  it('isolates inactive embedded iframes with display:none, explicit blur, tabIndex=-1, and active-only postMessage sync', () => {
+    // 1. Layer & slot class helpers use `hidden` (display: none) when inactive to prevent cross-iframe focus/IME leaks
+    expect(resolveEmbeddedLayerClass(false, false)).toBe('hidden');
+    expect(resolveEmbeddedLayerClass(false, true)).toBe('hidden');
+    expect(resolveEmbeddedLayerClass(true, false)).toContain('z-10');
+    expect(resolveEmbeddedLayerClass(true, false)).toContain('p-0 md:p-6');
+    expect(resolveEmbeddedLayerClass(true, true)).toContain('p-0');
+    expect(resolveEmbeddedLayerClass(true, true)).not.toContain('md:p-6');
+
+    expect(resolveEmbeddedSlotClass(false)).toBe('hidden');
+    expect(resolveEmbeddedSlotClass(true)).toBe(
+      'relative z-10 w-full h-full flex flex-col min-h-0'
+    );
+
+    // 2. releaseEmbeddedIframeFocus safely blurs iframe and handles null / errors
+    let blurCount = 0;
+    const fakeIframe = {
+      blur: () => {
+        blurCount += 1;
+      },
+    };
+    expect(releaseEmbeddedIframeFocus(fakeIframe, { activeElement: fakeIframe })).toBe(true);
+    expect(blurCount).toBe(1);
+
+    // Also blurs activeElement when iframe ref was detached or differs
+    let activeBlurCount = 0;
+    const otherActive = {
+      blur: () => {
+        activeBlurCount += 1;
+      },
+    };
+    expect(releaseEmbeddedIframeFocus(null, { activeElement: otherActive })).toBe(false);
+    expect(activeBlurCount).toBe(0);
+
+    expect(
+      releaseEmbeddedIframeFocus(
+        {
+          blur: () => {
+            throw new Error('restricted');
+          },
+        },
+        null
+      )
+    ).toBe(false);
+
+    // 3. App.tsx wires resolveEmbeddedLayerClass / resolveEmbeddedSlotClass into embedded keep-alive slots
+    const app = readUi('App.tsx');
+    expect(app).toContain('resolveEmbeddedLayerClass(isEmbeddedViewVisible, isAppFullscreen)');
+    expect(app).toContain('resolveEmbeddedSlotClass(isSlotActive)');
+
+    // 4. EmbeddedWebView releases focus on deactivation, skips background postMessage, and sets tabIndex=-1
+    const embedded = readUi('components/EmbeddedWebView.tsx');
+    expect(embedded).toContain('releaseEmbeddedIframeFocus(iframeRef.current)');
+    expect(embedded).toMatch(
+      /if\s*\(!isActive\)\s*\{\s*releaseEmbeddedIframeFocus\(iframeRef\.current\);\s*return;\s*\}/
+    );
+    expect(embedded).toMatch(/handleIframeLoad[\s\S]*?if\s*\(isActive\)\s*\{\s*syncIframeState/);
+    expect(embedded).toContain('tabIndex={isActive ? undefined : -1}');
+    expect(embedded).toContain('aria-hidden={!isActive}');
   });
 });

@@ -40,6 +40,8 @@ import {
   reloadEmbeddedPoolApp,
   reconcileEmbeddedPoolWithDiscoverApps,
   reconcileActiveEmbeddedApp,
+  resolveEmbeddedLayerClass,
+  resolveEmbeddedSlotClass,
   type EmbeddedAppPoolEntry,
 } from './utils/embeddedAppPool';
 import { syncCustomWebAppsFromRemote } from './utils/customWebAppsStorage';
@@ -1704,13 +1706,7 @@ export default function App() {
                 el.inert = !isEmbeddedViewVisible;
               }
             }}
-            className={`absolute inset-0 flex flex-col overflow-hidden ${
-              isAppFullscreen ? 'p-0' : 'p-0 md:p-6'
-            } ${
-              isEmbeddedViewVisible
-                ? 'z-10 visible opacity-100 pointer-events-auto'
-                : '-z-10 invisible opacity-0 pointer-events-none'
-            }`}
+            className={resolveEmbeddedLayerClass(isEmbeddedViewVisible, isAppFullscreen)}
           >
             <div className="relative flex-1 min-h-0 w-full h-full">
               {embeddedPool.map((entry) => {
@@ -1727,11 +1723,7 @@ export default function App() {
                         el.inert = !isSlotActive;
                       }
                     }}
-                    className={
-                      isSlotActive
-                        ? 'relative z-10 w-full h-full flex flex-col min-h-0'
-                        : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
-                    }
+                    className={resolveEmbeddedSlotClass(isSlotActive)}
                   >
                     <AppErrorBoundary resetKey={`embedded:${entry.app.id}:${entry.reloadKey}`}>
                       <Suspense fallback={<ViewLoadingFallback />}>

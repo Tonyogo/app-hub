@@ -93,12 +93,14 @@ describe('P1 — Mobile Safe-Area Offsets, Workbench Keep-Alive & Unified Confir
 
   it('P1-5: keeps opened built-in AI workbenches alive across tab switches, shows running dots in DiscoverHubView, and adds mobile external app quick-switcher', () => {
     const app = readUi('App.tsx');
+    const stage = readUi('components/DiscoverWorkspaceStage.tsx');
     const hub = readUi('components/DiscoverHubView.tsx');
     const switcher = readUi('components/DiscoverAppSwitcher.tsx');
 
-    expect(app).toContain('data-testid="builtin-keepalive-layer"');
-    expect(app).toContain('data-testid="builtin-keepalive-slot-playground"');
-    expect(app).toContain('data-testid="builtin-keepalive-slot-agentGroupChat"');
+    expect(app).toContain('<DiscoverWorkspaceStage');
+    expect(stage).toContain('data-testid="discover-workspace-stage"');
+    expect(stage).toContain('data-testid="builtin-keepalive-slot-playground"');
+    expect(stage).toContain('data-testid="builtin-keepalive-slot-agentGroupChat"');
     expect(app).toContain('setMountedWorkbenches({ playground: false, agentGroupChat: false })');
     expect(app).toContain('keepAliveAppIds={keepAliveAppIds}');
     expect(app).toContain('variant="mobile"');

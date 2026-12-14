@@ -216,10 +216,7 @@ export function replaceFocusedPane(
   };
 }
 
-export function focusPane(
-  state: DiscoverWorkspaceState,
-  paneId: string
-): DiscoverWorkspaceState {
+export function focusPane(state: DiscoverWorkspaceState, paneId: string): DiscoverWorkspaceState {
   if (state.focusedPaneId === paneId) {
     return state;
   }
@@ -232,10 +229,7 @@ export function focusPane(
   };
 }
 
-export function closePane(
-  state: DiscoverWorkspaceState,
-  paneId: string
-): DiscoverWorkspaceState {
+export function closePane(state: DiscoverWorkspaceState, paneId: string): DiscoverWorkspaceState {
   const removeIdx = state.panes.findIndex((p) => p.id === paneId);
   if (removeIdx < 0) {
     return state;
@@ -271,10 +265,7 @@ export function closePane(
   };
 }
 
-export function soloPane(
-  state: DiscoverWorkspaceState,
-  paneId: string
-): DiscoverWorkspaceState {
+export function soloPane(state: DiscoverWorkspaceState, paneId: string): DiscoverWorkspaceState {
   const target = state.panes.find((p) => p.id === paneId);
   if (!target) {
     return state;
@@ -395,7 +386,10 @@ export function closeWorkspaceToHub(state: DiscoverWorkspaceState): DiscoverWork
   };
 }
 
-function toCustomWebAppFromDiscover(item: DiscoverAppItem, fallbackCreatedAt?: number): CustomWebAppItem {
+function toCustomWebAppFromDiscover(
+  item: DiscoverAppItem,
+  fallbackCreatedAt?: number
+): CustomWebAppItem {
   return {
     id: item.id,
     name: item.name,
@@ -483,8 +477,7 @@ export function reconcileWorkspaceWithDiscoverApps(
   let nextFocusedPaneId = state.focusedPaneId;
   if (!nextFocusedPaneId || !nextPanes.some((p) => p.id === nextFocusedPaneId)) {
     const oldFocusIdx = state.panes.findIndex((p) => p.id === state.focusedPaneId);
-    const fallbackIdx =
-      oldFocusIdx >= 0 ? Math.min(oldFocusIdx, nextPanes.length - 1) : 0;
+    const fallbackIdx = oldFocusIdx >= 0 ? Math.min(oldFocusIdx, nextPanes.length - 1) : 0;
     nextFocusedPaneId = nextPanes[fallbackIdx].id;
   }
 
@@ -508,8 +501,7 @@ export function resolveVisiblePanesForViewport(
     };
   }
 
-  const focusedPane =
-    state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
+  const focusedPane = state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
 
   if (!isDesktop) {
     return {
@@ -535,8 +527,7 @@ export function deriveDiscoverSubView(state: DiscoverWorkspaceState): MobileDisc
   if (!state.isOpen || state.panes.length === 0) {
     return 'hub';
   }
-  const focusedPane =
-    state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
+  const focusedPane = state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
   if (focusedPane.kind === 'playground') {
     return 'playground';
   }
@@ -550,8 +541,7 @@ export function deriveActiveEmbeddedApp(state: DiscoverWorkspaceState): CustomWe
   if (!state.isOpen || state.panes.length === 0) {
     return null;
   }
-  const focusedPane =
-    state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
+  const focusedPane = state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
   if (focusedPane.kind === 'embedded' && focusedPane.customApp) {
     return focusedPane.customApp;
   }

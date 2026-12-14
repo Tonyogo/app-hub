@@ -555,3 +555,46 @@ describe('DiscoverHubView & DiscoverAppSwitcher desktop split entry points', () 
   });
 });
 
+describe('App.tsx — unified discover split workspace wiring', () => {
+  it('wires DiscoverWorkspaceStage and discoverWorkspaceHelper state machine in App.tsx', () => {
+    const app = readUi('App.tsx');
+
+    expect(app).toContain("from './components/DiscoverWorkspaceStage'");
+    expect(app).toContain("from './utils/discoverWorkspaceHelper'");
+    expect(app).toContain('<DiscoverWorkspaceStage');
+
+    for (const fnName of [
+      'openSinglePane',
+      'addSplitPane',
+      'replaceFocusedPane',
+      'focusPane',
+      'closePane',
+      'soloPane',
+      'reorderPanes',
+      'resizeAdjacentPanes',
+      'resetPaneWidths',
+      'reconcileWorkspaceWithDiscoverApps',
+      'closeWorkspaceToHub',
+    ]) {
+      expect(app).toContain(fnName);
+    }
+
+    expect(app).toContain('builtinReloadKeys');
+    expect(app).toContain('discover.splitLimitReached');
+    expect(app).toContain('collectVisibleEmbeddedAppIds');
+    expect(app).toContain('setEmbeddedPool([])');
+    expect(app).toContain('setMountedWorkbenches({ playground: false, agentGroupChat: false })');
+  });
+
+  it('keeps all React hooks strictly before early loading/auth return in App.tsx', () => {
+    const app = readUi('App.tsx');
+    const firstEarlyReturnIdx = app.indexOf('if (loading && isAuthenticated === null)');
+    expect(firstEarlyReturnIdx).toBeGreaterThan(0);
+
+    const codeAfterFirstEarlyReturn = app.slice(firstEarlyReturnIdx);
+    const hookCallMatch = codeAfterFirstEarlyReturn.match(
+      /\buse(?:State|Effect|LayoutEffect|Memo|Callback|Ref|Context|Reducer)\s*\(/
+    );
+    expect(hookCallMatch).toBeNull();
+  });
+});

@@ -815,11 +815,18 @@ describe('Mobile Input Auto-Zoom Prevention DOM & CSS Invariants', () => {
       expect(appTsx).toMatch(
         /<header[\s\S]*?isMobileImmersiveChat\s*\?\s*['"]hidden md:flex['"]\s*:\s*['"]flex['"]/
       );
-      expect(appTsx).toMatch(
-        /<PlaygroundView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+      const stageTsx = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/DiscoverWorkspaceStage.tsx'),
+        'utf-8'
       );
       expect(appTsx).toMatch(
-        /<AgentGroupChatView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+        /<DiscoverWorkspaceStage[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
+      );
+      expect(stageTsx).toMatch(
+        /<PlaygroundView[\s\S]*?key=\{builtinReloadKeys\.playground\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{onMobileBack\}/
+      );
+      expect(stageTsx).toMatch(
+        /<AgentGroupChatView[\s\S]*?key=\{builtinReloadKeys\.agentGroupChat\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{onMobileBack\}/
       );
     });
   });

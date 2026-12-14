@@ -177,23 +177,29 @@ describe('embeddedAppPool — LRU keep-alive pool (max 3)', () => {
 });
 
 describe('App.tsx & EmbeddedWebView.tsx — Persistent external app keep-alive wiring', () => {
-  it('App.tsx mounts a persistent embedded-keepalive-layer outside discover tab switching with max 3 LRU slots', () => {
+  it('App.tsx & DiscoverWorkspaceStage.tsx mount a persistent keep-alive stage outside discover tab switching with max 3 LRU slots', () => {
     const app = readUi('App.tsx');
+    const stage = readUi('components/DiscoverWorkspaceStage.tsx');
 
     expect(app).toContain("from './utils/embeddedAppPool'");
     expect(app).toContain('MAX_EMBEDDED_KEEP_ALIVE');
     expect(app).toContain('activateEmbeddedPoolApp');
     expect(app).toContain('reloadEmbeddedPoolApp');
     expect(app).toContain('reconcileEmbeddedPoolWithDiscoverApps');
-    expect(app).toContain('data-testid="embedded-keepalive-layer"');
-    expect(app).toContain('data-testid={`embedded-keepalive-slot-${entry.app.id}`}');
-    expect(app).toContain('key={`${entry.app.id}_${entry.reloadKey}`}');
+    expect(app).toContain('<DiscoverWorkspaceStage');
     expect(app).toContain('setEmbeddedPool([])');
-    expect(app).toContain('el.inert = !isSlotActive');
+    expect(app).toMatch(
+      /handleRefresh[\s\S]*?handleReloadPane\(discoverWorkspace\.focusedPaneId\)/
+    );
+    expect(app).toMatch(/handleReloadPane[\s\S]*?reloadEmbeddedPoolApp/);
+
+    expect(stage).toContain('data-testid="discover-workspace-stage"');
+    expect(stage).toContain('data-testid={`embedded-keepalive-slot-${entry.app.id}`}');
+    expect(stage).toContain('key={`${entry.app.id}_${entry.reloadKey}`}');
+    expect(stage).toContain('el.inert = !isSlotVisible');
 
     // Keep-alive layer must not stay inside conditional discoverSubView === 'embeddedWeb'
     expect(app).not.toMatch(/\{discoverSubView === 'embeddedWeb' && activeEmbeddedApp && \(/);
-    expect(app).toMatch(/discoverSubView === 'embeddedWeb'[\s\S]*?reloadEmbeddedPoolApp/);
   });
 
   it('EmbeddedWebView.tsx gates View Transition sync hook by isActive and keeps theme sync across keep-alive slots', () => {
@@ -248,10 +254,11 @@ describe('App.tsx & EmbeddedWebView.tsx — Persistent external app keep-alive w
       )
     ).toBe(false);
 
-    // 3. App.tsx wires resolveEmbeddedLayerClass / resolveEmbeddedSlotClass into embedded keep-alive slots
-    const app = readUi('App.tsx');
-    expect(app).toContain('resolveEmbeddedLayerClass(isEmbeddedViewVisible, isAppFullscreen)');
-    expect(app).toContain('resolveEmbeddedSlotClass(isSlotActive)');
+    // 3. DiscoverWorkspaceStage wires hidden, inert, aria-hidden, and active state into embedded keep-alive slots
+    const stage = readUi('components/DiscoverWorkspaceStage.tsx');
+    expect(stage).toContain('hidden={!isSlotVisible}');
+    expect(stage).toContain('aria-hidden={!isSlotVisible}');
+    expect(stage).toContain('isActive={isSlotVisible}');
 
     // 4. EmbeddedWebView releases focus on deactivation, skips background postMessage, and sets tabIndex=-1
     const embedded = readUi('components/EmbeddedWebView.tsx');

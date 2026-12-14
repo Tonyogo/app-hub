@@ -148,8 +148,16 @@ describe('chunkRecoveryHelper', () => {
     const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
     expect(appRaw).toContain('createLazyWithRetry');
     expect(appRaw).toContain('AppErrorBoundary');
-    expect(appRaw).toContain(
-      "const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));"
+    expect(appRaw).toContain('<DiscoverWorkspaceStage');
+
+    const stageRaw = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverWorkspaceStage.tsx'),
+      'utf-8'
+    );
+    expect(stageRaw).toContain('createLazyWithRetry');
+    expect(stageRaw).toContain('AppErrorBoundary');
+    expect(stageRaw).toContain(
+      "const AgentGroupChatView = lazy(() => import('./AgentGroupChatView'));"
     );
 
     const boundaryRaw = fs.readFileSync(

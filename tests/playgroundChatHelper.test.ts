@@ -749,8 +749,14 @@ describe('playgroundChatHelper', () => {
     expect(appCode).toContain('playgroundModels');
     expect(appCode).toContain('cfg.playgroundModels');
     expect(appCode).toMatch(/<HeaderQuickTranslate[^>]*presetModels=\{playgroundModels\}/);
-    expect(appCode).toMatch(/<PlaygroundView[\s\S]*?presetModels=\{playgroundModels\}/);
-    expect(appCode).toMatch(/<AgentGroupChatView[\s\S]*?presetModels=\{playgroundModels\}/);
+    expect(appCode).toMatch(/<DiscoverWorkspaceStage[\s\S]*?presetModels=\{playgroundModels\}/);
+
+    const stageCode = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/DiscoverWorkspaceStage.tsx'),
+      'utf-8'
+    );
+    expect(stageCode).toMatch(/<PlaygroundView[\s\S]*?presetModels=\{presetModels\}/);
+    expect(stageCode).toMatch(/<AgentGroupChatView[\s\S]*?presetModels=\{presetModels\}/);
 
     const playgroundCode = fs.readFileSync(
       path.resolve(__dirname, '../ui/src/components/PlaygroundView.tsx'),

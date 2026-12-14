@@ -2189,16 +2189,23 @@ describe('agentGroupChatHelper', () => {
       expect(modalRaw).toContain("t('discover.agentGroupChatTitle', 'Agent 圆桌')");
     });
 
-    it('App.tsx wires AgentGroupChatView lazy loading and subview navigation', () => {
+    it('App.tsx and DiscoverWorkspaceStage.tsx wire AgentGroupChatView lazy loading and subview navigation', () => {
       const appRaw = fs.readFileSync(path.resolve(__dirname, '../ui/src/App.tsx'), 'utf-8');
+      const stageRaw = fs.readFileSync(
+        path.resolve(__dirname, '../ui/src/components/DiscoverWorkspaceStage.tsx'),
+        'utf-8'
+      );
+      expect(stageRaw).toContain(
+        "const AgentGroupChatView = lazy(() => import('./AgentGroupChatView'));"
+      );
+      expect(appRaw).toContain('<DiscoverWorkspaceStage');
+      expect(appRaw).toContain('onMobileBack={handleMobileBack}');
+      expect(stageRaw).toMatch(
+        /<AgentGroupChatView[\s\S]*?key=\{builtinReloadKeys\.agentGroupChat\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{onMobileBack\}/
+      );
       expect(appRaw).toContain(
-        "const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));"
+        "createInitialDiscoverWorkspace(rawSaved === 'playground' ? 'playground' : undefined)"
       );
-      expect(appRaw).toContain("discoverSubView === 'agentGroupChat'");
-      expect(appRaw).toMatch(
-        /<AgentGroupChatView[\s\S]*?key=\{refreshTrigger\}[\s\S]*?adminKey=\{adminKey\}[\s\S]*?onMobileBack=\{handleMobileBack\}/
-      );
-      expect(appRaw).toContain("case 'agentGroupChat':");
     });
 
     it('AgentGroupChatView implements mobile overlay drawers, touch-visible actions, 16px mobile inputs, and container scroll lock', () => {

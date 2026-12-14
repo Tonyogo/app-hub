@@ -39,11 +39,33 @@ import {
   activateEmbeddedPoolApp,
   reloadEmbeddedPoolApp,
   reconcileEmbeddedPoolWithDiscoverApps,
-  reconcileActiveEmbeddedApp,
-  resolveEmbeddedLayerClass,
-  resolveEmbeddedSlotClass,
   type EmbeddedAppPoolEntry,
 } from './utils/embeddedAppPool';
+import {
+  MAX_DISCOVER_SPLIT_PANES,
+  createBuiltinPane,
+  createEmbeddedPane,
+  createInitialDiscoverWorkspace,
+  openSinglePane,
+  addSplitPane,
+  replaceFocusedPane,
+  focusPane,
+  closePane,
+  soloPane,
+  reorderPanes,
+  resizeAdjacentPanes,
+  resetPaneWidths,
+  closeWorkspaceToHub,
+  reconcileWorkspaceWithDiscoverApps,
+  deriveDiscoverSubView,
+  deriveActiveEmbeddedApp,
+  collectVisibleEmbeddedAppIds,
+  type DiscoverWorkspaceState,
+} from './utils/discoverWorkspaceHelper';
+import {
+  DiscoverWorkspaceStage,
+  type BuiltinWorkbenchReloadKeys,
+} from './components/DiscoverWorkspaceStage';
 import { syncCustomWebAppsFromRemote } from './utils/customWebAppsStorage';
 import { mergeBuiltinDiscoverApps, persistLocalDiscoverApps } from './utils/discoverAppsStorage';
 import { useTranslation } from './i18n/LanguageContext';
@@ -92,10 +114,7 @@ const lazy = createLazyWithRetry(reactLazy, React.createElement);
 
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const LogsView = lazy(() => import('./components/LogsView'));
-const PlaygroundView = lazy(() => import('./components/PlaygroundView'));
-const AgentGroupChatView = lazy(() => import('./components/AgentGroupChatView'));
 const DiscoverHubView = lazy(() => import('./components/DiscoverHubView'));
-const EmbeddedWebView = lazy(() => import('./components/EmbeddedWebView'));
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[200px] h-full text-[var(--text-muted)] gap-3">
@@ -145,12 +164,19 @@ export default function App() {
     const saved = rawSaved as TabType;
     return VALID_TABS.includes(saved) ? saved : 'dashboard';
   });
-  const [discoverSubView, setDiscoverSubView] = useState<DiscoverSubView>(() => {
+  const [discoverWorkspace, setDiscoverWorkspace] = useState<DiscoverWorkspaceState>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
-    if (rawSaved === 'playground') {
-      return 'playground';
-    }
-    return 'hub';
+    return createInitialDiscoverWorkspace(rawSaved === 'playground' ? 'playground' : undefined);
+  });
+  const discoverSubView = deriveDiscoverSubView(discoverWorkspace);
+  const activeEmbeddedApp = deriveActiveEmbeddedApp(discoverWorkspace);
+  const splitPaneIds = useMemo(
+    () => discoverWorkspace.panes.map((pane) => pane.id),
+    [discoverWorkspace.panes]
+  );
+  const [builtinReloadKeys, setBuiltinReloadKeys] = useState<BuiltinWorkbenchReloadKeys>({
+    playground: 0,
+    agentGroupChat: 0,
   });
   const [adminKey, setAdminKey] = useState(() => {
     const saved = localStorage.getItem('adminKey');
@@ -174,15 +200,20 @@ export default function App() {
   );
 
   const [mobileLogDetailOpen, setMobileLogDetailOpen] = useState<boolean>(false);
-  const [activeEmbeddedApp, setActiveEmbeddedApp] = useState<CustomWebAppItem | null>(null);
   const [embeddedPool, setEmbeddedPool] = useState<EmbeddedAppPoolEntry[]>([]);
   const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
   const [mountedWorkbenches, setMountedWorkbenches] = useState<{
     playground: boolean;
     agentGroupChat: boolean;
   }>(() => ({
-    playground: activeTab === 'discover' && discoverSubView === 'playground',
-    agentGroupChat: activeTab === 'discover' && discoverSubView === 'agentGroupChat',
+    playground:
+      activeTab === 'discover' &&
+      discoverWorkspace.isOpen &&
+      discoverWorkspace.panes.some((pane) => pane.kind === 'playground'),
+    agentGroupChat:
+      activeTab === 'discover' &&
+      discoverWorkspace.isOpen &&
+      discoverWorkspace.panes.some((pane) => pane.kind === 'agentGroupChat'),
   }));
   const [isAppFullscreen, setIsAppFullscreen] = useState<boolean>(false);
   const wasNativeFullscreenRef = useRef<boolean>(false);
@@ -246,7 +277,9 @@ export default function App() {
     });
 
     setMobileLogDetailOpen(next.nextMobileLogDetailOpen);
-    setDiscoverSubView(next.nextDiscoverSubView);
+    if (next.nextDiscoverSubView === 'hub' && discoverSubView !== 'hub') {
+      setDiscoverWorkspace((prev) => closeWorkspaceToHub(prev));
+    }
     if (next.nextConfigOpen !== isConfigModalOpen) {
       setIsConfigModalOpen(next.nextConfigOpen);
     }
@@ -462,27 +495,36 @@ export default function App() {
       setIsMobileNotificationsOpen(false);
       setIsConfigModalOpen(false);
       setConfigModalInitialTab(undefined);
-      setDiscoverSubView((prev) => resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, prev));
+      const nextSubView = resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, discoverSubView);
+      if (nextSubView === 'hub' && discoverSubView !== 'hub') {
+        setDiscoverWorkspace((prev) => closeWorkspaceToHub(prev));
+      }
       if (tabId !== 'logs') {
         setMobileLogDetailOpen(false);
       }
       setActiveTab(tabId);
       localStorage.setItem('admin_active_tab', tabId);
     },
-    [activeTab]
+    [activeTab, discoverSubView]
   );
 
   // Lazily mount built-in AI workbenches on first visit and keep them alive across tab switches
   useEffect(() => {
-    if (activeTab !== 'discover') return;
-    if (discoverSubView === 'playground') {
-      setMountedWorkbenches((prev) => (prev.playground ? prev : { ...prev, playground: true }));
-    } else if (discoverSubView === 'agentGroupChat') {
-      setMountedWorkbenches((prev) =>
-        prev.agentGroupChat ? prev : { ...prev, agentGroupChat: true }
-      );
-    }
-  }, [activeTab, discoverSubView]);
+    if (activeTab !== 'discover' || !discoverWorkspace.isOpen) return;
+    const needsPlayground = discoverWorkspace.panes.some((pane) => pane.kind === 'playground');
+    const needsAgentGroupChat = discoverWorkspace.panes.some(
+      (pane) => pane.kind === 'agentGroupChat'
+    );
+    if (!needsPlayground && !needsAgentGroupChat) return;
+    setMountedWorkbenches((prev) => {
+      const nextPlayground = prev.playground || needsPlayground;
+      const nextAgentGroupChat = prev.agentGroupChat || needsAgentGroupChat;
+      if (nextPlayground === prev.playground && nextAgentGroupChat === prev.agentGroupChat) {
+        return prev;
+      }
+      return { playground: nextPlayground, agentGroupChat: nextAgentGroupChat };
+    });
+  }, [activeTab, discoverWorkspace.isOpen, discoverWorkspace.panes]);
 
   const handleToggleFullscreen = useCallback(() => {
     if (!isAppFullscreen) {
@@ -539,27 +581,144 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isAppFullscreen, isConfigModalOpen, isDesktopMenuOpen, isMoreOpen]);
 
-  const handleSelectDiscoverTool = (tool: DiscoverToolId) => {
-    setDiscoverSubView(tool);
-  };
+  const handleSelectDiscoverTool = useCallback((tool: DiscoverToolId) => {
+    setDiscoverWorkspace((prev) => openSinglePane(prev, createBuiltinPane(tool)));
+  }, []);
 
-  const handleSelectCustomApp = (app: CustomWebAppItem) => {
-    setActiveEmbeddedApp(app);
-    setEmbeddedPool((prev) => activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE));
-    setDiscoverSubView('embeddedWeb');
-  };
+  const handleSelectCustomApp = useCallback(
+    (app: CustomWebAppItem) => {
+      const pane = createEmbeddedPane(app);
+      if (!pane) return;
+      const nextWorkspace = openSinglePane(discoverWorkspace, pane);
+      setDiscoverWorkspace(nextWorkspace);
+      const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
+      setEmbeddedPool((prev) =>
+        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+      );
+    },
+    [discoverWorkspace]
+  );
+
+  const handleSwitchDiscoverTool = useCallback((tool: DiscoverToolId) => {
+    const pane = createBuiltinPane(tool);
+    setDiscoverWorkspace((prev) =>
+      prev.panes.length >= 2 ? replaceFocusedPane(prev, pane) : openSinglePane(prev, pane)
+    );
+  }, []);
+
+  const handleSwitchCustomApp = useCallback(
+    (app: CustomWebAppItem) => {
+      const pane = createEmbeddedPane(app);
+      if (!pane) return;
+      const nextWorkspace =
+        discoverWorkspace.panes.length >= 2
+          ? replaceFocusedPane(discoverWorkspace, pane)
+          : openSinglePane(discoverWorkspace, pane);
+      setDiscoverWorkspace(nextWorkspace);
+      const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
+      setEmbeddedPool((prev) =>
+        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+      );
+    },
+    [discoverWorkspace]
+  );
+
+  const handleAddSplitTool = useCallback(
+    (tool: DiscoverToolId) => {
+      const result = addSplitPane(
+        discoverWorkspace,
+        createBuiltinPane(tool),
+        MAX_DISCOVER_SPLIT_PANES
+      );
+      if (result.status === 'limit_reached') {
+        showToast(
+          'warning',
+          t('discover.splitLimitReached', '最多同时并列显示 3 个应用，请先关闭其中一个应用')
+        );
+        return;
+      }
+      setDiscoverWorkspace(result.state);
+    },
+    [discoverWorkspace, showToast, t]
+  );
+
+  const handleAddSplitCustomApp = useCallback(
+    (app: CustomWebAppItem) => {
+      const pane = createEmbeddedPane(app);
+      if (!pane) return;
+      const result = addSplitPane(discoverWorkspace, pane, MAX_DISCOVER_SPLIT_PANES);
+      if (result.status === 'limit_reached') {
+        showToast(
+          'warning',
+          t('discover.splitLimitReached', '最多同时并列显示 3 个应用，请先关闭其中一个应用')
+        );
+        return;
+      }
+      setDiscoverWorkspace(result.state);
+      const protectedIds = collectVisibleEmbeddedAppIds(result.state);
+      setEmbeddedPool((prev) =>
+        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+      );
+    },
+    [discoverWorkspace, showToast, t]
+  );
+
+  const handleFocusPane = useCallback((paneId: string) => {
+    setDiscoverWorkspace((prev) => focusPane(prev, paneId));
+  }, []);
+
+  const handleClosePane = useCallback((paneId: string) => {
+    setDiscoverWorkspace((prev) => closePane(prev, paneId));
+  }, []);
+
+  const handleSoloPane = useCallback((paneId: string) => {
+    setDiscoverWorkspace((prev) => soloPane(prev, paneId));
+  }, []);
+
+  const handleSoloFocusedPane = useCallback(() => {
+    setDiscoverWorkspace((prev) =>
+      prev.focusedPaneId ? soloPane(prev, prev.focusedPaneId) : prev
+    );
+  }, []);
+
+  const handleReorderPanes = useCallback((fromIndex: number, toIndex: number) => {
+    setDiscoverWorkspace((prev) => reorderPanes(prev, fromIndex, toIndex));
+  }, []);
+
+  const handleResizeAdjacentPanes = useCallback(
+    (dividerIndex: number, deltaPx: number, containerWidthPx: number) => {
+      setDiscoverWorkspace((prev) =>
+        resizeAdjacentPanes(prev, dividerIndex, deltaPx, containerWidthPx)
+      );
+    },
+    []
+  );
+
+  const handleResetPaneWidths = useCallback(() => {
+    setDiscoverWorkspace((prev) => resetPaneWidths(prev));
+  }, []);
+
+  const handleBackToHub = useCallback(() => {
+    setDiscoverWorkspace((prev) => closeWorkspaceToHub(prev));
+  }, []);
+
+  const handleReloadPane = useCallback((paneId: string) => {
+    if (paneId === 'playground') {
+      setBuiltinReloadKeys((prev) => ({ ...prev, playground: prev.playground + 1 }));
+      return;
+    }
+    if (paneId === 'agentGroupChat') {
+      setBuiltinReloadKeys((prev) => ({ ...prev, agentGroupChat: prev.agentGroupChat + 1 }));
+      return;
+    }
+    setEmbeddedPool((prev) => reloadEmbeddedPoolApp(prev, paneId));
+  }, []);
 
   useEffect(() => {
     if (!cloudDiscoverApps) return;
     setEmbeddedPool((prev) => reconcileEmbeddedPoolWithDiscoverApps(prev, cloudDiscoverApps));
-    setActiveEmbeddedApp((prev) => reconcileActiveEmbeddedApp(prev, cloudDiscoverApps));
+    setDiscoverWorkspace((prev) => reconcileWorkspaceWithDiscoverApps(prev, cloudDiscoverApps));
   }, [cloudDiscoverApps]);
-
-  useEffect(() => {
-    if (discoverSubView === 'embeddedWeb' && !activeEmbeddedApp) {
-      setDiscoverSubView('hub');
-    }
-  }, [discoverSubView, activeEmbeddedApp]);
 
   const syncEffortStateFromConfig = useCallback(
     (
@@ -619,8 +778,8 @@ export default function App() {
 
   const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
-    if (activeTab === 'discover' && discoverSubView === 'embeddedWeb' && activeEmbeddedApp) {
-      setEmbeddedPool((prev) => reloadEmbeddedPoolApp(prev, activeEmbeddedApp.id));
+    if (activeTab === 'discover' && discoverWorkspace.isOpen && discoverWorkspace.focusedPaneId) {
+      handleReloadPane(discoverWorkspace.focusedPaneId);
       setTimeout(() => setIsRefreshing(false), 600);
       return;
     }
@@ -649,7 +808,14 @@ export default function App() {
         .catch(() => {});
     }
     setTimeout(() => setIsRefreshing(false), 600);
-  }, [activeTab, discoverSubView, activeEmbeddedApp, adminKey, syncEffortStateFromConfig]);
+  }, [
+    activeTab,
+    discoverWorkspace.isOpen,
+    discoverWorkspace.focusedPaneId,
+    handleReloadPane,
+    adminKey,
+    syncEffortStateFromConfig,
+  ]);
 
   const verifyAuth = async (keyToTest: string) => {
     setLoading(true);
@@ -744,7 +910,8 @@ export default function App() {
     setAdminKey('');
     setInputKey('');
     setProbeSummary(null);
-    setActiveEmbeddedApp(null);
+    setDiscoverWorkspace(createInitialDiscoverWorkspace());
+    setBuiltinReloadKeys({ playground: 0, agentGroupChat: 0 });
     setEmbeddedPool([]);
     setMountedWorkbenches({ playground: false, agentGroupChat: false });
     wasNativeFullscreenRef.current = false;
@@ -930,16 +1097,8 @@ export default function App() {
     mobileShellState.secondaryViewType !== 'embeddedWeb' &&
     mobileShellState.secondaryViewType !== 'logDetail';
 
-  const isEmbeddedViewVisible =
-    activeTab === 'discover' && discoverSubView === 'embeddedWeb' && Boolean(activeEmbeddedApp);
-
-  const isPlaygroundViewVisible = activeTab === 'discover' && discoverSubView === 'playground';
-
-  const isAgentGroupChatViewVisible =
-    activeTab === 'discover' && discoverSubView === 'agentGroupChat';
-
-  const isBuiltinLayerVisible = isPlaygroundViewVisible || isAgentGroupChatViewVisible;
-  const isAnyKeepAliveLayerVisible = isEmbeddedViewVisible || isBuiltinLayerVisible;
+  const isDiscoverWorkspaceVisible =
+    activeTab === 'discover' && discoverWorkspace.isOpen && discoverWorkspace.panes.length > 0;
 
   return (
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
@@ -1008,10 +1167,15 @@ export default function App() {
                 activeEmbeddedApp={activeEmbeddedApp}
                 apps={cloudDiscoverApps}
                 keepAliveAppIds={keepAliveAppIds}
+                splitPaneIds={splitPaneIds}
+                maxSplitPanes={MAX_DISCOVER_SPLIT_PANES}
                 adminKey={adminKey}
-                onBackToHub={() => setDiscoverSubView('hub')}
-                onSelectTool={handleSelectDiscoverTool}
-                onSelectCustomApp={handleSelectCustomApp}
+                onBackToHub={handleBackToHub}
+                onSelectTool={handleSwitchDiscoverTool}
+                onSelectCustomApp={handleSwitchCustomApp}
+                onAddSplitTool={handleAddSplitTool}
+                onAddSplitCustomApp={handleAddSplitCustomApp}
+                onSoloFocusedPane={handleSoloFocusedPane}
               />
             )}
           </div>
@@ -1039,7 +1203,7 @@ export default function App() {
                 apps={cloudDiscoverApps}
                 keepAliveAppIds={keepAliveAppIds}
                 adminKey={adminKey}
-                onBackToHub={() => setDiscoverSubView('hub')}
+                onBackToHub={handleBackToHub}
                 onSelectTool={handleSelectDiscoverTool}
                 onSelectCustomApp={handleSelectCustomApp}
               >
@@ -1568,7 +1732,7 @@ export default function App() {
       <div className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         {/* Main View Workspace */}
         <main
-          aria-hidden={isAnyKeepAliveLayerVisible}
+          aria-hidden={isDiscoverWorkspaceVisible}
           className={`flex-1 min-h-0 min-w-0 ${
             isAmbientOverviewPage && !isAppFullscreen ? 'ui-ambient-stage' : ''
           } ${resolveMainWorkspaceClass({
@@ -1606,142 +1770,41 @@ export default function App() {
                   adminKey={adminKey}
                   initialApps={cloudDiscoverApps}
                   keepAliveAppIds={keepAliveAppIds}
+                  splitAppIds={splitPaneIds}
                   onAppsChange={setCloudDiscoverApps}
                   onSelectTool={handleSelectDiscoverTool}
                   onSelectCustomApp={handleSelectCustomApp}
+                  onSplitSelectTool={handleAddSplitTool}
+                  onSplitSelectCustomApp={handleAddSplitCustomApp}
                 />
               )}
             </Suspense>
           </AppErrorBoundary>
         </main>
 
-        {/* Persistent Keep-Alive Layer for Built-in AI Workbenches (Playground & Agent Roundtable) */}
-        {(mountedWorkbenches.playground || mountedWorkbenches.agentGroupChat) && (
-          <section
-            data-testid="builtin-keepalive-layer"
-            aria-hidden={!isBuiltinLayerVisible}
-            ref={(el) => {
-              if (el) {
-                el.inert = !isBuiltinLayerVisible;
-              }
-            }}
-            className={`absolute inset-0 flex flex-col overflow-hidden ${
-              isAppFullscreen ? 'p-0' : 'p-0 md:p-6'
-            } ${
-              isBuiltinLayerVisible
-                ? 'z-10 visible opacity-100 pointer-events-auto'
-                : '-z-10 invisible opacity-0 pointer-events-none'
-            }`}
-          >
-            <div className="relative flex-1 min-h-0 w-full h-full">
-              {mountedWorkbenches.playground && (
-                <div
-                  data-testid="builtin-keepalive-slot-playground"
-                  data-active={isPlaygroundViewVisible ? 'true' : 'false'}
-                  aria-hidden={!isPlaygroundViewVisible}
-                  ref={(el) => {
-                    if (el) {
-                      el.inert = !isPlaygroundViewVisible;
-                    }
-                  }}
-                  className={
-                    isPlaygroundViewVisible
-                      ? 'relative z-10 w-full h-full flex flex-col min-h-0'
-                      : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
-                  }
-                >
-                  <AppErrorBoundary resetKey={`playground:${refreshTrigger}`}>
-                    <Suspense fallback={<ViewLoadingFallback />}>
-                      <PlaygroundView
-                        key={refreshTrigger}
-                        adminKey={adminKey}
-                        onMobileBack={handleMobileBack}
-                        presetModels={playgroundModels}
-                        isFullscreen={isAppFullscreen}
-                      />
-                    </Suspense>
-                  </AppErrorBoundary>
-                </div>
-              )}
-
-              {mountedWorkbenches.agentGroupChat && (
-                <div
-                  data-testid="builtin-keepalive-slot-agentGroupChat"
-                  data-active={isAgentGroupChatViewVisible ? 'true' : 'false'}
-                  aria-hidden={!isAgentGroupChatViewVisible}
-                  ref={(el) => {
-                    if (el) {
-                      el.inert = !isAgentGroupChatViewVisible;
-                    }
-                  }}
-                  className={
-                    isAgentGroupChatViewVisible
-                      ? 'relative z-10 w-full h-full flex flex-col min-h-0'
-                      : 'absolute inset-0 -z-10 w-full h-full flex flex-col min-h-0 invisible opacity-0 pointer-events-none'
-                  }
-                >
-                  <AppErrorBoundary resetKey={`agentGroupChat:${refreshTrigger}`}>
-                    <Suspense fallback={<ViewLoadingFallback />}>
-                      <AgentGroupChatView
-                        key={refreshTrigger}
-                        adminKey={adminKey}
-                        onMobileBack={handleMobileBack}
-                        presetModels={playgroundModels}
-                      />
-                    </Suspense>
-                  </AppErrorBoundary>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* Persistent LRU Keep-Alive Layer for External Embedded Apps (max 3) */}
-        {embeddedPool.length > 0 && (
-          <section
-            data-testid="embedded-keepalive-layer"
-            aria-hidden={!isEmbeddedViewVisible}
-            ref={(el) => {
-              if (el) {
-                el.inert = !isEmbeddedViewVisible;
-              }
-            }}
-            className={resolveEmbeddedLayerClass(isEmbeddedViewVisible, isAppFullscreen)}
-          >
-            <div className="relative flex-1 min-h-0 w-full h-full">
-              {embeddedPool.map((entry) => {
-                const isSlotActive =
-                  isEmbeddedViewVisible && activeEmbeddedApp?.id === entry.app.id;
-                return (
-                  <div
-                    key={`${entry.app.id}_${entry.reloadKey}`}
-                    data-testid={`embedded-keepalive-slot-${entry.app.id}`}
-                    data-active={isSlotActive ? 'true' : 'false'}
-                    aria-hidden={!isSlotActive}
-                    ref={(el) => {
-                      if (el) {
-                        el.inert = !isSlotActive;
-                      }
-                    }}
-                    className={resolveEmbeddedSlotClass(isSlotActive)}
-                  >
-                    <AppErrorBoundary resetKey={`embedded:${entry.app.id}:${entry.reloadKey}`}>
-                      <Suspense fallback={<ViewLoadingFallback />}>
-                        <EmbeddedWebView
-                          app={entry.app}
-                          reloadKey={entry.reloadKey}
-                          isActive={isSlotActive}
-                          isFullscreen={isAppFullscreen}
-                          adminKey={adminKey}
-                          onBack={() => setDiscoverSubView('hub')}
-                        />
-                      </Suspense>
-                    </AppErrorBoundary>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+        {/* Unified Multi-App Discover Keep-Alive Workspace Stage */}
+        {(mountedWorkbenches.playground ||
+          mountedWorkbenches.agentGroupChat ||
+          embeddedPool.length > 0) && (
+          <DiscoverWorkspaceStage
+            isVisible={isDiscoverWorkspaceVisible}
+            isFullscreen={isAppFullscreen}
+            adminKey={adminKey}
+            presetModels={playgroundModels}
+            workspace={discoverWorkspace}
+            mountedWorkbenches={mountedWorkbenches}
+            builtinReloadKeys={builtinReloadKeys}
+            embeddedPool={embeddedPool}
+            onFocusPane={handleFocusPane}
+            onReloadPane={handleReloadPane}
+            onSoloPane={handleSoloPane}
+            onClosePane={handleClosePane}
+            onReorderPanes={handleReorderPanes}
+            onResizeAdjacentPanes={handleResizeAdjacentPanes}
+            onResetPaneWidths={handleResetPaneWidths}
+            onBackToHub={handleBackToHub}
+            onMobileBack={handleMobileBack}
+          />
         )}
       </div>
 

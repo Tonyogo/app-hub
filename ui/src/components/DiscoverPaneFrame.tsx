@@ -74,7 +74,7 @@ export const DiscoverPaneFrame: React.FC<DiscoverPaneFrameProps> = ({
         data-testid={`discover-pane-header-${paneId}`}
         data-focused={isFocused ? 'true' : 'false'}
         className={`relative h-9 shrink-0 flex items-center justify-between gap-2 px-2.5 border-b border-[var(--border-subtle)] select-none ${
-          isFocused ? 'bg-[var(--accent-soft-bg)]/50' : 'bg-[var(--bg-sidebar)]'
+          isFocused ? 'bg-[var(--accent-soft-bg)]' : 'bg-[var(--bg-sidebar)]'
         }`}
       >
         {isFocused && (

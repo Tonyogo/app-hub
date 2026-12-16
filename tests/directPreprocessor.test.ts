@@ -921,4 +921,129 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(rrInfo1).toEqual({ targetModel: 'gemini-3.8-flash-low', strategy: 'round-robin' });
     expect(rrInfo2).toEqual({ targetModel: 'gemini-4-argon-xhigh', strategy: 'round-robin' });
   });
+
+  it('strips request-level labels across Gemini endpoints by default while preserving tool schemas and honoring stripGeminiLabels=false', async () => {
+    const defaultCfg = await configManager.getConfig({});
+    expect(defaultCfg.stripGeminiLabels).toBe(true);
+
+    // 1. :generateContent strips top-level labels without mutating input or stripping tools schema labels
+    const genInput = {
+      contents: [{ role: 'user', parts: [{ text: 'hello labels' }] }],
+      labels: { env: 'prod', app: 'client-a' },
+      tools: [
+        {
+          functionDeclarations: [
+            {
+              name: 'createIssue',
+              parameters: {
+                type: 'object',
+                properties: {
+                  labels: { type: 'array', items: { type: 'string' } },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const genRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      genInput,
+      defaultCfg
+    );
+    expect(genRes.modifiedBody.labels).toBeUndefined();
+    expect('labels' in genRes.modifiedBody).toBe(false);
+    expect(genInput.labels).toEqual({ env: 'prod', app: 'client-a' });
+    expect(
+      genRes.modifiedBody.tools[0].functionDeclarations[0].parameters.properties.labels
+    ).toEqual({ type: 'array', items: { type: 'string' } });
+
+    // 2. :streamGenerateContent strips top-level labels
+    const streamRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'stream' }] }],
+        labels: { trace: '123' },
+      },
+      defaultCfg
+    );
+    expect('labels' in streamRes.modifiedBody).toBe(false);
+
+    // 3. :countTokens strips both top-level labels and generateContentRequest.labels
+    const countInput = {
+      labels: { top: 'yes' },
+      generateContentRequest: {
+        model: 'models/gemini-2.5-pro',
+        contents: [{ role: 'user', parts: [{ text: 'count me' }] }],
+        labels: { nested: 'yes' },
+      },
+    };
+    const countRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:countTokens',
+      countInput,
+      defaultCfg
+    );
+    expect('labels' in countRes.modifiedBody).toBe(false);
+    expect('labels' in countRes.modifiedBody.generateContentRequest).toBe(false);
+    expect(countInput.generateContentRequest.labels).toEqual({ nested: 'yes' });
+
+    // 4. Batch / other endpoints strip top-level labels, requests[i].labels, and requests[i].request.labels
+    const untouchedEntry = {
+      contents: [{ role: 'user', parts: [{ text: 'clean entry' }] }],
+    };
+    const entryWithDirectLabels = {
+      contents: [{ role: 'user', parts: [{ text: 'with entry labels' }] }],
+      labels: { item: '1' },
+    };
+    const entryWithNestedLabels = {
+      request: {
+        contents: [{ role: 'user', parts: [{ text: 'with nested request labels' }] }],
+        labels: { item: '2' },
+      },
+    };
+    const batchInput = {
+      labels: { batch: 'root' },
+      requests: [untouchedEntry, entryWithDirectLabels, entryWithNestedLabels],
+    };
+    const batchRes = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:batchGenerateContent',
+      batchInput,
+      defaultCfg
+    );
+    expect('labels' in batchRes.modifiedBody).toBe(false);
+    expect(batchRes.modifiedBody.requests[0]).toBe(untouchedEntry);
+    expect('labels' in batchRes.modifiedBody.requests[1]).toBe(false);
+    expect('labels' in batchRes.modifiedBody.requests[2].request).toBe(false);
+    expect(entryWithDirectLabels.labels).toEqual({ item: '1' });
+    expect(entryWithNestedLabels.request.labels).toEqual({ item: '2' });
+
+    // 5. When stripGeminiLabels is false, all request-level labels are preserved
+    configManager.resetMemoryCache();
+    const keepCfg = await configManager.getConfig({ STRIP_GEMINI_LABELS: 'false' });
+    expect(keepCfg.stripGeminiLabels).toBe(false);
+
+    const keptGen = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:generateContent',
+      genInput,
+      keepCfg
+    );
+    expect(keptGen.modifiedBody.labels).toEqual({ env: 'prod', app: 'client-a' });
+
+    const keptCount = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:countTokens',
+      countInput,
+      keepCfg
+    );
+    expect(keptCount.modifiedBody.labels).toEqual({ top: 'yes' });
+    expect(keptCount.modifiedBody.generateContentRequest.labels).toEqual({ nested: 'yes' });
+
+    const keptBatch = directPreprocessor.preprocessGeminiDirectRequest(
+      '/v1beta/models/gemini-2.5-pro:batchGenerateContent',
+      batchInput,
+      keepCfg
+    );
+    expect(keptBatch.modifiedBody.labels).toEqual({ batch: 'root' });
+    expect(keptBatch.modifiedBody.requests[1].labels).toEqual({ item: '1' });
+    expect(keptBatch.modifiedBody.requests[2].request.labels).toEqual({ item: '2' });
+  });
 });

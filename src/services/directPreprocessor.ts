@@ -510,6 +510,34 @@ export class DirectPreprocessor {
     return cleanedTools.length === 0 ? undefined : cleanedTools;
   }
 
+  private stripGeminiBatchEntryLabels(entry: unknown): unknown {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return entry;
+    }
+    const entryRec = entry as Record<string, unknown>;
+    const hasDirectLabels = 'labels' in entryRec;
+    const nestedReq =
+      entryRec.request && typeof entryRec.request === 'object' && !Array.isArray(entryRec.request)
+        ? (entryRec.request as Record<string, unknown>)
+        : null;
+    const hasNestedLabels = Boolean(nestedReq && 'labels' in nestedReq);
+
+    if (!hasDirectLabels && !hasNestedLabels) {
+      return entry;
+    }
+
+    const nextEntry: Record<string, unknown> = { ...entryRec };
+    if (hasDirectLabels) {
+      delete nextEntry.labels;
+    }
+    if (hasNestedLabels && nestedReq) {
+      const nextNested: Record<string, unknown> = { ...nestedReq };
+      delete nextNested.labels;
+      nextEntry.request = nextNested;
+    }
+    return nextEntry;
+  }
+
   public preprocessGeminiDirectRequest(
     pathname: string,
     body: unknown,
@@ -554,6 +582,11 @@ export class DirectPreprocessor {
     const rawBody =
       typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     const modifiedBody: Record<string, unknown> = { ...rawBody };
+    const shouldStripGeminiLabels = config.stripGeminiLabels !== false;
+
+    if (shouldStripGeminiLabels && 'labels' in modifiedBody) {
+      delete modifiedBody.labels;
+    }
 
     const action: 'generate' | 'countTokens' | 'other' =
       modelMatch && /^:(?:generateContent|streamGenerateContent)(?:$|\?)/i.test(rest)
@@ -665,6 +698,11 @@ export class DirectPreprocessor {
           }
         }
 
+        if (shouldStripGeminiLabels && 'labels' in nextGcr) {
+          delete nextGcr.labels;
+          gcrChanged = true;
+        }
+
         if (gcrChanged) {
           modifiedBody.generateContentRequest = nextGcr;
         }
@@ -674,44 +712,48 @@ export class DirectPreprocessor {
         if (typeof modifiedBody.model === 'string' && finalModelName) {
           modifiedBody.model = this.rewriteGeminiModelReference(modifiedBody.model, finalModelName);
         }
-
-        if (Array.isArray(modifiedBody.requests)) {
-          const rawRequests = modifiedBody.requests as unknown[];
-          let updatedRequests: unknown[] | null = null;
-          for (let i = 0; i < rawRequests.length; i++) {
-            const entry = rawRequests[i];
-            let nextEntry = entry;
-            if (
-              entry &&
-              typeof entry === 'object' &&
-              !Array.isArray(entry) &&
-              typeof (entry as Record<string, unknown>).model === 'string'
-            ) {
-              const entryRec = entry as Record<string, unknown>;
-              const entryModelStr = entryRec.model as string;
-              if (entryModelStr.trim()) {
-                const nextEntryModel =
-                  entryModelStr.replace(/^models\//, '') === rawModel && finalModelName
-                    ? this.rewriteGeminiModelReference(entryModelStr, finalModelName)
-                    : this.resolveGeminiBodyModel(entryModelStr, config);
-                if (nextEntryModel !== entryModelStr) {
-                  nextEntry = { ...entryRec, model: nextEntryModel };
-                }
-              }
-            }
-            if (updatedRequests !== null) {
-              updatedRequests.push(nextEntry);
-            } else if (nextEntry !== entry) {
-              updatedRequests = rawRequests.slice(0, i);
-              updatedRequests.push(nextEntry);
-            }
-          }
-          if (updatedRequests !== null) {
-            modifiedBody.requests = updatedRequests;
-          }
-        }
       } else if (typeof modifiedBody.model === 'string' && modifiedBody.model.trim()) {
         modifiedBody.model = this.resolveGeminiBodyModel(modifiedBody.model, config);
+      }
+
+      if ((modelMatch || shouldStripGeminiLabels) && Array.isArray(modifiedBody.requests)) {
+        const rawRequests = modifiedBody.requests as unknown[];
+        let updatedRequests: unknown[] | null = null;
+        for (let i = 0; i < rawRequests.length; i++) {
+          const entry = rawRequests[i];
+          let nextEntry = entry;
+          if (
+            modelMatch &&
+            entry &&
+            typeof entry === 'object' &&
+            !Array.isArray(entry) &&
+            typeof (entry as Record<string, unknown>).model === 'string'
+          ) {
+            const entryRec = entry as Record<string, unknown>;
+            const entryModelStr = entryRec.model as string;
+            if (entryModelStr.trim()) {
+              const nextEntryModel =
+                entryModelStr.replace(/^models\//, '') === rawModel && finalModelName
+                  ? this.rewriteGeminiModelReference(entryModelStr, finalModelName)
+                  : this.resolveGeminiBodyModel(entryModelStr, config);
+              if (nextEntryModel !== entryModelStr) {
+                nextEntry = { ...entryRec, model: nextEntryModel };
+              }
+            }
+          }
+          if (shouldStripGeminiLabels) {
+            nextEntry = this.stripGeminiBatchEntryLabels(nextEntry);
+          }
+          if (updatedRequests !== null) {
+            updatedRequests.push(nextEntry);
+          } else if (nextEntry !== entry) {
+            updatedRequests = rawRequests.slice(0, i);
+            updatedRequests.push(nextEntry);
+          }
+        }
+        if (updatedRequests !== null) {
+          modifiedBody.requests = updatedRequests;
+        }
       }
     }
 

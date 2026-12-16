@@ -2692,4 +2692,67 @@ describe('Worker Routes Integration', () => {
     expect(sseRes.headers.get('cache-control')).toBe('no-cache');
     expect(sseRes.headers.get('x-accel-buffering')).toBe('no');
   });
+
+  it('strips Gemini request labels by default, preserves them when stripGeminiLabels is false, and leaves passthrough untouched', async () => {
+    const capturedBodies: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      capturedBodies.push(typeof init?.body === 'string' ? init.body : '');
+      return new Response(JSON.stringify({ candidates: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const rawBody = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+      labels: { source: 'sdk', env: 'prod' },
+    });
+
+    // 1. Default behavior strips labels
+    const resDefault = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaTest1' },
+        body: rawBody,
+      },
+      env
+    );
+    expect(resDefault.status).toBe(200);
+    const parsedDefault = JSON.parse(capturedBodies[0]) as Record<string, unknown>;
+    expect('labels' in parsedDefault).toBe(false);
+
+    // 2. When STRIP_GEMINI_LABELS='false', labels are forwarded
+    configManager.resetMemoryCache();
+    const resKeep = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaTest2' },
+        body: rawBody,
+      },
+      { ...env, STRIP_GEMINI_LABELS: 'false' }
+    );
+    expect(resKeep.status).toBe(200);
+    const parsedKeep = JSON.parse(capturedBodies[1]) as Record<string, unknown>;
+    expect(parsedKeep.labels).toEqual({ source: 'sdk', env: 'prod' });
+
+    // 3. Passthrough upstream preserves raw body byte-for-byte even with default stripGeminiLabels=true
+    configManager.resetMemoryCache();
+    upstreamManager.reset();
+    const resPassthrough = await app.request(
+      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaTest3' },
+        body: rawBody,
+      },
+      {
+        ...env,
+        GEMINI_BASE_URL: 'https://passthrough-upstream.example.com#type=passthrough',
+      }
+    );
+    expect(resPassthrough.status).toBe(200);
+    expect(capturedBodies[2]).toBe(rawBody);
+  });
 });

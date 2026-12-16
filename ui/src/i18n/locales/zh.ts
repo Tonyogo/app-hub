@@ -661,6 +661,9 @@ export const zh: Translations = {
     stripFingerprintsTitle: '移除客户端身份指纹',
     stripFingerprintsDesc:
       '转发前自动剥离 Claude 客户端计费头、CLI 身份声明与 Git 署名特征，保持纯净请求上下文。',
+    stripGeminiLabelsTitle: '移除 Gemini 请求 labels 参数',
+    stripGeminiLabelsDesc:
+      '转发 Gemini API 请求前自动剥离顶层及嵌套请求体中的 labels 字段（不改写工具参数定义与直通节点），兼容不支持 labels 的上游接口。',
     ignoredToolsTitle: '拦截客户端工具声明',
     ignoredToolsDesc:
       '转发前自动剔除指定工具（如 Artifact），避免上游模型误触发客户端专属工具并节省 Token。',

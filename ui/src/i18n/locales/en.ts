@@ -677,6 +677,9 @@ export const en = {
     stripFingerprintsTitle: 'Strip Client Identity Fingerprints',
     stripFingerprintsDesc:
       'Automatically remove Claude billing headers, CLI identity strings, and Git attributions before forwarding.',
+    stripGeminiLabelsTitle: 'Strip Gemini Request Labels',
+    stripGeminiLabelsDesc:
+      'Automatically remove request-level labels from Gemini API payloads before forwarding (preserving tool schemas and passthrough nodes) for upstreams that reject unknown labels fields.',
     ignoredToolsTitle: 'Filter Client Tool Declarations',
     ignoredToolsDesc:
       'Omit specified tool declarations (e.g. Artifact) before forwarding to prevent unsupported tool calls and save tokens.',

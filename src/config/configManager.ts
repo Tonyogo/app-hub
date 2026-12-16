@@ -447,6 +447,17 @@ export class ConfigManager {
           ? env.STRIP_SYSTEM_FINGERPRINTS !== 'false'
           : defaultStripFingerprints;
 
+    const defaultStripGeminiLabels =
+      defaultFileConfig.stripGeminiLabels !== undefined
+        ? Boolean(defaultFileConfig.stripGeminiLabels)
+        : true;
+    const stripGeminiLabels =
+      overrides.stripGeminiLabels !== undefined
+        ? Boolean(overrides.stripGeminiLabels)
+        : env?.STRIP_GEMINI_LABELS !== undefined
+          ? env.STRIP_GEMINI_LABELS !== 'false'
+          : defaultStripGeminiLabels;
+
     const customSystemInstruction =
       overrides.customSystemInstruction !== undefined
         ? String(overrides.customSystemInstruction)
@@ -531,6 +542,7 @@ export class ConfigManager {
       modelMappings: activeModelMappings,
       upstreamServers,
       stripSystemFingerprints,
+      stripGeminiLabels,
       customSystemInstruction,
       ignoredTools,
       upstreamTimeoutMs,

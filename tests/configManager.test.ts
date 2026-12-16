@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import defaultConfigJson from '../config/defaultConfig.json';
+import type { Env } from '../src/types';
 import { configManager, parseUpstreamServers } from '../src/config/configManager';
 import {
   parseModelThinkingSuffix,
@@ -321,12 +322,35 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(cfg.playgroundModels).toEqual(defaultConfigJson.playgroundModels);
     expect(cfg.geminiModelsThinkingTiersOnly).toBe(true);
     expect(cfg.geminiModelsThinkingTiersOnly).toBe(defaultConfigJson.geminiModelsThinkingTiersOnly);
+    expect(cfg.stripGeminiLabels).toBe(true);
+    expect(cfg.stripGeminiLabels).toBe(defaultConfigJson.stripGeminiLabels);
 
     configManager.resetMemoryCache();
     const envDisabledCfg = await configManager.getConfig({
       GEMINI_MODELS_THINKING_TIERS_ONLY: 'false',
+      STRIP_GEMINI_LABELS: 'false',
     });
     expect(envDisabledCfg.geminiModelsThinkingTiersOnly).toBe(false);
+    expect(envDisabledCfg.stripGeminiLabels).toBe(false);
+
+    const mockStore = new Map<string, string>();
+    const kvEnv: Env = {
+      STRIP_GEMINI_LABELS: 'true',
+      CONFIG_KV: {
+        get: async (key: string) => mockStore.get(key) ?? null,
+        put: async (key: string, value: string) => {
+          mockStore.set(key, value);
+        },
+        delete: async (key: string) => {
+          mockStore.delete(key);
+        },
+      } as unknown as KVNamespace,
+    };
+    configManager.resetMemoryCache();
+    const kvUpdated = await configManager.updateConfig(kvEnv, { stripGeminiLabels: false });
+    expect(kvUpdated.stripGeminiLabels).toBe(false);
+    const kvReset = await configManager.updateConfig(kvEnv, {}, { resetToEnv: true });
+    expect(kvReset.stripGeminiLabels).toBe(true);
   });
 
   it('coalesces concurrent getConfig calls onto a single in-flight KV read on cold start', async () => {

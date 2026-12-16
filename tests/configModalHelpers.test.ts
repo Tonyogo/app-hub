@@ -77,4 +77,18 @@ describe('configModalHelpers', () => {
     expect(modalSource).toContain("t('config.playgroundModelsTitle', '常用模型别名')");
     expect(modalSource).not.toContain('工作台与快捷翻译预设模型');
   });
+
+  it('exposes stripGeminiLabels toggle copy in zh/en locales and wires it in ConfigModal', () => {
+    expect(zh.config.stripGeminiLabelsTitle).toBeTruthy();
+    expect(zh.config.stripGeminiLabelsDesc).toContain('labels');
+    expect(en.config.stripGeminiLabelsTitle).toBeTruthy();
+    expect(en.config.stripGeminiLabelsDesc).toContain('labels');
+
+    const modalSource = readFileSync(
+      resolve(__dirname, '../ui/src/components/ConfigModal.tsx'),
+      'utf8'
+    );
+    expect(modalSource).toContain('data-testid="strip-gemini-labels-toggle"');
+    expect(modalSource).toContain('stripGeminiLabels');
+  });
 });

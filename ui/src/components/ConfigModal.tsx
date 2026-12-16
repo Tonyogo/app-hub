@@ -114,6 +114,7 @@ interface ConfigModalProps {
 
 interface ConfigSnapshot {
   stripSystemFingerprints: boolean;
+  stripGeminiLabels: boolean;
   ignoredTools: string[];
   customSystemInstruction: string;
   upstreamServers: UpstreamServerConfig[];
@@ -176,6 +177,7 @@ export default function ConfigModal({
 
   // Instructions & Cleanroom State
   const [stripSystemFingerprints, setStripSystemFingerprints] = useState<boolean>(true);
+  const [stripGeminiLabels, setStripGeminiLabels] = useState<boolean>(true);
   const [ignoredTools, setIgnoredTools] = useState<string[]>(DEFAULT_IGNORED_TOOLS);
   const [toolInputText, setToolInputText] = useState<string>('');
   const [customSystemInstruction, setCustomSystemInstruction] = useState<string>('');
@@ -314,6 +316,7 @@ export default function ConfigModal({
         }
         if (data?.config) {
           setStripSystemFingerprints(data.config.stripSystemFingerprints !== false);
+          setStripGeminiLabels(data.config.stripGeminiLabels !== false);
           if (Array.isArray(data.config.ignoredTools)) {
             setIgnoredTools(data.config.ignoredTools);
           } else {
@@ -411,6 +414,7 @@ export default function ConfigModal({
           // Capture initial pristine snapshot for dirty checking
           initialConfigRef.current = {
             stripSystemFingerprints: data.config.stripSystemFingerprints !== false,
+            stripGeminiLabels: data.config.stripGeminiLabels !== false,
             ignoredTools: Array.isArray(data.config.ignoredTools)
               ? [...data.config.ignoredTools]
               : [...DEFAULT_IGNORED_TOOLS],
@@ -593,6 +597,7 @@ export default function ConfigModal({
         headers,
         body: JSON.stringify({
           stripSystemFingerprints,
+          stripGeminiLabels,
           ignoredTools,
           customSystemInstruction,
           upstreamServers: normalizedServers,
@@ -617,6 +622,7 @@ export default function ConfigModal({
         setServerKeyInputs({});
         initialConfigRef.current = {
           stripSystemFingerprints,
+          stripGeminiLabels,
           ignoredTools: [...ignoredTools],
           customSystemInstruction,
           upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
@@ -681,6 +687,7 @@ export default function ConfigModal({
     const snap = initialConfigRef.current;
     if (!snap) return;
     setStripSystemFingerprints(snap.stripSystemFingerprints);
+    setStripGeminiLabels(snap.stripGeminiLabels !== false);
     setIgnoredTools([...snap.ignoredTools]);
     setCustomSystemInstruction(snap.customSystemInstruction);
     setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
@@ -794,6 +801,10 @@ export default function ConfigModal({
       count++;
       instructionsDirty = true;
     }
+    if (stripGeminiLabels !== snap.stripGeminiLabels) {
+      count++;
+      instructionsDirty = true;
+    }
     if (JSON.stringify(ignoredTools) !== JSON.stringify(snap.ignoredTools)) {
       count++;
       instructionsDirty = true;
@@ -835,6 +846,7 @@ export default function ConfigModal({
     serverKeyInputs,
     serverModelInputs,
     stripSystemFingerprints,
+    stripGeminiLabels,
     ignoredTools,
     customSystemInstruction,
     activeEffortLevel,
@@ -2392,6 +2404,35 @@ export default function ConfigModal({
                           <span
                             className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
                               stripSystemFingerprints ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {/* Strip Gemini labels switch row */}
+                      <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <span className="text-xs font-semibold text-[var(--text-primary)] block">
+                            {t('config.stripGeminiLabelsTitle')}
+                          </span>
+                          <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
+                            {t('config.stripGeminiLabelsDesc')}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={stripGeminiLabels}
+                          data-testid="strip-gemini-labels-toggle"
+                          onClick={() => setStripGeminiLabels(!stripGeminiLabels)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                            stripGeminiLabels ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                              stripGeminiLabels ? 'translate-x-5' : 'translate-x-0'
                             }`}
                           />
                         </button>

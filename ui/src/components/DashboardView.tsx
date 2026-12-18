@@ -572,9 +572,9 @@ export default function DashboardView({
   const avgLatency = stats ? stats.avgDurationMs : 0;
   const hasLatencySample = Boolean(
     stats &&
-      (typeof stats.sampleSize === 'number'
-        ? stats.sampleSize > 0
-        : totalLogsCount > 0 && avgLatency > 0)
+    (typeof stats.sampleSize === 'number'
+      ? stats.sampleSize > 0
+      : totalLogsCount > 0 && avgLatency > 0)
   );
   const latencyMeta = getLlmLatencyMeta(hasLatencySample ? avgLatency : null);
   const latencyQuality =

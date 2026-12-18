@@ -85,7 +85,11 @@ describe('Dashboard & i18n 4-tier LLM latency integration', () => {
     const zh = readUi('i18n/locales/zh.ts');
     const en = readUi('i18n/locales/en.ts');
 
-    for (const entry of ["fair: '偏慢'", "latencyScaleElevated: '偏慢'", "latencyScaleNone: '暂无'"]) {
+    for (const entry of [
+      "fair: '偏慢'",
+      "latencyScaleElevated: '偏慢'",
+      "latencyScaleNone: '暂无'",
+    ]) {
       expect(zh).toContain(entry);
     }
     for (const entry of [

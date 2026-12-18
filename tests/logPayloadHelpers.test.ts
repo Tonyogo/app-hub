@@ -22,8 +22,13 @@ import {
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
   it('formats sub-second and multi-second durations with semantic tones', () => {
     expect(formatDurationCompact(340)).toEqual({ text: '340ms', tone: 'fast' });
-    expect(formatDurationCompact(1850)).toEqual({ text: '1.85s', tone: 'medium' });
-    expect(formatDurationCompact(6200)).toEqual({ text: '6.20s', tone: 'slow' });
+    expect(formatDurationCompact(1850)).toEqual({ text: '1.85s', tone: 'fast' });
+    expect(formatDurationCompact(4500)).toEqual({ text: '4.50s', tone: 'fast' });
+    expect(formatDurationCompact(6200)).toEqual({ text: '6.20s', tone: 'normal' });
+    expect(formatDurationCompact(18500)).toEqual({ text: '18.50s', tone: 'medium' });
+    expect(formatDurationCompact(32500)).toEqual({ text: '32.50s', tone: 'slow' });
+    expect(formatDurationCompact(-10)).toEqual({ text: null, tone: 'none' });
+    expect(formatDurationCompact(Number.NaN)).toEqual({ text: null, tone: 'none' });
     expect(formatDurationCompact(null)).toEqual({ text: null, tone: 'none' });
   });
 
@@ -77,7 +82,10 @@ describe('logPayloadHelpers - formatLogCardItem', () => {
     expect(item.isModelMapped).toBe(true);
     expect(item.isStream).toBe(true);
     expect(item.durationText).toBe('1.25s');
-    expect(item.durationTone).toBe('medium');
+    expect(item.durationTone).toBe('fast');
+    expect(formatLogCardItem({ durationMs: 8500 }).durationTone).toBe('normal');
+    expect(formatLogCardItem({ durationMs: 22000 }).durationTone).toBe('medium');
+    expect(formatLogCardItem({ durationMs: 35000 }).durationTone).toBe('slow');
     expect(item.pathLabel).toBe('/messages');
     expect(item.serverName).toBe('HK-Primary');
     expect(item.sizeText).toBe(formatBytes(3072));
@@ -325,5 +333,11 @@ describe('logPayloadHelpers - UI integration contract for bodyless GET and i18n 
     expect(logsViewSrc).toContain('resolveLogInspectorTabOnSelect');
     expect(logsViewSrc).toContain('logs.getNoBodyTitle');
     expect(logsViewSrc).toContain('logs.goToResponse');
+
+    // LogsView 4-tier LLM latency integration
+    expect(logsViewSrc).toContain('getLlmLatencyMetaByTier');
+    expect(logsViewSrc).toContain('formatDurationCompact(selectedLog.durationMs)');
+    expect(logsViewSrc).not.toContain('selectedLog.durationMs < 1000');
+    expect(logsViewSrc).not.toContain('selectedLog.durationMs < 3000');
   });
 });

@@ -1,5 +1,7 @@
+import { classifyLlmLatencyTier, type LlmLatencyTier } from './latencyHelpers';
+
 export type LogStatusTone = '2xx' | '4xx' | '5xx' | 'unknown';
-export type LogDurationTone = 'fast' | 'medium' | 'slow' | 'none';
+export type LogDurationTone = LlmLatencyTier;
 export type LogPathBadgeTone = 'indigo' | 'amber' | 'emerald' | 'cyan' | 'slate';
 
 export interface LogListItemInput {
@@ -127,10 +129,10 @@ export function formatDurationCompact(durationMs: number | null | undefined): {
   text: string | null;
   tone: LogDurationTone;
 } {
-  if (durationMs === null || durationMs === undefined || isNaN(durationMs) || durationMs < 0) {
+  const tone = classifyLlmLatencyTier(durationMs);
+  if (tone === 'none' || durationMs === null || durationMs === undefined) {
     return { text: null, tone: 'none' };
   }
-  const tone: LogDurationTone = durationMs < 1000 ? 'fast' : durationMs < 3000 ? 'medium' : 'slow';
   const text =
     durationMs < 1000 ? `${Math.round(durationMs)}ms` : `${(durationMs / 1000).toFixed(2)}s`;
   return { text, tone };

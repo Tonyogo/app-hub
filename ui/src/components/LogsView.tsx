@@ -30,6 +30,7 @@ import { defineGeminiProxyTheme } from '../utils/monacoTheme';
 import {
   calculatePayloadSize,
   formatBytes,
+  formatDurationCompact,
   formatLogCardItem,
   isBodylessLogEntry,
   resolveLogInspectorTabOnSelect,
@@ -43,6 +44,7 @@ import {
 } from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
+import { getLlmLatencyMetaByTier } from '../utils/latencyHelpers';
 
 export interface LogsViewProps {
   adminKey: string;
@@ -794,12 +796,7 @@ export default function LogsView({
                         ? 'ui-badge-danger'
                         : 'ui-badge-neutral';
 
-                const durationTextClass =
-                  card.durationTone === 'fast'
-                    ? 'text-[var(--text-secondary)]'
-                    : card.durationTone === 'medium'
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-rose-700 dark:text-rose-400';
+                const durationTextClass = getLlmLatencyMetaByTier(card.durationTone).textClass;
 
                 return (
                   <div
@@ -1108,21 +1105,19 @@ export default function LogsView({
             )}
 
             {/* 7. Latency */}
-            {selectedLog.durationMs !== undefined && selectedLog.durationMs !== null && (
-              <span
-                className={`border px-2 py-0.5 rounded font-medium text-[11px] shrink-0 ${
-                  selectedLog.durationMs < 1000
-                    ? 'ui-badge-accent'
-                    : selectedLog.durationMs < 3000
-                      ? 'ui-badge-warning'
-                      : 'ui-badge-danger'
-                }`}
-              >
-                {selectedLog.durationMs < 1000
-                  ? `${selectedLog.durationMs}ms`
-                  : `${(selectedLog.durationMs / 1000).toFixed(2)}s`}
-              </span>
-            )}
+            {(() => {
+              const detailDuration = formatDurationCompact(selectedLog.durationMs);
+              if (!detailDuration.text) return null;
+              return (
+                <span
+                  className={`border px-2 py-0.5 rounded font-medium text-[11px] shrink-0 ${
+                    getLlmLatencyMetaByTier(detailDuration.tone).badgeClass
+                  }`}
+                >
+                  {detailDuration.text}
+                </span>
+              );
+            })()}
 
             {/* 8. Payload Size */}
             {payloadSize && payloadSize.totalBytes > 0 && (

@@ -14,6 +14,7 @@ import {
 import { useTranslation } from '../../i18n/LanguageContext';
 import { ModelStatItem, ModelNodeStatItem, detectModelFamily } from '../../utils/modelHelpers';
 import { formatThroughput } from '../../utils/chartHelpers';
+import { getLlmLatencyMeta } from '../../utils/latencyHelpers';
 
 export type { ModelStatItem, ModelNodeStatItem };
 
@@ -350,24 +351,25 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                   const color = getModelColor(item.model, index);
                   const family = detectModelFamily(item.model);
 
-                  const latencyTier =
-                    item.avgLatency < 1000
-                      ? {
-                          color: 'ui-badge-success',
-                          barColor: 'bg-emerald-500',
-                          label: t('dashboard.latencyScaleFast', '极速'),
-                        }
-                      : item.avgLatency < 3000
-                        ? {
-                            color: 'ui-badge-warning',
-                            barColor: 'bg-amber-500',
-                            label: t('dashboard.latencyScaleModerate', '正常'),
-                          }
-                        : {
-                            color: 'ui-badge-danger',
-                            barColor: 'bg-rose-500',
-                            label: t('dashboard.latencyScaleSlow', '较慢'),
-                          };
+                  const latencyMeta = getLlmLatencyMeta(
+                    item.avgLatency > 0 ? item.avgLatency : null
+                  );
+                  const latencyLabel =
+                    latencyMeta.tier === 'fast'
+                      ? t('dashboard.latencyScaleFast', '极速')
+                      : latencyMeta.tier === 'normal'
+                        ? t('dashboard.latencyScaleModerate', '正常')
+                        : latencyMeta.tier === 'medium'
+                          ? t('dashboard.latencyScaleElevated', '偏慢')
+                          : latencyMeta.tier === 'slow'
+                            ? t('dashboard.latencyScaleSlow', '较慢')
+                            : t('dashboard.latencyScaleNone', '暂无');
+
+                  const latencyTier = {
+                    color: latencyMeta.badgeClass,
+                    barColor: latencyMeta.barColor,
+                    label: latencyLabel,
+                  };
 
                   return (
                     <tr
@@ -488,12 +490,9 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
               const color = getModelColor(item.model, index);
               const family = detectModelFamily(item.model);
 
-              const latencyTier =
-                item.avgLatency < 1000
-                  ? 'ui-badge-success'
-                  : item.avgLatency < 3000
-                    ? 'ui-badge-warning'
-                    : 'ui-badge-danger';
+              const latencyTier = getLlmLatencyMeta(
+                item.avgLatency > 0 ? item.avgLatency : null
+              ).badgeClass;
 
               return (
                 <div

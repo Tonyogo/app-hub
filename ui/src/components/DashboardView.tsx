@@ -25,6 +25,7 @@ import {
   formatXAxisTimeLabel,
 } from '../utils/chartHelpers';
 import { aggregateModelStats, normalizeModelName } from '../utils/modelHelpers';
+import { getLlmLatencyMeta } from '../utils/latencyHelpers';
 
 interface TimeSeriesPoint {
   time: string;
@@ -569,18 +570,24 @@ export default function DashboardView({
   const availabilityRate =
     totalLogsCount > 0 ? ((totalSuccessCount / totalLogsCount) * 100).toFixed(2) : '100.00';
   const avgLatency = stats ? stats.avgDurationMs : 0;
+  const hasLatencySample = Boolean(
+    stats &&
+      (typeof stats.sampleSize === 'number'
+        ? stats.sampleSize > 0
+        : totalLogsCount > 0 && avgLatency > 0)
+  );
+  const latencyMeta = getLlmLatencyMeta(hasLatencySample ? avgLatency : null);
   const latencyQuality =
-    avgLatency < 1000
+    latencyMeta.tier === 'fast'
       ? t('dashboard.excellent', '极佳')
-      : avgLatency < 3000
+      : latencyMeta.tier === 'normal'
         ? t('dashboard.good', '良好')
-        : t('dashboard.slow', '缓慢');
-  const latencyQualityColor =
-    avgLatency < 1000
-      ? 'ui-badge-success'
-      : avgLatency < 3000
-        ? 'ui-badge-warning'
-        : 'ui-badge-danger';
+        : latencyMeta.tier === 'medium'
+          ? t('dashboard.fair', '偏慢')
+          : latencyMeta.tier === 'slow'
+            ? t('dashboard.slow', '缓慢')
+            : null;
+  const latencyQualityColor = latencyMeta.badgeClass;
   const deployedAtLabel = (() => {
     if (!status?.deployedAt) return null;
     const ms = Date.parse(status.deployedAt);
@@ -701,11 +708,13 @@ export default function DashboardView({
               </span>
               <span className="text-xs font-mono text-[var(--text-muted)]">ms</span>
             </div>
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0 ${latencyQualityColor}`}
-            >
-              {latencyQuality}
-            </span>
+            {latencyQuality && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0 ${latencyQualityColor}`}
+              >
+                {latencyQuality}
+              </span>
+            )}
           </div>
           <div className="text-xs text-[var(--text-secondary)] mt-2.5 truncate">
             {t('dashboard.upstreamTimeoutLimit').replace(

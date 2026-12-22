@@ -1104,10 +1104,15 @@ export default function App() {
     <div className="fixed left-0 right-0 flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans selection:bg-blue-600 selection:text-white antialiased app-shell-viewport overflow-hidden">
       {/* Single-Row Top Navigation Bar (52px on desktop) */}
       <header
-        className={`pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px] backdrop-blur-md bg-[var(--bg-surface)] md:ui-frosted-surface border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
+        className={`pt-[env(safe-area-inset-top,0px)] h-[calc(3rem+env(safe-area-inset-top,0px))] md:pt-0 md:h-[52px] border-b border-[var(--border-subtle)] px-3 sm:px-4 ${
           isMobileImmersiveChat ? 'hidden md:flex' : 'flex'
         } items-center justify-between sticky top-0 z-40 shrink-0 select-none`}
       >
+        <div
+          aria-hidden="true"
+          data-testid="header-backdrop-surface"
+          className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-md bg-[var(--bg-surface)] md:ui-frosted-surface"
+        />
         {/* Left Zone: Brand + Desktop Nav Tabs / Mobile Title & Back */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           {/* Desktop Left: Brand + Navigation + Subview Context */}

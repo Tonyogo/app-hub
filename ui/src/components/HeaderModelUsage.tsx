@@ -180,7 +180,7 @@ export const HeaderModelUsage: React.FC<HeaderModelUsageProps> = ({
       {/* Click outside backdrop for mobile */}
       {isOpen && (
         <div
-          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          className="fixed inset-0 top-12 md:top-[52px] ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
         />

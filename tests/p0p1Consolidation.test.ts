@@ -56,6 +56,20 @@ describe('P0 — Stability, Hook Order, Shortcuts & Iframe Click-Outside', () =>
     expect(app).toMatch(
       /isDesktopMenuOpen && \(\s*<div[\s\S]{0,160}fixed inset-0[\s\S]{0,160}setIsDesktopMenuOpen\(false\)/
     );
+
+    const headerMatch = app.match(/<header\s+className=\{`([\s\S]*?)`\}\s*>/);
+    expect(headerMatch).not.toBeNull();
+    expect(headerMatch?.[1]).not.toMatch(/backdrop-blur-/);
+    expect(app).toMatch(
+      /data-testid="header-backdrop-surface"[\s\S]{0,140}pointer-events-none absolute inset-0 -z-10 backdrop-blur-md/
+    );
+
+    const modelUsage = readUi('components/HeaderModelUsage.tsx');
+    const notifications = readUi('components/HeaderNotifications.tsx');
+    const quickTranslate = readUi('components/HeaderQuickTranslate.tsx');
+    for (const src of [switcher, effort, modelUsage, notifications, quickTranslate]) {
+      expect(src).toContain('fixed inset-0 top-12 md:top-[52px] ui-mobile-below-header');
+    }
   });
 });
 

@@ -386,7 +386,7 @@ export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
 
       {(isOpen || isAddSplitOpen) && (
         <div
-          className="fixed inset-0 top-12 ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
+          className="fixed inset-0 top-12 md:top-[52px] ui-mobile-below-header bg-black/40 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-none z-40"
           onClick={() => {
             setIsOpen(false);
             setIsAddSplitOpen(false);

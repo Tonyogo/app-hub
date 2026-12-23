@@ -1221,24 +1221,35 @@ describe('Worker Routes Integration', () => {
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('app-hub');
   });
 
-  it('expands only directly upstream-matched thinking-capable playgroundModels according to supported tiers on GET /v1beta/models, keeps matched non-thinking single, omits unmatched presets, and routes suffixed preset requests end-to-end', async () => {
+  it('expands only directly upstream-matched non-latest thinking-capable playgroundModels according to supported tiers on GET /v1beta/models, omits -latest and unmatched presets, and routes suffixed preset requests end-to-end', async () => {
     const presetEnv = {
       ...env,
       MODEL_MAPPINGS: JSON.stringify({
-        'gemini-pro-latest': 'gemini-3.8-flash-high',
+        'gemini-4-argon': 'gemini-3.8-flash-high',
       }),
     };
+    await configManager.updateConfig(presetEnv, {
+      playgroundModels: [
+        'gemini-flash-lite-latest',
+        'gemini-flash-latest',
+        'gemini-pro-latest',
+        'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-4-argon',
+        'gemini-4-unmatched',
+      ],
+    });
 
     let returnModelsError = false;
     const expectedPresetNames = [
-      'models/gemini-flash-lite-latest',
-      'models/gemini-flash-latest-low',
-      'models/gemini-flash-latest-medium',
-      'models/gemini-flash-latest-high',
-      'models/gemini-flash-latest-xhigh',
-      'models/gemini-pro-latest-low',
-      'models/gemini-pro-latest-high',
-      'models/gemini-pro-latest-xhigh',
+      'models/gemini-3.5-flash-lite',
+      'models/gemini-3.8-flash-low',
+      'models/gemini-3.8-flash-medium',
+      'models/gemini-3.8-flash-high',
+      'models/gemini-3.8-flash-xhigh',
+      'models/gemini-4-argon-low',
+      'models/gemini-4-argon-high',
+      'models/gemini-4-argon-xhigh',
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -1259,16 +1270,16 @@ describe('Worker Routes Integration', () => {
           JSON.stringify({
             models: [
               {
-                // Directly matched, non-thinking -> stays single item
+                // Ending in -latest -> excluded when expansion is enabled
                 name: 'models/gemini-flash-lite-latest',
-                displayName: 'Gemini Flash Lite',
+                displayName: 'Gemini Flash Lite Latest',
                 inputTokenLimit: 1048576,
                 outputTokenLimit: 8192,
                 supportedGenerationMethods: ['generateContent'],
                 thinking: false,
               },
               {
-                // Directly matched, thinking: true -> expands all 4 tiers
+                // Ending in -latest -> excluded when expansion is enabled
                 name: 'models/gemini-flash-latest',
                 displayName: 'Gemini Flash Latest',
                 inputTokenLimit: 1048576,
@@ -1277,9 +1288,36 @@ describe('Worker Routes Integration', () => {
                 thinking: true,
               },
               {
-                // Directly matched with explicit tier subset (maps EXTRA_HIGH -> -xhigh)
+                // Ending in -latest -> excluded when expansion is enabled
                 name: 'models/gemini-pro-latest',
                 displayName: 'Gemini Pro Latest',
+                inputTokenLimit: 2000000,
+                outputTokenLimit: 32768,
+                supportedGenerationMethods: ['generateContent'],
+                thinking: true,
+              },
+              {
+                // Directly matched, non-thinking -> stays single item
+                name: 'models/gemini-3.5-flash-lite',
+                displayName: 'Gemini 3.5 Flash Lite',
+                inputTokenLimit: 1048576,
+                outputTokenLimit: 8192,
+                supportedGenerationMethods: ['generateContent'],
+                thinking: false,
+              },
+              {
+                // Directly matched, thinking: true -> expands all 4 tiers
+                name: 'models/gemini-3.8-flash',
+                displayName: 'Gemini 3.8 Flash',
+                inputTokenLimit: 1048576,
+                outputTokenLimit: 65536,
+                supportedGenerationMethods: ['generateContent'],
+                thinking: true,
+              },
+              {
+                // Directly matched with explicit tier subset (maps EXTRA_HIGH -> -xhigh)
+                name: 'models/gemini-4-argon',
+                displayName: 'Gemini 4 Argon',
                 inputTokenLimit: 2000000,
                 outputTokenLimit: 32768,
                 supportedGenerationMethods: ['generateContent'],
@@ -1334,7 +1372,7 @@ describe('Worker Routes Integration', () => {
       passThroughOnException: () => {},
     } as unknown as ExecutionContext;
 
-    // 1. Direct mode GET /v1beta/models expands only upstream-matched thinking-capable presets according to supported tiers
+    // 1. Direct mode GET /v1beta/models omits -latest aliases and expands only upstream-matched non-latest thinking-capable presets
     const listRes = await app.request(
       'http://localhost/v1beta/models',
       { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
@@ -1357,17 +1395,18 @@ describe('Worker Routes Integration', () => {
     expect('nextPageToken' in listBody).toBe(false);
     expect(listBody.models.map((m) => m.name)).toEqual(expectedPresetNames);
 
-    const proHigh = listBody.models.find((m) => m.name === 'models/gemini-pro-latest-high');
-    expect(proHigh).toMatchObject({
-      name: 'models/gemini-pro-latest-high',
-      displayName: 'Gemini Pro Latest (High)',
+    const argonHigh = listBody.models.find((m) => m.name === 'models/gemini-4-argon-high');
+    expect(argonHigh).toMatchObject({
+      name: 'models/gemini-4-argon-high',
+      displayName: 'Gemini 4 Argon (High)',
       inputTokenLimit: 2000000,
       outputTokenLimit: 32768,
       supportedGenerationMethods: ['generateContent'],
     });
 
-    // Unmatched preset gemini-4-latest is ignored and omitted
-    expect(listBody.models.find((m) => m.name === 'models/gemini-4-latest')).toBeUndefined();
+    // Unmatched preset gemini-4-unmatched and -latest presets are omitted
+    expect(listBody.models.find((m) => m.name === 'models/gemini-4-unmatched')).toBeUndefined();
+    expect(listBody.models.find((m) => m.name.includes('-latest'))).toBeUndefined();
 
     await Promise.all(waitUntilPromises);
 
@@ -1393,7 +1432,7 @@ describe('Worker Routes Integration', () => {
 
     // 2. End-to-end POST with expanded preset suffix resolves base modelMappings and injects thinkingLevel LOW
     const genRes = await app.request(
-      'http://localhost/v1beta/models/gemini-pro-latest-low:generateContent',
+      'http://localhost/v1beta/models/gemini-4-argon-low:generateContent',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaClientKey' },
@@ -1407,7 +1446,26 @@ describe('Worker Routes Integration', () => {
     };
     expect(genBody.candidates[0].content.parts[0].text).toBe('level=LOW');
 
+    // 2b. When all configured aliases end with -latest, GET /v1beta/models returns empty list without nextPageToken
+    await configManager.updateConfig(presetEnv, {
+      playgroundModels: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'],
+    });
+    const allLatestRes = await app.request(
+      'http://localhost/v1beta/models',
+      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
+      presetEnv
+    );
+    expect(allLatestRes.status).toBe(200);
+    const allLatestBody = (await allLatestRes.json()) as {
+      models: Array<{ name: string }>;
+      nextPageToken?: string;
+    };
+    expect(allLatestBody.nextPageToken).toBeUndefined();
+    expect('nextPageToken' in allLatestBody).toBe(false);
+    expect(allLatestBody.models).toEqual([]);
+
     // 3. When geminiModelsThinkingTiersOnly is disabled, GET /v1beta/models passes through raw upstream models and nextPageToken untouched
+    await configManager.updateConfig(presetEnv, {}, { resetToEnv: true });
     configManager.resetMemoryCache();
     upstreamManager.reset();
     const rawListRes = await app.request(
@@ -1425,6 +1483,9 @@ describe('Worker Routes Integration', () => {
       'models/gemini-flash-lite-latest',
       'models/gemini-flash-latest',
       'models/gemini-pro-latest',
+      'models/gemini-3.5-flash-lite',
+      'models/gemini-3.8-flash',
+      'models/gemini-4-argon',
       'models/gemini-2.5-pro',
     ]);
 
@@ -1450,6 +1511,9 @@ describe('Worker Routes Integration', () => {
       'models/gemini-flash-lite-latest',
       'models/gemini-flash-latest',
       'models/gemini-pro-latest',
+      'models/gemini-3.5-flash-lite',
+      'models/gemini-3.8-flash',
+      'models/gemini-4-argon',
       'models/gemini-2.5-pro',
     ]);
 

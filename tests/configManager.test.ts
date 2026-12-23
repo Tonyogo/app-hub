@@ -426,9 +426,9 @@ describe('modelThinkingHelper & ConfigManager', () => {
       models: [
         {
           // Explicit supportedThinkingLevels subset (ignores MINIMAL, keeps low & high)
-          name: 'models/gemini-pro-latest',
+          name: 'models/gemini-pro',
           version: '002',
-          displayName: 'Gemini Pro Latest',
+          displayName: 'Gemini Pro',
           inputTokenLimit: 2000000,
           outputTokenLimit: 32768,
           supportedGenerationMethods: ['generateContent'],
@@ -437,17 +437,27 @@ describe('modelThinkingHelper & ConfigManager', () => {
         },
         {
           // thinking: true without explicit array -> expands all 4 tiers
-          name: 'models/gemini-flash-latest',
+          name: 'models/gemini-flash',
           version: '001',
-          displayName: 'Gemini Flash Latest',
+          displayName: 'Gemini Flash',
           inputTokenLimit: 1048576,
           outputTokenLimit: 65536,
           supportedGenerationMethods: ['generateContent', 'countTokens'],
           thinking: true,
         },
         {
+          // Matched upstream ending in -latest -> must be excluded when expansion is enabled
+          name: 'models/gemini-pro-latest',
+          version: '002',
+          displayName: 'Gemini Pro Latest',
+          inputTokenLimit: 2000000,
+          outputTokenLimit: 32768,
+          supportedGenerationMethods: ['generateContent'],
+          thinking: true,
+        },
+        {
           // Matched upstream without thinking support -> stays single entry
-          name: 'models/gemini-flash-lite-latest',
+          name: 'models/gemini-flash-lite',
           version: '001',
           displayName: 'Gemini Flash Lite',
           inputTokenLimit: 1048576,
@@ -473,10 +483,12 @@ describe('modelThinkingHelper & ConfigManager', () => {
     };
 
     const expanded = expandGeminiModelsWithThinkingTiers(upstreamPayload, [
+      'models/gemini-pro',
       'models/gemini-pro-latest',
-      'gemini-flash-latest',
       'GEMINI-FLASH-LATEST',
-      'gemini-flash-lite-latest',
+      'gemini-flash',
+      'GEMINI-FLASH',
+      'gemini-flash-lite',
       'gemini-minimal-only',
       'gemini-unmatched-alias',
       'gemini-custom-xhigh',
@@ -490,22 +502,22 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(data.nextPageToken).toBeUndefined();
     expect('nextPageToken' in data).toBe(false);
     expect(data.models.map((m) => m.name)).toEqual([
-      'models/gemini-pro-latest-low',
-      'models/gemini-pro-latest-high',
-      'models/gemini-flash-latest-low',
-      'models/gemini-flash-latest-medium',
-      'models/gemini-flash-latest-high',
-      'models/gemini-flash-latest-xhigh',
-      'models/gemini-flash-lite-latest',
+      'models/gemini-pro-low',
+      'models/gemini-pro-high',
+      'models/gemini-flash-low',
+      'models/gemini-flash-medium',
+      'models/gemini-flash-high',
+      'models/gemini-flash-xhigh',
+      'models/gemini-flash-lite',
       'models/gemini-minimal-only',
       'models/gemini-custom-xhigh',
     ]);
 
     // Explicit supported tier expansion inherits upstream metadata & displayName
     expect(data.models[0]).toEqual({
-      name: 'models/gemini-pro-latest-low',
+      name: 'models/gemini-pro-low',
       version: '002',
-      displayName: 'Gemini Pro Latest (Low)',
+      displayName: 'Gemini Pro (Low)',
       inputTokenLimit: 2000000,
       outputTokenLimit: 32768,
       supportedGenerationMethods: ['generateContent'],
@@ -513,19 +525,19 @@ describe('modelThinkingHelper & ConfigManager', () => {
       supportedThinkingLevels: ['MINIMAL', 'LOW', 'HIGH'],
     });
     expect(data.models[1]).toMatchObject({
-      name: 'models/gemini-pro-latest-high',
-      displayName: 'Gemini Pro Latest (High)',
+      name: 'models/gemini-pro-high',
+      displayName: 'Gemini Pro (High)',
     });
 
     // thinking: true without array expands all 4 tiers
     expect(data.models[5]).toMatchObject({
-      name: 'models/gemini-flash-latest-xhigh',
-      displayName: 'Gemini Flash Latest (XHigh)',
+      name: 'models/gemini-flash-xhigh',
+      displayName: 'Gemini Flash (XHigh)',
     });
 
     // Matched non-thinking model stays single entry with upstream metadata
     expect(data.models[6]).toEqual({
-      name: 'models/gemini-flash-lite-latest',
+      name: 'models/gemini-flash-lite',
       version: '001',
       displayName: 'Gemini Flash Lite',
       inputTokenLimit: 1048576,
@@ -549,12 +561,26 @@ describe('modelThinkingHelper & ConfigManager', () => {
       thinking: true,
     });
 
+    // All -latest presets still return changed: true with empty models array and strip nextPageToken
+    const allLatestExpanded = expandGeminiModelsWithThinkingTiers(upstreamPayload, [
+      'gemini-pro-latest',
+      'GEMINI-FLASH-LATEST',
+    ]);
+    expect(allLatestExpanded.changed).toBe(true);
+    const allLatestData = allLatestExpanded.data as {
+      models: Array<Record<string, unknown>>;
+      nextPageToken?: string;
+    };
+    expect(allLatestData.nextPageToken).toBeUndefined();
+    expect('nextPageToken' in allLatestData).toBe(false);
+    expect(allLatestData.models).toEqual([]);
+
     // Zero-overlap upstream and empty upstream omit unmatched aliases, return empty models array, and strip nextPageToken
     for (const edgePayload of [
       { models: [{ name: 'models/gemini-2.5-pro', thinking: true }], nextPageToken: 'p2' },
       { models: [] },
     ]) {
-      const edgeExpanded = expandGeminiModelsWithThinkingTiers(edgePayload, ['gemini-pro-latest']);
+      const edgeExpanded = expandGeminiModelsWithThinkingTiers(edgePayload, ['gemini-pro']);
       expect(edgeExpanded.changed).toBe(true);
       const edgeData = edgeExpanded.data as {
         models: Array<Record<string, unknown>>;

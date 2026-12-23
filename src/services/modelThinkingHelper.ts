@@ -278,6 +278,7 @@ function normalizeGeminiModelIdLower(rawName: string): string {
 
 /**
  * Builds a Gemini GET /v1beta/models response strictly from `presetModels` in configured order.
+ * Aliases ending with `-latest` (case-insensitive) are excluded.
  * Only models directly matched in upstream results are included; unmatched aliases are ignored.
  * Matched models that declare thinking support expand into their supported `-low` / `-medium` /
  * `-high` / `-xhigh` variants, while non-thinking or explicitly suffixed aliases remain a single entry.
@@ -329,6 +330,10 @@ export function expandGeminiModelsWithThinkingTiers(
       continue;
     }
     seenAliases.add(bareLower);
+
+    if (bareLower.endsWith('-latest')) {
+      continue;
+    }
 
     const directMatch = upstreamById.get(bareLower);
     if (!directMatch) {

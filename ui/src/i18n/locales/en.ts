@@ -370,6 +370,14 @@ export const en = {
     getNoBodyDesc:
       'This endpoint uses HTTP GET and carries no client or upstream JSON request body. Switch to the Response tab to inspect the returned payload.',
     goToResponse: 'View Response',
+    tokenUnit: 'tok',
+    tokenThoughtsShort: 'think',
+    tokenCachedShort: 'cache',
+    tokenTooltipInput: 'Input',
+    tokenTooltipOutput: 'Output',
+    tokenTooltipThoughts: 'Thinking',
+    tokenTooltipCached: 'Cached',
+    tokenTooltipTotal: 'Total',
   },
   terminal: {
     title: 'Terminal Logs',

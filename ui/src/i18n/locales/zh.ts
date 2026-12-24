@@ -363,6 +363,14 @@ export const zh: Translations = {
     getNoBodyDesc:
       '此类元数据查询接口通过 HTTP GET 发起调用，不包含客户端或上游 JSON 请求体，请在「响应结果」标签页中查看返回数据。',
     goToResponse: '查看响应数据',
+    tokenUnit: 'tok',
+    tokenThoughtsShort: '思',
+    tokenCachedShort: '缓',
+    tokenTooltipInput: '输入',
+    tokenTooltipOutput: '输出',
+    tokenTooltipThoughts: '思考',
+    tokenTooltipCached: '缓存命中',
+    tokenTooltipTotal: '总计',
   },
   terminal: {
     title: '终端日志',

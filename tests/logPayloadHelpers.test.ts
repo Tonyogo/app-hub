@@ -17,6 +17,10 @@ import {
   buildLogHourOptions,
   buildLogStatusOptions,
   resolveConversationMessageRole,
+  extractTokenUsageFromResponse,
+  resolveLogTokenUsage,
+  formatTokenCount,
+  isCountTokensOnlyUsage,
 } from '../ui/src/utils/logPayloadHelpers';
 
 describe('logPayloadHelpers - formatDurationCompact & extractShortPathBadge', () => {
@@ -339,5 +343,198 @@ describe('logPayloadHelpers - UI integration contract for bodyless GET and i18n 
     expect(logsViewSrc).toContain('formatDurationCompact(selectedLog.durationMs)');
     expect(logsViewSrc).not.toContain('selectedLog.durationMs < 1000');
     expect(logsViewSrc).not.toContain('selectedLog.durationMs < 3000');
+  });
+});
+
+describe('logPayloadHelpers - token usage formatting, resolution & UI contract', () => {
+  it('formatTokenCount formats exact, k, and M boundaries cleanly', () => {
+    expect(formatTokenCount(0)).toBe('0');
+    expect(formatTokenCount(842)).toBe('842');
+    expect(formatTokenCount(999)).toBe('999');
+    expect(formatTokenCount(1000)).toBe('1k');
+    expect(formatTokenCount(1240)).toBe('1.2k');
+    expect(formatTokenCount(45000)).toBe('45k');
+    expect(formatTokenCount(1500000)).toBe('1.5M');
+    expect(formatTokenCount(2000000)).toBe('2M');
+  });
+
+  it('isCountTokensOnlyUsage distinguishes count_tokens-only records from generation records', () => {
+    expect(
+      isCountTokensOnlyUsage({
+        inputTokens: 512,
+        outputTokens: null,
+        thoughtsTokens: null,
+        cachedTokens: null,
+        totalTokens: 512,
+      })
+    ).toBe(true);
+
+    expect(
+      isCountTokensOnlyUsage({
+        inputTokens: 120,
+        outputTokens: 45,
+        thoughtsTokens: null,
+        cachedTokens: null,
+        totalTokens: 165,
+      })
+    ).toBe(false);
+
+    expect(
+      isCountTokensOnlyUsage({
+        inputTokens: 120,
+        outputTokens: null,
+        thoughtsTokens: null,
+        cachedTokens: 30,
+        totalTokens: 150,
+      })
+    ).toBe(false);
+  });
+
+  it('resolveLogTokenUsage prioritizes flat D1 fields > nested tokenUsage > response fallback and hides all-zero/null', () => {
+    expect(
+      resolveLogTokenUsage({
+        inputTokens: 200,
+        outputTokens: 50,
+        thoughtsTokens: 10,
+        cachedTokens: 40,
+        totalTokens: 260,
+        tokenUsage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          thoughtsTokens: null,
+          cachedTokens: null,
+          totalTokens: 2,
+        },
+        response: { usage: { input_tokens: 9, output_tokens: 9 } },
+      })
+    ).toEqual({
+      inputTokens: 200,
+      outputTokens: 50,
+      thoughtsTokens: 10,
+      cachedTokens: 40,
+      totalTokens: 260,
+    });
+
+    expect(
+      resolveLogTokenUsage({
+        tokenUsage: {
+          inputTokens: 300,
+          outputTokens: 75,
+          thoughtsTokens: null,
+          cachedTokens: 25,
+          totalTokens: 400,
+        },
+        response: { usage: { input_tokens: 9, output_tokens: 9 } },
+      })
+    ).toEqual({
+      inputTokens: 300,
+      outputTokens: 75,
+      thoughtsTokens: null,
+      cachedTokens: 25,
+      totalTokens: 400,
+    });
+
+    expect(
+      resolveLogTokenUsage({
+        inputTokens: null,
+        outputTokens: null,
+        tokenUsage: null,
+        response: {
+          usageMetadata: {
+            promptTokenCount: 150,
+            candidatesTokenCount: 50,
+            totalTokenCount: 200,
+          },
+        },
+      })
+    ).toEqual({
+      inputTokens: 150,
+      outputTokens: 50,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 200,
+    });
+
+    expect(
+      resolveLogTokenUsage({
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+      })
+    ).toBeNull();
+    expect(resolveLogTokenUsage({ response: { input_tokens: 0 } })).toBeNull();
+    expect(extractTokenUsageFromResponse({ input_tokens: 0 })).toEqual({
+      inputTokens: 0,
+      outputTokens: null,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 0,
+    });
+    expect(resolveLogTokenUsage(null)).toBeNull();
+    expect(resolveLogTokenUsage({})).toBeNull();
+  });
+
+  it('formatLogCardItem exposes resolved tokenUsage and sets null when absent or all-zero', () => {
+    const withTokens = formatLogCardItem({
+      reqPath: '/v1/messages',
+      method: 'POST',
+      status: 200,
+      inputTokens: 1200,
+      outputTokens: 350,
+      thoughtsTokens: 80,
+      cachedTokens: 500,
+      totalTokens: 2050,
+    });
+    expect(withTokens.tokenUsage).toEqual({
+      inputTokens: 1200,
+      outputTokens: 350,
+      thoughtsTokens: 80,
+      cachedTokens: 500,
+      totalTokens: 2050,
+    });
+
+    const withoutTokens = formatLogCardItem({
+      reqPath: '/v1/models',
+      method: 'GET',
+      status: 200,
+    });
+    expect(withoutTokens.tokenUsage).toBeNull();
+
+    const zeroTokens = formatLogCardItem({
+      reqPath: '/v1/messages',
+      method: 'POST',
+      status: 500,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    });
+    expect(zeroTokens.tokenUsage).toBeNull();
+  });
+
+  it('ensures zh.ts, en.ts, and LogsView.tsx wire all token usage i18n keys and helpers', () => {
+    const zhSrc = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/zh.ts'), 'utf-8');
+    const enSrc = fs.readFileSync(path.resolve(__dirname, '../ui/src/i18n/locales/en.ts'), 'utf-8');
+    const logsViewSrc = fs.readFileSync(
+      path.resolve(__dirname, '../ui/src/components/LogsView.tsx'),
+      'utf-8'
+    );
+
+    for (const key of [
+      'tokenUnit',
+      'tokenThoughtsShort',
+      'tokenCachedShort',
+      'tokenTooltipInput',
+      'tokenTooltipOutput',
+      'tokenTooltipThoughts',
+      'tokenTooltipCached',
+      'tokenTooltipTotal',
+    ]) {
+      expect(zhSrc).toContain(`${key}:`);
+      expect(enSrc).toContain(`${key}:`);
+    }
+
+    expect(logsViewSrc).toContain('resolveLogTokenUsage');
+    expect(logsViewSrc).toContain('formatTokenCount');
+    expect(logsViewSrc).toContain('isCountTokensOnlyUsage');
   });
 });

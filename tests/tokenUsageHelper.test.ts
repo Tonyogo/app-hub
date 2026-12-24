@@ -7,6 +7,7 @@ import {
   TokenUsageAccumulator,
   toNonNegIntOrNull,
 } from '../src/utils/tokenUsageHelper';
+import { extractTokenUsageFromResponse as extractUiTokenUsage } from '../ui/src/utils/logPayloadHelpers';
 
 describe('tokenUsageHelper - primitive & normalization helpers', () => {
   it('toNonNegIntOrNull accepts non-negative numbers (truncating decimals) and rejects invalid inputs', () => {
@@ -389,5 +390,79 @@ describe('tokenUsageHelper - bounded createSseUsageScanner', () => {
       cachedTokens: null,
       totalTokens: 20,
     });
+  });
+});
+
+describe('tokenUsageHelper - backend vs UI extractTokenUsageFromResponse parity', () => {
+  it('produces identical results across shared Gemini, Claude, countTokens, error, and SSE fixtures', () => {
+    const fixtures: unknown[] = [
+      {
+        candidates: [{ content: { parts: [{ text: 'Hello' }] } }],
+        usageMetadata: {
+          promptTokenCount: 1000,
+          cachedContentTokenCount: 600,
+          candidatesTokenCount: 250,
+          thoughtsTokenCount: 120,
+          totalTokenCount: 1370,
+        },
+      },
+      {
+        candidates: [{ content: { parts: [{ text: 'NoTotal' }] } }],
+        usageMetadata: {
+          promptTokenCount: 800,
+          cachedContentTokenCount: 500,
+          candidatesTokenCount: 150,
+          thoughtsTokenCount: 50,
+        },
+      },
+      {
+        id: 'msg_1',
+        type: 'message',
+        usage: {
+          input_tokens: 400,
+          output_tokens: 150,
+          cache_read_input_tokens: 300,
+          cache_creation_input_tokens: 100,
+        },
+      },
+      [
+        {
+          type: 'message_start',
+          message: {
+            usage: { input_tokens: 120, output_tokens: 0, cache_read_input_tokens: 50 },
+          },
+        },
+        {
+          type: 'message_delta',
+          usage: { output_tokens: 45 },
+        },
+      ],
+      [
+        { usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 5 } },
+        {
+          usageMetadata: {
+            candidatesTokenCount: 30,
+            thoughtsTokenCount: 10,
+            totalTokenCount: 120,
+          },
+        },
+      ],
+      { input_tokens: 512 },
+      { input_tokens: 0 },
+      { totalTokens: 640 },
+      { type: 'message', input_tokens: 10 },
+      { type: 'error', error: { message: 'fail', input_tokens: 5 } },
+      null,
+      [
+        'event: message_start',
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":75,"output_tokens":0}}}',
+        'data: [DONE]',
+        'data: {"type":"message_delta","usage":{"output_tokens":25}}',
+      ].join('\n'),
+    ];
+
+    for (const fixture of fixtures) {
+      expect(extractUiTokenUsage(fixture)).toEqual(extractTokenUsageFromResponse(fixture));
+    }
   });
 });

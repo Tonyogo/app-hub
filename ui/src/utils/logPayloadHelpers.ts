@@ -4,6 +4,14 @@ export type LogStatusTone = '2xx' | '4xx' | '5xx' | 'unknown';
 export type LogDurationTone = LlmLatencyTier;
 export type LogPathBadgeTone = 'indigo' | 'amber' | 'emerald' | 'cyan' | 'slate';
 
+export interface LogTokenUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  thoughtsTokens: number | null;
+  cachedTokens: number | null;
+  totalTokens: number | null;
+}
+
 export interface LogListItemInput {
   path?: string | null;
   reqPath?: string | null;
@@ -22,6 +30,12 @@ export interface LogListItemInput {
   filename?: string | null;
   reqSize?: number | null;
   resSize?: number | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  thoughtsTokens?: number | null;
+  cachedTokens?: number | null;
+  totalTokens?: number | null;
+  tokenUsage?: LogTokenUsage | null;
 }
 
 export interface FormattedLogCardItem {
@@ -41,6 +55,7 @@ export interface FormattedLogCardItem {
   serverName: string | null;
   sizeText: string;
   shortId: string;
+  tokenUsage: LogTokenUsage | null;
 }
 
 export interface ResponsePanelMeta {
@@ -237,7 +252,324 @@ export function formatLogCardItem(log: LogListItemInput): FormattedLogCardItem {
     serverName,
     sizeText,
     shortId,
+    tokenUsage: resolveLogTokenUsage(log),
   };
+}
+
+const TOKEN_USAGE_HINT_RE = /"usageMetadata"|"usage"/;
+
+function toNonNegIntOrNull(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  return Math.trunc(value);
+}
+
+function normalizeLogTokenUsage(
+  raw: Partial<LogTokenUsage> | null | undefined
+): LogTokenUsage | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const inputTokens = toNonNegIntOrNull(raw.inputTokens);
+  const outputTokens = toNonNegIntOrNull(raw.outputTokens);
+  const thoughtsTokens = toNonNegIntOrNull(raw.thoughtsTokens);
+  const cachedTokens = toNonNegIntOrNull(raw.cachedTokens);
+  const totalTokens = toNonNegIntOrNull(raw.totalTokens);
+
+  if (
+    inputTokens === null &&
+    outputTokens === null &&
+    thoughtsTokens === null &&
+    cachedTokens === null &&
+    totalTokens === null
+  ) {
+    return null;
+  }
+
+  return {
+    inputTokens,
+    outputTokens,
+    thoughtsTokens,
+    cachedTokens,
+    totalTokens,
+  };
+}
+
+function sumDefinedTokens(...values: Array<number | null>): number | null {
+  let hasAny = false;
+  let total = 0;
+  for (const val of values) {
+    if (val !== null) {
+      hasAny = true;
+      total += val;
+    }
+  }
+  return hasAny ? total : null;
+}
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return Boolean(val && typeof val === 'object' && !Array.isArray(val));
+}
+
+class UiTokenUsageAccumulator {
+  private hasAny = false;
+  private inputTokens: number | null = null;
+  private outputTokens: number | null = null;
+  private thoughtsTokens: number | null = null;
+  private cachedTokens: number | null = null;
+  private cacheCreationTokens: number | null = null;
+  private explicitTotalTokens: number | null = null;
+  private protocol: 'gemini' | 'claude' | 'count' | null = null;
+
+  private applyClaudeUsage(usage: Record<string, unknown>): void {
+    const input = toNonNegIntOrNull(usage.input_tokens);
+    const output = toNonNegIntOrNull(usage.output_tokens);
+    const cached = toNonNegIntOrNull(usage.cache_read_input_tokens);
+    const cacheCreation = toNonNegIntOrNull(usage.cache_creation_input_tokens);
+
+    if (input === null && output === null && cached === null && cacheCreation === null) {
+      return;
+    }
+
+    this.hasAny = true;
+    this.protocol = 'claude';
+    if (input !== null) this.inputTokens = input;
+    if (output !== null) this.outputTokens = output;
+    if (cached !== null) this.cachedTokens = cached;
+    if (cacheCreation !== null) this.cacheCreationTokens = cacheCreation;
+  }
+
+  private applyGeminiUsage(meta: Record<string, unknown>): void {
+    const input = toNonNegIntOrNull(meta.promptTokenCount);
+    const output = toNonNegIntOrNull(meta.candidatesTokenCount);
+    const thoughts = toNonNegIntOrNull(meta.thoughtsTokenCount);
+    const cached = toNonNegIntOrNull(meta.cachedContentTokenCount);
+    const total = toNonNegIntOrNull(meta.totalTokenCount);
+
+    if (
+      input === null &&
+      output === null &&
+      thoughts === null &&
+      cached === null &&
+      total === null
+    ) {
+      return;
+    }
+
+    this.hasAny = true;
+    this.protocol = 'gemini';
+    if (input !== null) this.inputTokens = input;
+    if (output !== null) this.outputTokens = output;
+    if (thoughts !== null) this.thoughtsTokens = thoughts;
+    if (cached !== null) this.cachedTokens = cached;
+    if (total !== null) this.explicitTotalTokens = total;
+  }
+
+  public pushEvent(event: unknown): void {
+    if (!isPlainRecord(event)) {
+      return;
+    }
+
+    if (event.type === 'error' || event.error !== undefined) {
+      return;
+    }
+
+    if (isPlainRecord(event.usageMetadata)) {
+      this.applyGeminiUsage(event.usageMetadata);
+      return;
+    }
+
+    if (isPlainRecord(event.usage)) {
+      this.applyClaudeUsage(event.usage);
+      return;
+    }
+
+    if (isPlainRecord(event.message) && isPlainRecord(event.message.usage)) {
+      this.applyClaudeUsage(event.message.usage);
+      return;
+    }
+
+    const hasForbiddenCountKeys =
+      event.candidates !== undefined ||
+      event.usageMetadata !== undefined ||
+      event.usage !== undefined ||
+      event.content !== undefined ||
+      event.type !== undefined;
+
+    if (!hasForbiddenCountKeys) {
+      const geminiCount = toNonNegIntOrNull(event.totalTokens);
+      if (geminiCount !== null) {
+        this.hasAny = true;
+        this.protocol = 'count';
+        this.inputTokens = geminiCount;
+        return;
+      }
+
+      const claudeCount = toNonNegIntOrNull(event.input_tokens);
+      if (claudeCount !== null) {
+        this.hasAny = true;
+        this.protocol = 'count';
+        this.inputTokens = claudeCount;
+      }
+    }
+  }
+
+  public result(): LogTokenUsage | null {
+    if (!this.hasAny) {
+      return null;
+    }
+
+    let totalTokens: number | null = null;
+    if (this.protocol === 'gemini') {
+      totalTokens =
+        this.explicitTotalTokens ??
+        sumDefinedTokens(this.inputTokens, this.outputTokens, this.thoughtsTokens);
+    } else if (this.protocol === 'claude') {
+      totalTokens = sumDefinedTokens(
+        this.inputTokens,
+        this.outputTokens,
+        this.cachedTokens,
+        this.cacheCreationTokens
+      );
+    } else if (this.protocol === 'count') {
+      totalTokens = this.inputTokens;
+    }
+
+    return normalizeLogTokenUsage({
+      inputTokens: this.inputTokens,
+      outputTokens: this.outputTokens,
+      thoughtsTokens: this.protocol === 'gemini' ? this.thoughtsTokens : null,
+      cachedTokens: this.cachedTokens,
+      totalTokens,
+    });
+  }
+}
+
+export function extractTokenUsageFromResponse(payload: unknown): LogTokenUsage | null {
+  if (payload === null || payload === undefined) {
+    return null;
+  }
+
+  if (typeof payload === 'string') {
+    const trimmed = payload.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        return extractTokenUsageFromResponse(parsed);
+      } catch {
+        // Fall through to raw SSE scanning
+      }
+    }
+
+    if (!TOKEN_USAGE_HINT_RE.test(payload)) {
+      return null;
+    }
+
+    const acc = new UiTokenUsageAccumulator();
+    for (const rawLine of payload.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line.startsWith('data:')) {
+        continue;
+      }
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === '[DONE]' || !TOKEN_USAGE_HINT_RE.test(dataStr)) {
+        continue;
+      }
+      try {
+        acc.pushEvent(JSON.parse(dataStr));
+      } catch {
+        // Ignore malformed SSE lines
+      }
+    }
+    return acc.result();
+  }
+
+  const acc = new UiTokenUsageAccumulator();
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      acc.pushEvent(item);
+    }
+    return acc.result();
+  }
+
+  acc.pushEvent(payload);
+  return acc.result();
+}
+
+function hasPositiveTokenUsage(usage: LogTokenUsage | null): usage is LogTokenUsage {
+  if (!usage) {
+    return false;
+  }
+  return (
+    (usage.inputTokens ?? 0) +
+      (usage.outputTokens ?? 0) +
+      (usage.thoughtsTokens ?? 0) +
+      (usage.cachedTokens ?? 0) +
+      (usage.totalTokens ?? 0) >
+    0
+  );
+}
+
+export function resolveLogTokenUsage(log: unknown): LogTokenUsage | null {
+  if (!log || typeof log !== 'object') {
+    return null;
+  }
+  const rec = log as Record<string, unknown>;
+
+  const flatUsage = normalizeLogTokenUsage({
+    inputTokens: rec.inputTokens as number | null | undefined,
+    outputTokens: rec.outputTokens as number | null | undefined,
+    thoughtsTokens: rec.thoughtsTokens as number | null | undefined,
+    cachedTokens: rec.cachedTokens as number | null | undefined,
+    totalTokens: rec.totalTokens as number | null | undefined,
+  });
+  if (flatUsage) {
+    return hasPositiveTokenUsage(flatUsage) ? flatUsage : null;
+  }
+
+  if (isPlainRecord(rec.tokenUsage)) {
+    const nested = normalizeLogTokenUsage(rec.tokenUsage as Partial<LogTokenUsage>);
+    if (nested) {
+      return hasPositiveTokenUsage(nested) ? nested : null;
+    }
+  }
+
+  if (rec.response !== null && rec.response !== undefined) {
+    const fromResponse = extractTokenUsageFromResponse(rec.response);
+    return hasPositiveTokenUsage(fromResponse) ? fromResponse : null;
+  }
+
+  return null;
+}
+
+export function formatTokenCount(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return '0';
+  }
+  if (value < 1000) {
+    return String(Math.trunc(value));
+  }
+  if (value < 1_000_000) {
+    return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
+export function isCountTokensOnlyUsage(usage: LogTokenUsage): boolean {
+  return (
+    usage.outputTokens === null &&
+    usage.thoughtsTokens === null &&
+    usage.cachedTokens === null &&
+    usage.inputTokens !== null
+  );
 }
 
 export function isBodylessLogEntry(

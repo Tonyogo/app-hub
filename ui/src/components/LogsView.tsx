@@ -21,6 +21,7 @@ import {
   AlertCircle,
   ChevronsUpDown,
   Filter,
+  Zap,
 } from 'lucide-react';
 import JsonTreeView, { JsonTreeExpandCommand } from './JsonTreeView';
 import SseStreamPreview from './SseStreamPreview';
@@ -32,8 +33,11 @@ import {
   formatBytes,
   formatDurationCompact,
   formatLogCardItem,
+  formatTokenCount,
   isBodylessLogEntry,
+  isCountTokensOnlyUsage,
   resolveLogInspectorTabOnSelect,
+  resolveLogTokenUsage,
   isStreamPayload,
   resolveResponsePanelMeta,
   nextJsonTreeExpandCommand,
@@ -41,6 +45,7 @@ import {
   buildCompactLogDateOptions,
   buildLogHourOptions,
   buildLogStatusOptions,
+  type LogTokenUsage,
 } from '../utils/logPayloadHelpers';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
@@ -345,17 +350,32 @@ export default function LogsView({
             data.durationMs !== undefined && data.durationMs !== null
               ? data.durationMs
               : (log.durationMs ?? log.duration ?? null),
+          tokenUsage: data.tokenUsage ?? log.tokenUsage ?? null,
         };
         detailCacheRef.current.set(log.path, enriched);
         applyLoadedLogDetail(enriched);
         const realReqBytes = calculatePayloadSize(enriched).reqBytes;
-        if (realReqBytes > 0) {
+        const resolvedDetailTokens = resolveLogTokenUsage(enriched);
+        if (realReqBytes > 0 || resolvedDetailTokens !== null) {
           setLogs((prevLogs) =>
-            prevLogs.map((l) =>
-              (log.path && l.path === log.path) || (log.filename && l.filename === log.filename)
-                ? { ...l, reqSize: realReqBytes }
-                : l
-            )
+            prevLogs.map((l) => {
+              const isMatch =
+                (log.path && l.path === log.path) || (log.filename && l.filename === log.filename);
+              if (!isMatch) return l;
+              const nextReqSize = realReqBytes > 0 ? realReqBytes : l.reqSize;
+              if (resolvedDetailTokens !== null && resolveLogTokenUsage(l) === null) {
+                return {
+                  ...l,
+                  reqSize: nextReqSize,
+                  inputTokens: resolvedDetailTokens.inputTokens,
+                  outputTokens: resolvedDetailTokens.outputTokens,
+                  thoughtsTokens: resolvedDetailTokens.thoughtsTokens,
+                  cachedTokens: resolvedDetailTokens.cachedTokens,
+                  totalTokens: resolvedDetailTokens.totalTokens,
+                };
+              }
+              return realReqBytes > 0 ? { ...l, reqSize: nextReqSize } : l;
+            })
           );
         }
       })
@@ -446,6 +466,31 @@ export default function LogsView({
   }, [logs, statusFilter, searchFilter]);
 
   const payloadSize = useMemo(() => calculatePayloadSize(selectedLog), [selectedLog]);
+  const detailTokenUsage = useMemo(() => resolveLogTokenUsage(selectedLog), [selectedLog]);
+
+  const formatTokenTooltip = (usage: LogTokenUsage): string => {
+    const parts: string[] = [];
+    if (usage.inputTokens !== null) {
+      parts.push(`${t('logs.tokenTooltipInput', '输入')}: ${usage.inputTokens.toLocaleString()}`);
+    }
+    if (usage.outputTokens !== null) {
+      parts.push(`${t('logs.tokenTooltipOutput', '输出')}: ${usage.outputTokens.toLocaleString()}`);
+    }
+    if (usage.thoughtsTokens !== null) {
+      parts.push(
+        `${t('logs.tokenTooltipThoughts', '思考')}: ${usage.thoughtsTokens.toLocaleString()}`
+      );
+    }
+    if (usage.cachedTokens !== null) {
+      parts.push(
+        `${t('logs.tokenTooltipCached', '缓存命中')}: ${usage.cachedTokens.toLocaleString()}`
+      );
+    }
+    if (usage.totalTokens !== null) {
+      parts.push(`${t('logs.tokenTooltipTotal', '总计')}: ${usage.totalTokens.toLocaleString()}`);
+    }
+    return parts.join(' · ');
+  };
 
   // Copy Claude cURL command for current log
   const handleCopyClaudeCurl = () => {
@@ -871,6 +916,48 @@ export default function LogsView({
                         {card.sizeText}
                       </span>
                     </div>
+
+                    {/* Row 3 (Optional Token Usage Summary) */}
+                    {card.tokenUsage !== null && (
+                      <div className="flex items-center gap-2 mt-1 text-[10px] font-mono tabular-nums text-[var(--text-muted)] overflow-hidden whitespace-nowrap">
+                        {isCountTokensOnlyUsage(card.tokenUsage) ? (
+                          <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                            <Zap className="w-2.5 h-2.5 shrink-0 text-[var(--text-muted)]" />
+                            <span>
+                              {formatTokenCount(card.tokenUsage.inputTokens!)}{' '}
+                              {t('logs.tokenUnit', 'tok')}
+                            </span>
+                          </span>
+                        ) : (
+                          <>
+                            {card.tokenUsage.inputTokens !== null && (
+                              <span className="text-[var(--text-secondary)] shrink-0">
+                                ↑{formatTokenCount(card.tokenUsage.inputTokens)}
+                              </span>
+                            )}
+                            {card.tokenUsage.outputTokens !== null && (
+                              <span className="text-[var(--text-secondary)] shrink-0">
+                                ↓{formatTokenCount(card.tokenUsage.outputTokens)}
+                              </span>
+                            )}
+                            {card.tokenUsage.thoughtsTokens !== null &&
+                              card.tokenUsage.thoughtsTokens > 0 && (
+                                <span className="text-purple-700 dark:text-purple-300 shrink-0">
+                                  · {t('logs.tokenThoughtsShort', '思')}{' '}
+                                  {formatTokenCount(card.tokenUsage.thoughtsTokens)}
+                                </span>
+                              )}
+                            {card.tokenUsage.cachedTokens !== null &&
+                              card.tokenUsage.cachedTokens > 0 && (
+                                <span className="text-cyan-700 dark:text-cyan-400 shrink-0">
+                                  · {t('logs.tokenCachedShort', '缓')}{' '}
+                                  {formatTokenCount(card.tokenUsage.cachedTokens)}
+                                </span>
+                              )}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1134,6 +1221,44 @@ export default function LogsView({
               >
                 <HardDrive className="w-3 h-3 text-[var(--text-muted)] inline shrink-0" />
                 <span>{payloadSize.formattedTotal}</span>
+              </span>
+            )}
+
+            {/* 8b. Token Usage */}
+            {detailTokenUsage !== null && (
+              <span
+                className="ui-badge-neutral px-2 py-0.5 rounded inline-flex items-center gap-1 text-[11px] font-mono tabular-nums shrink-0"
+                title={formatTokenTooltip(detailTokenUsage)}
+              >
+                <Zap className="w-3 h-3 text-[var(--text-muted)] inline shrink-0" />
+                {isCountTokensOnlyUsage(detailTokenUsage) ? (
+                  <span>
+                    {detailTokenUsage.inputTokens!.toLocaleString()} {t('logs.tokenUnit', 'tok')}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    {detailTokenUsage.inputTokens !== null && (
+                      <span>↑{detailTokenUsage.inputTokens.toLocaleString()}</span>
+                    )}
+                    {detailTokenUsage.outputTokens !== null && (
+                      <span>↓{detailTokenUsage.outputTokens.toLocaleString()}</span>
+                    )}
+                    {detailTokenUsage.thoughtsTokens !== null &&
+                      detailTokenUsage.thoughtsTokens > 0 && (
+                        <span className="text-purple-700 dark:text-purple-300">
+                          · {t('logs.tokenThoughtsShort', '思')}{' '}
+                          {detailTokenUsage.thoughtsTokens.toLocaleString()}
+                        </span>
+                      )}
+                    {detailTokenUsage.cachedTokens !== null &&
+                      detailTokenUsage.cachedTokens > 0 && (
+                        <span className="text-cyan-700 dark:text-cyan-400">
+                          · {t('logs.tokenCachedShort', '缓')}{' '}
+                          {detailTokenUsage.cachedTokens.toLocaleString()}
+                        </span>
+                      )}
+                  </span>
+                )}
               </span>
             )}
 

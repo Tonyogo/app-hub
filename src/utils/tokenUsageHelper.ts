@@ -16,7 +16,9 @@ export function toNonNegIntOrNull(value: unknown): number | null {
   return Math.trunc(value);
 }
 
-export function normalizeTokenUsage(raw: Partial<TokenUsage> | null | undefined): TokenUsage | null {
+export function normalizeTokenUsage(
+  raw: Partial<TokenUsage> | null | undefined
+): TokenUsage | null {
   if (!raw || typeof raw !== 'object') {
     return null;
   }
@@ -343,7 +345,9 @@ function rescueUsageFromTail(tail: string, onUsageEvent: (event: unknown) => voi
   try {
     const parsed: unknown = JSON.parse(objStr);
     if (isPlainRecord(parsed)) {
-      onUsageEvent(bestMatch.key === 'usageMetadata' ? { usageMetadata: parsed } : { usage: parsed });
+      onUsageEvent(
+        bestMatch.key === 'usageMetadata' ? { usageMetadata: parsed } : { usage: parsed }
+      );
     }
   } catch {
     // Ignore malformed rescued tail object
@@ -414,8 +418,7 @@ export function createSseUsageScanner(onUsageEvent: (event: unknown) => void): S
           ? segment.slice(-SSE_TAIL_BYTES)
           : (lineBuf.slice(-SSE_TAIL_BYTES) + segment).slice(-SSE_TAIL_BYTES);
       if (!inDataLine) {
-        const prefixSample =
-          lineBuf.length >= 32 ? lineBuf : lineBuf + segment.slice(0, 32);
+        const prefixSample = lineBuf.length >= 32 ? lineBuf : lineBuf + segment.slice(0, 32);
         inDataLine = detectDataPrefix(prefixSample);
       }
       isOversizedLine = true;

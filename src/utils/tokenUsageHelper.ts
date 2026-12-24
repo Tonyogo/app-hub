@@ -171,24 +171,25 @@ export class TokenUsageAccumulator {
       return null;
     }
 
+    let resolvedInputTokens: number | null = this.inputTokens;
     let totalTokens: number | null = null;
     if (this.protocol === 'gemini') {
       totalTokens =
         this.explicitTotalTokens ??
         sumDefined(this.inputTokens, this.outputTokens, this.thoughtsTokens);
     } else if (this.protocol === 'claude') {
-      totalTokens = sumDefined(
+      resolvedInputTokens = sumDefined(
         this.inputTokens,
-        this.outputTokens,
         this.cachedTokens,
         this.cacheCreationTokens
       );
+      totalTokens = sumDefined(resolvedInputTokens, this.outputTokens);
     } else if (this.protocol === 'count') {
       totalTokens = this.inputTokens;
     }
 
     return normalizeTokenUsage({
-      inputTokens: this.inputTokens,
+      inputTokens: resolvedInputTokens,
       outputTokens: this.outputTokens,
       thoughtsTokens: this.protocol === 'gemini' ? this.thoughtsTokens : null,
       cachedTokens: this.cachedTokens,

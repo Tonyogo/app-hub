@@ -420,24 +420,25 @@ class UiTokenUsageAccumulator {
       return null;
     }
 
+    let resolvedInputTokens: number | null = this.inputTokens;
     let totalTokens: number | null = null;
     if (this.protocol === 'gemini') {
       totalTokens =
         this.explicitTotalTokens ??
         sumDefinedTokens(this.inputTokens, this.outputTokens, this.thoughtsTokens);
     } else if (this.protocol === 'claude') {
-      totalTokens = sumDefinedTokens(
+      resolvedInputTokens = sumDefinedTokens(
         this.inputTokens,
-        this.outputTokens,
         this.cachedTokens,
         this.cacheCreationTokens
       );
+      totalTokens = sumDefinedTokens(resolvedInputTokens, this.outputTokens);
     } else if (this.protocol === 'count') {
       totalTokens = this.inputTokens;
     }
 
     return normalizeLogTokenUsage({
-      inputTokens: this.inputTokens,
+      inputTokens: resolvedInputTokens,
       outputTokens: this.outputTokens,
       thoughtsTokens: this.protocol === 'gemini' ? this.thoughtsTokens : null,
       cachedTokens: this.cachedTokens,

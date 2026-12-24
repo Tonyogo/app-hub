@@ -86,7 +86,7 @@ describe('tokenUsageHelper - extractTokenUsageFromResponse & TokenUsageAccumulat
     });
   });
 
-  it('extracts Claude non-streaming usage including cache_read and cache_creation in totalTokens', () => {
+  it('extracts Claude non-streaming usage summing input_tokens + cache_read + cache_creation into inputTokens', () => {
     const res = {
       id: 'msg_123',
       type: 'message',
@@ -100,11 +100,33 @@ describe('tokenUsageHelper - extractTokenUsageFromResponse & TokenUsageAccumulat
       },
     };
     expect(extractTokenUsageFromResponse(res)).toEqual({
-      inputTokens: 400,
+      inputTokens: 800,
       outputTokens: 150,
       thoughtsTokens: null,
       cachedTokens: 300,
       totalTokens: 950,
+    });
+  });
+
+  it('extracts Claude usage when uncached input_tokens is 0 and cache_read/cache_creation are present', () => {
+    const res = {
+      id: 'msg_cache_only',
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Cached' }],
+      usage: {
+        input_tokens: 0,
+        output_tokens: 80,
+        cache_read_input_tokens: 50_000,
+        cache_creation_input_tokens: 2_000,
+      },
+    };
+    expect(extractTokenUsageFromResponse(res)).toEqual({
+      inputTokens: 52_000,
+      outputTokens: 80,
+      thoughtsTokens: null,
+      cachedTokens: 50_000,
+      totalTokens: 52_080,
     });
   });
 
@@ -137,7 +159,7 @@ describe('tokenUsageHelper - extractTokenUsageFromResponse & TokenUsageAccumulat
       },
     ];
     expect(extractTokenUsageFromResponse(events)).toEqual({
-      inputTokens: 120,
+      inputTokens: 170,
       outputTokens: 45,
       thoughtsTokens: null,
       cachedTokens: 50,
@@ -423,6 +445,16 @@ describe('tokenUsageHelper - backend vs UI extractTokenUsageFromResponse parity'
           output_tokens: 150,
           cache_read_input_tokens: 300,
           cache_creation_input_tokens: 100,
+        },
+      },
+      {
+        id: 'msg_cache_only',
+        type: 'message',
+        usage: {
+          input_tokens: 0,
+          output_tokens: 80,
+          cache_read_input_tokens: 50_000,
+          cache_creation_input_tokens: 2_000,
         },
       },
       [

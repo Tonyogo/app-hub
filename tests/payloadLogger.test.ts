@@ -500,7 +500,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     // 1. D1 INSERT has 24 columns and does NOT contain client_req / gem_req / gem_res / claude_res
     expect(d1Rows).toHaveLength(1);
     expect(d1Rows[0]).toHaveLength(24);
-    expect(d1Rows[0].slice(19, 24)).toEqual([120, 45, null, 30, 195]);
+    expect(d1Rows[0].slice(19, 24)).toEqual([150, 45, null, 30, 195]);
     const insertSql = d1Statements.find((s) => s.includes('INSERT INTO request_logs'));
     expect(insertSql).toBeDefined();
     expect(insertSql).toContain('r2_key');
@@ -520,7 +520,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     const parsedStored = JSON.parse(storedVal);
     expect(parsedStored.response).toBeDefined();
     expect(parsedStored.tokenUsage).toEqual({
-      inputTokens: 120,
+      inputTokens: 150,
       outputTokens: 45,
       thoughtsTokens: null,
       cachedTokens: 30,
@@ -539,7 +539,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     const detail = await payloadLogger.getLogDetail(env, date, hour, filename);
     expect(detail).not.toBeNull();
     expect(detail?.tokenUsage).toEqual({
-      inputTokens: 120,
+      inputTokens: 150,
       outputTokens: 45,
       thoughtsTokens: null,
       cachedTokens: 30,

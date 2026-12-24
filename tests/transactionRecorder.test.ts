@@ -699,7 +699,7 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
 
     expect(byId.get('w-json-cloned')?.response).toBeNull();
     expect(byId.get('w-json-cloned')?.tokenUsage).toEqual({
-      inputTokens: 90,
+      inputTokens: 105,
       outputTokens: 35,
       thoughtsTokens: null,
       cachedTokens: 15,

@@ -1,4 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { LocalD1Database } from '../src/node/adapters/localD1';
 import { maskApiKey, sanitizeData } from '../src/utils/requestHelper';
 import {
   payloadLogger,
@@ -422,6 +426,11 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
                   server_name: r[16],
                   req_size: r[17],
                   res_size: r[18],
+                  input_tokens: r[19],
+                  output_tokens: r[20],
+                  thoughts_tokens: r[21],
+                  cached_tokens: r[22],
+                  total_tokens: r[23],
                 };
               }
             }
@@ -478,19 +487,29 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
         model: 'claude-sonnet-4-5',
         messages: [{ role: 'user', content: 'Hello R2' }],
       },
-      response: { id: 'msg_r2', content: [{ type: 'text', text: 'From R2' }] },
+      response: {
+        id: 'msg_r2',
+        content: [{ type: 'text', text: 'From R2' }],
+        usage: { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 30 },
+      },
       status: 200,
       durationMs: 95,
       reqPath: '/v1/messages',
     });
 
-    // 1. D1 INSERT has 19 columns and does NOT contain client_req / gem_req / gem_res / claude_res
+    // 1. D1 INSERT has 24 columns and does NOT contain client_req / gem_req / gem_res / claude_res
     expect(d1Rows).toHaveLength(1);
-    expect(d1Rows[0]).toHaveLength(19);
+    expect(d1Rows[0]).toHaveLength(24);
+    expect(d1Rows[0].slice(19, 24)).toEqual([120, 45, null, 30, 195]);
     const insertSql = d1Statements.find((s) => s.includes('INSERT INTO request_logs'));
     expect(insertSql).toBeDefined();
     expect(insertSql).toContain('r2_key');
     expect(insertSql).toContain('target_model');
+    expect(insertSql).toContain('input_tokens');
+    expect(insertSql).toContain('output_tokens');
+    expect(insertSql).toContain('thoughts_tokens');
+    expect(insertSql).toContain('cached_tokens');
+    expect(insertSql).toContain('total_tokens');
     expect(insertSql).not.toContain('client_req');
     expect(insertSql).not.toContain('claude_res');
 
@@ -500,6 +519,13 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(storedKey).toMatch(/^logs\/\d{4}-\d{2}-\d{2}\/\d{2}\/\d{4}_r2-tx-1\.json$/);
     const parsedStored = JSON.parse(storedVal);
     expect(parsedStored.response).toBeDefined();
+    expect(parsedStored.tokenUsage).toEqual({
+      inputTokens: 120,
+      outputTokens: 45,
+      thoughtsTokens: null,
+      cachedTokens: 30,
+      totalTokens: 195,
+    });
     expect(parsedStored.gem_res).toBeUndefined();
     expect(parsedStored.claude_res).toBeUndefined();
     expect(parsedStored.clientRequest).toBeDefined();
@@ -512,9 +538,17 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     const filename = parts[3];
     const detail = await payloadLogger.getLogDetail(env, date, hour, filename);
     expect(detail).not.toBeNull();
+    expect(detail?.tokenUsage).toEqual({
+      inputTokens: 120,
+      outputTokens: 45,
+      thoughtsTokens: null,
+      cachedTokens: 30,
+      totalTokens: 195,
+    });
     expect(detail?.response).toEqual({
       id: 'msg_r2',
       content: [{ type: 'text', text: 'From R2' }],
+      usage: { input_tokens: 120, output_tokens: 45, cache_read_input_tokens: 30 },
     });
     expect(detail?.clientRequest).toEqual({ messages: [{ role: 'user', content: 'Hello R2' }] });
     expect(detail?.upstreamRequest).toEqual({
@@ -1602,5 +1636,154 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     );
     expect(benignParseSpy).not.toHaveBeenCalled();
     benignParseSpy.mockRestore();
+  });
+
+  it('non-destructively migrates legacy 19-column R2-era LocalD1Database and preserves historical rows alongside tokenUsage', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-hub-d1-mig-'));
+    const sqlitePath = path.join(tmpDir, 'test.sqlite');
+    const localDb = new LocalD1Database(sqlitePath);
+
+    try {
+      await localDb
+        .prepare(
+          "CREATE TABLE request_logs (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, date TEXT NOT NULL, hour TEXT NOT NULL, filename TEXT NOT NULL, r2_key TEXT NOT NULL, protocol TEXT NOT NULL DEFAULT 'claude', req_path TEXT, method TEXT NOT NULL DEFAULT 'POST', status INTEGER NOT NULL, duration_ms INTEGER, original_model TEXT, target_model TEXT, is_stream INTEGER NOT NULL DEFAULT 0, client_key_masked TEXT, server_index INTEGER, server_name TEXT, req_size INTEGER DEFAULT 0, res_size INTEGER DEFAULT 0)"
+        )
+        .run();
+
+      await localDb
+        .prepare(
+          'INSERT INTO request_logs (id, timestamp, date, hour, filename, r2_key, protocol, req_path, method, status, duration_ms, original_model, target_model, is_stream, client_key_masked, server_index, server_name, req_size, res_size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          'legacy-1',
+          '2026-12-24T10:00:00.000Z',
+          '2026-12-24',
+          '10',
+          '0000_legacy-1.json',
+          'logs/2026-12-24/10/0000_legacy-1.json',
+          'claude',
+          '/v1/messages',
+          'POST',
+          200,
+          120,
+          'claude-3-5-sonnet',
+          'gemini-2.5-pro',
+          0,
+          null,
+          0,
+          's1',
+          50,
+          100
+        )
+        .run();
+
+      const d1 = localDb.asD1Database();
+      const env = { DB: d1 } as any;
+
+      await payloadLogger.saveTransaction(env, {
+        transactionId: 'new-1',
+        protocol: 'gemini',
+        reqPath: '/v1beta/models/gemini-2.5-pro:generateContent',
+        status: 200,
+        tokenUsage: {
+          inputTokens: 500,
+          outputTokens: 120,
+          thoughtsTokens: 80,
+          cachedTokens: 200,
+          totalTokens: 700,
+        },
+        timeZone: 'UTC',
+      });
+
+      const listRes = await payloadLogger.listLogs(env, 1, 10, '2026-12-24', 'all');
+      expect(listRes.total).toBe(2);
+
+      const legacyRow = listRes.logs.find((l) => l.id === 'legacy-1');
+      const newRow = listRes.logs.find((l) => l.id === 'new-1');
+
+      expect(legacyRow).toBeDefined();
+      expect(legacyRow?.inputTokens).toBeNull();
+      expect(legacyRow?.outputTokens).toBeNull();
+      expect(legacyRow?.thoughtsTokens).toBeNull();
+      expect(legacyRow?.cachedTokens).toBeNull();
+      expect(legacyRow?.totalTokens).toBeNull();
+
+      expect(newRow).toBeDefined();
+      expect(newRow?.inputTokens).toBe(500);
+      expect(newRow?.outputTokens).toBe(120);
+      expect(newRow?.thoughtsTokens).toBe(80);
+      expect(newRow?.cachedTokens).toBe(200);
+      expect(newRow?.totalTokens).toBe(700);
+
+      const newDetail = await payloadLogger.getLogDetail(
+        env,
+        newRow!.date,
+        newRow!.hour,
+        newRow!.filename
+      );
+      expect(newDetail?.tokenUsage).toEqual({
+        inputTokens: 500,
+        outputTokens: 120,
+        thoughtsTokens: 80,
+        cachedTokens: 200,
+        totalTokens: 700,
+      });
+
+      const legacyDetail = await payloadLogger.getLogDetail(
+        env,
+        '2026-12-24',
+        '10',
+        '0000_legacy-1.json'
+      );
+      expect(legacyDetail?.tokenUsage).toBeNull();
+
+      // Explicit tokenUsage: null overrides response extraction
+      await payloadLogger.saveTransaction(env, {
+        transactionId: 'override-null-1',
+        status: 200,
+        response: { usage: { input_tokens: 99, output_tokens: 1 } },
+        tokenUsage: null,
+        timeZone: 'UTC',
+      });
+      const afterOverride = await payloadLogger.listLogs(env, 1, 10, undefined, 'all');
+      const overrideRow = afterOverride.logs.find((l) => l.id === 'override-null-1');
+      expect(overrideRow?.inputTokens).toBeNull();
+      expect(overrideRow?.totalTokens).toBeNull();
+
+      // memoryStore fallback (no DB, no STORAGE_BUCKET)
+      payloadLogger.resetMemoryStore();
+      await payloadLogger.saveTransaction(undefined, {
+        transactionId: 'mem-1',
+        status: 200,
+        tokenUsage: {
+          inputTokens: 10,
+          outputTokens: 20,
+          thoughtsTokens: null,
+          cachedTokens: 5,
+          totalTokens: 35,
+        },
+      });
+      const memList = await payloadLogger.listLogs(undefined, 1, 10);
+      expect(memList.logs[0].inputTokens).toBe(10);
+      expect(memList.logs[0].outputTokens).toBe(20);
+      expect(memList.logs[0].cachedTokens).toBe(5);
+      expect(memList.logs[0].totalTokens).toBe(35);
+      const memDetail = await payloadLogger.getLogDetail(
+        undefined,
+        memList.logs[0].date,
+        memList.logs[0].hour,
+        memList.logs[0].filename
+      );
+      expect(memDetail?.tokenUsage).toEqual({
+        inputTokens: 10,
+        outputTokens: 20,
+        thoughtsTokens: null,
+        cachedTokens: 5,
+        totalTokens: 35,
+      });
+    } finally {
+      localDb.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

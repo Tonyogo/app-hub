@@ -10,8 +10,32 @@ import {
   SaveTransactionParams,
   StatsResult,
   TimeSeriesPoint,
+  TokenUsage,
 } from '../types';
 import { sanitizeData } from '../utils/requestHelper';
+import {
+  extractTokenUsageFromResponse,
+  normalizeTokenUsage,
+  toNonNegIntOrNull,
+} from '../utils/tokenUsageHelper';
+
+const TOKEN_COLUMNS = [
+  'input_tokens',
+  'output_tokens',
+  'thoughts_tokens',
+  'cached_tokens',
+  'total_tokens',
+] as const;
+
+function toTokenUsageFromD1Row(row: Record<string, unknown>): TokenUsage | null {
+  return normalizeTokenUsage({
+    inputTokens: toNonNegIntOrNull(row.input_tokens),
+    outputTokens: toNonNegIntOrNull(row.output_tokens),
+    thoughtsTokens: toNonNegIntOrNull(row.thoughts_tokens),
+    cachedTokens: toNonNegIntOrNull(row.cached_tokens),
+    totalTokens: toNonNegIntOrNull(row.total_tokens),
+  });
+}
 
 function omitGeminiContentsMediaBase64(
   turns: unknown,
@@ -975,33 +999,48 @@ export class PayloadLogger {
     let initPromise = PayloadLogger.d1InitPromises.get(db);
     if (!initPromise) {
       initPromise = (async () => {
+        let existingColumns: string[] = [];
         try {
           const tableInfo = await db
             .prepare('PRAGMA table_info(request_logs)')
             .all<{ name: string }>();
-          const columns = (tableInfo?.results || []).map((col) => col.name);
-          if (columns.length > 0 && !columns.includes('r2_key')) {
+          existingColumns = (tableInfo?.results || []).map((col) => col.name);
+          if (existingColumns.length > 0 && !existingColumns.includes('r2_key')) {
             await db.prepare('DROP TABLE IF EXISTS request_logs').run();
+            existingColumns = [];
           }
         } catch {
           // Table may not exist yet or mock doesn't support PRAGMA
         }
 
         const createTableSql =
-          "CREATE TABLE IF NOT EXISTS request_logs (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, date TEXT NOT NULL, hour TEXT NOT NULL, filename TEXT NOT NULL, r2_key TEXT NOT NULL, protocol TEXT NOT NULL DEFAULT 'claude', req_path TEXT, method TEXT NOT NULL DEFAULT 'POST', status INTEGER NOT NULL, duration_ms INTEGER, original_model TEXT, target_model TEXT, is_stream INTEGER NOT NULL DEFAULT 0, client_key_masked TEXT, server_index INTEGER, server_name TEXT, req_size INTEGER DEFAULT 0, res_size INTEGER DEFAULT 0)";
+          "CREATE TABLE IF NOT EXISTS request_logs (id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, date TEXT NOT NULL, hour TEXT NOT NULL, filename TEXT NOT NULL, r2_key TEXT NOT NULL, protocol TEXT NOT NULL DEFAULT 'claude', req_path TEXT, method TEXT NOT NULL DEFAULT 'POST', status INTEGER NOT NULL, duration_ms INTEGER, original_model TEXT, target_model TEXT, is_stream INTEGER NOT NULL DEFAULT 0, client_key_masked TEXT, server_index INTEGER, server_name TEXT, req_size INTEGER DEFAULT 0, res_size INTEGER DEFAULT 0, input_tokens INTEGER, output_tokens INTEGER, thoughts_tokens INTEGER, cached_tokens INTEGER, total_tokens INTEGER)";
         const createIdxDateHourSql =
           'CREATE INDEX IF NOT EXISTS idx_request_logs_date_hour_ts ON request_logs(date DESC, hour DESC, timestamp DESC)';
         const createIdxLookupSql =
           'CREATE UNIQUE INDEX IF NOT EXISTS idx_request_logs_lookup ON request_logs(date, hour, filename)';
 
+        const alterStatements: string[] = [];
+        if (existingColumns.length > 0 && existingColumns.includes('r2_key')) {
+          for (const col of TOKEN_COLUMNS) {
+            if (!existingColumns.includes(col)) {
+              alterStatements.push(`ALTER TABLE request_logs ADD COLUMN ${col} INTEGER`);
+            }
+          }
+        }
+
         if (typeof db.batch === 'function') {
           await db.batch([
             db.prepare(createTableSql),
+            ...alterStatements.map((sql) => db.prepare(sql)),
             db.prepare(createIdxDateHourSql),
             db.prepare(createIdxLookupSql),
           ]);
         } else {
           await db.prepare(createTableSql).run();
+          for (const sql of alterStatements) {
+            await db.prepare(sql).run();
+          }
           await db.prepare(createIdxDateHourSql).run();
           await db.prepare(createIdxLookupSql).run();
         }
@@ -1286,6 +1325,31 @@ export class PayloadLogger {
         clientReqResult.json !== 'null' ? clientReqResult.size : upstreamReqResult.size;
       const resSize = resResult.size;
 
+      let tokenUsage: TokenUsage | null = null;
+      if (params.tokenUsage !== undefined) {
+        tokenUsage = normalizeTokenUsage(params.tokenUsage);
+      } else if (
+        resolvedStatus >= 200 &&
+        resolvedStatus < 300 &&
+        params.response !== null &&
+        params.response !== undefined
+      ) {
+        tokenUsage = extractTokenUsageFromResponse(params.response);
+      } else if (
+        resolvedStatus >= 200 &&
+        resolvedStatus < 300 &&
+        typeof params.responseSerialized === 'string' &&
+        params.responseSerialized.length > 0 &&
+        (params.responseSerialized.includes('"usageMetadata"') ||
+          params.responseSerialized.includes('"usage"'))
+      ) {
+        try {
+          tokenUsage = extractTokenUsageFromResponse(JSON.parse(params.responseSerialized));
+        } catch {
+          tokenUsage = null;
+        }
+      }
+
       const memoryRecord: LogDetailRecord = {
         id: txId,
         timestamp,
@@ -1305,6 +1369,7 @@ export class PayloadLogger {
         serverName,
         reqSize,
         resSize,
+        tokenUsage,
         clientRequest,
         upstreamRequest,
         response,
@@ -1336,6 +1401,7 @@ export class PayloadLogger {
           serverName,
           reqSize,
           resSize,
+          tokenUsage,
         };
         const metaStr = JSON.stringify(metadataOnly);
         const r2Json = `${metaStr.slice(0, -1)},"clientRequest":${clientReqResult.json},"upstreamRequest":${upstreamReqResult.json},"response":${resResult.json}}`;
@@ -1362,8 +1428,9 @@ export class PayloadLogger {
                   `INSERT INTO request_logs (
                     id, timestamp, date, hour, filename, r2_key, protocol, req_path, method, status,
                     duration_ms, original_model, target_model, is_stream, client_key_masked, server_index,
-                    server_name, req_size, res_size
-                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                    server_name, req_size, res_size, input_tokens, output_tokens, thoughts_tokens,
+                    cached_tokens, total_tokens
+                  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
                 )
                 .bind(
                   txId,
@@ -1384,7 +1451,12 @@ export class PayloadLogger {
                   serverIndex,
                   serverName,
                   reqSize,
-                  resSize
+                  resSize,
+                  tokenUsage?.inputTokens ?? null,
+                  tokenUsage?.outputTokens ?? null,
+                  tokenUsage?.thoughtsTokens ?? null,
+                  tokenUsage?.cachedTokens ?? null,
+                  tokenUsage?.totalTokens ?? null
                 )
                 .run();
             } catch (err) {
@@ -1512,8 +1584,8 @@ export class PayloadLogger {
       }
       const offset = (effectivePage - 1) * safeLimit;
       const query = isAllHours
-        ? `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize FROM request_logs WHERE date = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`
-        : `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize FROM request_logs WHERE date = ? AND hour = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`;
+        ? `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize, input_tokens as inputTokens, output_tokens as outputTokens, thoughts_tokens as thoughtsTokens, cached_tokens as cachedTokens, total_tokens as totalTokens FROM request_logs WHERE date = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`
+        : `SELECT id, timestamp, date, hour, filename, r2_key as r2Key, protocol, req_path as reqPath, method, status, duration_ms as durationMs, original_model as originalModel, target_model as targetModel, is_stream as isStream, client_key_masked as account, server_index as serverIndex, server_name as serverName, req_size as reqSize, res_size as resSize, input_tokens as inputTokens, output_tokens as outputTokens, thoughts_tokens as thoughtsTokens, cached_tokens as cachedTokens, total_tokens as totalTokens FROM request_logs WHERE date = ? AND hour = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?`;
 
       const stmt = isAllHours
         ? db.prepare(query).bind(targetDate, safeLimit, offset)
@@ -1543,6 +1615,11 @@ export class PayloadLogger {
         r2Key: row.r2Key || `logs/${row.date}/${row.hour}/${row.filename}`,
         reqSize: row.reqSize || 0,
         resSize: row.resSize || 0,
+        inputTokens: toNonNegIntOrNull(row.inputTokens),
+        outputTokens: toNonNegIntOrNull(row.outputTokens),
+        thoughtsTokens: toNonNegIntOrNull(row.thoughtsTokens),
+        cachedTokens: toNonNegIntOrNull(row.cachedTokens),
+        totalTokens: toNonNegIntOrNull(row.totalTokens),
       }));
 
       return {
@@ -1635,6 +1712,11 @@ export class PayloadLogger {
       r2Key: `logs/${r.date}/${r.hour}/${r.filename}`,
       reqSize: r.reqSize,
       resSize: r.resSize,
+      inputTokens: toNonNegIntOrNull(r.tokenUsage?.inputTokens),
+      outputTokens: toNonNegIntOrNull(r.tokenUsage?.outputTokens),
+      thoughtsTokens: toNonNegIntOrNull(r.tokenUsage?.thoughtsTokens),
+      cachedTokens: toNonNegIntOrNull(r.tokenUsage?.cachedTokens),
+      totalTokens: toNonNegIntOrNull(r.tokenUsage?.totalTokens),
     }));
 
     return {
@@ -1704,6 +1786,7 @@ export class PayloadLogger {
             serverName: parsed.serverName ?? null,
             reqSize: parsed.reqSize || 0,
             resSize: parsed.resSize || 0,
+            tokenUsage: normalizeTokenUsage(parsed.tokenUsage),
             clientRequest: parsed.clientRequest ?? null,
             upstreamRequest: parsed.upstreamRequest ?? null,
             response: parsed.response ?? null,
@@ -1781,6 +1864,7 @@ export class PayloadLogger {
         serverName: typeof row.server_name === 'string' ? row.server_name : null,
         reqSize: typeof row.req_size === 'number' ? row.req_size : 0,
         resSize: typeof row.res_size === 'number' ? row.res_size : 0,
+        tokenUsage: mem?.tokenUsage ?? toTokenUsageFromD1Row(row),
         clientRequest: clientReq,
         upstreamRequest: upstreamReq,
         response: responsePayload,

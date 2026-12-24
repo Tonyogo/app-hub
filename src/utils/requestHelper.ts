@@ -95,14 +95,22 @@ export function shouldCaptureResponsePayload(env?: Env): boolean {
 
 export function createMonitoredClientStream(
   rawClientStream: ReadableStream<Uint8Array>,
-  onCancel: () => void
+  onCancel: () => void,
+  onDone?: () => void
 ): ReadableStream<Uint8Array> {
   const reader = rawClientStream.getReader();
   let cancelled = false;
+  let doneTriggered = false;
   const triggerCancel = () => {
     if (!cancelled) {
       cancelled = true;
       onCancel();
+    }
+  };
+  const triggerDone = () => {
+    if (!doneTriggered) {
+      doneTriggered = true;
+      onDone?.();
     }
   };
 
@@ -111,6 +119,7 @@ export function createMonitoredClientStream(
       try {
         const { done, value } = await reader.read();
         if (done) {
+          triggerDone();
           controller.close();
         } else {
           controller.enqueue(value);

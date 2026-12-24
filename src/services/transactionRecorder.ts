@@ -3,6 +3,7 @@ import type {
   Env,
   JsonRecordOptions,
   StreamRecordOptions,
+  TokenUsage,
   TransactionBaseContext,
   TransactionRecorder,
 } from '../types';
@@ -11,10 +12,23 @@ import {
   collectSseStreamJsonPayload,
   omitResponseMediaBase64,
 } from './payloadLogger';
+import { createGeminiToClaudeSseTransformStream } from './geminiProxyConverter';
+import {
+  createMonitoredClientStream,
+  isJsonContentType,
+  scheduleBackgroundTask,
+  shouldCaptureResponsePayload,
+} from '../utils/requestHelper';
+import {
+  createSseUsageScanner,
+  extractTokenUsageFromResponse,
+  extractTokenUsageFromSseJsonString,
+  TokenUsageAccumulator,
+} from '../utils/tokenUsageHelper';
 
 const RAW_MEDIA_HINT_RE = /"(?:base64|inlineData|inline_data)"/;
-import { createGeminiToClaudeSseTransformStream } from './geminiProxyConverter';
-import { scheduleBackgroundTask, shouldCaptureResponsePayload } from '../utils/requestHelper';
+const MAX_WORKER_JSON_CONTENT_LENGTH = 2_097_152;
+const MAX_WORKER_JSON_READ_BYTES = 512_000;
 
 export type {
   TransactionBaseContext,
@@ -30,13 +44,89 @@ function isMetadataModelsGetRequest(txCtx: TransactionBaseContext): boolean {
   );
 }
 
+function isSuccessfulStatus(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
+function isEligibleUsageJsonRoute(txCtx: TransactionBaseContext): boolean {
+  if (!isSuccessfulStatus(txCtx.status)) {
+    return false;
+  }
+  if (txCtx.method?.toUpperCase() !== 'POST') {
+    return false;
+  }
+  const reqPath = txCtx.reqPath || '';
+  return (
+    reqPath.includes('/messages') ||
+    reqPath.includes(':generateContent') ||
+    reqPath.includes(':countTokens')
+  );
+}
+
+async function readBoundedJsonUsage(res: Response, maxBytes: number): Promise<TokenUsage | null> {
+  if (!res.body) {
+    return null;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value || value.byteLength === 0) {
+        continue;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel('Response exceeded bounded usage read cap').catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+
+    if (totalBytes === 0) {
+      return null;
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    const text = new TextDecoder().decode(merged).trim();
+    if (!text || (!text.startsWith('{') && !text.startsWith('['))) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(text);
+    return extractTokenUsageFromResponse(parsed);
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export class WorkerTransactionRecorder implements TransactionRecorder {
   recordStreamResponse(
     c: Context<{ Bindings: Env }>,
     txCtx: TransactionBaseContext,
     options: StreamRecordOptions
   ): ReadableStream<Uint8Array> {
-    if (txCtx.enableTransactionLogs !== false) {
+    if (txCtx.enableTransactionLogs === false) {
+      return options.mode === 'claude-proxy'
+        ? options.upstreamBody.pipeThrough(
+            createGeminiToClaudeSseTransformStream(options.proxyModelName || '')
+          )
+        : options.upstreamBody;
+    }
+
+    if (!isSuccessfulStatus(txCtx.status)) {
       const duration = Date.now() - txCtx.startTime;
       scheduleBackgroundTask(
         c,
@@ -51,6 +141,7 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
           upstreamRequest: txCtx.upstreamRequest,
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
           response: null,
+          tokenUsage: null,
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -62,13 +153,107 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
           retentionDays: txCtx.retentionDays,
         })
       );
+      return options.mode === 'claude-proxy'
+        ? options.upstreamBody.pipeThrough(
+            createGeminiToClaudeSseTransformStream(options.proxyModelName || '')
+          )
+        : options.upstreamBody;
     }
 
-    return options.mode === 'claude-proxy'
-      ? options.upstreamBody.pipeThrough(
-          createGeminiToClaudeSseTransformStream(options.proxyModelName || '')
-        )
-      : options.upstreamBody;
+    const usageAcc = new TokenUsageAccumulator();
+    let finalized = false;
+    let resolveCompletion: (() => void) | null = null;
+    const completionPromise = new Promise<void>((resolve) => {
+      resolveCompletion = resolve;
+    });
+    scheduleBackgroundTask(c, completionPromise);
+
+    const signal = c.req?.raw?.signal;
+    const onAbort = (): void => {
+      void finalize();
+    };
+
+    const finalize = async (): Promise<void> => {
+      if (finalized) {
+        return;
+      }
+      finalized = true;
+      if (signal) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      try {
+        await payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: null,
+          tokenUsage: usageAcc.result(),
+          durationMs: Date.now() - txCtx.startTime,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: true,
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        });
+      } catch (err) {
+        console.error('[PayloadLogger] error finalizing worker stream usage:', err);
+      } finally {
+        resolveCompletion?.();
+      }
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        void finalize();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
+
+    let rawReadable: ReadableStream<Uint8Array>;
+    if (options.mode === 'claude-proxy') {
+      rawReadable = options.upstreamBody.pipeThrough(
+        createGeminiToClaudeSseTransformStream(options.proxyModelName || '', {
+          onEvent: (ev) => {
+            usageAcc.pushEvent(ev);
+          },
+        })
+      );
+    } else {
+      const scanner = createSseUsageScanner((ev) => {
+        usageAcc.pushEvent(ev);
+      });
+      const tapTransform = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          controller.enqueue(chunk);
+          scanner.pushChunk(chunk);
+        },
+        flush() {
+          scanner.finish();
+          void finalize();
+        },
+      });
+      rawReadable = options.upstreamBody.pipeThrough(tapTransform);
+    }
+
+    return createMonitoredClientStream(
+      rawReadable,
+      () => {
+        void finalize();
+      },
+      () => {
+        void finalize();
+      }
+    );
   }
 
   recordJsonResponse(
@@ -96,6 +281,7 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
             upstreamRequest: txCtx.upstreamRequest,
             upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
             response: options.parsedResponse,
+            tokenUsage: null,
             durationMs: duration,
             reqPath: txCtx.reqPath,
             method: txCtx.method,
@@ -141,6 +327,7 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
           responseSerialized: rawResText,
           response: rawResText ? undefined : null,
+          tokenUsage: null,
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -154,6 +341,98 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
       })();
       scheduleBackgroundTask(c, logTask);
       return;
+    }
+
+    if (options.parsedResponse !== undefined) {
+      const duration = Date.now() - txCtx.startTime;
+      const tokenUsage = isSuccessfulStatus(txCtx.status)
+        ? extractTokenUsageFromResponse(options.parsedResponse)
+        : null;
+      scheduleBackgroundTask(
+        c,
+        payloadLogger.saveTransaction(c.env, {
+          transactionId: txCtx.transactionId,
+          protocol: txCtx.protocol,
+          originalModel: txCtx.originalModel,
+          targetModel: txCtx.targetModel,
+          serverName: txCtx.serverName,
+          clientRequest: txCtx.clientRequest,
+          clientRequestSerialized: txCtx.clientRequestSerialized,
+          upstreamRequest: txCtx.upstreamRequest,
+          upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+          response: null,
+          tokenUsage,
+          durationMs: duration,
+          reqPath: txCtx.reqPath,
+          method: txCtx.method,
+          status: txCtx.status,
+          isStream: Boolean(options.isStreamFlag),
+          account: txCtx.account,
+          serverIndex: txCtx.serverIndex,
+          timeZone: txCtx.timeZone,
+          retentionDays: txCtx.retentionDays,
+        })
+      );
+      return;
+    }
+
+    if (
+      isEligibleUsageJsonRoute(txCtx) &&
+      isJsonContentType(options.upstreamRes.headers.get('content-type')) &&
+      options.upstreamRes.body
+    ) {
+      const contentLengthHeader = options.upstreamRes.headers.get('content-length');
+      let withinContentLength = true;
+      if (contentLengthHeader !== null) {
+        const parsedLen = Number(contentLengthHeader.trim());
+        if (
+          !Number.isFinite(parsedLen) ||
+          parsedLen < 0 ||
+          parsedLen > MAX_WORKER_JSON_CONTENT_LENGTH
+        ) {
+          withinContentLength = false;
+        }
+      }
+
+      if (withinContentLength) {
+        let resClone: Response | null = null;
+        try {
+          resClone = options.upstreamRes.clone();
+        } catch {
+          resClone = null;
+        }
+
+        if (resClone) {
+          const logTask = (async () => {
+            const tokenUsage = await readBoundedJsonUsage(resClone, MAX_WORKER_JSON_READ_BYTES);
+            const duration = Date.now() - txCtx.startTime;
+            await payloadLogger.saveTransaction(c.env, {
+              transactionId: txCtx.transactionId,
+              protocol: txCtx.protocol,
+              originalModel: txCtx.originalModel,
+              targetModel: txCtx.targetModel,
+              serverName: txCtx.serverName,
+              clientRequest: txCtx.clientRequest,
+              clientRequestSerialized: txCtx.clientRequestSerialized,
+              upstreamRequest: txCtx.upstreamRequest,
+              upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
+              response: null,
+              tokenUsage,
+              durationMs: duration,
+              reqPath: txCtx.reqPath,
+              method: txCtx.method,
+              status: txCtx.status,
+              isStream: Boolean(options.isStreamFlag),
+              account: txCtx.account,
+              serverIndex: txCtx.serverIndex,
+              timeZone: txCtx.timeZone,
+              retentionDays: txCtx.retentionDays,
+            });
+          })();
+          scheduleBackgroundTask(c, logTask);
+          return;
+        }
+      }
     }
 
     const duration = Date.now() - txCtx.startTime;
@@ -170,6 +449,7 @@ export class WorkerTransactionRecorder implements TransactionRecorder {
         upstreamRequest: txCtx.upstreamRequest,
         upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
         response: null,
+        tokenUsage: null,
         durationMs: duration,
         reqPath: txCtx.reqPath,
         method: txCtx.method,
@@ -200,8 +480,13 @@ export class LocalTransactionRecorder implements TransactionRecorder {
 
     if (options.mode === 'claude-proxy') {
       const capturedEvents: unknown[] = [];
+      const usageAcc = new TokenUsageAccumulator();
+      const captureUsage = isSuccessfulStatus(txCtx.status);
       const transformStream = createGeminiToClaudeSseTransformStream(options.proxyModelName || '', {
         onEvent: (ev) => {
+          if (captureUsage) {
+            usageAcc.pushEvent(ev);
+          }
           if (capturedEvents.length < 2000) {
             capturedEvents.push(ev);
           }
@@ -268,6 +553,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
             upstreamRequest: txCtx.upstreamRequest,
             upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
             response: capturedEvents.map((ev) => omitResponseMediaBase64(ev)),
+            tokenUsage: captureUsage ? usageAcc.result() : null,
             durationMs: duration,
             reqPath: txCtx.reqPath,
             method: txCtx.method,
@@ -307,6 +593,11 @@ export class LocalTransactionRecorder implements TransactionRecorder {
             // Keep rawResponseSerialized if JSON parsing fails
           }
         }
+        const tokenUsage = isSuccessfulStatus(txCtx.status)
+          ? responseObj !== undefined
+            ? extractTokenUsageFromResponse(responseObj)
+            : extractTokenUsageFromSseJsonString(rawResponseSerialized)
+          : null;
         const duration = Date.now() - txCtx.startTime;
         await payloadLogger.saveTransaction(c.env, {
           transactionId: txCtx.transactionId,
@@ -320,6 +611,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
           response: responseObj,
           responseSerialized,
+          tokenUsage,
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -350,6 +642,9 @@ export class LocalTransactionRecorder implements TransactionRecorder {
 
     if (options.parsedResponse !== undefined) {
       const duration = Date.now() - txCtx.startTime;
+      const tokenUsage = isSuccessfulStatus(txCtx.status)
+        ? extractTokenUsageFromResponse(options.parsedResponse)
+        : null;
       scheduleBackgroundTask(
         c,
         payloadLogger.saveTransaction(c.env, {
@@ -363,6 +658,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
           upstreamRequest: txCtx.upstreamRequest,
           upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
           response: omitResponseMediaBase64(options.parsedResponse),
+          tokenUsage,
           durationMs: duration,
           reqPath: txCtx.reqPath,
           method: txCtx.method,
@@ -397,6 +693,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
       }
       let responseObj: unknown = null;
       let responseSerialized: string | null = null;
+      let tokenUsage: TokenUsage | null = null;
       if (rawResText !== null) {
         const trimmed = rawResText.trim();
         if (!trimmed) {
@@ -413,6 +710,9 @@ export class LocalTransactionRecorder implements TransactionRecorder {
             try {
               const parsed: unknown = JSON.parse(trimmed);
               if (parsed && typeof parsed === 'object') {
+                if (isSuccessfulStatus(txCtx.status)) {
+                  tokenUsage = extractTokenUsageFromResponse(parsed);
+                }
                 if (RAW_MEDIA_HINT_RE.test(trimmed)) {
                   responseObj = omitResponseMediaBase64(parsed);
                 } else {
@@ -443,6 +743,7 @@ export class LocalTransactionRecorder implements TransactionRecorder {
         upstreamRequestSerialized: txCtx.upstreamRequestSerialized,
         responseSerialized,
         response: responseObj,
+        tokenUsage,
         durationMs: duration,
         reqPath: txCtx.reqPath,
         method: txCtx.method,

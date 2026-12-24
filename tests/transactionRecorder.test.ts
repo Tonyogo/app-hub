@@ -271,9 +271,450 @@ describe('TransactionRecorder Strategies (Worker vs Local)', () => {
 
     const logs = await payloadLogger.listLogs(c.env, 1, 10);
     expect(logs.total).toBe(3);
+    const byId = new Map<string, any>();
     for (const item of logs.logs) {
       const detail = await payloadLogger.getLogDetail(c.env, item.date, item.hour, item.filename);
       expect(detail?.response).not.toBeNull();
+      byId.set(detail!.id, detail);
+    }
+    expect(byId.get('l-proxy')?.tokenUsage).toEqual({
+      inputTokens: 0,
+      outputTokens: 3,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 3,
+    });
+  });
+
+  it('LocalTransactionRecorder captures Gemini usageMetadata on direct SSE and raw JSON responses', async () => {
+    const recorder = new LocalTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+    const encoder = new TextEncoder();
+
+    const directStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":12,"thoughtsTokenCount":5,"cachedContentTokenCount":10,"totalTokenCount":57}}\n\n'
+          )
+        );
+        controller.close();
+      },
+    });
+    const outDirect = recorder.recordStreamResponse(
+      c,
+      createBaseTxContext({ transactionId: 'l-direct-usage', protocol: 'gemini' }),
+      { upstreamBody: directStream, mode: 'direct' }
+    );
+    await new Response(outDirect).text();
+
+    const rawJsonRes = new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'Ok' }] } }],
+        usageMetadata: { promptTokenCount: 25, candidatesTokenCount: 15, totalTokenCount: 40 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'l-json-usage',
+        protocol: 'gemini',
+        reqPath: '/v1beta/models/gemini-2.5-pro:generateContent',
+      }),
+      { upstreamRes: rawJsonRes }
+    );
+    expect(await rawJsonRes.text()).toContain('Ok');
+
+    await Promise.all(waitUntilPromises);
+    const logs = await payloadLogger.listLogs(c.env, 1, 10);
+    const byId = new Map<string, any>();
+    for (const item of logs.logs) {
+      const d = await payloadLogger.getLogDetail(c.env, item.date, item.hour, item.filename);
+      byId.set(d!.id, d);
+    }
+
+    expect(byId.get('l-direct-usage')?.tokenUsage).toEqual({
+      inputTokens: 40,
+      outputTokens: 12,
+      thoughtsTokens: 5,
+      cachedTokens: 10,
+      totalTokens: 57,
+    });
+    expect(byId.get('l-json-usage')?.tokenUsage).toEqual({
+      inputTokens: 25,
+      outputTokens: 15,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 40,
+    });
+  });
+
+  it('WorkerTransactionRecorder extracts usage from direct SSE (including >64KB line) without tee() and keeps response: null', async () => {
+    const recorder = new WorkerTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+    const encoder = new TextEncoder();
+
+    const largeLine =
+      'data: {"candidates":[{"content":{"parts":[{"text":"' +
+      'X'.repeat(70_000) +
+      '"}]}}],"usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":40,"thoughtsTokenCount":15,"cachedContentTokenCount":20,"totalTokenCount":155}}\n\n';
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(largeLine));
+        controller.close();
+      },
+    });
+    const teeSpy = vi.spyOn(stream, 'tee');
+
+    const outStream = recorder.recordStreamResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-direct-sse-usage',
+        protocol: 'gemini',
+        reqPath: '/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse',
+      }),
+      { upstreamBody: stream, mode: 'direct' }
+    );
+    expect(teeSpy).not.toHaveBeenCalled();
+
+    const delivered = await new Response(outStream).text();
+    expect(delivered).toBe(largeLine);
+
+    await Promise.all(waitUntilPromises);
+    const logs = await payloadLogger.listLogs(c.env, 1, 10);
+    const detail = await payloadLogger.getLogDetail(
+      c.env,
+      logs.logs[0].date,
+      logs.logs[0].hour,
+      logs.logs[0].filename
+    );
+    expect(detail?.response).toBeNull();
+    expect(detail?.tokenUsage).toEqual({
+      inputTokens: 100,
+      outputTokens: 40,
+      thoughtsTokens: 15,
+      cachedTokens: 20,
+      totalTokens: 155,
+    });
+  });
+
+  it('WorkerTransactionRecorder extracts usage from claude-proxy SSE without double-counting thoughts', async () => {
+    const recorder = new WorkerTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+    const encoder = new TextEncoder();
+
+    const proxyStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":80,"candidatesTokenCount":20,"thoughtsTokenCount":10}}\n\n'
+          )
+        );
+        controller.close();
+      },
+    });
+
+    const out = recorder.recordStreamResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-proxy-sse-usage',
+        protocol: 'claude',
+        reqPath: '/v1/messages',
+      }),
+      { upstreamBody: proxyStream, mode: 'claude-proxy', proxyModelName: 'claude-sonnet-4-5' }
+    );
+    const claudeSse = await new Response(out).text();
+    expect(claudeSse).toContain('message_delta');
+
+    await Promise.all(waitUntilPromises);
+    const logs = await payloadLogger.listLogs(c.env, 1, 10);
+    const detail = await payloadLogger.getLogDetail(
+      c.env,
+      logs.logs[0].date,
+      logs.logs[0].hour,
+      logs.logs[0].filename
+    );
+    expect(detail?.response).toBeNull();
+    expect(detail?.tokenUsage).toEqual({
+      inputTokens: 80,
+      outputTokens: 30,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 110,
+    });
+  });
+
+  it('WorkerTransactionRecorder persists partial Claude SSE usage exactly once on early client cancel or AbortSignal abort', async () => {
+    const saveSpy = vi.spyOn(payloadLogger, 'saveTransaction');
+    const recorder = new WorkerTransactionRecorder();
+    const encoder = new TextEncoder();
+
+    // 1. Early client cancel after message_start
+    const { c: c1, waitUntilPromises: w1 } = createMockContext();
+    const endlessStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":120,"output_tokens":0}}}\n\n'
+          )
+        );
+      },
+    });
+    const out1 = recorder.recordStreamResponse(
+      c1,
+      createBaseTxContext({ transactionId: 'w-early-cancel', protocol: 'claude' }),
+      { upstreamBody: endlessStream, mode: 'direct' }
+    );
+    const reader1 = out1.getReader();
+    await reader1.read();
+    await reader1.cancel('client closed');
+    await Promise.all(w1);
+
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy.mock.calls[0][1].response).toBeNull();
+    expect(saveSpy.mock.calls[0][1].tokenUsage).toEqual({
+      inputTokens: 120,
+      outputTokens: 0,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 120,
+    });
+
+    // 2. AbortSignal abort
+    saveSpy.mockClear();
+    const abortController = new AbortController();
+    const wait2: Promise<unknown>[] = [];
+    const c2 = {
+      env: {},
+      req: {
+        raw: new Request('http://localhost/v1/messages', {
+          method: 'POST',
+          signal: abortController.signal,
+        }),
+      },
+      executionCtx: {
+        waitUntil: (p: Promise<unknown>) => {
+          wait2.push(p);
+        },
+        passThroughOnException: () => {},
+      },
+    } as unknown as Context<{ Bindings: Env }>;
+
+    const stalledStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"message_start","message":{"id":"msg_2","usage":{"input_tokens":60,"output_tokens":0}}}\n\n'
+          )
+        );
+      },
+    });
+    const out2 = recorder.recordStreamResponse(
+      c2,
+      createBaseTxContext({ transactionId: 'w-abort-signal', protocol: 'claude' }),
+      { upstreamBody: stalledStream, mode: 'direct' }
+    );
+    const reader2 = out2.getReader();
+    await reader2.read();
+    abortController.abort();
+    await Promise.all(wait2);
+    await reader2.cancel('cleanup');
+
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy.mock.calls[0][1].tokenUsage?.inputTokens).toBe(60);
+    saveSpy.mockRestore();
+  });
+
+  it('WorkerTransactionRecorder handles non-streaming JSON usage cleanly (parsedResponse, bounded clone, and skip rules)', async () => {
+    const recorder = new WorkerTransactionRecorder();
+    const { c, waitUntilPromises } = createMockContext();
+
+    // 1. With parsedResponse: no clone(), response: null, tokenUsage extracted
+    const parsedRawRes = new Response('{}', { status: 200 });
+    const parsedCloneSpy = vi.spyOn(parsedRawRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-parsed',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 200,
+      }),
+      {
+        upstreamRes: parsedRawRes,
+        parsedResponse: {
+          id: 'msg_1',
+          type: 'message',
+          usage: { input_tokens: 55, output_tokens: 25 },
+        },
+      }
+    );
+    expect(parsedCloneSpy).not.toHaveBeenCalled();
+
+    // 2. Eligible 2xx POST /v1/messages JSON without parsedResponse: bounded clone(), original body untouched
+    const eligibleRes = new Response(
+      JSON.stringify({
+        id: 'msg_2',
+        type: 'message',
+        usage: { input_tokens: 90, output_tokens: 35, cache_read_input_tokens: 15 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-cloned',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 200,
+      }),
+      { upstreamRes: eligibleRes }
+    );
+    expect(await eligibleRes.text()).toContain('msg_2');
+
+    // 3. 4xx/5xx error: no clone()
+    const errRes = new Response('{"error":{"message":"bad"}}', {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const errCloneSpy = vi.spyOn(errRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-400',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 400,
+      }),
+      { upstreamRes: errRes }
+    );
+    expect(errCloneSpy).not.toHaveBeenCalled();
+
+    // 4. text/html: no clone()
+    const htmlRes = new Response('<html>ok</html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+    });
+    const htmlCloneSpy = vi.spyOn(htmlRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-html',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 200,
+      }),
+      { upstreamRes: htmlRes }
+    );
+    expect(htmlCloneSpy).not.toHaveBeenCalled();
+
+    // 5. GET non-models path: no clone()
+    const getOtherRes = new Response('{"ok":true}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const getOtherCloneSpy = vi.spyOn(getOtherRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-get-other',
+        reqPath: '/v1/other',
+        method: 'GET',
+        status: 200,
+      }),
+      { upstreamRes: getOtherRes }
+    );
+    expect(getOtherCloneSpy).not.toHaveBeenCalled();
+
+    // 6. content-length > 2_097_152: no clone()
+    const hugeHeaderRes = new Response('{"usage":{"input_tokens":1}}', {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'content-length': String(2_097_153),
+      },
+    });
+    const hugeHeaderCloneSpy = vi.spyOn(hugeHeaderRes, 'clone');
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-huge-header',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 200,
+      }),
+      { upstreamRes: hugeHeaderRes }
+    );
+    expect(hugeHeaderCloneSpy).not.toHaveBeenCalled();
+
+    // 7. Unknown content-length with body > 512_000 bytes: bounded read aborts and yields tokenUsage: null
+    const oversizedBody = JSON.stringify({
+      padding: 'P'.repeat(520_000),
+      usage: { input_tokens: 10, output_tokens: 5 },
+    });
+    const oversizedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const bytes = new TextEncoder().encode(oversizedBody);
+        for (let i = 0; i < bytes.length; i += 65_536) {
+          controller.enqueue(bytes.slice(i, i + 65_536));
+        }
+        controller.close();
+      },
+    });
+    const oversizedRes = new Response(oversizedStream, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+    recorder.recordJsonResponse(
+      c,
+      createBaseTxContext({
+        transactionId: 'w-json-oversized-body',
+        reqPath: '/v1/messages',
+        method: 'POST',
+        status: 200,
+      }),
+      { upstreamRes: oversizedRes }
+    );
+    await oversizedRes.text();
+
+    await Promise.all(waitUntilPromises);
+
+    const logs = await payloadLogger.listLogs(c.env, 1, 20);
+    const byId = new Map<string, any>();
+    for (const item of logs.logs) {
+      const detail = await payloadLogger.getLogDetail(c.env, item.date, item.hour, item.filename);
+      byId.set(detail!.id, detail);
+    }
+
+    expect(byId.get('w-json-parsed')?.response).toBeNull();
+    expect(byId.get('w-json-parsed')?.tokenUsage).toEqual({
+      inputTokens: 55,
+      outputTokens: 25,
+      thoughtsTokens: null,
+      cachedTokens: null,
+      totalTokens: 80,
+    });
+
+    expect(byId.get('w-json-cloned')?.response).toBeNull();
+    expect(byId.get('w-json-cloned')?.tokenUsage).toEqual({
+      inputTokens: 90,
+      outputTokens: 35,
+      thoughtsTokens: null,
+      cachedTokens: 15,
+      totalTokens: 140,
+    });
+
+    for (const skippedId of [
+      'w-json-400',
+      'w-json-html',
+      'w-json-get-other',
+      'w-json-huge-header',
+      'w-json-oversized-body',
+    ]) {
+      expect(byId.get(skippedId)?.response).toBeNull();
+      expect(byId.get(skippedId)?.tokenUsage).toBeNull();
     }
   });
 

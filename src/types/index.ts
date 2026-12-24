@@ -214,6 +214,14 @@ export interface Env {
 
 export type LogProtocol = 'claude' | 'gemini';
 
+export interface TokenUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  thoughtsTokens: number | null;
+  cachedTokens: number | null;
+  totalTokens: number | null;
+}
+
 export interface R2TransactionPayload {
   id: string;
   timestamp: string;
@@ -233,6 +241,7 @@ export interface R2TransactionPayload {
   serverName: string | null;
   reqSize: number;
   resSize: number;
+  tokenUsage?: TokenUsage | null;
   clientRequest: unknown;
   upstreamRequest: unknown;
   response: unknown;
@@ -261,6 +270,11 @@ export interface LogItem {
   r2Key?: string | null;
   reqSize: number;
   resSize?: number;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  thoughtsTokens?: number | null;
+  cachedTokens?: number | null;
+  totalTokens?: number | null;
 }
 
 export interface LogDetailRecord {
@@ -282,6 +296,7 @@ export interface LogDetailRecord {
   serverName: string | null;
   reqSize: number;
   resSize: number;
+  tokenUsage?: TokenUsage | null;
   clientRequest: unknown;
   upstreamRequest: unknown;
   response: unknown;
@@ -302,6 +317,7 @@ export interface SaveTransactionParams {
   upstreamRequestSerialized?: string | null;
   response?: unknown;
   responseSerialized?: string | null;
+  tokenUsage?: TokenUsage | null;
   reqPath?: string | null;
   method?: string;
   status?: number;

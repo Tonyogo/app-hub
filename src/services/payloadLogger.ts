@@ -11,6 +11,7 @@ import {
   StatsResult,
   TimeSeriesPoint,
   TokenUsage,
+  TokenUsageTotals,
 } from '../types';
 import { sanitizeData } from '../utils/requestHelper';
 import {
@@ -35,6 +36,49 @@ function toTokenUsageFromD1Row(row: Record<string, unknown>): TokenUsage | null 
     cachedTokens: toNonNegIntOrNull(row.cached_tokens),
     totalTokens: toNonNegIntOrNull(row.total_tokens),
   });
+}
+
+function toNonNegSum(val: unknown): number {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) {
+    return 0;
+  }
+  return Math.trunc(num);
+}
+
+function createEmptyTokenTotals(): TokenUsageTotals {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtsTokens: 0,
+    cachedTokens: 0,
+    totalTokens: 0,
+  };
+}
+
+function hasPositiveTokens(t: TokenUsageTotals): boolean {
+  return (
+    t.inputTokens > 0 ||
+    t.outputTokens > 0 ||
+    t.thoughtsTokens > 0 ||
+    t.cachedTokens > 0 ||
+    t.totalTokens > 0
+  );
+}
+
+function normalizeTokenTotals(
+  raw?: Partial<TokenUsageTotals> | TokenUsage | null
+): TokenUsageTotals {
+  if (!raw || typeof raw !== 'object') {
+    return createEmptyTokenTotals();
+  }
+  return {
+    inputTokens: toNonNegSum(raw.inputTokens),
+    outputTokens: toNonNegSum(raw.outputTokens),
+    thoughtsTokens: toNonNegSum(raw.thoughtsTokens),
+    cachedTokens: toNonNegSum(raw.cachedTokens),
+    totalTokens: toNonNegSum(raw.totalTokens),
+  };
 }
 
 function omitGeminiContentsMediaBase64(
@@ -2169,6 +2213,8 @@ export class PayloadLogger {
       models: Record<string, number>;
       modelDurations: Record<string, { totalDuration: number; durationCount: number }>;
       modelNodes: Record<string, Record<string, ModelNodeMetrics>>;
+      tokens: TokenUsageTotals;
+      modelTokens: Record<string, TokenUsageTotals>;
     }
 
     const createEmptyBucket = (): BucketAccumulator => ({
@@ -2180,6 +2226,8 @@ export class PayloadLogger {
       models: {},
       modelDurations: {},
       modelNodes: {},
+      tokens: createEmptyTokenTotals(),
+      modelTokens: {},
     });
 
     const accumulateBucket = (
@@ -2189,7 +2237,8 @@ export class PayloadLogger {
       durationCount: number,
       totalDuration: number,
       modelName: string | null,
-      serverIndexRaw: number | null
+      serverIndexRaw: number | null,
+      tokenTotals?: Partial<TokenUsageTotals> | TokenUsage | null
     ): void => {
       bucket.total += reqCount;
       if (isError) {
@@ -2198,6 +2247,29 @@ export class PayloadLogger {
         bucket.success += reqCount;
         bucket.totalDuration += totalDuration;
         bucket.durationCount += durationCount;
+
+        if (tokenTotals) {
+          const normalized = normalizeTokenTotals(tokenTotals);
+          if (hasPositiveTokens(normalized)) {
+            bucket.tokens.inputTokens += normalized.inputTokens;
+            bucket.tokens.outputTokens += normalized.outputTokens;
+            bucket.tokens.thoughtsTokens += normalized.thoughtsTokens;
+            bucket.tokens.cachedTokens += normalized.cachedTokens;
+            bucket.tokens.totalTokens += normalized.totalTokens;
+
+            if (modelName) {
+              if (!bucket.modelTokens[modelName]) {
+                bucket.modelTokens[modelName] = createEmptyTokenTotals();
+              }
+              const mt = bucket.modelTokens[modelName];
+              mt.inputTokens += normalized.inputTokens;
+              mt.outputTokens += normalized.outputTokens;
+              mt.thoughtsTokens += normalized.thoughtsTokens;
+              mt.cachedTokens += normalized.cachedTokens;
+              mt.totalTokens += normalized.totalTokens;
+            }
+          }
+        }
       }
 
       if (modelName) {
@@ -2289,6 +2361,11 @@ export class PayloadLogger {
           req_count: number;
           duration_count: number;
           total_duration: number;
+          sum_input_tokens?: number;
+          sum_output_tokens?: number;
+          sum_thoughts_tokens?: number;
+          sum_cached_tokens?: number;
+          sum_total_tokens?: number;
         }
 
         const stmt = db
@@ -2299,7 +2376,12 @@ export class PayloadLogger {
               server_index,
               COUNT(*) as req_count,
               COUNT(duration_ms) as duration_count,
-              COALESCE(SUM(duration_ms), 0) as total_duration
+              COALESCE(SUM(duration_ms), 0) as total_duration,
+              COALESCE(SUM(input_tokens), 0) as sum_input_tokens,
+              COALESCE(SUM(output_tokens), 0) as sum_output_tokens,
+              COALESCE(SUM(thoughts_tokens), 0) as sum_thoughts_tokens,
+              COALESCE(SUM(cached_tokens), 0) as sum_cached_tokens,
+              COALESCE(SUM(total_tokens), 0) as sum_total_tokens
             FROM request_logs
             WHERE date >= ? AND timestamp >= ?
             GROUP BY minute_bucket, is_error, model, server_index`
@@ -2325,7 +2407,14 @@ export class PayloadLogger {
             r.duration_count ?? 0,
             r.total_duration ?? 0,
             r.model && r.model !== 'unknown' ? r.model : null,
-            r.server_index ?? null
+            r.server_index ?? null,
+            {
+              inputTokens: r.sum_input_tokens,
+              outputTokens: r.sum_output_tokens,
+              thoughtsTokens: r.sum_thoughts_tokens,
+              cachedTokens: r.sum_cached_tokens,
+              totalTokens: r.sum_total_tokens,
+            }
           );
         }
       } else {
@@ -2348,7 +2437,8 @@ export class PayloadLogger {
             hasDuration ? 1 : 0,
             hasDuration ? r.durationMs! : 0,
             r.targetModel || r.originalModel || null,
-            r.serverIndex ?? null
+            r.serverIndex ?? null,
+            r.tokenUsage
           );
         }
       }
@@ -2387,6 +2477,11 @@ export class PayloadLogger {
         req_count: number;
         duration_count: number;
         total_duration: number;
+        sum_input_tokens?: number;
+        sum_output_tokens?: number;
+        sum_thoughts_tokens?: number;
+        sum_cached_tokens?: number;
+        sum_total_tokens?: number;
       }
 
       interface StatsRecordRow {
@@ -2400,6 +2495,12 @@ export class PayloadLogger {
         duration_count?: number;
         total_duration?: number;
         duration?: number | null;
+        tokenUsage?: TokenUsage | null;
+        sum_input_tokens?: number;
+        sum_output_tokens?: number;
+        sum_thoughts_tokens?: number;
+        sum_cached_tokens?: number;
+        sum_total_tokens?: number;
       }
 
       let records: StatsRecordRow[] = [];
@@ -2414,7 +2515,12 @@ export class PayloadLogger {
               server_index,
               COUNT(*) as req_count,
               COUNT(duration_ms) as duration_count,
-              COALESCE(SUM(duration_ms), 0) as total_duration
+              COALESCE(SUM(duration_ms), 0) as total_duration,
+              COALESCE(SUM(input_tokens), 0) as sum_input_tokens,
+              COALESCE(SUM(output_tokens), 0) as sum_output_tokens,
+              COALESCE(SUM(thoughts_tokens), 0) as sum_thoughts_tokens,
+              COALESCE(SUM(cached_tokens), 0) as sum_cached_tokens,
+              COALESCE(SUM(total_tokens), 0) as sum_total_tokens
             FROM request_logs
             WHERE date >= ?
             GROUP BY date, hour, is_error, model, server_index`
@@ -2430,6 +2536,11 @@ export class PayloadLogger {
           req_count: r.req_count,
           duration_count: r.duration_count,
           total_duration: r.total_duration,
+          sum_input_tokens: r.sum_input_tokens,
+          sum_output_tokens: r.sum_output_tokens,
+          sum_thoughts_tokens: r.sum_thoughts_tokens,
+          sum_cached_tokens: r.sum_cached_tokens,
+          sum_total_tokens: r.sum_total_tokens,
         }));
       } else {
         records = this.memoryStore
@@ -2442,6 +2553,7 @@ export class PayloadLogger {
             duration: r.durationMs,
             model: r.targetModel || r.originalModel || null,
             server_index: r.serverIndex ?? null,
+            tokenUsage: r.tokenUsage ?? null,
           }));
       }
 
@@ -2474,6 +2586,17 @@ export class PayloadLogger {
               ? 0
               : rec.duration;
 
+        const tokenTotals =
+          rec.tokenUsage !== undefined
+            ? rec.tokenUsage
+            : {
+                inputTokens: rec.sum_input_tokens,
+                outputTokens: rec.sum_output_tokens,
+                thoughtsTokens: rec.sum_thoughts_tokens,
+                cachedTokens: rec.sum_cached_tokens,
+                totalTokens: rec.sum_total_tokens,
+              };
+
         accumulateBucket(
           bucket,
           isError,
@@ -2481,7 +2604,8 @@ export class PayloadLogger {
           durationCount,
           totalDuration,
           rec.model || null,
-          rec.server_index ?? null
+          rec.server_index ?? null,
+          tokenTotals
         );
       }
     }
@@ -2491,6 +2615,7 @@ export class PayloadLogger {
     let rangeErrorCount = 0;
     let rangeTotalDurationMs = 0;
     let rangeDurationCount = 0;
+    const rangeTokenTotals = createEmptyTokenTotals();
 
     const timeSeries: TimeSeriesPoint[] = bucketTimes.map((time, idx) => {
       const bucket = bucketAccumulators[idx];
@@ -2500,6 +2625,11 @@ export class PayloadLogger {
         rangeErrorCount += bucket.error;
         rangeTotalDurationMs += bucket.totalDuration;
         rangeDurationCount += bucket.durationCount;
+        rangeTokenTotals.inputTokens += bucket.tokens.inputTokens;
+        rangeTokenTotals.outputTokens += bucket.tokens.outputTokens;
+        rangeTokenTotals.thoughtsTokens += bucket.tokens.thoughtsTokens;
+        rangeTokenTotals.cachedTokens += bucket.tokens.cachedTokens;
+        rangeTokenTotals.totalTokens += bucket.tokens.totalTokens;
 
         const modelAvgDurations: Record<string, number> = {};
         for (const [mName, mDur] of Object.entries(bucket.modelDurations)) {
@@ -2508,7 +2638,7 @@ export class PayloadLogger {
           }
         }
 
-        return {
+        const point: TimeSeriesPoint = {
           time,
           total: bucket.total,
           success: bucket.success,
@@ -2518,7 +2648,15 @@ export class PayloadLogger {
           models: bucket.models,
           modelDurations: modelAvgDurations,
           modelNodes: bucket.modelNodes,
+          totalTokens: bucket.tokens.totalTokens,
         };
+        if (hasPositiveTokens(bucket.tokens)) {
+          point.tokens = bucket.tokens;
+        }
+        if (Object.keys(bucket.modelTokens).length > 0) {
+          point.modelTokens = bucket.modelTokens;
+        }
+        return point;
       }
       return {
         time,
@@ -2529,6 +2667,7 @@ export class PayloadLogger {
         models: {},
         modelDurations: {},
         modelNodes: {},
+        totalTokens: 0,
       };
     });
 
@@ -2541,6 +2680,7 @@ export class PayloadLogger {
         rangeDurationCount > 0 ? Math.round(rangeTotalDurationMs / rangeDurationCount) : 0,
       bucketMinutes,
       timeSeries,
+      tokenUsage: rangeTokenTotals,
     };
   }
 }

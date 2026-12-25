@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { Clock, BarChart3, RefreshCw, ShieldCheck, Activity } from 'lucide-react';
+import { Clock, BarChart3, RefreshCw, ShieldCheck, Activity, Zap } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 import { useToast } from './ToastContext';
@@ -24,7 +24,14 @@ import {
   formatLatencyTick,
   formatXAxisTimeLabel,
 } from '../utils/chartHelpers';
-import { aggregateModelStats, normalizeModelName } from '../utils/modelHelpers';
+import {
+  aggregateModelStats,
+  computeCacheHitRate,
+  createEmptyModelTokenTotals,
+  normalizeModelName,
+  type ModelTokenTotals,
+} from '../utils/modelHelpers';
+import { formatTokenCount } from '../utils/logPayloadHelpers';
 import { getLlmLatencyMeta } from '../utils/latencyHelpers';
 
 interface TimeSeriesPoint {
@@ -35,6 +42,9 @@ interface TimeSeriesPoint {
   avgDurationMs: number;
   models?: Record<string, number>;
   modelDurations?: Record<string, number>;
+  totalTokens?: number;
+  tokens?: ModelTokenTotals;
+  modelTokens?: Record<string, ModelTokenTotals>;
 }
 
 export default function DashboardView({
@@ -55,7 +65,7 @@ export default function DashboardView({
   const [statsRefreshing, setStatsRefreshing] = useState(false);
   const [range, setRange] = useState<number | 'today'>('today');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [chartViewTab, setChartViewTab] = useState<'volume' | 'latency'>('volume');
+  const [chartViewTab, setChartViewTab] = useState<'volume' | 'latency' | 'tokens'>('volume');
   const [focusedModel, setFocusedModel] = useState<string | null>(null);
   const [probeData, setProbeData] = useState<UpstreamProbeSummary | null>(null);
   const [probing, setProbing] = useState<boolean>(false);
@@ -128,9 +138,10 @@ export default function DashboardView({
           ? statsData.timeSeries
           : [];
         const nextModels = new Set(
-          nextSeries.flatMap((p) =>
-            Object.keys(p.models || {}).map((m) => normalizeModelName(m).baseModel)
-          )
+          nextSeries.flatMap((p) => [
+            ...Object.keys(p.models || {}).map((m) => normalizeModelName(m).baseModel),
+            ...Object.keys(p.modelTokens || {}).map((m) => normalizeModelName(m).baseModel),
+          ])
         );
         setFocusedModel((prev) => (prev && !nextModels.has(prev) ? null : prev));
       } catch (err: unknown) {
@@ -265,6 +276,32 @@ export default function DashboardView({
     return aggregateModelStats(timeSeries, upstreamServers);
   }, [timeSeries, upstreamServers]);
 
+  const tokenTotals = useMemo<ModelTokenTotals>(() => {
+    const raw = stats?.tokenUsage;
+    if (raw && typeof raw === 'object') {
+      return {
+        inputTokens: Number(raw.inputTokens) || 0,
+        outputTokens: Number(raw.outputTokens) || 0,
+        thoughtsTokens: Number(raw.thoughtsTokens) || 0,
+        cachedTokens: Number(raw.cachedTokens) || 0,
+        totalTokens: Number(raw.totalTokens) || 0,
+      };
+    }
+    const acc = createEmptyModelTokenTotals();
+    for (const p of timeSeries) {
+      if (p.tokens) {
+        acc.inputTokens += Number(p.tokens.inputTokens) || 0;
+        acc.outputTokens += Number(p.tokens.outputTokens) || 0;
+        acc.thoughtsTokens += Number(p.tokens.thoughtsTokens) || 0;
+        acc.cachedTokens += Number(p.tokens.cachedTokens) || 0;
+        acc.totalTokens += Number(p.tokens.totalTokens) || 0;
+      } else if (typeof p.totalTokens === 'number' && p.totalTokens > 0) {
+        acc.totalTokens += p.totalTokens;
+      }
+    }
+    return acc;
+  }, [stats?.tokenUsage, timeSeries]);
+
   const handleToggleNode = useCallback(
     async (serverIndex: number, nextEnabled: boolean) => {
       const currentServers = Array.isArray(upstreamServers) ? upstreamServers : [];
@@ -392,7 +429,7 @@ export default function DashboardView({
   // Responsive pixel SVG dimensions & margins
   const svgWidth = chartSize.width;
   const svgHeight = chartSize.height;
-  const paddingLeft = 52;
+  const paddingLeft = 56;
   const paddingRight = 24;
   const paddingTop = 18;
   const paddingBottom = 28;
@@ -474,11 +511,66 @@ export default function DashboardView({
   const allModels = Object.keys(modelTotalsMap).sort(
     (a, b) => (modelTotalsMap[b] || 0) - (modelTotalsMap[a] || 0) || a.localeCompare(b)
   );
+
+  // Token Chart calculations (normalized base models, sorted by token volume desc)
+  const modelTokenTotalsMap: Record<string, number> = {};
+  timeSeries.forEach((p) => {
+    if (!p.modelTokens) return;
+    for (const [rawModel, tok] of Object.entries(p.modelTokens)) {
+      const baseModel = normalizeModelName(rawModel).baseModel;
+      modelTokenTotalsMap[baseModel] =
+        (modelTokenTotalsMap[baseModel] || 0) + (Number(tok?.totalTokens) || 0);
+    }
+  });
+  const tokenModels = Object.keys(modelTokenTotalsMap)
+    .filter((m) => modelTokenTotalsMap[m] > 0)
+    .sort(
+      (a, b) => (modelTokenTotalsMap[b] || 0) - (modelTokenTotalsMap[a] || 0) || a.localeCompare(b)
+    );
+
+  const getBucketTotalTokens = (p: TimeSeriesPoint): number => {
+    if (typeof p.totalTokens === 'number' && Number.isFinite(p.totalTokens)) {
+      return Math.max(0, p.totalTokens);
+    }
+    if (p.tokens && typeof p.tokens.totalTokens === 'number') {
+      return Math.max(0, p.tokens.totalTokens);
+    }
+    if (p.modelTokens) {
+      let sum = 0;
+      for (const tok of Object.values(p.modelTokens)) {
+        sum += Number(tok?.totalTokens) || 0;
+      }
+      return Math.max(0, sum);
+    }
+    return 0;
+  };
+
+  const maxTokens = Math.max(...timeSeries.map(getBucketTotalTokens), 0);
+  const tokensTickSet = computeNiceTicks(maxTokens, 4, 1000);
+  const tokensLimit = tokensTickSet.max;
+  const getYTokens = (v: number) => yMax - (v / tokensLimit) * plottingHeight;
+
   const chartPalette =
     getDashboardModelPalette(resolvedTheme) || DASHBOARD_MODEL_PALETTES[resolvedTheme];
   const chartPrimaryColor = resolvedTheme === 'dark' ? '#60A5FA' : '#2563EB';
+  const chartPrimaryTokenColor = resolvedTheme === 'dark' ? '#22D3EE' : '#0891B2';
   const getModelColor = (_modelName: string, index: number) => {
     return chartPalette[index % chartPalette.length];
+  };
+  const getStableModelColor = (modelName: string, fallbackIndex: number) => {
+    const idx = allModels.indexOf(modelName);
+    return getModelColor(modelName, idx >= 0 ? idx : fallbackIndex);
+  };
+
+  const getModelBucketTokens = (p: TimeSeriesPoint, baseModel: string): number => {
+    if (!p.modelTokens) return 0;
+    let total = 0;
+    for (const [rawModel, tok] of Object.entries(p.modelTokens)) {
+      if (normalizeModelName(rawModel).baseModel === baseModel) {
+        total += Number(tok?.totalTokens) || 0;
+      }
+    }
+    return total;
   };
 
   const getModelBucketCount = (p: TimeSeriesPoint, baseModel: string): number => {
@@ -569,6 +661,13 @@ export default function DashboardView({
   const totalErrorCount = stats?.errorCount || 0;
   const availabilityRate =
     totalLogsCount > 0 ? ((totalSuccessCount / totalLogsCount) * 100).toFixed(2) : '100.00';
+  const cacheHitRate = computeCacheHitRate(tokenTotals.inputTokens, tokenTotals.cachedTokens);
+  const avgTokensPerReq =
+    totalSuccessCount > 0 && tokenTotals.totalTokens > 0
+      ? Math.round(tokenTotals.totalTokens / totalSuccessCount)
+      : null;
+  const formatTokenShare = (part: number): string =>
+    tokenTotals.totalTokens > 0 ? `${((part / tokenTotals.totalTokens) * 100).toFixed(1)}%` : '-';
   const avgLatency = stats ? stats.avgDurationMs : 0;
   const hasLatencySample = Boolean(
     stats &&
@@ -784,6 +883,123 @@ export default function DashboardView({
         </div>
       </div>
 
+      {/* Tier 1b: Compact Token Usage Summary Strip */}
+      <div
+        data-testid="dashboard-token-strip"
+        className={`ui-card overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 transition-opacity duration-150 ${
+          statsRefreshing ? 'opacity-70' : 'opacity-100'
+        }`}
+      >
+        {/* Slot 1: Total Tokens */}
+        <div className="col-span-2 sm:col-span-1 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between min-w-0 border-b border-[var(--border-subtle)] sm:border-r lg:border-b-0 hover:bg-[var(--bg-surface-hover)] transition-colors">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[var(--text-secondary)] text-xs font-medium truncate">
+              {t('dashboard.totalTokensLabel', '区间总 Token')}
+            </span>
+            <Zap className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+          </div>
+          <div
+            className="text-lg sm:text-xl leading-tight font-semibold tracking-tight tabular-nums text-[var(--text-primary)]"
+            title={tokenTotals.totalTokens.toLocaleString()}
+          >
+            {formatTokenCount(tokenTotals.totalTokens)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1.5 truncate font-mono tabular-nums">
+            {avgTokensPerReq !== null
+              ? `${t('dashboard.avgTokensPerReqLabel', '均/请求')}: ${formatTokenCount(avgTokensPerReq)}`
+              : '-'}
+          </div>
+        </div>
+
+        {/* Slot 2: Input Tokens */}
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between min-w-0 border-b border-r border-[var(--border-subtle)] lg:border-b-0 hover:bg-[var(--bg-surface-hover)] transition-colors">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[var(--text-secondary)] text-xs font-medium truncate">
+              {t('dashboard.inputTokensLabel', '输入 Token')}
+            </span>
+          </div>
+          <div
+            className="text-lg sm:text-xl leading-tight font-semibold tracking-tight tabular-nums text-[var(--text-primary)]"
+            title={tokenTotals.inputTokens.toLocaleString()}
+          >
+            {formatTokenCount(tokenTotals.inputTokens)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1.5 truncate font-mono tabular-nums">
+            {tokenTotals.totalTokens > 0
+              ? `${formatTokenShare(tokenTotals.inputTokens)}${
+                  tokenTotals.cachedTokens > 0
+                    ? ` · ${t('dashboard.cacheInclusiveNote', '含缓存')}`
+                    : ''
+                }`
+              : '-'}
+          </div>
+        </div>
+
+        {/* Slot 3: Output Tokens */}
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between min-w-0 border-b border-[var(--border-subtle)] lg:border-b-0 lg:border-r hover:bg-[var(--bg-surface-hover)] transition-colors">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[var(--text-secondary)] text-xs font-medium truncate">
+              {t('dashboard.outputTokensLabel', '输出 Token')}
+            </span>
+          </div>
+          <div
+            className="text-lg sm:text-xl leading-tight font-semibold tracking-tight tabular-nums text-[var(--text-primary)]"
+            title={tokenTotals.outputTokens.toLocaleString()}
+          >
+            {formatTokenCount(tokenTotals.outputTokens)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1.5 truncate font-mono tabular-nums">
+            {formatTokenShare(tokenTotals.outputTokens)}
+          </div>
+        </div>
+
+        {/* Slot 4: Thinking Tokens */}
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between min-w-0 border-r border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] transition-colors">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[var(--text-secondary)] text-xs font-medium truncate">
+              {t('dashboard.thoughtsTokensLabel', '思考 Token')}
+            </span>
+          </div>
+          <div
+            className={`text-lg sm:text-xl leading-tight font-semibold tracking-tight tabular-nums ${
+              tokenTotals.thoughtsTokens > 0
+                ? 'text-purple-700 dark:text-purple-300'
+                : 'text-[var(--text-primary)]'
+            }`}
+            title={tokenTotals.thoughtsTokens.toLocaleString()}
+          >
+            {formatTokenCount(tokenTotals.thoughtsTokens)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1.5 truncate font-mono tabular-nums">
+            {tokenTotals.thoughtsTokens > 0 ? formatTokenShare(tokenTotals.thoughtsTokens) : '-'}
+          </div>
+        </div>
+
+        {/* Slot 5: Cached Tokens */}
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between min-w-0 hover:bg-[var(--bg-surface-hover)] transition-colors">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[var(--text-secondary)] text-xs font-medium truncate">
+              {t('dashboard.cachedTokensLabel', '缓存命中')}
+            </span>
+          </div>
+          <div
+            className={`text-lg sm:text-xl leading-tight font-semibold tracking-tight tabular-nums ${
+              tokenTotals.cachedTokens > 0
+                ? 'text-cyan-700 dark:text-cyan-400'
+                : 'text-[var(--text-primary)]'
+            }`}
+            title={tokenTotals.cachedTokens.toLocaleString()}
+          >
+            {formatTokenCount(tokenTotals.cachedTokens)}
+          </div>
+          <div className="text-[11px] text-[var(--text-secondary)] mt-1.5 truncate font-mono tabular-nums">
+            {cacheHitRate !== null
+              ? `${t('dashboard.cacheHitRateLabel', '命中率')}: ${cacheHitRate.toFixed(1)}%`
+              : '-'}
+          </div>
+        </div>
+      </div>
+
       {/* Tier 2: Unified Full-Width Interactive APM Chart */}
       <div className="ui-card p-3.5 sm:p-6 relative flex flex-col transition-colors group">
         {statsRefreshing && (
@@ -823,6 +1039,19 @@ export default function DashboardView({
                 <Clock className="w-3.5 h-3.5" />
                 <span>{t('dashboard.chartLatencyTab', '响应延迟')}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChartViewTab('tokens');
+                  setFocusedModel(null);
+                }}
+                className={`ui-tab-pill px-3 py-1 flex items-center space-x-1.5 ${
+                  chartViewTab === 'tokens' ? 'ui-tab-pill-active' : ''
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>{t('dashboard.chartTokensTab', 'Token 用量')}</span>
+              </button>
             </div>
 
             {/* Subtitle / Metric Preview (Static Anti-Shift) */}
@@ -834,6 +1063,18 @@ export default function DashboardView({
                   </span>
                   <span className="font-bold text-[var(--accent-text)] tabular-nums">
                     {totalLogsCount.toLocaleString()}
+                  </span>
+                </>
+              ) : chartViewTab === 'tokens' ? (
+                <>
+                  <span className="text-[var(--text-secondary)]">
+                    {t('dashboard.totalTokensLabel', '区间总 Token')}:
+                  </span>
+                  <span
+                    className="font-bold text-cyan-700 dark:text-cyan-400 tabular-nums"
+                    title={tokenTotals.totalTokens.toLocaleString()}
+                  >
+                    {formatTokenCount(tokenTotals.totalTokens)}
                   </span>
                 </>
               ) : (
@@ -869,13 +1110,23 @@ export default function DashboardView({
             )}
 
             {/* Model Legend with Interactive Focus */}
-            {allModels.length >= 2 && (
+            {(chartViewTab === 'tokens' ? tokenModels.length >= 2 : allModels.length >= 2) && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-2 border-l border-[var(--border-subtle)]">
-                {allModels.map((model, idx) => {
-                  const mColor = getModelColor(model, idx);
+                {(chartViewTab === 'tokens' ? tokenModels : allModels).map((model, idx) => {
+                  const mColor =
+                    chartViewTab === 'tokens'
+                      ? getStableModelColor(model, idx)
+                      : getModelColor(model, idx);
                   const isFocused = focusedModel === model;
                   const isDimmed = focusedModel !== null && !isFocused;
-                  const modelCount = modelTotalsMap[model] || 0;
+                  const modelCount =
+                    chartViewTab === 'tokens'
+                      ? modelTokenTotalsMap[model] || 0
+                      : modelTotalsMap[model] || 0;
+                  const formattedCount =
+                    chartViewTab === 'tokens'
+                      ? formatTokenCount(modelCount)
+                      : formatCompactCount(modelCount);
                   return (
                     <button
                       key={model}
@@ -900,7 +1151,7 @@ export default function DashboardView({
                         {model}
                       </span>
                       <span className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
-                        {formatCompactCount(modelCount)}
+                        {formattedCount}
                       </span>
                     </button>
                   );
@@ -977,7 +1228,9 @@ export default function DashboardView({
                 {/* Gridlines */}
                 {chartViewTab === 'volume'
                   ? renderGridLines(volumeTickSet.ticks, volumeLimit, formatCompactCount)
-                  : renderGridLines(latencyTickSet.ticks, latencyLimit, formatLatencyTick)}
+                  : chartViewTab === 'tokens'
+                    ? renderGridLines(tokensTickSet.ticks, tokensLimit, formatCompactCount)
+                    : renderGridLines(latencyTickSet.ticks, latencyLimit, formatLatencyTick)}
 
                 {/* X-axis baseline */}
                 <line
@@ -1187,6 +1440,101 @@ export default function DashboardView({
                   </>
                 )}
 
+                {/* VIEW 3: Tokens Mode - Multi-Model Stacked Bars */}
+                {chartViewTab === 'tokens' &&
+                  timeSeries.map((p, i) => {
+                    const x = getX(i) - barWidth / 2;
+                    const isHovered = hoveredIndex === i;
+                    const bucketTokens = getBucketTotalTokens(p);
+                    const segments = getStackedBarSegments(
+                      p,
+                      tokenModels,
+                      getModelBucketTokens,
+                      tokensLimit,
+                      plottingHeight,
+                      yMax,
+                      2
+                    );
+
+                    return (
+                      <g key={i}>
+                        {/* Column Hover Background Guide */}
+                        {isHovered && (
+                          <rect
+                            x={getX(i) - guideWidth / 2}
+                            y={yMin}
+                            width={guideWidth}
+                            height={plottingHeight}
+                            fill={
+                              resolvedTheme === 'dark'
+                                ? 'rgba(34, 211, 238, 0.08)'
+                                : 'rgba(8, 145, 178, 0.06)'
+                            }
+                            rx="4"
+                            className="pointer-events-none"
+                          />
+                        )}
+
+                        {/* Stacked multi-model token segments */}
+                        {segments.length > 0
+                          ? segments.map((seg, sIdx) => {
+                              const color = getStableModelColor(seg.model, sIdx);
+                              const isTop = sIdx === segments.length - 1;
+                              const isFocused = focusedModel === seg.model;
+                              const isDimmed = focusedModel !== null && !isFocused;
+                              const opacity = isDimmed ? 0.22 : isHovered ? 1 : 0.9;
+                              return isTop ? (
+                                <path
+                                  key={`tok-seg-${seg.model}-${i}`}
+                                  d={getRoundedTopBarPath(
+                                    x,
+                                    seg.y,
+                                    barWidth,
+                                    seg.height,
+                                    Math.min(4, barRadius * 1.35)
+                                  )}
+                                  fill={color}
+                                  className="transition-all duration-150"
+                                  style={{ opacity }}
+                                />
+                              ) : (
+                                <rect
+                                  key={`tok-seg-${seg.model}-${i}`}
+                                  x={x}
+                                  y={seg.y}
+                                  width={barWidth}
+                                  height={seg.height}
+                                  fill={color}
+                                  className="transition-all duration-150"
+                                  style={{ opacity }}
+                                />
+                              );
+                            })
+                          : bucketTokens > 0
+                            ? (() => {
+                                const h = (bucketTokens / tokensLimit) * plottingHeight;
+                                const y = yMax - h;
+                                return (
+                                  <path
+                                    d={getRoundedTopBarPath(
+                                      x,
+                                      y,
+                                      barWidth,
+                                      h,
+                                      Math.min(4, barRadius * 1.35)
+                                    )}
+                                    fill={
+                                      isHovered ? 'url(#volumeBarHoverGrad)' : 'url(#volumeBarGrad)'
+                                    }
+                                    className="transition-all duration-150"
+                                  />
+                                );
+                              })()
+                            : null}
+                      </g>
+                    );
+                  })}
+
                 {/* Common X-axis labels */}
                 {labelIndices.map((idx, pos) => {
                   const rawTime = timeSeries[idx].time;
@@ -1218,9 +1566,13 @@ export default function DashboardView({
                         ? resolvedTheme === 'dark'
                           ? 'rgba(96, 165, 250, 0.65)'
                           : 'rgba(37, 99, 235, 0.55)'
-                        : resolvedTheme === 'dark'
-                          ? 'rgba(167, 139, 250, 0.65)'
-                          : 'rgba(124, 58, 237, 0.55)'
+                        : chartViewTab === 'tokens'
+                          ? resolvedTheme === 'dark'
+                            ? 'rgba(34, 211, 238, 0.65)'
+                            : 'rgba(8, 145, 178, 0.55)'
+                          : resolvedTheme === 'dark'
+                            ? 'rgba(167, 139, 250, 0.65)'
+                            : 'rgba(124, 58, 237, 0.55)'
                     }
                     strokeWidth="1"
                     strokeDasharray="3 3"
@@ -1250,6 +1602,40 @@ export default function DashboardView({
                         getModelColor,
                         allModels,
                         chartPrimaryColor
+                      );
+                      if (!marker) return null;
+                      return (
+                        <circle
+                          cx={getX(hoveredIndex)}
+                          cy={marker.y}
+                          r="4"
+                          fill={marker.color}
+                          stroke="var(--bg-surface)"
+                          strokeWidth="2"
+                        />
+                      );
+                    })()
+                  ) : chartViewTab === 'tokens' ? (
+                    (() => {
+                      const p = timeSeries[hoveredIndex];
+                      const bucketTokens = getBucketTotalTokens(p);
+                      const segments = getStackedBarSegments(
+                        p,
+                        tokenModels,
+                        getModelBucketTokens,
+                        tokensLimit,
+                        plottingHeight,
+                        yMax,
+                        2
+                      );
+                      const marker = resolveStackedHoverMarker(
+                        segments,
+                        bucketTokens,
+                        focusedModel,
+                        getYTokens,
+                        getStableModelColor,
+                        tokenModels,
+                        chartPrimaryTokenColor
                       );
                       if (!marker) return null;
                       return (
@@ -1327,11 +1713,105 @@ export default function DashboardView({
                         <span className="text-[10px] text-[var(--text-secondary)] tabular-nums shrink-0">
                           {chartViewTab === 'volume'
                             ? `${timeSeries[hoveredIndex].total} reqs`
-                            : `${timeSeries[hoveredIndex].avgDurationMs} ms avg`}
+                            : chartViewTab === 'tokens'
+                              ? `${formatTokenCount(getBucketTotalTokens(timeSeries[hoveredIndex]))} tok`
+                              : `${timeSeries[hoveredIndex].avgDurationMs} ms avg`}
                         </span>
                       </div>
 
-                      {timeSeries[hoveredIndex].total === 0 ? (
+                      {chartViewTab === 'tokens' ? (
+                        (() => {
+                          const pt = timeSeries[hoveredIndex];
+                          const bucketTotalTokens = getBucketTotalTokens(pt);
+                          const bucketInput = Number(pt.tokens?.inputTokens) || 0;
+                          const bucketOutput = Number(pt.tokens?.outputTokens) || 0;
+                          const bucketThoughts = Number(pt.tokens?.thoughtsTokens) || 0;
+                          const bucketCached = Number(pt.tokens?.cachedTokens) || 0;
+                          if (bucketTotalTokens === 0) {
+                            return (
+                              <div className="text-center text-[var(--text-muted)] italic py-1">
+                                {t('dashboard.noTokensInPeriod', '该时段无 Token 记录')}
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="space-y-1.5 font-mono">
+                              <div className="flex justify-between items-center text-[11px]">
+                                <span className="text-[var(--text-secondary)]">Total:</span>
+                                <span className="font-bold text-cyan-700 dark:text-cyan-400 tabular-nums">
+                                  {bucketTotalTokens.toLocaleString()}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-center text-[11px]">
+                                <span className="text-[var(--text-secondary)]">
+                                  Input / Output:
+                                </span>
+                                <span className="tabular-nums text-[var(--text-primary)]">
+                                  <span className="font-semibold">
+                                    {bucketInput.toLocaleString()}
+                                  </span>
+                                  <span className="text-[var(--text-muted)] mx-1">/</span>
+                                  <span className="font-semibold">
+                                    {bucketOutput.toLocaleString()}
+                                  </span>
+                                </span>
+                              </div>
+                              {bucketThoughts > 0 && (
+                                <div className="flex justify-between items-center text-[11px]">
+                                  <span className="text-[var(--text-secondary)]">Thinking:</span>
+                                  <span className="font-semibold text-purple-700 dark:text-purple-300 tabular-nums">
+                                    {bucketThoughts.toLocaleString()}
+                                  </span>
+                                </div>
+                              )}
+                              {bucketCached > 0 && (
+                                <div className="flex justify-between items-center text-[11px]">
+                                  <span className="text-[var(--text-secondary)]">Cached:</span>
+                                  <span className="font-semibold text-cyan-700 dark:text-cyan-400 tabular-nums">
+                                    {bucketCached.toLocaleString()}
+                                  </span>
+                                </div>
+                              )}
+
+                              {tokenModels.length > 0 && (
+                                <div className="pt-1.5 border-t border-[var(--border-subtle)] space-y-1 max-h-36 overflow-y-auto no-scrollbar">
+                                  {tokenModels.map((model, mIdx) => {
+                                    const tok = getModelBucketTokens(pt, model);
+                                    const mColor = getStableModelColor(model, mIdx);
+                                    const percent =
+                                      bucketTotalTokens > 0
+                                        ? ((tok / bucketTotalTokens) * 100).toFixed(0)
+                                        : '0';
+                                    return (
+                                      <div
+                                        key={model}
+                                        className="flex items-center justify-between gap-3 text-[11px]"
+                                        title={`${model}: ${tok.toLocaleString()}`}
+                                      >
+                                        <div className="flex items-center space-x-1.5 min-w-0 text-[var(--text-secondary)]">
+                                          <span
+                                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                                            style={{ backgroundColor: mColor }}
+                                          />
+                                          <span className="truncate max-w-[130px]">{model}:</span>
+                                        </div>
+                                        <div className="flex items-center space-x-1.5 shrink-0 tabular-nums">
+                                          <span className="font-semibold text-[var(--text-primary)]">
+                                            {formatTokenCount(tok)}
+                                          </span>
+                                          <span className="text-[10px] text-[var(--text-muted)]">
+                                            ({percent}%)
+                                          </span>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()
+                      ) : timeSeries[hoveredIndex].total === 0 ? (
                         <div className="text-center text-[var(--text-muted)] italic py-1">
                           {chartViewTab === 'volume'
                             ? t('dashboard.noRequestsInPeriod')

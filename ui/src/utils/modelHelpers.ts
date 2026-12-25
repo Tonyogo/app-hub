@@ -82,12 +82,51 @@ export interface ModelNodeStatItem {
   isLegacy?: boolean;
 }
 
+export interface ModelTokenTotals {
+  inputTokens: number;
+  outputTokens: number;
+  thoughtsTokens: number;
+  cachedTokens: number;
+  totalTokens: number;
+}
+
+export function createEmptyModelTokenTotals(): ModelTokenTotals {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtsTokens: 0,
+    cachedTokens: 0,
+    totalTokens: 0,
+  };
+}
+
+export function computeCacheHitRate(inputTokens: number, cachedTokens: number): number | null {
+  if (
+    !Number.isFinite(inputTokens) ||
+    inputTokens <= 0 ||
+    !Number.isFinite(cachedTokens) ||
+    cachedTokens < 0
+  ) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, (cachedTokens / inputTokens) * 100));
+}
+
+function toNonNegTokenInt(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) {
+    return 0;
+  }
+  return Math.trunc(num);
+}
+
 export interface ModelStatItem {
   model: string;
   requests: number;
   percentage: number;
   avgLatency: number;
   nodes?: ModelNodeStatItem[];
+  tokens?: ModelTokenTotals;
 }
 
 export interface ModelFamilyConfig {
@@ -293,6 +332,7 @@ export function aggregateModelStats(
       requests: number;
       totalDuration: number;
       durationCount: number;
+      tokens: ModelTokenTotals;
       nodeMetrics: Record<
         string,
         {
@@ -306,6 +346,19 @@ export function aggregateModelStats(
     }
   > = {};
 
+  const ensureSummaryEntry = (baseModel: string) => {
+    if (!summary[baseModel]) {
+      summary[baseModel] = {
+        requests: 0,
+        totalDuration: 0,
+        durationCount: 0,
+        tokens: createEmptyModelTokenTotals(),
+        nodeMetrics: {},
+      };
+    }
+    return summary[baseModel];
+  };
+
   let totalReqs = 0;
 
   timeSeries.forEach((p) => {
@@ -314,16 +367,8 @@ export function aggregateModelStats(
         const numCount = Number(count) || 0;
         const { baseModel } = normalizeModelName(rawModel);
 
-        if (!summary[baseModel]) {
-          summary[baseModel] = {
-            requests: 0,
-            totalDuration: 0,
-            durationCount: 0,
-            nodeMetrics: {},
-          };
-        }
-
-        summary[baseModel].requests += numCount;
+        const entry = ensureSummaryEntry(baseModel);
+        entry.requests += numCount;
         totalReqs += numCount;
       });
     }
@@ -333,35 +378,35 @@ export function aggregateModelStats(
         const numDur = Number(dur) || 0;
         const { baseModel } = normalizeModelName(rawModel);
 
-        if (!summary[baseModel]) {
-          summary[baseModel] = {
-            requests: 0,
-            totalDuration: 0,
-            durationCount: 0,
-            nodeMetrics: {},
-          };
-        }
-
-        summary[baseModel].totalDuration += numDur;
-        summary[baseModel].durationCount += 1;
+        const entry = ensureSummaryEntry(baseModel);
+        entry.totalDuration += numDur;
+        entry.durationCount += 1;
       });
+    }
+
+    if (p.modelTokens && typeof p.modelTokens === 'object') {
+      Object.entries(p.modelTokens as Record<string, Partial<ModelTokenTotals>>).forEach(
+        ([rawModel, tok]) => {
+          if (!tok || typeof tok !== 'object') return;
+          const { baseModel } = normalizeModelName(rawModel);
+          const entry = ensureSummaryEntry(baseModel);
+          entry.tokens.inputTokens += toNonNegTokenInt(tok.inputTokens);
+          entry.tokens.outputTokens += toNonNegTokenInt(tok.outputTokens);
+          entry.tokens.thoughtsTokens += toNonNegTokenInt(tok.thoughtsTokens);
+          entry.tokens.cachedTokens += toNonNegTokenInt(tok.cachedTokens);
+          entry.tokens.totalTokens += toNonNegTokenInt(tok.totalTokens);
+        }
+      );
     }
 
     if (p.modelNodes) {
       Object.entries(p.modelNodes).forEach(([rawModel, nodeMap]) => {
         const { baseModel } = normalizeModelName(rawModel);
-        if (!summary[baseModel]) {
-          summary[baseModel] = {
-            requests: 0,
-            totalDuration: 0,
-            durationCount: 0,
-            nodeMetrics: {},
-          };
-        }
+        const entry = ensureSummaryEntry(baseModel);
         if (nodeMap && typeof nodeMap === 'object') {
           Object.entries(nodeMap).forEach(([nodeKey, m]: [string, any]) => {
-            if (!summary[baseModel].nodeMetrics[nodeKey]) {
-              summary[baseModel].nodeMetrics[nodeKey] = {
+            if (!entry.nodeMetrics[nodeKey]) {
+              entry.nodeMetrics[nodeKey] = {
                 requests: 0,
                 success: 0,
                 error: 0,
@@ -369,7 +414,7 @@ export function aggregateModelStats(
                 durationCount: 0,
               };
             }
-            const nm = summary[baseModel].nodeMetrics[nodeKey];
+            const nm = entry.nodeMetrics[nodeKey];
             nm.requests += Number(m.requests) || 0;
             nm.success += Number(m.success) || 0;
             nm.error += Number(m.error) || 0;
@@ -424,6 +469,7 @@ export function aggregateModelStats(
         avgLatency:
           data.durationCount > 0 ? Math.round(data.totalDuration / data.durationCount) : 0,
         nodes,
+        tokens: data.tokens,
       };
     })
     .sort((a, b) => b.requests - a.requests);

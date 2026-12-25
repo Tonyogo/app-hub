@@ -1639,6 +1639,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
   });
 
   it('non-destructively migrates legacy 19-column R2-era LocalD1Database and preserves historical rows alongside tokenUsage', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00.000Z'), toFake: ['Date'] });
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-hub-d1-mig-'));
     const sqlitePath = path.join(tmpDir, 'test.sqlite');
     const localDb = new LocalD1Database(sqlitePath);
@@ -1782,8 +1783,247 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
         totalTokens: 35,
       });
     } finally {
+      vi.useRealTimers();
       localDb.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('aggregates token totals and per-model breakdowns in minute-bucket D1 SQL, hour-bucket D1 SQL, and memoryStore while excluding error rows', async () => {
+    vi.useFakeTimers();
+    try {
+      // 1. Minute-bucket D1 SQL (range = 'today' -> 10m buckets at 2026-11-06T10:15:20.000Z)
+      vi.setSystemTime(new Date('2026-11-06T10:15:20.000Z'));
+      let minuteSql = '';
+      const minuteDb = {
+        prepare: (sql: string) => {
+          minuteSql = sql;
+          const stmt = {
+            bind: () => stmt,
+            run: async () => ({ meta: { changes: 0 } }),
+            all: async () => ({
+              results:
+                sql.includes('request_logs') && !sql.includes('PRAGMA')
+                  ? [
+                      {
+                        minute_bucket: '2026-11-06T08:04',
+                        is_error: 0,
+                        model: 'claude-sonnet-4-5',
+                        server_index: 0,
+                        req_count: 2,
+                        duration_count: 2,
+                        total_duration: 600,
+                        sum_input_tokens: 1000,
+                        sum_output_tokens: 250,
+                        sum_thoughts_tokens: 50,
+                        sum_cached_tokens: 400,
+                        sum_total_tokens: 1300,
+                      },
+                      {
+                        minute_bucket: '2026-11-06T08:04',
+                        is_error: 1,
+                        model: 'gemini-2.5-pro',
+                        server_index: 1,
+                        req_count: 1,
+                        duration_count: 0,
+                        total_duration: 0,
+                        sum_input_tokens: 999,
+                        sum_output_tokens: 0,
+                        sum_thoughts_tokens: 0,
+                        sum_cached_tokens: 0,
+                        sum_total_tokens: 999,
+                      },
+                    ]
+                  : [],
+            }),
+          };
+          return stmt;
+        },
+      } as unknown as D1Database;
+
+      payloadLogger.clearStatsCache();
+      const minuteStats = await payloadLogger.getStats({ DB: minuteDb }, 'today', 'Asia/Shanghai');
+      expect(minuteSql).toContain('GROUP BY');
+      expect(minuteSql).toContain('COALESCE(SUM(input_tokens), 0) as sum_input_tokens');
+      expect(minuteSql).toContain('COALESCE(SUM(output_tokens), 0) as sum_output_tokens');
+      expect(minuteSql).toContain('COALESCE(SUM(thoughts_tokens), 0) as sum_thoughts_tokens');
+      expect(minuteSql).toContain('COALESCE(SUM(cached_tokens), 0) as sum_cached_tokens');
+      expect(minuteSql).toContain('COALESCE(SUM(total_tokens), 0) as sum_total_tokens');
+      expect(minuteStats.tokenUsage).toEqual({
+        inputTokens: 1000,
+        outputTokens: 250,
+        thoughtsTokens: 50,
+        cachedTokens: 400,
+        totalTokens: 1300,
+      });
+      expect(minuteStats.timeSeries[0].totalTokens).toBe(1300);
+      expect(minuteStats.timeSeries[0].tokens).toEqual({
+        inputTokens: 1000,
+        outputTokens: 250,
+        thoughtsTokens: 50,
+        cachedTokens: 400,
+        totalTokens: 1300,
+      });
+      expect(minuteStats.timeSeries[0].modelTokens).toEqual({
+        'claude-sonnet-4-5': {
+          inputTokens: 1000,
+          outputTokens: 250,
+          thoughtsTokens: 50,
+          cachedTokens: 400,
+          totalTokens: 1300,
+        },
+      });
+      expect(minuteStats.timeSeries[0].modelTokens?.['gemini-2.5-pro']).toBeUndefined();
+      expect(minuteStats.timeSeries[1].totalTokens).toBe(0);
+      expect(minuteStats.timeSeries[1].tokens).toBeUndefined();
+      expect(minuteStats.timeSeries[1].modelTokens).toBeUndefined();
+
+      // 2. Hour-bucket D1 SQL (range = 24) including legacy row without sum_* columns
+      vi.setSystemTime(new Date('2026-11-02T12:00:00+08:00'));
+      let hourSql = '';
+      const hourDb = {
+        prepare: (sql: string) => {
+          hourSql = sql;
+          const stmt = {
+            bind: () => stmt,
+            run: async () => ({ meta: { changes: 0 } }),
+            all: async () => ({
+              results:
+                sql.includes('request_logs') && !sql.includes('PRAGMA')
+                  ? [
+                      {
+                        date: '2026-11-02',
+                        hour: '10',
+                        is_error: 0,
+                        model: 'claude-sonnet-4-5',
+                        server_index: 0,
+                        req_count: 3,
+                        duration_count: 3,
+                        total_duration: 900,
+                        sum_input_tokens: 500,
+                        sum_output_tokens: 150,
+                        sum_thoughts_tokens: 0,
+                        sum_cached_tokens: 100,
+                        sum_total_tokens: 650,
+                      },
+                      {
+                        date: '2026-11-02',
+                        hour: '10',
+                        is_error: 0,
+                        model: 'gemini-2.5-pro-high',
+                        server_index: 1,
+                        req_count: 2,
+                        duration_count: 2,
+                        total_duration: 800,
+                        sum_input_tokens: 800,
+                        sum_output_tokens: 200,
+                        sum_thoughts_tokens: 300,
+                        sum_cached_tokens: 50,
+                        sum_total_tokens: 1300,
+                      },
+                      {
+                        date: '2026-11-02',
+                        hour: '10',
+                        is_error: 0,
+                        model: 'legacy-model',
+                        server_index: 0,
+                        req_count: 1,
+                        duration_count: 1,
+                        total_duration: 200,
+                      },
+                    ]
+                  : [],
+            }),
+          };
+          return stmt;
+        },
+      } as unknown as D1Database;
+
+      payloadLogger.clearStatsCache();
+      const hourStats = await payloadLogger.getStats({ DB: hourDb }, 24, 'Asia/Shanghai');
+      expect(hourSql).toContain('COALESCE(SUM(input_tokens), 0) as sum_input_tokens');
+      expect(hourSql).toContain('COALESCE(SUM(output_tokens), 0) as sum_output_tokens');
+      expect(hourSql).toContain('COALESCE(SUM(thoughts_tokens), 0) as sum_thoughts_tokens');
+      expect(hourSql).toContain('COALESCE(SUM(cached_tokens), 0) as sum_cached_tokens');
+      expect(hourSql).toContain('COALESCE(SUM(total_tokens), 0) as sum_total_tokens');
+      expect(hourStats.tokenUsage).toEqual({
+        inputTokens: 1300,
+        outputTokens: 350,
+        thoughtsTokens: 300,
+        cachedTokens: 150,
+        totalTokens: 1950,
+      });
+      const hourBucket = hourStats.timeSeries.find((p) => p.time === '2026-11-02 10:00');
+      expect(hourBucket?.totalTokens).toBe(1950);
+      expect(hourBucket?.modelTokens).toEqual({
+        'claude-sonnet-4-5': {
+          inputTokens: 500,
+          outputTokens: 150,
+          thoughtsTokens: 0,
+          cachedTokens: 100,
+          totalTokens: 650,
+        },
+        'gemini-2.5-pro-high': {
+          inputTokens: 800,
+          outputTokens: 200,
+          thoughtsTokens: 300,
+          cachedTokens: 50,
+          totalTokens: 1300,
+        },
+      });
+
+      // 3. memoryStore fallback (minute-bucket range=6 & hour-bucket range=24)
+      payloadLogger.resetMemoryStore();
+      await payloadLogger.saveTransaction(undefined, {
+        transactionId: 'mem-tok-ok',
+        originalModel: 'gemini-2.5-pro',
+        targetModel: 'gemini-2.5-pro',
+        status: 200,
+        durationMs: 120,
+        tokenUsage: {
+          inputTokens: 200,
+          outputTokens: 80,
+          thoughtsTokens: 20,
+          cachedTokens: 50,
+          totalTokens: 300,
+        },
+      });
+      await payloadLogger.saveTransaction(undefined, {
+        transactionId: 'mem-tok-err',
+        originalModel: 'claude-sonnet-4-5',
+        targetModel: 'claude-sonnet-4-5',
+        status: 500,
+        durationMs: 50,
+        tokenUsage: {
+          inputTokens: 900,
+          outputTokens: 0,
+          thoughtsTokens: 0,
+          cachedTokens: 0,
+          totalTokens: 900,
+        },
+      });
+
+      payloadLogger.clearStatsCache();
+      const memMinStats = await payloadLogger.getStats(undefined, 6, 'Asia/Shanghai');
+      expect(memMinStats.tokenUsage).toEqual({
+        inputTokens: 200,
+        outputTokens: 80,
+        thoughtsTokens: 20,
+        cachedTokens: 50,
+        totalTokens: 300,
+      });
+
+      payloadLogger.clearStatsCache();
+      const memHourStats = await payloadLogger.getStats(undefined, 24, 'Asia/Shanghai');
+      expect(memHourStats.tokenUsage).toEqual({
+        inputTokens: 200,
+        outputTokens: 80,
+        thoughtsTokens: 20,
+        cachedTokens: 50,
+        totalTokens: 300,
+      });
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

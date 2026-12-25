@@ -83,6 +83,14 @@ export interface ModelNodeMetrics {
   durationCount: number;
 }
 
+export interface TokenUsageTotals {
+  inputTokens: number;
+  outputTokens: number;
+  thoughtsTokens: number;
+  cachedTokens: number;
+  totalTokens: number;
+}
+
 export interface TimeSeriesPoint {
   time: string;
   total: number;
@@ -92,6 +100,9 @@ export interface TimeSeriesPoint {
   models: Record<string, number>;
   modelDurations?: Record<string, number>;
   modelNodes?: Record<string, Record<string, ModelNodeMetrics>>;
+  totalTokens?: number;
+  tokens?: TokenUsageTotals;
+  modelTokens?: Record<string, TokenUsageTotals>;
 }
 
 export interface StatsResult {
@@ -102,6 +113,7 @@ export interface StatsResult {
   avgDurationMs: number;
   bucketMinutes?: number;
   timeSeries: TimeSeriesPoint[];
+  tokenUsage?: TokenUsageTotals;
 }
 
 export interface DiscoverAppConfig {

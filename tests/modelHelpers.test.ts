@@ -7,6 +7,8 @@ import {
   formatCompactModelLabel,
   extractTopModelsUsage,
   normalizeModelName,
+  createEmptyModelTokenTotals,
+  computeCacheHitRate,
   DEFAULT_THINKING_LEVEL,
   THINKING_LEVEL_OPTIONS,
   normalizeThinkingLevel,
@@ -138,6 +140,80 @@ describe('modelHelpers - aggregateModelStats', () => {
     expect(node.nodeName).toBe('香港主节点');
     expect(node.nodeKey).toBe('node_0');
     expect(node.requests).toBe(15);
+    expect(item.tokens).toEqual(createEmptyModelTokenTotals());
+  });
+
+  it('merges modelTokens across thinking tiers into baseModel and handles modelTokens-only buckets', () => {
+    const timeSeries = [
+      {
+        time: '12:00',
+        total: 10,
+        success: 10,
+        error: 0,
+        avgDurationMs: 200,
+        models: {
+          'gemini-2.5-pro-high': 4,
+          'gemini-2.5-pro-low': 6,
+        },
+        modelTokens: {
+          'gemini-2.5-pro-high': {
+            inputTokens: 1000,
+            outputTokens: 300,
+            thoughtsTokens: 200,
+            cachedTokens: 400,
+            totalTokens: 1500,
+          },
+          'gemini-2.5-pro-low': {
+            inputTokens: 500,
+            outputTokens: 100,
+            thoughtsTokens: 50,
+            cachedTokens: 100,
+            totalTokens: 650,
+          },
+          'claude-sonnet-4-5': {
+            inputTokens: 200,
+            outputTokens: 50,
+            thoughtsTokens: 0,
+            cachedTokens: 25,
+            totalTokens: 250,
+          },
+        },
+      },
+    ];
+
+    const result = aggregateModelStats(timeSeries);
+    expect(result.list).toHaveLength(2);
+    const gemini = result.list.find((m) => m.model === 'gemini-2.5-pro');
+    expect(gemini?.requests).toBe(10);
+    expect(gemini?.tokens).toEqual({
+      inputTokens: 1500,
+      outputTokens: 400,
+      thoughtsTokens: 250,
+      cachedTokens: 500,
+      totalTokens: 2150,
+    });
+
+    const claude = result.list.find((m) => m.model === 'claude-sonnet-4-5');
+    expect(claude?.requests).toBe(0);
+    expect(claude?.tokens).toEqual({
+      inputTokens: 200,
+      outputTokens: 50,
+      thoughtsTokens: 0,
+      cachedTokens: 25,
+      totalTokens: 250,
+    });
+  });
+});
+
+describe('modelHelpers - computeCacheHitRate', () => {
+  it('calculates cache hit rate percentage, guards invalid inputs, and clamps to [0, 100]', () => {
+    expect(computeCacheHitRate(1000, 400)).toBe(40);
+    expect(computeCacheHitRate(1000, 0)).toBe(0);
+    expect(computeCacheHitRate(0, 100)).toBeNull();
+    expect(computeCacheHitRate(-10, 5)).toBeNull();
+    expect(computeCacheHitRate(100, -5)).toBeNull();
+    expect(computeCacheHitRate(100, 150)).toBe(100);
+    expect(computeCacheHitRate(Number.NaN, 10)).toBeNull();
   });
 });
 

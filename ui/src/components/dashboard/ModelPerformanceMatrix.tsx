@@ -14,6 +14,7 @@ import {
 import { useTranslation } from '../../i18n/LanguageContext';
 import { ModelStatItem, ModelNodeStatItem, detectModelFamily } from '../../utils/modelHelpers';
 import { formatThroughput } from '../../utils/chartHelpers';
+import { formatTokenCount } from '../../utils/logPayloadHelpers';
 import { getLlmLatencyMeta } from '../../utils/latencyHelpers';
 
 export type { ModelStatItem, ModelNodeStatItem };
@@ -70,7 +71,7 @@ const UpstreamNodeCapsule: React.FC<UpstreamNodeCapsuleProps> = ({
   );
 };
 
-type SortField = 'model' | 'requests' | 'percentage' | 'avgLatency' | 'throughput';
+type SortField = 'model' | 'requests' | 'percentage' | 'tokens' | 'avgLatency' | 'throughput';
 type SortDirection = 'asc' | 'desc';
 
 export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
@@ -185,6 +186,8 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
         case 'throughput':
         case 'percentage':
           return factor * ((a.requests || 0) - (b.requests || 0));
+        case 'tokens':
+          return factor * ((a.tokens?.totalTokens || 0) - (b.tokens?.totalTokens || 0));
         case 'avgLatency': {
           const aVal = (a.requests || 0) > 0 && a.avgLatency > 0 ? a.avgLatency : 999999;
           const bVal = (b.requests || 0) > 0 && b.avgLatency > 0 ? b.avgLatency : 999999;
@@ -265,7 +268,7 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
         <>
           {/* 1. Desktop Multi-column DataTable (Hidden on mobile) */}
           <div className="hidden md:block overflow-x-auto w-full no-scrollbar rounded-lg border border-[var(--border-subtle)]">
-            <table className="w-full text-left text-[13px] font-sans border-collapse min-w-[720px]">
+            <table className="w-full text-left text-[13px] font-sans border-collapse min-w-[820px]">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] text-xs">
                   {/* Model Name */}
@@ -314,6 +317,20 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                     <div className="flex items-center space-x-1.5">
                       <span>{t('dashboard.trafficShare', '流量占比')}</span>
                       {renderSortIcon('percentage')}
+                    </div>
+                  </th>
+
+                  {/* Token Usage */}
+                  <th
+                    className={`py-2.5 px-3 font-medium text-right min-w-[120px] cursor-pointer select-none group hover:text-[var(--text-primary)] transition-colors ${
+                      sortField === 'tokens' ? 'text-[var(--text-primary)] font-semibold' : ''
+                    }`}
+                    onClick={() => handleSort('tokens')}
+                    title={t('dashboard.sortBy', '点击排序')}
+                  >
+                    <div className="flex items-center justify-end space-x-1.5">
+                      <span>{t('dashboard.tokenUsageColumn', 'Token 用量')}</span>
+                      {renderSortIcon('tokens')}
                     </div>
                   </th>
 
@@ -458,6 +475,34 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                         </div>
                       </td>
 
+                      {/* Token Usage */}
+                      <td className="py-3 px-3 text-right">
+                        {item.tokens && item.tokens.totalTokens > 0 ? (
+                          <div
+                            className="inline-flex flex-col items-end font-mono tabular-nums"
+                            title={`${t('dashboard.inputTokensLabel', '输入 Token')}: ${item.tokens.inputTokens.toLocaleString()} | ${t('dashboard.outputTokensLabel', '输出 Token')}: ${item.tokens.outputTokens.toLocaleString()}${
+                              item.tokens.thoughtsTokens > 0
+                                ? ` | ${t('dashboard.thoughtsTokensLabel', '思考 Token')}: ${item.tokens.thoughtsTokens.toLocaleString()}`
+                                : ''
+                            }${
+                              item.tokens.cachedTokens > 0
+                                ? ` | ${t('dashboard.cachedTokensLabel', '缓存命中')}: ${item.tokens.cachedTokens.toLocaleString()}`
+                                : ''
+                            } | ${t('dashboard.totalTokensLabel', '区间总 Token')}: ${item.tokens.totalTokens.toLocaleString()}`}
+                          >
+                            <span className="text-xs font-medium text-[var(--text-primary)]">
+                              {formatTokenCount(item.tokens.totalTokens)}
+                            </span>
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              ↑{formatTokenCount(item.tokens.inputTokens)} ↓
+                              {formatTokenCount(item.tokens.outputTokens)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--text-muted)] font-mono">-</span>
+                        )}
+                      </td>
+
                       {/* Avg Latency & Relative Benchmark Bar */}
                       <td className="py-3 px-3 text-center">
                         <div className="inline-flex items-center justify-center space-x-1.5">
@@ -552,6 +597,24 @@ export const ModelPerformanceMatrix: React.FC<ModelPerformanceMatrixProps> = ({
                     <span className="font-mono font-semibold text-xs tabular-nums text-[var(--text-primary)]">
                       {item.requests.toLocaleString()} reqs ({item.percentage.toFixed(0)}%)
                     </span>
+                  </div>
+
+                  {/* Token Usage Summary */}
+                  <div className="flex items-center justify-between text-xs font-sans text-[var(--text-secondary)]">
+                    <span className="text-[11px] text-[var(--text-secondary)] font-medium">
+                      {t('dashboard.tokenUsageColumn', 'Token 用量')}
+                    </span>
+                    {item.tokens && item.tokens.totalTokens > 0 ? (
+                      <span className="font-mono font-medium text-xs tabular-nums text-[var(--text-primary)]">
+                        {formatTokenCount(item.tokens.totalTokens)}{' '}
+                        <span className="text-[10px] text-[var(--text-muted)]">
+                          (↑{formatTokenCount(item.tokens.inputTokens)} ↓
+                          {formatTokenCount(item.tokens.outputTokens)})
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="font-mono text-xs text-[var(--text-muted)]">-</span>
+                    )}
                   </div>
 
                   {/* Upstream Nodes Comparison */}

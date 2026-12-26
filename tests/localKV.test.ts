@@ -5,7 +5,7 @@ import os from 'node:os';
 import { LocalKVNamespace } from '../src/node/adapters/localKV';
 import { LocalExecutionContext } from '../src/node/context';
 import { ConfigManager } from '../src/config/configManager';
-import { NotificationHub, validateAndBuildNotification } from '../src/services/notificationHub';
+import { TodoService } from '../src/services/todoService';
 import { Env } from '../src/types';
 
 describe('LocalKVNamespace & LocalExecutionContext', () => {
@@ -34,9 +34,9 @@ describe('LocalKVNamespace & LocalExecutionContext', () => {
   });
 
   it('maps auxiliary keys to dataDir/kv/{safeKey}.json and sanitizes path traversal characters', async () => {
-    await kv.put('admin_notifications', JSON.stringify([{ id: 'n1' }]));
-    const notifPath = path.join(tmpDir, 'kv', 'admin_notifications.json');
-    const stat = await fs.stat(notifPath);
+    await kv.put('admin_todos', JSON.stringify([{ id: 't1' }]));
+    const todosPath = path.join(tmpDir, 'kv', 'admin_todos.json');
+    const stat = await fs.stat(todosPath);
     expect(stat.isFile()).toBe(true);
 
     await kv.put('../../escaped_key', 'safe-value');
@@ -55,21 +55,19 @@ describe('LocalKVNamespace & LocalExecutionContext', () => {
     expect(await kv.get('runtime_config')).toBeNull();
   });
 
-  it('integrates with ConfigManager and NotificationHub via Env.CONFIG_KV', async () => {
+  it('integrates with ConfigManager and TodoService via Env.CONFIG_KV', async () => {
     const env: Env = { CONFIG_KV: kv.asKVNamespace() };
     const cm = new ConfigManager();
     const updated = await cm.updateConfig(env, { effortLevel: 'low', logRetentionDays: 3 });
     expect(updated.effortLevel).toBe('low');
     expect(updated.logRetentionDays).toBe(3);
 
-    const hub = new NotificationHub();
-    const built = validateAndBuildNotification({ message: 'Local test alert', type: 'info' });
-    if (built.ok) {
-      await hub.publish(env, built.notification);
-    }
-    const list = await hub.listAll(env);
+    const todos = new TodoService();
+    const created = await todos.create(env, 'Local test todo');
+    expect(created.ok).toBe(true);
+    const list = await todos.list(env);
     expect(list).toHaveLength(1);
-    expect(list[0].message).toBe('Local test alert');
+    expect(list[0].text).toBe('Local test todo');
   });
 
   it('tracks waitUntil tasks in LocalExecutionContext, catches errors without crashing, and drains', async () => {

@@ -3,11 +3,7 @@ import { Env, RuntimeConfig, UpstreamProbeNodeResult, UpstreamProbeSummary } fro
 import { configManager } from '../config/configManager';
 import { upstreamManager } from '../services/upstreamManager';
 import { payloadLogger } from '../services/payloadLogger';
-import {
-  extractTimestampFromNotificationId,
-  notificationHub,
-  validateAndBuildNotification,
-} from '../services/notificationHub';
+import { todoService } from '../services/todoService';
 import {
   BlockedFaviconTargetError,
   InvalidFaviconTargetError,
@@ -404,7 +400,17 @@ adminRoutes.delete('/logs', async (c) => {
   return c.json({ success: true, ...result });
 });
 
-adminRoutes.post('/notify', async (c) => {
+adminRoutes.get('/todos', async (c) => {
+  try {
+    const todos = await todoService.list(c.env);
+    return c.json({ todos });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load todos';
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.post('/todos', async (c) => {
   let body: unknown;
   try {
     body = await c.req.json();
@@ -412,54 +418,86 @@ adminRoutes.post('/notify', async (c) => {
     return c.json({ error: 'Invalid JSON body' }, 400);
   }
 
-  const validation = validateAndBuildNotification(body);
-  if (!validation.ok) {
-    return c.json({ error: validation.error }, 400);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'Invalid JSON body' }, 400);
   }
 
-  const saved = await notificationHub.publish(c.env, validation.notification);
-  return c.json({ success: true, notification: saved });
+  const record = body as Record<string, unknown>;
+  try {
+    const result = await todoService.create(c.env, record.text);
+    if (!result.ok) {
+      return c.json({ error: result.error }, result.status);
+    }
+    return c.json({ item: result.item, todos: result.todos }, 201);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to create todo';
+    return c.json({ error: message }, 500);
+  }
 });
 
-adminRoutes.get('/notify/stream', (c) => {
-  const rawSince = c.req.query('since');
-  const parsedSince = rawSince !== undefined ? Number(rawSince) : Number.NaN;
-  const baseSince = Number.isFinite(parsedSince) ? parsedSince : Date.now();
-  const lastEventId = c.req.header('last-event-id');
-  const lastEventTs = extractTimestampFromNotificationId(lastEventId);
-  const since = lastEventTs !== null ? Math.max(baseSince, lastEventTs) : baseSince;
-
-  const stream = notificationHub.createSseStream(c.env, {
-    since,
-    signal: c.req.raw.signal,
-  });
-
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-      'Access-Control-Allow-Origin': '*',
-    },
-  });
-});
-
-adminRoutes.get('/notifications', async (c) => {
-  const notifications = await notificationHub.listAll(c.env);
-  return c.json({ notifications });
-});
-
-adminRoutes.delete('/notifications', async (c) => {
-  await notificationHub.clearAll(c.env);
-  return c.json({ success: true });
-});
-
-adminRoutes.delete('/notifications/:id', async (c) => {
+adminRoutes.patch('/todos/:id', async (c) => {
   const id = c.req.param('id');
-  const result = await notificationHub.deleteById(c.env, id);
-  return c.json({ success: true, ...result });
+  const rawBody = await c.req.text();
+  let completed: boolean | undefined;
+
+  if (rawBody.trim() !== '') {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return c.json({ error: 'Invalid JSON body' }, 400);
+    }
+
+    const record = parsed as Record<string, unknown>;
+    if ('completed' in record && record.completed !== undefined) {
+      if (typeof record.completed !== 'boolean') {
+        return c.json({ error: "Field 'completed' must be a boolean" }, 400);
+      }
+      completed = record.completed;
+    }
+  }
+
+  try {
+    const result = await todoService.toggle(c.env, id, completed);
+    if (!result) {
+      return c.json({ error: 'Todo not found' }, 404);
+    }
+    return c.json(result);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to update todo';
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.delete('/todos/:id', async (c) => {
+  const id = c.req.param('id');
+  try {
+    const result = await todoService.remove(c.env, id);
+    return c.json(result);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to delete todo';
+    return c.json({ error: message }, 500);
+  }
+});
+
+adminRoutes.delete('/todos', async (c) => {
+  const rawScope = c.req.query('scope');
+  const scope = rawScope === undefined || rawScope === '' ? 'completed' : rawScope;
+  if (scope !== 'completed') {
+    return c.json({ error: "Unsupported scope. Expected 'completed'" }, 400);
+  }
+
+  try {
+    const result = await todoService.clearCompleted(c.env);
+    return c.json(result);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to clear completed todos';
+    return c.json({ error: message }, 500);
+  }
 });
 
 export default adminRoutes;

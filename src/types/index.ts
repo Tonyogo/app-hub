@@ -3,15 +3,12 @@ import type { Context } from 'hono';
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
 export type UpstreamServerType = 'direct' | 'proxy' | 'passthrough';
-export type NotificationType = 'success' | 'error' | 'warning' | 'info';
-
-export interface AdminNotification {
+export interface TodoItem {
   id: string;
-  type: NotificationType;
-  title?: string;
-  message: string;
-  durationMs?: number;
-  timestamp: number;
+  text: string;
+  completed: boolean;
+  createdAt: number;
+  completedAt?: number;
 }
 
 export interface ModelMappingRule {

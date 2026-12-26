@@ -229,7 +229,7 @@ describe('Task 3 — Shell, Header & Dashboard semantic color unification', () =
     const targets = [
       'components/EffortSelector.tsx',
       'components/HeaderModelUsage.tsx',
-      'components/HeaderNotifications.tsx',
+      'components/HeaderTodos.tsx',
       'components/HeaderQuickTranslate.tsx',
       'components/CustomSelect.tsx',
       'components/ToastContext.tsx',

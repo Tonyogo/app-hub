@@ -19,17 +19,17 @@ describe('Obsidian Phase 1 — Header utility widgets', () => {
     expect(code).not.toContain('animate-pulse');
   });
 
-  it('ThemeSwitcher, EffortSelector, HeaderQuickTranslate, and HeaderNotifications use uniform h-8 Obsidian triggers', () => {
+  it('ThemeSwitcher, EffortSelector, HeaderQuickTranslate, and HeaderTodos use uniform h-8 Obsidian triggers', () => {
     const switcher = readUi('components/ThemeSwitcher.tsx');
     const effort = readUi('components/EffortSelector.tsx');
     const translate = readUi('components/HeaderQuickTranslate.tsx');
-    const notify = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
 
     expect(switcher).toContain('h-8 w-8');
     expect(effort).toContain('h-8');
     expect(effort).not.toContain('bg-indigo-950/60');
     expect(translate).toContain('h-8');
-    expect(notify).toContain('h-8 w-8');
+    expect(todos).toContain('h-8 w-8');
   });
 });
 

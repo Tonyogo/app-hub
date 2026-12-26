@@ -144,7 +144,9 @@ describe('HeaderTodos component contract', () => {
     expect(src).toContain('onPendingCountChange?: (pendingCount: number) => void;');
 
     // Wrapper, trigger, badge, and safe-area popover classes
-    expect(src).toContain("hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'");
+    expect(src).toContain(
+      "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
+    );
     expect(src).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
     expect(src).toContain('ui-header-icon');
     expect(src).toContain('ui-header-icon-active');
@@ -188,5 +190,27 @@ describe('HeaderTodos component contract', () => {
     expect(src).not.toMatch(/:\s*any\b|\bas\s+any\b/);
     expect(src).not.toMatch(/\b(?:bg|text|border|ring|fill|stroke|divide)-slate-/);
     expect(src).not.toContain('text-zinc-400');
+  });
+});
+
+describe('App.tsx HeaderTodos wiring', () => {
+  it('mounts HeaderTodos without legacy HeaderNotifications or EventSource SSE code', () => {
+    const app = readUi('App.tsx');
+
+    expect(app).toContain("import { HeaderTodos } from './components/HeaderTodos'");
+    expect(app).toContain("import { formatTodoBadge } from './utils/todoHelpers'");
+    expect(app).toContain('<HeaderTodos');
+    expect(app).toContain('hideMobileTrigger');
+    expect(app).toContain('onPendingCountChange={setMobilePendingTodoCount}');
+    expect(app).toContain('data-testid="mobile-menu-todos-btn"');
+    expect(app).toContain('data-testid="mobile-menu-todos-badge"');
+
+    expect(app).not.toContain('HeaderNotifications');
+    expect(app).not.toContain('EventSource');
+    expect(app).not.toContain('buildNotifyStreamUrl');
+    expect(app).not.toContain('seenNotificationIdsRef');
+    expect(app).not.toContain('latestNotification');
+    expect(app).not.toContain('isMobileNotificationsOpen');
+    expect(app).not.toContain('mobileUnreadCount');
   });
 });

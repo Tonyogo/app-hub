@@ -65,9 +65,9 @@ describe('P0 — Stability, Hook Order, Shortcuts & Iframe Click-Outside', () =>
     );
 
     const modelUsage = readUi('components/HeaderModelUsage.tsx');
-    const notifications = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
     const quickTranslate = readUi('components/HeaderQuickTranslate.tsx');
-    for (const src of [switcher, effort, modelUsage, notifications, quickTranslate]) {
+    for (const src of [switcher, effort, modelUsage, todos, quickTranslate]) {
       expect(src).toContain('fixed inset-0 top-12 md:top-[52px] ui-mobile-below-header');
     }
   });
@@ -85,7 +85,7 @@ describe('P1 — Mobile Safe-Area Offsets, Workbench Keep-Alive & Unified Confir
     const configModal = readUi('components/ConfigModal.tsx');
     const effort = readUi('components/EffortSelector.tsx');
     const modelUsage = readUi('components/HeaderModelUsage.tsx');
-    const notifications = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
     const quickTranslate = readUi('components/HeaderQuickTranslate.tsx');
     const toast = readUi('components/ToastContext.tsx');
 
@@ -98,8 +98,8 @@ describe('P1 — Mobile Safe-Area Offsets, Workbench Keep-Alive & Unified Confir
     expect(effort).toContain('ui-mobile-popover-top');
     expect(modelUsage).toContain('ui-mobile-below-header');
     expect(modelUsage).toContain('ui-mobile-popover-top');
-    expect(notifications).toContain('ui-mobile-below-header');
-    expect(notifications).toContain('ui-mobile-popover-top');
+    expect(todos).toContain('ui-mobile-below-header');
+    expect(todos).toContain('ui-mobile-popover-top');
     expect(quickTranslate).toContain('ui-mobile-below-header');
     expect(quickTranslate).toContain('ui-mobile-popover-top');
     expect(toast).toContain('ui-mobile-popover-top');

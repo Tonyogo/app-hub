@@ -88,9 +88,13 @@ describe('todoService pure helpers', () => {
     expect(normalizeTodoItem(null)).toBeNull();
     expect(normalizeTodoItem([])).toBeNull();
     expect(normalizeTodoItem({ text: 'missing id', completed: false, createdAt: 1 })).toBeNull();
-    expect(normalizeTodoItem({ id: '   ', text: 'empty id', completed: false, createdAt: 1 })).toBeNull();
+    expect(
+      normalizeTodoItem({ id: '   ', text: 'empty id', completed: false, createdAt: 1 })
+    ).toBeNull();
     expect(normalizeTodoItem({ id: '1', text: '   ', completed: false, createdAt: 1 })).toBeNull();
-    expect(normalizeTodoItem({ id: '1', text: 'bad flag', completed: 'false', createdAt: 1 })).toBeNull();
+    expect(
+      normalizeTodoItem({ id: '1', text: 'bad flag', completed: 'false', createdAt: 1 })
+    ).toBeNull();
     expect(
       normalizeTodoItem({ id: '1', text: 'bad time', completed: false, createdAt: Number.NaN })
     ).toBeNull();

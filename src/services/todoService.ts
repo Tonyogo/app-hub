@@ -7,8 +7,7 @@ export const MAX_TODO_TEXT_LENGTH = 500;
 export type TodoValidationResult = { ok: true; text: string } | { ok: false; error: string };
 
 export type TodoCreateResult =
-  | { ok: true; item: TodoItem; todos: TodoItem[] }
-  | { ok: false; status: 400; error: string };
+  { ok: true; item: TodoItem; todos: TodoItem[] } | { ok: false; status: 400; error: string };
 
 export interface TodoToggleResult {
   item: TodoItem;

@@ -605,9 +605,9 @@ describe('Obsidian Azure Consolidation Pass — Contrast, Transitions, Modals & 
     expect(groupChat).not.toContain('bg-rose-500 hover:bg-rose-600 text-white');
     expect(groupChat).toContain('bg-rose-600 hover:bg-rose-700 text-white');
 
-    const notifications = readUi('components/HeaderNotifications.tsx');
-    expect(notifications).not.toContain('bg-rose-500 text-white');
-    expect(notifications).toContain('bg-rose-600 text-white');
+    const todos = readUi('components/HeaderTodos.tsx');
+    expect(todos).not.toContain('bg-rose-500 text-white');
+    expect(todos).toContain('bg-rose-600 text-white');
   });
 
   it('guards View Transitions against rapid-toggle race conditions and synchronizes theme across tabs via storage events', async () => {
@@ -778,15 +778,15 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(app).not.toContain('<ThemeSwitcher variant="header"');
     const quickTranslateSection = app.slice(
       app.indexOf('<HeaderQuickTranslate'),
-      app.indexOf('<HeaderNotifications')
+      app.indexOf('<HeaderTodos')
     );
     expect(quickTranslateSection).toContain('hideMobileTrigger');
-    const notificationsSection = app.slice(
-      app.indexOf('<HeaderNotifications'),
+    const todosSection = app.slice(
+      app.indexOf('<HeaderTodos'),
       app.indexOf('data-testid="header-refresh-btn"')
     );
-    expect(notificationsSection).toContain('hideMobileTrigger');
-    expect(notificationsSection).toContain('onUnreadCountChange={setMobileUnreadCount}');
+    expect(todosSection).toContain('hideMobileTrigger');
+    expect(todosSection).toContain('onPendingCountChange={setMobilePendingTodoCount}');
     expect(mobileStatusCapsuleSection).toContain('hideMobileTrigger={hideMobileExtraControls}');
     expect(mobileStatusCapsuleSection).toMatch(
       /if \(nextOpen\)\s*\{[\s\S]{0,180}setIsMoreOpen\(false\)/
@@ -800,8 +800,8 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(app).toContain('data-testid="mobile-more-menu-popover"');
     expect(app).toContain('data-testid="mobile-menu-quick-actions"');
     expect(app).toContain('data-testid="mobile-menu-translate-btn"');
-    expect(app).toContain('data-testid="mobile-menu-notifications-btn"');
-    expect(app).toContain('data-testid="mobile-menu-notifications-badge"');
+    expect(app).toContain('data-testid="mobile-menu-todos-btn"');
+    expect(app).toContain('data-testid="mobile-menu-todos-badge"');
     expect(app).not.toContain('data-testid="mobile-menu-model-usage-btn"');
     expect(app).toContain('data-testid="mobile-menu-refresh-btn"');
     expect(app).toContain('data-testid="mobile-menu-config-btn"');
@@ -809,7 +809,7 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     expect(app).not.toMatch(/mobile-more-menu-popover[\s\S]{0,600}isMobileDetailActive\s*&&/);
   });
 
-  it('equips EffortSelector, HeaderModelUsage, HeaderQuickTranslate, and HeaderNotifications for fused mobile capsule & controlled More-menu launching', () => {
+  it('equips EffortSelector, HeaderModelUsage, HeaderQuickTranslate, and HeaderTodos for fused mobile capsule & controlled More-menu launching', () => {
     const effort = readUi('components/EffortSelector.tsx');
     expect(effort).toContain('ui-header-pill ui-mobile-capsule-seg');
     expect(effort).toContain('pl-2.5 pr-2 sm:px-2.5');
@@ -844,15 +844,15 @@ describe('Mobile Header Option A — Fused Status Capsule, Brand Medallion & Mor
     );
     expect(translate).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
 
-    const notifications = readUi('components/HeaderNotifications.tsx');
-    expect(notifications).toContain('open?: boolean;');
-    expect(notifications).toContain('onOpenChange?: (open: boolean) => void;');
-    expect(notifications).toContain('hideMobileTrigger?: boolean;');
-    expect(notifications).toContain('onUnreadCountChange?: (unreadCount: number) => void;');
-    expect(notifications).toContain(
+    const todos = readUi('components/HeaderTodos.tsx');
+    expect(todos).toContain('open?: boolean;');
+    expect(todos).toContain('onOpenChange?: (open: boolean) => void;');
+    expect(todos).toContain('hideMobileTrigger?: boolean;');
+    expect(todos).toContain('onPendingCountChange?: (pendingCount: number) => void;');
+    expect(todos).toContain(
       "hideMobileTrigger && !isOpen ? 'hidden md:inline-block' : 'inline-block'"
     );
-    expect(notifications).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
+    expect(todos).toContain("hideMobileTrigger ? 'hidden md:inline-flex' : ''");
   });
 
   it('unifies PlaygroundView and AgentGroupChatView mobile headers onto ui-header-icon h-8 w-8 and 14px titles without 55% clamp', () => {

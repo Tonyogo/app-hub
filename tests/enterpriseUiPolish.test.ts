@@ -82,13 +82,13 @@ describe('Task 2 — Decluttered 2-group header, active nav underline, direct he
     const effort = readUi('components/EffortSelector.tsx');
     const usage = readUi('components/HeaderModelUsage.tsx');
     const translate = readUi('components/HeaderQuickTranslate.tsx');
-    const notify = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
 
     expect(effort).toContain('ui-header-pill');
     expect(effort).not.toContain('bg-emerald-500/10 hover:bg-emerald-500/15');
     expect(usage).toContain('ui-header-pill');
     expect(translate).toContain('ui-header-icon');
-    expect(notify).toContain('ui-header-icon');
+    expect(todos).toContain('ui-header-icon');
   });
 
   it('provides clean 1-click 2-state light/dark toggle in ThemeSwitcher without system mode dropdown', () => {
@@ -486,7 +486,7 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     const effort = readUi('components/EffortSelector.tsx');
     const switcher = readUi('components/ThemeSwitcher.tsx');
     const usage = readUi('components/HeaderModelUsage.tsx');
-    const notify = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
     const translate = readUi('components/HeaderQuickTranslate.tsx');
     const app = readUi('App.tsx');
 
@@ -500,7 +500,7 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     expect(switcher).not.toContain("? 'bg-[var(--bg-surface-sub)] text-[var(--text-primary)]'");
 
     expect(usage).toContain('ui-header-pill-active');
-    expect(notify).toContain('ui-header-icon-active');
+    expect(todos).toContain('ui-header-icon-active');
     expect(translate).toContain('ui-header-icon-active');
     expect(app).toContain('ui-header-icon-active');
     expect(app).not.toContain("isAppFullscreen ? 'bg-[var(--bg-surface-sub)]");
@@ -509,7 +509,7 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
 
   it('unifies AgentGroupChat sidebars, hover tokens, popover shadows, native accent controls, and removes opaque blur & dead code', () => {
     const groupChat = readUi('components/AgentGroupChatView.tsx');
-    const notify = readUi('components/HeaderNotifications.tsx');
+    const todos = readUi('components/HeaderTodos.tsx');
     const usage = readUi('components/HeaderModelUsage.tsx');
     const translate = readUi('components/HeaderQuickTranslate.tsx');
     const dash = readUi('components/DashboardView.tsx');
@@ -537,12 +537,8 @@ describe('Batch 2 Audit Fixes — Interaction Consistency, Surfaces, Popovers, N
     expect(hoverBlackHits).toEqual([]);
     expect(shadowInnerHits).toEqual([]);
 
-    // Popovers rely on ui-popover shadow without stacked shadow-2xl; dead fields cleaned
-    expect(notify).not.toContain(
-      'ui-popover p-3 z-50 animate-in fade-in zoom-in-95 duration-150 font-sans shadow-2xl'
-    );
-    expect(notify).not.toContain('bgTintClass');
-    expect(notify).not.toContain('borderClass');
+    // Popovers rely on ui-popover shadow without stacked shadow-2xl
+    expect(todos).not.toContain('shadow-2xl');
     expect(usage).not.toContain('ui-popover p-3 sm:p-3.5 z-50 shadow-2xl');
     expect(translate).not.toContain('ui-popover p-3.5 shadow-2xl');
 

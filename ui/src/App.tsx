@@ -29,7 +29,7 @@ import {
   Sun,
   Moon,
   Languages,
-  Bell,
+  ListTodo,
 } from 'lucide-react';
 import type { DiscoverToolId } from './components/DiscoverHubView';
 import type { DiscoverAppItem } from './types/discoverApps';
@@ -97,18 +97,12 @@ import {
   HeaderQuickTranslate,
   type HeaderQuickTranslateHandle,
 } from './components/HeaderQuickTranslate';
-import { HeaderNotifications } from './components/HeaderNotifications';
+import { HeaderTodos } from './components/HeaderTodos';
 import ExternalAppFavicon from './components/ExternalAppFavicon';
 import { DiscoverAppSwitcher } from './components/DiscoverAppSwitcher';
 import type { UpstreamProbeSummary } from './components/dashboard/UpstreamNodesOverview';
 import { useToast } from './components/ToastContext';
-import {
-  buildNotifyStreamUrl,
-  parseIncomingNotification,
-  normalizeHistoryNotification,
-  formatUnreadBadge,
-  type NotificationHistoryItem,
-} from './utils/toastHelpers';
+import { formatTodoBadge } from './utils/todoHelpers';
 
 const lazy = createLazyWithRetry(reactLazy, React.createElement);
 
@@ -144,11 +138,6 @@ const GITHUB_REPO_URL = 'https://github.com/Tonyogo/app-hub';
 export default function App() {
   const { t, lang, setLang } = useTranslation();
   const { showToast } = useToast();
-  const lastNotifyTimestampRef = useRef<number>(Date.now());
-  const seenNotificationIdsRef = useRef<Set<string>>(new Set());
-  const [latestNotification, setLatestNotification] = useState<NotificationHistoryItem | null>(
-    null
-  );
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
     if (
@@ -241,8 +230,8 @@ export default function App() {
   const [isMobileModelUsageOpen, setIsMobileModelUsageOpen] = useState<boolean>(false);
   const [isMobileQuickTranslateOpen, setIsMobileQuickTranslateOpen] = useState<boolean>(false);
   const quickTranslateRef = useRef<HeaderQuickTranslateHandle>(null);
-  const [isMobileNotificationsOpen, setIsMobileNotificationsOpen] = useState<boolean>(false);
-  const [mobileUnreadCount, setMobileUnreadCount] = useState<number>(0);
+  const [isMobileTodosOpen, setIsMobileTodosOpen] = useState<boolean>(false);
+  const [mobilePendingTodoCount, setMobilePendingTodoCount] = useState<number>(0);
   const configCloseHandlerRef = useRef<(() => void) | null>(null);
   const hasHistoryPushedRef = useRef<boolean>(false);
 
@@ -259,7 +248,7 @@ export default function App() {
     setIsMoreOpen(false);
     setIsMobileModelUsageOpen(false);
     setIsMobileQuickTranslateOpen(false);
-    setIsMobileNotificationsOpen(false);
+    setIsMobileTodosOpen(false);
     if (mobileShellState.secondaryViewType === 'config') {
       if (configCloseHandlerRef.current) {
         configCloseHandlerRef.current();
@@ -320,53 +309,6 @@ export default function App() {
       window.removeEventListener('popstate', handlePopState);
     };
   }, []);
-
-  // Live admin notification SSE stream
-  useEffect(() => {
-    if (!isAuthenticated || typeof window === 'undefined' || typeof EventSource === 'undefined') {
-      return;
-    }
-
-    const streamUrl = buildNotifyStreamUrl(adminKey, lastNotifyTimestampRef.current);
-    const es = new EventSource(streamUrl);
-
-    es.addEventListener('notification', (event: Event) => {
-      try {
-        const rawData = (event as MessageEvent).data;
-        if (typeof rawData !== 'string') return;
-        const rawJson: unknown = JSON.parse(rawData);
-        const parsed = parseIncomingNotification(rawJson);
-        if (parsed) {
-          if (parsed.id && seenNotificationIdsRef.current.has(parsed.id)) {
-            return;
-          }
-          if (parsed.id) {
-            seenNotificationIdsRef.current.add(parsed.id);
-            if (seenNotificationIdsRef.current.size > 200) {
-              const first = seenNotificationIdsRef.current.values().next().value;
-              if (first !== undefined) seenNotificationIdsRef.current.delete(first);
-            }
-          }
-          lastNotifyTimestampRef.current = Math.max(
-            lastNotifyTimestampRef.current,
-            parsed.timestamp || Date.now()
-          );
-          showToast(parsed.type, parsed.message, parsed.durationMs);
-
-          const historyItem = normalizeHistoryNotification(rawJson);
-          if (historyItem) {
-            setLatestNotification(historyItem);
-          }
-        }
-      } catch {
-        // Ignore unparseable notification events
-      }
-    });
-
-    return () => {
-      es.close();
-    };
-  }, [isAuthenticated, adminKey, showToast]);
 
   // Guard against mobile root viewport displacement and auto-zoom (e.g. soft keyboard or child focus scrolling window)
   useEffect(() => {
@@ -492,7 +434,7 @@ export default function App() {
       setIsMoreOpen(false);
       setIsMobileModelUsageOpen(false);
       setIsMobileQuickTranslateOpen(false);
-      setIsMobileNotificationsOpen(false);
+      setIsMobileTodosOpen(false);
       setIsConfigModalOpen(false);
       setConfigModalInitialTab(undefined);
       const nextSubView = resolveNextDiscoverSubViewOnTabChange(activeTab, tabId, discoverSubView);
@@ -1295,7 +1237,7 @@ export default function App() {
                 if (nextOpen) {
                   setIsMoreOpen(false);
                   setIsMobileQuickTranslateOpen(false);
-                  setIsMobileNotificationsOpen(false);
+                  setIsMobileTodosOpen(false);
                 }
                 setIsMobileModelUsageOpen(nextOpen);
               }}
@@ -1320,29 +1262,28 @@ export default function App() {
               if (nextOpen) {
                 setIsMoreOpen(false);
                 setIsMobileModelUsageOpen(false);
-                setIsMobileNotificationsOpen(false);
+                setIsMobileTodosOpen(false);
               }
               setIsMobileQuickTranslateOpen(nextOpen);
             }}
             hideMobileTrigger
           />
 
-          {/* Header Notifications (Direct trigger on desktop; controlled via More menu on mobile) */}
-          <HeaderNotifications
+          {/* Header Todos (Direct trigger on desktop; controlled via More menu on mobile) */}
+          <HeaderTodos
             adminKey={adminKey}
-            liveNotification={latestNotification}
             refreshTrigger={refreshTrigger}
-            open={isMobileNotificationsOpen}
+            open={isMobileTodosOpen}
             onOpenChange={(nextOpen) => {
               if (nextOpen) {
                 setIsMoreOpen(false);
                 setIsMobileModelUsageOpen(false);
                 setIsMobileQuickTranslateOpen(false);
               }
-              setIsMobileNotificationsOpen(nextOpen);
+              setIsMobileTodosOpen(nextOpen);
             }}
             hideMobileTrigger
-            onUnreadCountChange={setMobileUnreadCount}
+            onPendingCountChange={setMobilePendingTodoCount}
           />
 
           {/* Direct Header Refresh Button (Desktop only; mobile accesses refresh inside More menu) */}
@@ -1534,7 +1475,7 @@ export default function App() {
               }`}
             >
               <MoreHorizontal className="w-4 h-4" />
-              {mobileUnreadCount > 0 && (
+              {mobilePendingTodoCount > 0 && (
                 <span
                   data-testid="mobile-more-unread-dot"
                   className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[var(--bg-surface)] pointer-events-none"
@@ -1584,7 +1525,7 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Quick Actions Grid (Quick Translate & Notifications) */}
+                {/* Quick Actions Grid (Quick Translate & Todos) */}
                 <div
                   data-testid="mobile-menu-quick-actions"
                   className="grid grid-cols-2 gap-1.5 py-1"
@@ -1595,7 +1536,7 @@ export default function App() {
                     onClick={() => {
                       setIsMoreOpen(false);
                       setIsMobileModelUsageOpen(false);
-                      setIsMobileNotificationsOpen(false);
+                      setIsMobileTodosOpen(false);
                       quickTranslateRef.current?.open();
                     }}
                     className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
@@ -1606,23 +1547,23 @@ export default function App() {
 
                   <button
                     type="button"
-                    data-testid="mobile-menu-notifications-btn"
+                    data-testid="mobile-menu-todos-btn"
                     onClick={() => {
                       setIsMoreOpen(false);
                       setIsMobileModelUsageOpen(false);
                       setIsMobileQuickTranslateOpen(false);
-                      setIsMobileNotificationsOpen(true);
+                      setIsMobileTodosOpen(true);
                     }}
                     className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
                   >
-                    <Bell className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-                    <span className="truncate">{t('notifications.title', '消息通知')}</span>
-                    {mobileUnreadCount > 0 && (
+                    <ListTodo className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                    <span className="truncate">{t('todos.title', '待办事项')}</span>
+                    {mobilePendingTodoCount > 0 && (
                       <span
-                        data-testid="mobile-menu-notifications-badge"
+                        data-testid="mobile-menu-todos-badge"
                         className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white font-mono text-[10px] font-bold leading-none tabular-nums shrink-0"
                       >
-                        {formatUnreadBadge(mobileUnreadCount)}
+                        {formatTodoBadge(mobilePendingTodoCount)}
                       </span>
                     )}
                   </button>

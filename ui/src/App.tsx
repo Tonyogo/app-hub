@@ -36,10 +36,22 @@ import type { DiscoverAppItem } from './types/discoverApps';
 import type { CustomWebAppItem } from './types/customWebApps';
 import {
   MAX_EMBEDDED_KEEP_ALIVE,
+  MIN_DISCOVER_KEEP_ALIVE,
+  EMBEDDED_KEEP_ALIVE_TTL_MS,
+  EMBEDDED_TTL_SWEEP_INTERVAL_MS,
+  isBuiltinWorkbenchId,
+  getNextKeepAliveSeq,
+  recordBuiltinWorkbenchAccess,
+  refreshBuiltinWorkbenchTimestamps,
   activateEmbeddedPoolApp,
+  touchEmbeddedPoolApp,
+  refreshEmbeddedPoolTimestamps,
+  pruneExpiredKeepAlivePool,
   reloadEmbeddedPoolApp,
   reconcileEmbeddedPoolWithDiscoverApps,
+  type BuiltinWorkbenchAccessMap,
   type EmbeddedAppPoolEntry,
+  type MountedWorkbenchesState,
 } from './utils/embeddedAppPool';
 import {
   MAX_DISCOVER_SPLIT_PANES,
@@ -191,10 +203,7 @@ export default function App() {
   const [mobileLogDetailOpen, setMobileLogDetailOpen] = useState<boolean>(false);
   const [embeddedPool, setEmbeddedPool] = useState<EmbeddedAppPoolEntry[]>([]);
   const keepAliveAppIds = useMemo(() => embeddedPool.map((entry) => entry.app.id), [embeddedPool]);
-  const [mountedWorkbenches, setMountedWorkbenches] = useState<{
-    playground: boolean;
-    agentGroupChat: boolean;
-  }>(() => ({
+  const [mountedWorkbenches, setMountedWorkbenches] = useState<MountedWorkbenchesState>(() => ({
     playground:
       activeTab === 'discover' &&
       discoverWorkspace.isOpen &&
@@ -204,6 +213,18 @@ export default function App() {
       discoverWorkspace.isOpen &&
       discoverWorkspace.panes.some((pane) => pane.kind === 'agentGroupChat'),
   }));
+  const builtinAccessRef = useRef<BuiltinWorkbenchAccessMap>({
+    ...(mountedWorkbenches.playground
+      ? { playground: { lastAccessedAt: Date.now(), lastAccessedSeq: 1 } }
+      : {}),
+    ...(mountedWorkbenches.agentGroupChat
+      ? { agentGroupChat: { lastAccessedAt: Date.now(), lastAccessedSeq: 2 } }
+      : {}),
+  });
+  const embeddedPoolRef = useRef<EmbeddedAppPoolEntry[]>(embeddedPool);
+  embeddedPoolRef.current = embeddedPool;
+  const mountedWorkbenchesRef = useRef<MountedWorkbenchesState>(mountedWorkbenches);
+  mountedWorkbenchesRef.current = mountedWorkbenches;
   const [isAppFullscreen, setIsAppFullscreen] = useState<boolean>(false);
   const wasNativeFullscreenRef = useRef<boolean>(false);
 
@@ -450,7 +471,7 @@ export default function App() {
     [activeTab, discoverSubView]
   );
 
-  // Lazily mount built-in AI workbenches on first visit and keep them alive across tab switches
+  // Lazily mount built-in AI workbenches on first visit (and remount after TTL eviction)
   useEffect(() => {
     if (activeTab !== 'discover' || !discoverWorkspace.isOpen) return;
     const needsPlayground = discoverWorkspace.panes.some((pane) => pane.kind === 'playground');
@@ -458,6 +479,23 @@ export default function App() {
       (pane) => pane.kind === 'agentGroupChat'
     );
     if (!needsPlayground && !needsAgentGroupChat) return;
+    const now = Date.now();
+    if (needsPlayground) {
+      builtinAccessRef.current = recordBuiltinWorkbenchAccess(
+        builtinAccessRef.current,
+        embeddedPoolRef.current,
+        'playground',
+        now
+      );
+    }
+    if (needsAgentGroupChat) {
+      builtinAccessRef.current = recordBuiltinWorkbenchAccess(
+        builtinAccessRef.current,
+        embeddedPoolRef.current,
+        'agentGroupChat',
+        now
+      );
+    }
     setMountedWorkbenches((prev) => {
       const nextPlayground = prev.playground || needsPlayground;
       const nextAgentGroupChat = prev.agentGroupChat || needsAgentGroupChat;
@@ -523,43 +561,97 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isAppFullscreen, isConfigModalOpen, isDesktopMenuOpen, isMoreOpen]);
 
-  const handleSelectDiscoverTool = useCallback((tool: DiscoverToolId) => {
-    setDiscoverWorkspace((prev) => openSinglePane(prev, createBuiltinPane(tool)));
+  const recordPaneAccess = useCallback((paneId: string, minIntervalMs: number = 0) => {
+    const now = Date.now();
+    if (isBuiltinWorkbenchId(paneId)) {
+      builtinAccessRef.current = recordBuiltinWorkbenchAccess(
+        builtinAccessRef.current,
+        embeddedPoolRef.current,
+        paneId,
+        now,
+        minIntervalMs
+      );
+      return;
+    }
+    const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
+    setEmbeddedPool((prev) => touchEmbeddedPoolApp(prev, paneId, now, minIntervalMs, minNextSeq));
   }, []);
+
+  const handleSelectDiscoverTool = useCallback(
+    (tool: DiscoverToolId) => {
+      recordPaneAccess(tool);
+      setDiscoverWorkspace((prev) => openSinglePane(prev, createBuiltinPane(tool)));
+    },
+    [recordPaneAccess]
+  );
 
   const handleSelectCustomApp = useCallback(
     (app: CustomWebAppItem) => {
       const pane = createEmbeddedPane(app);
       if (!pane) return;
+      const now = Date.now();
       const nextWorkspace = openSinglePane(discoverWorkspace, pane);
       setDiscoverWorkspace(nextWorkspace);
       const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
+      const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
+      const builtinResidentCount =
+        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
+        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
-        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+        activateEmbeddedPoolApp(
+          refreshEmbeddedPoolTimestamps(prev, prevVisibleEmbeddedIdsRef.current, now),
+          app,
+          MAX_EMBEDDED_KEEP_ALIVE,
+          protectedIds,
+          now,
+          EMBEDDED_KEEP_ALIVE_TTL_MS,
+          minNextSeq,
+          minEmbeddedFloor
+        )
       );
     },
     [discoverWorkspace]
   );
 
-  const handleSwitchDiscoverTool = useCallback((tool: DiscoverToolId) => {
-    const pane = createBuiltinPane(tool);
-    setDiscoverWorkspace((prev) =>
-      prev.panes.length >= 2 ? replaceFocusedPane(prev, pane) : openSinglePane(prev, pane)
-    );
-  }, []);
+  const handleSwitchDiscoverTool = useCallback(
+    (tool: DiscoverToolId) => {
+      recordPaneAccess(tool);
+      const pane = createBuiltinPane(tool);
+      setDiscoverWorkspace((prev) =>
+        prev.panes.length >= 2 ? replaceFocusedPane(prev, pane) : openSinglePane(prev, pane)
+      );
+    },
+    [recordPaneAccess]
+  );
 
   const handleSwitchCustomApp = useCallback(
     (app: CustomWebAppItem) => {
       const pane = createEmbeddedPane(app);
       if (!pane) return;
+      const now = Date.now();
       const nextWorkspace =
         discoverWorkspace.panes.length >= 2
           ? replaceFocusedPane(discoverWorkspace, pane)
           : openSinglePane(discoverWorkspace, pane);
       setDiscoverWorkspace(nextWorkspace);
       const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
+      const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
+      const builtinResidentCount =
+        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
+        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
-        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+        activateEmbeddedPoolApp(
+          refreshEmbeddedPoolTimestamps(prev, prevVisibleEmbeddedIdsRef.current, now),
+          app,
+          MAX_EMBEDDED_KEEP_ALIVE,
+          protectedIds,
+          now,
+          EMBEDDED_KEEP_ALIVE_TTL_MS,
+          minNextSeq,
+          minEmbeddedFloor
+        )
       );
     },
     [discoverWorkspace]
@@ -579,9 +671,10 @@ export default function App() {
         );
         return;
       }
+      recordPaneAccess(tool);
       setDiscoverWorkspace(result.state);
     },
-    [discoverWorkspace, showToast, t]
+    [discoverWorkspace, recordPaneAccess, showToast, t]
   );
 
   const handleAddSplitCustomApp = useCallback(
@@ -596,32 +689,56 @@ export default function App() {
         );
         return;
       }
+      const now = Date.now();
       setDiscoverWorkspace(result.state);
       const protectedIds = collectVisibleEmbeddedAppIds(result.state);
+      const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
+      const builtinResidentCount =
+        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
+        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
-        activateEmbeddedPoolApp(prev, app, MAX_EMBEDDED_KEEP_ALIVE, protectedIds)
+        activateEmbeddedPoolApp(
+          prev,
+          app,
+          MAX_EMBEDDED_KEEP_ALIVE,
+          protectedIds,
+          now,
+          EMBEDDED_KEEP_ALIVE_TTL_MS,
+          minNextSeq,
+          minEmbeddedFloor
+        )
       );
     },
     [discoverWorkspace, showToast, t]
   );
 
-  const handleFocusPane = useCallback((paneId: string) => {
-    setDiscoverWorkspace((prev) => focusPane(prev, paneId));
-  }, []);
+  const handleFocusPane = useCallback(
+    (paneId: string) => {
+      setDiscoverWorkspace((prev) => focusPane(prev, paneId));
+      recordPaneAccess(paneId, 1000);
+    },
+    [recordPaneAccess]
+  );
 
   const handleClosePane = useCallback((paneId: string) => {
     setDiscoverWorkspace((prev) => closePane(prev, paneId));
   }, []);
 
-  const handleSoloPane = useCallback((paneId: string) => {
-    setDiscoverWorkspace((prev) => soloPane(prev, paneId));
-  }, []);
+  const handleSoloPane = useCallback(
+    (paneId: string) => {
+      setDiscoverWorkspace((prev) => soloPane(prev, paneId));
+      recordPaneAccess(paneId);
+    },
+    [recordPaneAccess]
+  );
 
   const handleSoloFocusedPane = useCallback(() => {
-    setDiscoverWorkspace((prev) =>
-      prev.focusedPaneId ? soloPane(prev, prev.focusedPaneId) : prev
-    );
-  }, []);
+    const focusedId = discoverWorkspace.focusedPaneId;
+    if (!focusedId) return;
+    setDiscoverWorkspace((prev) => soloPane(prev, focusedId));
+    recordPaneAccess(focusedId);
+  }, [discoverWorkspace.focusedPaneId, recordPaneAccess]);
 
   const handleReorderPanes = useCallback((fromIndex: number, toIndex: number) => {
     setDiscoverWorkspace((prev) => reorderPanes(prev, fromIndex, toIndex));
@@ -644,23 +761,153 @@ export default function App() {
     setDiscoverWorkspace((prev) => closeWorkspaceToHub(prev));
   }, []);
 
-  const handleReloadPane = useCallback((paneId: string) => {
-    if (paneId === 'playground') {
-      setBuiltinReloadKeys((prev) => ({ ...prev, playground: prev.playground + 1 }));
-      return;
-    }
-    if (paneId === 'agentGroupChat') {
-      setBuiltinReloadKeys((prev) => ({ ...prev, agentGroupChat: prev.agentGroupChat + 1 }));
-      return;
-    }
-    setEmbeddedPool((prev) => reloadEmbeddedPoolApp(prev, paneId));
-  }, []);
+  const handleReloadPane = useCallback(
+    (paneId: string) => {
+      if (isBuiltinWorkbenchId(paneId)) {
+        recordPaneAccess(paneId);
+        setBuiltinReloadKeys((prev) => ({ ...prev, [paneId]: prev[paneId] + 1 }));
+        return;
+      }
+      setEmbeddedPool((prev) => reloadEmbeddedPoolApp(prev, paneId));
+    },
+    [recordPaneAccess]
+  );
 
   useEffect(() => {
     if (!cloudDiscoverApps) return;
     setEmbeddedPool((prev) => reconcileEmbeddedPoolWithDiscoverApps(prev, cloudDiscoverApps));
     setDiscoverWorkspace((prev) => reconcileWorkspaceWithDiscoverApps(prev, cloudDiscoverApps));
   }, [cloudDiscoverApps]);
+
+  const visiblePaneIds = useMemo(() => {
+    if (activeTab !== 'discover' || !discoverWorkspace.isOpen) {
+      return new Set<string>();
+    }
+    return new Set(discoverWorkspace.panes.map((pane) => pane.id));
+  }, [activeTab, discoverWorkspace]);
+
+  const visibleEmbeddedIds = useMemo(() => {
+    if (activeTab !== 'discover' || !discoverWorkspace.isOpen) {
+      return new Set<string>();
+    }
+    return collectVisibleEmbeddedAppIds(discoverWorkspace);
+  }, [activeTab, discoverWorkspace]);
+
+  const prevVisiblePaneIdsRef = useRef<Set<string>>(visiblePaneIds);
+  const prevVisibleEmbeddedIdsRef = useRef<Set<string>>(visibleEmbeddedIds);
+
+  // Stamp visible apps (built-in + embedded) when they transition to background so TTL
+  // starts on hide, and re-activate any visible embedded pane reclaimed while hidden.
+  useEffect(() => {
+    const prevAllIds = prevVisiblePaneIdsRef.current;
+    prevVisiblePaneIdsRef.current = visiblePaneIds;
+    prevVisibleEmbeddedIdsRef.current = visibleEmbeddedIds;
+
+    const hiddenIds = new Set<string>();
+    for (const id of prevAllIds) {
+      if (!visiblePaneIds.has(id)) {
+        hiddenIds.add(id);
+      }
+    }
+
+    const now = Date.now();
+    if (hiddenIds.size > 0) {
+      builtinAccessRef.current = refreshBuiltinWorkbenchTimestamps(
+        builtinAccessRef.current,
+        hiddenIds,
+        now
+      );
+    }
+
+    const visibleEmbeddedApps: CustomWebAppItem[] =
+      activeTab === 'discover' && discoverWorkspace.isOpen
+        ? discoverWorkspace.panes
+            .filter(
+              (pane): pane is typeof pane & { customApp: CustomWebAppItem } =>
+                pane.kind === 'embedded' && Boolean(pane.customApp?.url?.trim())
+            )
+            .map((pane) => pane.customApp)
+        : [];
+
+    if (hiddenIds.size === 0 && visibleEmbeddedApps.length === 0) return;
+
+    setEmbeddedPool((prev) => {
+      let next = hiddenIds.size > 0 ? refreshEmbeddedPoolTimestamps(prev, hiddenIds, now) : prev;
+      for (const app of visibleEmbeddedApps) {
+        if (!next.some((entry) => entry.app.id === app.id)) {
+          const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, next);
+          const builtinResidentCount =
+            (mountedWorkbenchesRef.current.playground ? 1 : 0) +
+            (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+          const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
+          next = activateEmbeddedPoolApp(
+            next,
+            app,
+            MAX_EMBEDDED_KEEP_ALIVE,
+            visibleEmbeddedIds,
+            now,
+            EMBEDDED_KEEP_ALIVE_TTL_MS,
+            minNextSeq,
+            minEmbeddedFloor
+          );
+        }
+      }
+      return next;
+    });
+  }, [
+    activeTab,
+    discoverWorkspace.isOpen,
+    discoverWorkspace.panes,
+    visiblePaneIds,
+    visibleEmbeddedIds,
+  ]);
+
+  const totalResidentCount =
+    (mountedWorkbenches.playground ? 1 : 0) +
+    (mountedWorkbenches.agentGroupChat ? 1 : 0) +
+    embeddedPool.length;
+
+  // Periodically sweep idle background apps (built-in workbenches + external apps)
+  // while protecting currently visible panes and keeping at least MIN_DISCOVER_KEEP_ALIVE (2).
+  useEffect(() => {
+    if (totalResidentCount <= MIN_DISCOVER_KEEP_ALIVE) return;
+
+    const sweep = () => {
+      const result = pruneExpiredKeepAlivePool({
+        mountedWorkbenches: mountedWorkbenchesRef.current,
+        builtinAccess: builtinAccessRef.current,
+        embeddedPool: embeddedPoolRef.current,
+        protectedIds: visiblePaneIds,
+        now: Date.now(),
+        ttlMs: EMBEDDED_KEEP_ALIVE_TTL_MS,
+        minKeepAlive: MIN_DISCOVER_KEEP_ALIVE,
+      });
+      if (result.evictedIds.length === 0) return;
+      builtinAccessRef.current = result.builtinAccess;
+      if (result.mountedWorkbenches !== mountedWorkbenchesRef.current) {
+        mountedWorkbenchesRef.current = result.mountedWorkbenches;
+        setMountedWorkbenches(result.mountedWorkbenches);
+      }
+      if (result.embeddedPool !== embeddedPoolRef.current) {
+        embeddedPoolRef.current = result.embeddedPool;
+        setEmbeddedPool(result.embeddedPool);
+      }
+    };
+
+    sweep();
+    const timerId = window.setInterval(sweep, EMBEDDED_TTL_SWEEP_INTERVAL_MS);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sweep();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [totalResidentCount, visiblePaneIds]);
 
   const syncEffortStateFromConfig = useCallback(
     (
@@ -855,6 +1102,7 @@ export default function App() {
     setDiscoverWorkspace(createInitialDiscoverWorkspace());
     setBuiltinReloadKeys({ playground: 0, agentGroupChat: 0 });
     setEmbeddedPool([]);
+    builtinAccessRef.current = {};
     setMountedWorkbenches({ playground: false, agentGroupChat: false });
     wasNativeFullscreenRef.current = false;
     setIsAppFullscreen(false);

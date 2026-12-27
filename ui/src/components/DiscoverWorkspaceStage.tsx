@@ -467,7 +467,7 @@ export const DiscoverWorkspaceStage: React.FC<DiscoverWorkspaceStageProps> = ({
         </div>
       )}
 
-      {/* Fixed DOM Order Slots 3..5: LRU External Embedded Apps */}
+      {/* Fixed DOM Order Slots: TTL-Managed External Embedded Apps */}
       {embeddedPool.map((entry) => {
         const slot = getSlotPresentation(entry.app.id);
         const isSlotVisible = slot.isSlotVisible;

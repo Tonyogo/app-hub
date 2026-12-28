@@ -664,7 +664,7 @@ export const en = {
       'Historical audit logs older than this period are automatically pruned (set to 0 to keep indefinitely).',
     enableTransactionLogs: 'Record Request Audit Logs',
     enableTransactionLogsDesc:
-      'Asynchronously archive request/response payloads and latency metrics to Cloudflare D1 and R2.',
+      'Asynchronously archive request/response payloads and latency metrics to local SQLite and file storage.',
     timeZoneTitle: 'Analytics & Log Timezone',
     timeZoneDesc:
       'Baseline timezone used for daily traffic aggregation and log archive partitioning.',
@@ -694,14 +694,14 @@ export const en = {
       'All live configuration updates are protected with the x-admin-key header. Changes are hot-reloaded dynamically into the runtime context. If not configured in the environment, the default key is app-hub.',
     factoryResetTitle: 'Restore Default Configuration',
     factoryResetDesc:
-      'Clear dynamic runtime overrides in Cloudflare KV and revert to baseline defaults (defaultConfig.json & Worker env).',
+      'Clear dynamic runtime overrides in local config storage and revert to baseline defaults (defaultConfig.json & environment variables).',
     footerNote: 'Changes take effect immediately upon saving',
     stripFingerprintsTitle: 'Strip Client Identity Fingerprints',
     stripFingerprintsDesc:
       'Automatically remove Claude billing headers, CLI identity strings, and Git attributions before forwarding.',
     stripGeminiLabelsTitle: 'Strip Gemini Request Labels',
     stripGeminiLabelsDesc:
-      'Automatically remove request-level labels from Gemini API payloads before forwarding (preserving tool schemas and passthrough nodes) for upstreams that reject unknown labels fields.',
+      'Automatically remove request-level labels from Gemini API payloads before forwarding (preserving tool schemas) for upstreams that reject unknown labels fields.',
     ignoredToolsTitle: 'Filter Client Tool Declarations',
     ignoredToolsDesc:
       'Omit specified tool declarations (e.g. Artifact) before forwarding to prevent unsupported tool calls and save tokens.',
@@ -748,15 +748,11 @@ export const en = {
     effortHighTooltip: 'Toggle High thinking effort (-high, thinkingLevel: HIGH)',
     effortXhighTooltip: 'Toggle XHigh thinking effort (-xhigh, thinkingLevel: XHIGH)',
     emptyMappings: 'No model mapping rules added. Click below to add one.',
-    serverAllowedModelsTitle: 'Allowed Models',
-    serverAllowedModelsPlaceholder: 'All models (comma separated)',
     serverType: 'Server Type',
     serverTypeProxy: 'Proxy Mode',
     serverTypeDirect: 'Direct Mode',
-    serverTypePassthrough: 'Passthrough Mode',
     modeProxyShort: 'Proxy',
     modeDirectShort: 'Direct',
-    modePassthroughShort: 'Passthrough',
     serverApiKeys: 'Gemini API Keys (Direct Pool)',
     serverApiKeysPlaceholder:
       'One API Key per line. Requests will be load-balanced evenly across keys',

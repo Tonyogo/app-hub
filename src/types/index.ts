@@ -1,8 +1,33 @@
 import type { Context } from 'hono';
+import type { D1Database, KVNamespace, R2Bucket } from './bindings';
+
+export type {
+  D1Database,
+  D1DatabaseSession,
+  D1ExecResult,
+  D1Meta,
+  D1PreparedStatement,
+  D1Result,
+  D1SessionBookmark,
+  D1SessionConstraint,
+  ExecutionContext,
+  KVNamespace,
+  R2Bucket,
+  R2Checksums,
+  R2ListOptions,
+  R2MultipartOptions,
+  R2MultipartUpload,
+  R2Object,
+  R2ObjectBody,
+  R2Objects,
+  R2PutOptions,
+  ScheduledController,
+  Tracing,
+} from './bindings';
 
 export type EffortLevel = 'low' | 'medium' | 'high';
 export type SchedulingStrategy = 'least-used' | 'round-robin' | 'weighted';
-export type UpstreamServerType = 'direct' | 'proxy' | 'passthrough';
+export type UpstreamServerType = 'direct' | 'proxy';
 export interface TodoItem {
   id: string;
   text: string;
@@ -27,7 +52,6 @@ export interface UpstreamServerConfig {
   weight: number;
   enabled: boolean;
   type: UpstreamServerType;
-  allowedModels?: string[];
   apiKeys?: string[];
 }
 
@@ -38,7 +62,6 @@ export interface UpstreamServerStatus {
   weight: number;
   enabled: boolean;
   type: UpstreamServerType;
-  allowedModels?: string[];
   apiKeysCount: number;
   isIsolated: boolean;
   consecutiveFailures: number;

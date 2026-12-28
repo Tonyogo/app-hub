@@ -1,5 +1,4 @@
 import { UpstreamServerConfig, UpstreamServerSelection, UpstreamServerStatus } from '../types';
-import { parseModelThinkingSuffix } from './modelThinkingHelper';
 
 interface WeightedSchedulerState {
   currentWeights: Map<number, number>;
@@ -20,10 +19,6 @@ export class UpstreamManager {
   private circuitMap: Map<number, CircuitEntry> = new Map();
   private keyCounters: Map<number, number> = new Map();
   private randomizeColdStart: boolean;
-  private allowedModelsCache = new WeakMap<
-    UpstreamServerConfig,
-    { rawRef: string[]; set: Set<string> }
-  >();
 
   constructor(options?: { randomizeColdStart?: boolean }) {
     this.randomizeColdStart = options?.randomizeColdStart ?? true;
@@ -34,64 +29,6 @@ export class UpstreamManager {
     this.circuitMap.clear();
     this.keyCounters.clear();
     this.randomizeColdStart = options?.randomizeColdStart ?? false;
-  }
-
-  private getAllowedModelsSet(server: UpstreamServerConfig): Set<string> | null {
-    if (!server.allowedModels || server.allowedModels.length === 0) {
-      return null;
-    }
-    const cached = this.allowedModelsCache.get(server);
-    if (cached && cached.rawRef === server.allowedModels) {
-      return cached.set;
-    }
-    const set = new Set<string>();
-    for (const m of server.allowedModels) {
-      const trimmed = (m || '').trim().toLowerCase();
-      if (trimmed) {
-        set.add(trimmed);
-      }
-    }
-    this.allowedModelsCache.set(server, { rawRef: server.allowedModels, set });
-    return set;
-  }
-
-  public serverSupportsModel(
-    server: UpstreamServerConfig,
-    originalModel?: string,
-    resolvedModel?: string
-  ): boolean {
-    const allowedSet = this.getAllowedModelsSet(server);
-    if (!allowedSet || allowedSet.size === 0) {
-      return true;
-    }
-
-    const normOriginal = originalModel ? originalModel.trim().toLowerCase() : '';
-    const normResolved = resolvedModel ? resolvedModel.trim().toLowerCase() : '';
-
-    if (normOriginal && allowedSet.has(normOriginal)) return true;
-    if (normResolved && allowedSet.has(normResolved)) return true;
-
-    if (normOriginal) {
-      const baseOriginal = parseModelThinkingSuffix(normOriginal).baseModel.toLowerCase();
-      if (baseOriginal && allowedSet.has(baseOriginal)) return true;
-    }
-
-    if (normResolved) {
-      const baseResolved = parseModelThinkingSuffix(normResolved).baseModel.toLowerCase();
-      if (baseResolved && allowedSet.has(baseResolved)) return true;
-    }
-
-    return false;
-  }
-
-  public hasUpstreamForModel(
-    servers: UpstreamServerConfig[],
-    originalModel?: string,
-    resolvedModel?: string
-  ): boolean {
-    return servers.some(
-      (s) => s.enabled !== false && this.serverSupportsModel(s, originalModel, resolvedModel)
-    );
   }
 
   public isNodeIsolated(servers: UpstreamServerConfig[], serverIndex: number): boolean {
@@ -201,13 +138,7 @@ export class UpstreamManager {
         name: server.name,
         weight: server.weight || 1,
         enabled: server.enabled !== false,
-        type:
-          server.type === 'proxy'
-            ? 'proxy'
-            : server.type === 'passthrough'
-              ? 'passthrough'
-              : 'direct',
-        allowedModels: server.allowedModels,
+        type: server.type === 'proxy' ? 'proxy' : 'direct',
         apiKeysCount: server.apiKeys ? server.apiKeys.length : 0,
         isIsolated,
         consecutiveFailures,
@@ -265,64 +196,20 @@ export class UpstreamManager {
       };
     }
 
-    const originalModel =
-      options?.originalModel ||
-      (options?.model && !options?.resolvedModel ? options.model : undefined);
-    const resolvedModel =
-      options?.resolvedModel ||
-      (options?.model && !options?.originalModel ? options.model : undefined);
-    const hasModelFilter = Boolean(originalModel || resolvedModel || options?.model);
-
     // 2. Candidate selection
-    let candidates: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
-
-    if (hasModelFilter) {
-      const modelCandidatePool: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
-      for (let idx = 0; idx < servers.length; idx++) {
-        const s = servers[idx];
-        if (s.enabled !== false && this.serverSupportsModel(s, originalModel, resolvedModel)) {
-          modelCandidatePool.push({ server: s, serverIndex: idx });
-        }
+    let pool: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
+    for (let idx = 0; idx < servers.length; idx++) {
+      const s = servers[idx];
+      if (s.enabled !== false) {
+        pool.push({ server: s, serverIndex: idx });
       }
-
-      if (modelCandidatePool.length > 0) {
-        candidates = modelCandidatePool.filter(
-          (item) => !this.isNodeIsolated(servers, item.serverIndex)
-        );
-        if (candidates.length === 0) {
-          // All servers supporting this model are isolated: fall back strictly to model-supporting cluster
-          candidates = modelCandidatePool;
-        }
-      } else {
-        // Fallback if no enabled server supports the model
-        const anySupporting: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
-        for (let idx = 0; idx < servers.length; idx++) {
-          const s = servers[idx];
-          if (this.serverSupportsModel(s, originalModel, resolvedModel)) {
-            anySupporting.push({ server: s, serverIndex: idx });
-          }
-        }
-        if (anySupporting.length > 0) {
-          candidates = anySupporting;
-        } else {
-          candidates = servers.map((s, idx) => ({ server: s, serverIndex: idx }));
-        }
-      }
-    } else {
-      let pool: Array<{ server: UpstreamServerConfig; serverIndex: number }> = [];
-      for (let idx = 0; idx < servers.length; idx++) {
-        const s = servers[idx];
-        if (s.enabled !== false) {
-          pool.push({ server: s, serverIndex: idx });
-        }
-      }
-      if (pool.length === 0) {
-        pool = servers.map((s, idx) => ({ server: s, serverIndex: idx }));
-      }
-      candidates = pool.filter((item) => !this.isNodeIsolated(servers, item.serverIndex));
-      if (candidates.length === 0) {
-        candidates = pool;
-      }
+    }
+    if (pool.length === 0) {
+      pool = servers.map((s, idx) => ({ server: s, serverIndex: idx }));
+    }
+    let candidates = pool.filter((item) => !this.isNodeIsolated(servers, item.serverIndex));
+    if (candidates.length === 0) {
+      candidates = pool;
     }
 
     if (candidates.length === 1) {

@@ -651,7 +651,7 @@ export const zh: Translations = {
     logRetentionDesc: '超过保留天数的历史审计日志将自动清理（设为 0 则永久保留）。',
     enableTransactionLogs: '记录请求审计日志',
     enableTransactionLogsDesc:
-      '将每次 API 调用的完整请求、响应载荷及耗时指标异步归档至 Cloudflare D1 与 R2 存储。',
+      '将每次 API 调用的完整请求、响应载荷及耗时指标异步归档至本地 SQLite 与文件存储。',
     timeZoneTitle: '统计与日志时区',
     timeZoneDesc: '用于首页今日流量聚合及审计日志归档目录（YYYY-MM-DD/HH）的基准时区。',
     playgroundModelsTitle: '常用模型别名',
@@ -678,14 +678,14 @@ export const zh: Translations = {
       '所有动态配置热更新均需通过 x-admin-key 请求头鉴权保护，保存后配置立即热重载到内存与运行时中。未在环境变量中设置时，默认凭证为 app-hub。',
     factoryResetTitle: '恢复初始默认配置',
     factoryResetDesc:
-      '清除 Cloudflare KV 中的动态热更新覆盖项，回滚至系统预设基准配置（defaultConfig.json 与环境变量）。',
+      '清除本地配置文件中的动态热更新覆盖项，回滚至系统预设基准配置（defaultConfig.json 与环境变量）。',
     footerNote: '修改在保存后立即生效并应用于后续所有请求',
     stripFingerprintsTitle: '移除客户端身份指纹',
     stripFingerprintsDesc:
       '转发前自动剥离 Claude 客户端计费头、CLI 身份声明与 Git 署名特征，保持纯净请求上下文。',
     stripGeminiLabelsTitle: '移除 Gemini 请求 labels 参数',
     stripGeminiLabelsDesc:
-      '转发 Gemini API 请求前自动剥离顶层及嵌套请求体中的 labels 字段（不改写工具参数定义与直通节点），兼容不支持 labels 的上游接口。',
+      '转发 Gemini API 请求前自动剥离顶层及嵌套请求体中的 labels 字段（不改写工具参数定义），兼容不支持 labels 的上游接口。',
     ignoredToolsTitle: '拦截客户端工具声明',
     ignoredToolsDesc:
       '转发前自动剔除指定工具（如 Artifact），避免上游模型误触发客户端专属工具并节省 Token。',
@@ -729,15 +729,11 @@ export const zh: Translations = {
     effortHighTooltip: '切换 High 思考档位 (-high, thinkingLevel: HIGH)',
     effortXhighTooltip: '切换 XHigh 思考档位 (-xhigh, thinkingLevel: XHIGH)',
     emptyMappings: '暂无模型映射规则。点击下方按钮添加。',
-    serverAllowedModelsTitle: '允许模型',
-    serverAllowedModelsPlaceholder: '全部模型 (逗号分隔过滤)',
     serverType: '服务器类型',
     serverTypeProxy: '代理模式 (Proxy)',
     serverTypeDirect: '直连模式 (Direct)',
-    serverTypePassthrough: '透传模式 (Passthrough)',
     modeProxyShort: '代理',
     modeDirectShort: '直连',
-    modePassthroughShort: '透传',
     serverApiKeys: 'Gemini API Keys (直连密钥池)',
     serverApiKeysPlaceholder: '每行一个 API Key，请求将在配置的 Key 之间均衡轮询负载',
     serverApiKeysHelp: '已配置 {count} 个密钥',

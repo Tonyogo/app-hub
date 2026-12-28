@@ -57,47 +57,6 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const account = enableLogs ? maskApiKey(clientKey) : null;
   const isStreamRequest = url.pathname.includes(':streamGenerateContent');
 
-  if (
-    rawModel &&
-    !upstreamManager.hasUpstreamForModel(config.upstreamServers, rawModel, finalModelName)
-  ) {
-    const errPayload = {
-      error: {
-        code: 403,
-        message: `Model '${rawModel || finalModelName}' is not supported by any configured upstream server.`,
-        status: 'PERMISSION_DENIED',
-      },
-    };
-    if (config.enableTransactionLogs !== false) {
-      const duration = Date.now() - startTime;
-      scheduleBackgroundTask(
-        c,
-        payloadLogger.saveTransaction(c.env, {
-          transactionId,
-          protocol: 'gemini',
-          originalModel: rawModel || finalModelName,
-          targetModel: finalModelName,
-          serverName: null,
-          clientRequest: null,
-          clientRequestSerialized: null,
-          upstreamRequest: null,
-          upstreamRequestSerialized: null,
-          response: errPayload,
-          durationMs: duration,
-          reqPath: `${url.pathname}${cleanSearch}`,
-          method: c.req.method,
-          status: 403,
-          isStream: isStreamRequest,
-          account,
-          serverIndex: null,
-          timeZone: config.timeZone,
-          retentionDays: config.logRetentionDays,
-        })
-      );
-    }
-    return c.json(errPayload, 403);
-  }
-
   const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
     model: finalModelName,
     originalModel: rawModel,
@@ -110,10 +69,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     clientKey || getAdminSecretKey(c.env)
   );
 
-  const isPassthroughMode = selection.server.type === 'passthrough';
-  const effectiveTargetPath = isPassthroughMode ? cleanPath : targetPath;
-  const effectiveTargetModel = isPassthroughMode ? rawModel || finalModelName : finalModelName;
-  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${effectiveTargetPath}${cleanSearch}`;
+  const targetUrl = `${selection.server.url.replace(/\/+$/, '')}/${targetPath}${cleanSearch}`;
   const clientStrategy = extractClientSchedulingStrategy(c.req.raw.headers) || mappingInfo.strategy;
   const methodUpper = c.req.method.toUpperCase();
   const hasRequestBodyMethod = ['POST', 'PUT', 'PATCH'].includes(methodUpper);
@@ -145,8 +101,6 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       rawBodyText = await c.req.text();
       if (rawBodyText.trim().length === 0) {
         requestBodyPayload = undefined;
-      } else if (isPassthroughMode) {
-        requestBodyPayload = rawBodyText;
       } else {
         let parsedBody: unknown;
         try {
@@ -170,7 +124,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
                 transactionId,
                 protocol: 'gemini',
                 originalModel: rawModel || finalModelName || null,
-                targetModel: effectiveTargetModel || null,
+                targetModel: finalModelName || null,
                 serverName: selection.server.name || null,
                 clientRequest: { raw: rawBodyText },
                 clientRequestSerialized: null,
@@ -254,16 +208,16 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
       enableTransactionLogs: config.enableTransactionLogs !== false,
       protocol: 'gemini',
       originalModel: rawModel || finalModelName,
-      targetModel: effectiveTargetModel,
+      targetModel: finalModelName,
       serverName: selection.server.name || null,
       serverIndex: selection.serverIndex,
       account,
       reqPath: `${url.pathname}${cleanSearch}`,
       method: c.req.method,
       status: upstreamRes.status,
-      clientRequest: isPassthroughMode || !isJsonBody ? null : clientReqSnapshot,
+      clientRequest: !isJsonBody ? null : clientReqSnapshot,
       clientRequestSerialized: isJsonBody ? rawBodyText || null : null,
-      upstreamRequest: isPassthroughMode || !isJsonBody ? null : (modifiedBody ?? null),
+      upstreamRequest: !isJsonBody ? null : (modifiedBody ?? null),
       upstreamRequestSerialized: stringRequestBody,
       timeZone: config.timeZone,
       retentionDays: config.logRetentionDays,
@@ -284,7 +238,6 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
     const isGeminiModelsListRequest =
       methodUpper === 'GET' && cleanPath.replace(/\/+$/, '') === 'v1beta/models';
     const shouldInspectModelsList =
-      !isPassthroughMode &&
       config.geminiModelsThinkingTiersOnly !== false &&
       isGeminiModelsListRequest &&
       upstreamRes.status >= 200 &&
@@ -360,11 +313,11 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
           transactionId,
           protocol: 'gemini',
           originalModel: rawModel || finalModelName,
-          targetModel: effectiveTargetModel,
+          targetModel: finalModelName,
           serverName: selection.server.name || null,
-          clientRequest: isPassthroughMode || !isJsonBody ? null : clientReqSnapshot,
+          clientRequest: !isJsonBody ? null : clientReqSnapshot,
           clientRequestSerialized: isJsonBody ? rawBodyText || null : null,
-          upstreamRequest: isPassthroughMode || !isJsonBody ? null : modifiedBody,
+          upstreamRequest: !isJsonBody ? null : modifiedBody,
           upstreamRequestSerialized: stringRequestBody,
           response: geminiErrorObj,
           durationMs: duration,

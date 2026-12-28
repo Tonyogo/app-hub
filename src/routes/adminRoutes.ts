@@ -316,11 +316,6 @@ adminRoutes.get('/models', async (c) => {
   const config = await configManager.getConfig(c.env);
   const modelsSet = new Set<string>();
 
-  for (const server of config.upstreamServers) {
-    if (server.allowedModels) {
-      for (const m of server.allowedModels) modelsSet.add(m);
-    }
-  }
   for (const k of Object.keys(config.modelMappings)) {
     modelsSet.add(k);
   }

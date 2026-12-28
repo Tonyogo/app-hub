@@ -34,22 +34,6 @@ export function normalizeEffortLevel(
   return fallback;
 }
 
-export function sanitizeModelList(raw?: unknown): string[] | undefined {
-  if (!raw) return undefined;
-  if (Array.isArray(raw)) {
-    const list = raw.map((s: unknown) => String(s).trim()).filter(Boolean);
-    return list.length > 0 ? list : undefined;
-  }
-  if (typeof raw === 'string') {
-    const list = raw
-      .split(/[,|]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return list.length > 0 ? list : undefined;
-  }
-  return undefined;
-}
-
 export function sanitizeApiKeys(raw?: unknown): string[] | undefined {
   if (!raw) return undefined;
   if (Array.isArray(raw)) {
@@ -71,7 +55,6 @@ export function normalizeUpstreamServerType(raw?: unknown): UpstreamServerType {
     .trim()
     .toLowerCase();
   if (val === 'proxy') return 'proxy';
-  if (val === 'passthrough') return 'passthrough';
   return 'direct';
 }
 
@@ -95,7 +78,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
     enabled: s.enabled !== false,
     ...(s.name ? { name: String(s.name) } : {}),
     type: normalizeUpstreamServerType(s.type),
-    ...(Array.isArray(s.allowedModels) ? { allowedModels: [...s.allowedModels] } : {}),
     ...(Array.isArray(s.apiKeys) ? { apiKeys: [...s.apiKeys] } : {}),
   }));
 
@@ -123,7 +105,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
 
         const enabled = item.enabled !== false;
         let name = item.name ? String(item.name).trim() : undefined;
-        let allowedModels = sanitizeModelList(item.allowedModels);
         let apiKeys = sanitizeApiKeys(item.apiKeys || item.keys);
         let serverType: UpstreamServerType = normalizeUpstreamServerType(item.type);
 
@@ -139,8 +120,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           }
           const nameParam = params.get('name');
           if (nameParam) name = decodeURIComponent(nameParam);
-          const modelsParam = params.get('models') || params.get('allowedModels');
-          if (modelsParam !== null) allowedModels = sanitizeModelList(modelsParam);
           const keysParam = params.get('keys') || params.get('apiKeys');
           if (keysParam !== null) apiKeys = sanitizeApiKeys(keysParam);
           if (params.has('type')) {
@@ -155,7 +134,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           type: serverType,
         };
         if (name) res.name = name;
-        if (allowedModels) res.allowedModels = allowedModels;
         if (apiKeys) res.apiKeys = apiKeys;
         return res;
       })
@@ -197,7 +175,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
         let weight = 1;
         let enabled = true;
         let name: string | undefined = undefined;
-        let allowedModels: string[] | undefined = undefined;
         let apiKeys: string[] | undefined = undefined;
         let serverType: UpstreamServerType = 'direct';
 
@@ -213,8 +190,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           }
           const nameParam = params.get('name');
           if (nameParam) name = decodeURIComponent(nameParam);
-          const modelsParam = params.get('models') || params.get('allowedModels');
-          if (modelsParam !== null) allowedModels = sanitizeModelList(modelsParam);
           const keysParam = params.get('keys') || params.get('apiKeys');
           if (keysParam !== null) apiKeys = sanitizeApiKeys(keysParam);
           if (params.has('type')) {
@@ -229,7 +204,6 @@ export function parseUpstreamServers(raw?: unknown): UpstreamServerConfig[] {
           type: serverType,
         };
         if (name) res.name = name;
-        if (allowedModels) res.allowedModels = allowedModels;
         if (apiKeys) res.apiKeys = apiKeys;
         return res;
       })

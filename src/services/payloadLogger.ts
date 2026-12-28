@@ -1,4 +1,5 @@
 import {
+  D1Database,
   DirectoryAwareR2Bucket,
   Env,
   LogDetailRecord,
@@ -6,6 +7,8 @@ import {
   LogProtocol,
   LogTreeStructure,
   ModelNodeMetrics,
+  R2Bucket,
+  R2Objects,
   R2TransactionPayload,
   SaveTransactionParams,
   StatsResult,
@@ -669,7 +672,7 @@ export async function parseSseStreamToEvents(
         break;
       }
 
-      let readResult: ReadableStreamReadResult<Uint8Array>;
+      let readResult: Awaited<ReturnType<typeof reader.read>>;
       try {
         readResult = await reader.read();
       } catch {
@@ -816,7 +819,7 @@ export async function collectSseStreamJsonPayload(
         break;
       }
 
-      let readResult: ReadableStreamReadResult<Uint8Array>;
+      let readResult: Awaited<ReturnType<typeof reader.read>>;
       try {
         readResult = await reader.read();
       } catch {

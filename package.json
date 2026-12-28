@@ -1,7 +1,7 @@
 {
   "name": "app-hub",
   "version": "1.0.0",
-  "description": "Cloudflare Workers Edge LLM Gateway for Claude and Gemini Direct Mode",
+  "description": "Local Node.js LLM Gateway for Claude and Gemini Direct Mode",
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
@@ -15,14 +15,10 @@
     "check": "npm run typecheck && npm run format:check && npm test",
     "start": "tsx src/node/server.ts",
     "dev:local": "tsx watch src/node/server.ts",
-    "config:pull": "tsx scripts/syncConfig.ts pull",
-    "config:push": "tsx scripts/syncConfig.ts push",
-    "dev": "wrangler dev",
     "build:ui": "npm --prefix ui install && cd ui && npm run build",
     "build": "npm run build:ui && npm run typecheck",
     "start:build": "npm run build && npm start",
-    "deploy": "bash scripts/deploy.sh",
-    "deploy:cf": "npm run build && wrangler deploy"
+    "deploy": "bash scripts/deploy.sh"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
@@ -30,13 +26,11 @@
     "hono": "^4.6.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20241022.0",
     "@types/better-sqlite3": "^7.6.11",
     "@types/node": "^20.19.43",
     "prettier": "^3.9.10",
     "tsx": "^4.19.0",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.4",
-    "wrangler": "^3.83.0"
+    "vitest": "^2.1.4"
   }
 }

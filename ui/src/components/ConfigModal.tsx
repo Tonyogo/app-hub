@@ -36,7 +36,6 @@ import ConfirmDialog from './ConfirmDialog';
 import {
   getCompactHost,
   resolveServerDisplayName,
-  parseServerModelsInput,
   parseServerApiKeysInput,
   clampServerWeight,
   maskServerApiKey,
@@ -72,8 +71,7 @@ export interface UpstreamServerConfig {
   weight: number;
   enabled: boolean;
   name?: string;
-  allowedModels?: string[];
-  type?: 'proxy' | 'direct' | 'passthrough';
+  type?: 'proxy' | 'direct';
   apiKeys?: string[];
 }
 
@@ -119,7 +117,6 @@ interface ConfigSnapshot {
   customSystemInstruction: string;
   upstreamServers: UpstreamServerConfig[];
   serverKeyInputs: Record<number, string>;
-  serverModelInputs: Record<number, string>;
   upstreamTimeoutMs: number;
   logLevel: string;
   logRetentionDays: number;
@@ -170,7 +167,6 @@ export default function ConfigModal({
   const [revealedServerKeys, setRevealedServerKeys] = useState<Record<number, boolean>>({});
   const [copiedKeyBadge, setCopiedKeyBadge] = useState<string | null>(null);
   const [upstreamServers, setUpstreamServers] = useState<UpstreamServerConfig[]>([]);
-  const [serverModelInputs, setServerModelInputs] = useState<Record<number, string>>({});
   const [serverKeyInputs, setServerKeyInputs] = useState<Record<number, string>>({});
   const [upstreamTimeoutMs, setUpstreamTimeoutMs] = useState<number>(180000);
   const [countTokensModel, setCountTokensModel] = useState<string>('');
@@ -239,7 +235,6 @@ export default function ConfigModal({
       },
     ];
     setUpstreamServers(official);
-    setServerModelInputs({});
     setServerKeyInputs({});
   };
 
@@ -324,7 +319,6 @@ export default function ConfigModal({
           }
           setCustomSystemInstruction(data.config.customSystemInstruction || '');
           let normalizedServers: UpstreamServerConfig[] = [];
-          const modelInputs: Record<number, string> = {};
 
           if (
             data.config.upstreamServers &&
@@ -342,13 +336,7 @@ export default function ConfigModal({
             }));
             normalizedServers = normalized;
             setUpstreamServers(normalized);
-            data.config.upstreamServers.forEach((srv: any, idx: number) => {
-              if (Array.isArray(srv.allowedModels)) {
-                modelInputs[idx] = srv.allowedModels.join(', ');
-              }
-            });
             setServerKeyInputs({});
-            setServerModelInputs(modelInputs);
           } else {
             normalizedServers = [
               {
@@ -361,7 +349,6 @@ export default function ConfigModal({
             ];
             setUpstreamServers(normalizedServers);
             setServerKeyInputs({});
-            setServerModelInputs({});
           }
           setUpstreamTimeoutMs(data.config.upstreamTimeoutMs || 180000);
           setLogLevel(data.config.logLevel || 'info');
@@ -421,7 +408,6 @@ export default function ConfigModal({
             customSystemInstruction: data.config.customSystemInstruction || '',
             upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
             serverKeyInputs: {},
-            serverModelInputs: { ...modelInputs },
             upstreamTimeoutMs: data.config.upstreamTimeoutMs || 180000,
             logLevel: data.config.logLevel || 'info',
             logRetentionDays:
@@ -572,13 +558,8 @@ export default function ConfigModal({
       ...(adminKey ? { 'x-admin-key': adminKey } : {}),
     };
 
-    const nextModelInputs: Record<number, string> = {};
-
     const normalizedServers: UpstreamServerConfig[] = upstreamServers.map((s, idx) => {
-      const parsedModels = parseServerModelsInput(serverModelInputs[idx], s.allowedModels);
       const mergedKeys = appendServerApiKeys(s.apiKeys, serverKeyInputs[idx] || '');
-
-      nextModelInputs[idx] = parsedModels.join(', ');
 
       return {
         url: s.url.trim().replace(/\/+$/, ''),
@@ -586,7 +567,6 @@ export default function ConfigModal({
         enabled: s.enabled !== false,
         type: s.type || 'direct',
         ...(s.name?.trim() ? { name: s.name.trim() } : {}),
-        ...(parsedModels.length > 0 ? { allowedModels: parsedModels } : {}),
         ...(mergedKeys.length > 0 ? { apiKeys: mergedKeys } : {}),
       };
     });
@@ -618,7 +598,6 @@ export default function ConfigModal({
       if (res.ok) {
         toast.success(t('config.toastSaved'));
         setUpstreamServers(normalizedServers);
-        setServerModelInputs(nextModelInputs);
         setServerKeyInputs({});
         initialConfigRef.current = {
           stripSystemFingerprints,
@@ -627,7 +606,6 @@ export default function ConfigModal({
           customSystemInstruction,
           upstreamServers: JSON.parse(JSON.stringify(normalizedServers)),
           serverKeyInputs: {},
-          serverModelInputs: { ...nextModelInputs },
           upstreamTimeoutMs,
           logLevel,
           logRetentionDays,
@@ -692,7 +670,6 @@ export default function ConfigModal({
     setCustomSystemInstruction(snap.customSystemInstruction);
     setUpstreamServers(JSON.parse(JSON.stringify(snap.upstreamServers)));
     setServerKeyInputs({ ...snap.serverKeyInputs });
-    setServerModelInputs({ ...snap.serverModelInputs });
     setUpstreamTimeoutMs(snap.upstreamTimeoutMs);
     setLogLevel(snap.logLevel);
     setLogRetentionDays(snap.logRetentionDays);
@@ -780,8 +757,7 @@ export default function ConfigModal({
     const hasPendingKeyDraft = Object.values(serverKeyInputs).some((v) => Boolean(v && v.trim()));
     const serversChanged =
       hasPendingKeyDraft ||
-      JSON.stringify(upstreamServers) !== JSON.stringify(snap.upstreamServers) ||
-      JSON.stringify(serverModelInputs) !== JSON.stringify(snap.serverModelInputs);
+      JSON.stringify(upstreamServers) !== JSON.stringify(snap.upstreamServers);
     if (serversChanged) {
       count++;
       upstreamDirty = true;
@@ -844,7 +820,6 @@ export default function ConfigModal({
     upstreamTimeoutMs,
     upstreamServers,
     serverKeyInputs,
-    serverModelInputs,
     stripSystemFingerprints,
     stripGeminiLabels,
     ignoredTools,
@@ -963,7 +938,6 @@ export default function ConfigModal({
     if (upstreamServers.length <= 1) return;
     const updated = upstreamServers.filter((_, i) => i !== idx);
     setUpstreamServers(updated);
-    setServerModelInputs((prev) => reindexRecordAfterRemove(prev, idx));
     setServerKeyInputs((prev) => reindexRecordAfterRemove(prev, idx));
     setExpandedServers((prev) => reindexRecordAfterRemove(prev, idx));
     setRevealedServerKeys((prev) => reindexRecordAfterRemove(prev, idx));
@@ -1388,11 +1362,6 @@ export default function ConfigModal({
                             idx,
                             t('config.nodeFallbackPrefix', '节点')
                           );
-                          const currentModels = parseServerModelsInput(
-                            serverModelInputs[idx],
-                            server.allowedModels
-                          );
-                          const currentModelCount = currentModels.length;
                           const currentKeys = Array.isArray(server.apiKeys) ? server.apiKeys : [];
                           const currentKeyCount = currentKeys.length;
                           const hasCustomName = Boolean(server.name?.trim());
@@ -1435,22 +1404,13 @@ export default function ConfigModal({
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
                                         server.type === 'proxy'
                                           ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
-                                          : server.type === 'passthrough'
-                                            ? 'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-500/30'
-                                            : 'ui-badge-accent'
+                                          : 'ui-badge-accent'
                                       }`}
                                     >
                                       {server.type === 'proxy'
                                         ? t('config.modeProxyShort', '代理')
-                                        : server.type === 'passthrough'
-                                          ? t('config.modePassthroughShort', '透传')
-                                          : t('config.modeDirectShort', '直连')}
+                                        : t('config.modeDirectShort', '直连')}
                                     </span>
-                                    {currentModelCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-info shrink-0 hidden sm:inline">
-                                        模型 ×{currentModelCount}
-                                      </span>
-                                    )}
                                     {currentKeyCount > 0 && (
                                       <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-success shrink-0 hidden sm:inline">
                                         Key ×{currentKeyCount}
@@ -1550,17 +1510,12 @@ export default function ConfigModal({
                                   >
                                     {/* Mobile-only summary badges on left of Row 2 */}
                                     <div className="flex items-center space-x-1.5 sm:hidden min-w-0 overflow-hidden">
-                                      {currentModelCount > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-info shrink-0">
-                                          模型 ×{currentModelCount}
-                                        </span>
-                                      )}
                                       {currentKeyCount > 0 && (
                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono ui-badge-success shrink-0">
                                           Key ×{currentKeyCount}
                                         </span>
                                       )}
-                                      {currentModelCount === 0 && currentKeyCount === 0 && (
+                                      {currentKeyCount === 0 && (
                                         <span className="text-[10px] font-mono text-[var(--text-secondary)] truncate">
                                           {hasCustomName && compactHost
                                             ? compactHost
@@ -1688,9 +1643,7 @@ export default function ConfigModal({
                                           const updated = [...upstreamServers];
                                           updated[idx] = {
                                             ...updated[idx],
-                                            type:
-                                              (val as 'proxy' | 'direct' | 'passthrough') ||
-                                              'direct',
+                                            type: (val as 'proxy' | 'direct') || 'direct',
                                           };
                                           setUpstreamServers(updated);
                                         }}
@@ -1706,70 +1659,13 @@ export default function ConfigModal({
                                             value: 'proxy',
                                             label: t('config.serverTypeProxy', '代理模式 (Proxy)'),
                                           },
-                                          {
-                                            value: 'passthrough',
-                                            label: t(
-                                              'config.serverTypePassthrough',
-                                              '透传模式 (Passthrough)'
-                                            ),
-                                          },
                                         ]}
                                         ariaLabel={t('config.serverType', '服务器类型')}
                                       />
                                     </div>
                                   </div>
 
-                                  {/* Row 2: Allowed Models */}
-                                  <div className="space-y-1">
-                                    <div className="flex items-center justify-between">
-                                      <label className="text-[11px] font-semibold text-[var(--text-secondary)] block">
-                                        {t('config.serverAllowedModelsTitle', '允许模型')}
-                                      </label>
-                                      {currentModelCount > 0 && (
-                                        <span className="text-[10px] text-[var(--text-secondary)] font-mono">
-                                          {currentModelCount} models
-                                        </span>
-                                      )}
-                                    </div>
-                                    <input
-                                      type="text"
-                                      value={
-                                        serverModelInputs[idx] !== undefined
-                                          ? serverModelInputs[idx]
-                                          : (server.allowedModels || []).join(', ')
-                                      }
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setServerModelInputs((prev) => ({
-                                          ...prev,
-                                          [idx]: val,
-                                        }));
-                                      }}
-                                      onBlur={() => {
-                                        const parts = parseServerModelsInput(
-                                          serverModelInputs[idx],
-                                          server.allowedModels
-                                        );
-                                        const updated = [...upstreamServers];
-                                        updated[idx] = {
-                                          ...updated[idx],
-                                          allowedModels: parts.length > 0 ? parts : undefined,
-                                        };
-                                        setUpstreamServers(updated);
-                                        setServerModelInputs((prev) => ({
-                                          ...prev,
-                                          [idx]: parts.join(', '),
-                                        }));
-                                      }}
-                                      placeholder={t(
-                                        'config.serverAllowedModelsPlaceholder',
-                                        '全部模型 (逗号分隔过滤)'
-                                      )}
-                                      className="w-full ui-input py-1.5 px-2.5 text-xs font-mono text-[var(--text-primary)]"
-                                    />
-                                  </div>
-
-                                  {/* Row 3: API Keys Capsule Manager */}
+                                  {/* Row 2: API Keys Capsule Manager */}
                                   <div className="space-y-2 p-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                                       <div className="flex items-center space-x-2 min-w-0">
@@ -2565,7 +2461,7 @@ export default function ConfigModal({
                           <div className="text-[10px] text-[var(--text-secondary)] leading-relaxed">
                             {t(
                               'config.enableTransactionLogsDesc',
-                              '将每次 API 调用的完整请求、响应载荷及耗时指标异步归档至 Cloudflare D1 与 R2 存储。'
+                              '将每次 API 调用的完整请求、响应载荷及耗时指标异步归档至本地 SQLite 与文件存储。'
                             )}
                           </div>
                         </div>

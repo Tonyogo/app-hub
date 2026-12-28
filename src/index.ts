@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { Env } from './types';
+import { Env, ExecutionContext, ScheduledController } from './types';
 import claudeDirectRoutes from './routes/claudeDirectRoutes';
 import geminiDirectRoutes, { handleGeminiDirectProxy } from './routes/geminiDirectRoutes';
 import adminRoutes from './routes/adminRoutes';

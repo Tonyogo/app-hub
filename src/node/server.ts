@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import process from 'node:process';
 import { serve } from '@hono/node-server';
-import type { ScheduledController } from '@cloudflare/workers-types';
+import type { ScheduledController } from '../types/bindings';
 import app, { scheduled } from '../index';
 import type { Env } from '../types';
 import { LocalExecutionContext } from './context';

@@ -3,7 +3,6 @@ import {
   extractHost,
   getCompactHost,
   resolveServerDisplayName,
-  parseServerModelsInput,
   parseServerApiKeysInput,
   clampServerWeight,
   maskServerApiKey,
@@ -55,14 +54,6 @@ describe('upstreamNodeHelpers', () => {
     ]);
     expect(summary[0]?.type).toBe('direct');
     expect(summary[1]?.type).toBe('proxy');
-  });
-
-  it('parseServerModelsInput splits comma-separated models, trims, and deduplicates', () => {
-    expect(parseServerModelsInput(' gemini-2.5-pro , gemini-2.5-flash, gemini-2.5-pro , ')).toEqual(
-      ['gemini-2.5-pro', 'gemini-2.5-flash']
-    );
-    expect(parseServerModelsInput(undefined, ['gemini-pro-latest'])).toEqual(['gemini-pro-latest']);
-    expect(parseServerModelsInput('   ')).toEqual([]);
   });
 
   it('parseServerApiKeysInput splits by newline or comma and deduplicates', () => {
@@ -185,7 +176,7 @@ describe('upstreamNodeHelpers', () => {
     ).toBe('down');
   });
 
-  it('calculateUpstreamNodeSummary preserves passthrough, proxy, and direct node types', () => {
+  it('calculateUpstreamNodeSummary normalizes legacy passthrough to direct while preserving proxy and direct', () => {
     const summary = calculateUpstreamNodeSummary([
       { url: 'https://generativelanguage.googleapis.com', weight: 1, enabled: true },
       { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
@@ -193,6 +184,6 @@ describe('upstreamNodeHelpers', () => {
     ]);
     expect(summary[0]?.type).toBe('direct');
     expect(summary[1]?.type).toBe('proxy');
-    expect(summary[2]?.type).toBe('passthrough');
+    expect(summary[2]?.type).toBe('direct');
   });
 });

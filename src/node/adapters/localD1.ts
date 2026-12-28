@@ -10,7 +10,7 @@ import type {
   D1Result,
   D1SessionBookmark,
   D1SessionConstraint,
-} from '@cloudflare/workers-types';
+} from '../../types/bindings';
 
 export type SqliteBindParam = string | number | bigint | Buffer | Uint8Array | null;
 

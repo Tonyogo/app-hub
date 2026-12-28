@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { D1Database, R2Bucket } from '../src/types';
 import { LocalD1Database } from '../src/node/adapters/localD1';
 import { maskApiKey, sanitizeData } from '../src/utils/requestHelper';
 import {

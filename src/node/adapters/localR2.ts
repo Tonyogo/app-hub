@@ -12,7 +12,7 @@ import type {
   R2ObjectBody,
   R2Objects,
   R2PutOptions,
-} from '@cloudflare/workers-types';
+} from '../../types/bindings';
 
 export class LocalR2Bucket {
   private readonly rootDir: string;

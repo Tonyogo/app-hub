@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import app from '../src/index';
-import { Env } from '../src/types';
+import { Env, ExecutionContext, R2Bucket, ScheduledController } from '../src/types';
 import { configManager } from '../src/config/configManager';
 import { upstreamManager } from '../src/services/upstreamManager';
 import { payloadLogger } from '../src/services/payloadLogger';
@@ -679,49 +679,6 @@ describe('Worker Routes Integration', () => {
     expect(logsData.logs[0].isStream).toBe(true);
   });
 
-  it('logs 403 permission_error when requested model is not supported by any upstream server', async () => {
-    const restrictedEnv = {
-      ...env,
-      GEMINI_BASE_URL:
-        'https://upstream.example.com#name=OnlyGemini&models=gemini-flash-lite-latest',
-    };
-
-    const waitUntilPromises: Promise<unknown>[] = [];
-    const executionCtx = {
-      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
-      passThroughOnException: () => {},
-    } as unknown as ExecutionContext;
-
-    const res = await app.request(
-      'http://localhost/v1/messages',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-unsupported' },
-        body: JSON.stringify({
-          model: 'claude-opus-4-6',
-          messages: [{ role: 'user', content: 'Unsupported model test' }],
-        }),
-      },
-      restrictedEnv,
-      executionCtx
-    );
-
-    expect(res.status).toBe(403);
-    await Promise.all(waitUntilPromises);
-
-    const logsRes = await app.request(
-      'http://localhost/api/admin/logs?page=1&limit=50',
-      { headers: { 'x-admin-key': 'secret-admin-key' } },
-      restrictedEnv
-    );
-    const logsData = (await logsRes.json()) as {
-      logs: Array<{ status: number; originalModel: string }>;
-    };
-    expect(logsData.logs).toHaveLength(1);
-    expect(logsData.logs[0].status).toBe(403);
-    expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
-  });
-
   it('rewrites model and records countTokensModel in logs on POST /v1/messages/count_tokens', async () => {
     let forwardedBody: any = null;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -772,57 +729,6 @@ describe('Worker Routes Integration', () => {
     expect(logsData.logs).toHaveLength(1);
     expect(logsData.logs[0].originalModel).toBe('claude-3-5-sonnet');
     expect(logsData.logs[0].targetModel).toBe('gemini-flash-lite-latest');
-    expect(logsData.logs[0].reqPath).toBe('/v1/messages/count_tokens');
-  });
-
-  it('rejects and logs 403 permission_error on POST /v1/messages/count_tokens when model is unsupported', async () => {
-    const restrictedEnv = {
-      ...env,
-      COUNT_TOKENS_MODEL: '',
-      GEMINI_BASE_URL:
-        'https://upstream.example.com#name=OnlyGemini&models=gemini-flash-lite-latest',
-    };
-
-    const waitUntilPromises: Promise<unknown>[] = [];
-    const executionCtx = {
-      waitUntil: (p: Promise<unknown>) => waitUntilPromises.push(p),
-      passThroughOnException: () => {},
-    } as unknown as ExecutionContext;
-
-    const res = await app.request(
-      'http://localhost/v1/messages/count_tokens',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-ant-api03-unsupported' },
-        body: JSON.stringify({
-          model: 'claude-opus-4-6',
-          messages: [{ role: 'user', content: 'Unsupported count tokens' }],
-        }),
-      },
-      restrictedEnv,
-      executionCtx
-    );
-
-    expect(res.status).toBe(403);
-    const errBody = (await res.json()) as {
-      type: string;
-      error: { type: string; message: string };
-    };
-    expect(errBody.type).toBe('error');
-    expect(errBody.error.type).toBe('permission_error');
-    await Promise.all(waitUntilPromises);
-
-    const logsRes = await app.request(
-      'http://localhost/api/admin/logs?page=1&limit=50',
-      { headers: { 'x-admin-key': 'secret-admin-key' } },
-      restrictedEnv
-    );
-    const logsData = (await logsRes.json()) as {
-      logs: Array<{ status: number; originalModel: string; targetModel: string; reqPath: string }>;
-    };
-    expect(logsData.logs).toHaveLength(1);
-    expect(logsData.logs[0].status).toBe(403);
-    expect(logsData.logs[0].originalModel).toBe('claude-opus-4-6');
     expect(logsData.logs[0].reqPath).toBe('/v1/messages/count_tokens');
   });
 
@@ -1160,14 +1066,14 @@ describe('Worker Routes Integration', () => {
     // 2. Custom upstream extracting client Bearer token into x-goog-api-key when server has no apiKeys
     configManager.resetMemoryCache();
     upstreamManager.reset();
-    const passthroughKeyEnv = {
+    const forwardedKeyEnv = {
       ...env,
       GEMINI_BASE_URL: 'http://localhost:2048#name=LocalProxy&type=direct',
     };
     const bearerRes = await app.request(
       'http://localhost/v1beta/models',
       { method: 'GET', headers: { Authorization: 'Bearer sk-client-bearer' } },
-      passthroughKeyEnv
+      forwardedKeyEnv
     );
     expect(bearerRes.status).toBe(200);
     expect(capturedCustomHeaders['x-goog-api-key']).toBe('sk-client-bearer');
@@ -1489,35 +1395,7 @@ describe('Worker Routes Integration', () => {
       'models/gemini-2.5-pro',
     ]);
 
-    // 4. Passthrough mode keeps GET /v1beta/models verbatim without expansion
-    configManager.resetMemoryCache();
-    upstreamManager.reset();
-    const passthroughEnv = {
-      ...env,
-      GEMINI_BASE_URL: 'https://passthrough.example.com#name=Passthrough&type=passthrough',
-    };
-    const passRes = await app.request(
-      'http://localhost/v1beta/models',
-      { method: 'GET', headers: { 'x-goog-api-key': 'AIzaClientKey' } },
-      passthroughEnv
-    );
-    expect(passRes.status).toBe(200);
-    const passBody = (await passRes.json()) as {
-      models: Array<{ name: string }>;
-      nextPageToken?: string;
-    };
-    expect(passBody.nextPageToken).toBe('next-1');
-    expect(passBody.models.map((m) => m.name)).toEqual([
-      'models/gemini-flash-lite-latest',
-      'models/gemini-flash-latest',
-      'models/gemini-pro-latest',
-      'models/gemini-3.5-flash-lite',
-      'models/gemini-3.8-flash',
-      'models/gemini-4-argon',
-      'models/gemini-2.5-pro',
-    ]);
-
-    // 5. Upstream non-2xx error passes through untouched
+    // 4. Upstream non-2xx error passes through untouched
     configManager.resetMemoryCache();
     upstreamManager.reset();
     returnModelsError = true;
@@ -2071,170 +1949,6 @@ describe('Worker Routes Integration', () => {
       expect(missingModel.model).toBeNull();
     });
 
-    it('forwards Claude and Gemini requests in passthrough mode with modelMappings while skipping preprocessing and JSON re-serialization', async () => {
-      await configManager.updateConfig(undefined, {
-        stripSystemFingerprints: true,
-        customSystemInstruction: 'Should NOT be injected in passthrough',
-        countTokensModel: 'gemini-flash-lite-latest',
-        modelMappings: {
-          'claude-alias': 'claude-sonnet-4-5-high',
-          'gemini-alias': 'gemini-2.5-pro-high',
-        },
-        upstreamServers: [
-          {
-            name: 'RawNode',
-            url: 'https://passthrough-upstream.example.com',
-            weight: 1,
-            enabled: true,
-            type: 'passthrough',
-            apiKeys: ['sk-passthrough-key-123456'],
-          },
-        ],
-      });
-
-      let capturedClaudeUrl = '';
-      let capturedClaudeBodyText = '';
-      let capturedGeminiUrl = '';
-      let capturedGeminiBodyText = '';
-
-      const saveTxSpy = vi.spyOn(payloadLogger, 'saveTransaction');
-
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-        const urlStr = String(input);
-        if (urlStr.includes('/v1/messages')) {
-          capturedClaudeUrl = urlStr;
-          capturedClaudeBodyText = String(init?.body || '');
-          if (urlStr.includes('/count_tokens')) {
-            return new Response(JSON.stringify({ input_tokens: 42 }), {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' },
-            });
-          }
-          return new Response(
-            JSON.stringify({
-              id: 'msg_pass',
-              type: 'message',
-              role: 'assistant',
-              content: [{ type: 'text', text: 'ok' }],
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        capturedGeminiUrl = urlStr;
-        capturedGeminiBodyText = String(init?.body || '');
-        if (urlStr.includes(':countTokens')) {
-          return new Response(JSON.stringify({ totalTokens: 12 }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          });
-        }
-        return new Response(
-          JSON.stringify({
-            candidates: [{ content: { role: 'model', parts: [{ text: 'gem ok' }] } }],
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      });
-
-      const rawClaudePayload = JSON.stringify({
-        model: 'claude-alias',
-        system: 'x-anthropic-billing-header: keep-me\nReal system prompt',
-        messages: [
-          {
-            role: 'assistant',
-            content: [{ type: 'thinking', thinking: 'keep full thinking', signature: 'sig1' }],
-          },
-          { role: 'user', content: 'Hello passthrough' },
-        ],
-      });
-
-      const claudeRes = await app.request(
-        '/v1/messages',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-key': 'client-key' },
-          body: rawClaudePayload,
-        },
-        {} as Env
-      );
-      expect(claudeRes.status).toBe(200);
-      expect(capturedClaudeUrl).toBe('https://passthrough-upstream.example.com/v1/messages');
-      expect(capturedClaudeBodyText).toBe(rawClaudePayload);
-
-      const sentClaudeObj = JSON.parse(capturedClaudeBodyText);
-      expect(sentClaudeObj.model).toBe('claude-alias');
-      expect(sentClaudeObj.output_config).toBeUndefined();
-      expect(sentClaudeObj.system).toBe('x-anthropic-billing-header: keep-me\nReal system prompt');
-      expect(sentClaudeObj.messages[0].content[0].thinking).toBe('keep full thinking');
-
-      // POST /v1/messages/count_tokens
-      const countTokensRes = await app.request(
-        '/v1/messages/count_tokens',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-api-key': 'client-key' },
-          body: rawClaudePayload,
-        },
-        {} as Env
-      );
-      expect(countTokensRes.status).toBe(200);
-      expect(capturedClaudeUrl).toBe(
-        'https://passthrough-upstream.example.com/v1/messages/count_tokens'
-      );
-      expect(capturedClaudeBodyText).toBe(rawClaudePayload);
-      const sentCountTokensObj = JSON.parse(capturedClaudeBodyText);
-      expect(sentCountTokensObj.model).toBe('claude-alias');
-
-      const rawGeminiPayload = JSON.stringify({
-        systemInstruction: { parts: [{ text: 'x-anthropic-billing-header: keep-gem' }] },
-        contents: [{ role: 'user', parts: [{ text: 'Hello Gemini passthrough' }] }],
-      });
-
-      const gemRes = await app.request(
-        '/v1beta/models/gemini-alias:generateContent',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'client-gem-key' },
-          body: rawGeminiPayload,
-        },
-        {} as Env
-      );
-      expect(gemRes.status).toBe(200);
-      expect(capturedGeminiUrl).toBe(
-        'https://passthrough-upstream.example.com/v1beta/models/gemini-alias:generateContent'
-      );
-      // Exact byte-for-byte body preservation on Gemini passthrough
-      expect(capturedGeminiBodyText).toBe(rawGeminiPayload);
-
-      // POST /v1beta/models/gemini-alias:countTokens
-      const gemCountRes = await app.request(
-        '/v1beta/models/gemini-alias:countTokens',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'client-gem-key' },
-          body: rawGeminiPayload,
-        },
-        {} as Env
-      );
-      expect(gemCountRes.status).toBe(200);
-      expect(capturedGeminiUrl).toBe(
-        'https://passthrough-upstream.example.com/v1beta/models/gemini-alias:countTokens'
-      );
-      expect(capturedGeminiBodyText).toBe(rawGeminiPayload);
-
-      // Verify targetModel in audit logs records original model, not mapped or countTokensModel
-      const loggedTargetModels = saveTxSpy.mock.calls.map((call) => call[1].targetModel);
-      expect(loggedTargetModels).toEqual([
-        'claude-alias',
-        'claude-alias',
-        'gemini-alias',
-        'gemini-alias',
-      ]);
-
-      saveTxSpy.mockRestore();
-      fetchSpy.mockRestore();
-    });
-
     it('records response payload and resSize for GET /v1/models and GET /v1/models/:model_id in direct and proxy modes', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const urlStr = String(input);
@@ -2360,7 +2074,7 @@ describe('Worker Routes Integration', () => {
       expect(detail.response).toEqual({ input_tokens: 18 });
     });
 
-    it('resolves model alias and effort suffix on GET /v1/models/:model_id in proxy, direct, and passthrough modes and rejects unsupported models', async () => {
+    it('resolves model alias and effort suffix on GET /v1/models/:model_id in proxy and direct modes', async () => {
       // 1. Proxy mode with alias mapping, -xhigh suffix, and least-used strategy
       let proxyCalledUrl = '';
       let proxyCalledHeaders: Record<string, string> = {};
@@ -2382,16 +2096,6 @@ describe('Worker Routes Integration', () => {
             JSON.stringify({
               id: 'claude-sonnet-4-5',
               display_name: 'Claude Sonnet 4.5',
-              type: 'model',
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        if (urlStr.includes('/v1/models/claude-alias')) {
-          return new Response(
-            JSON.stringify({
-              id: 'claude-alias',
-              display_name: 'Claude Alias',
               type: 'model',
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -2480,108 +2184,10 @@ describe('Worker Routes Integration', () => {
       );
       expect(directRes.status).toBe(200);
       expect(directCalledUrl).toBe('https://upstream.example.com/v1/models/claude-sonnet-4-5');
-
-      // 3. Passthrough mode preserves raw model_id
-      payloadLogger.resetMemoryStore();
-      upstreamManager.reset();
-      configManager.resetMemoryCache();
-
-      const passEnvWithMapping = {
-        GEMINI_BASE_URL: 'https://passthrough-upstream.example.com#name=PassNode&type=passthrough',
-        ADMIN_SECRET_KEY: 'secret-admin-key',
-        MODEL_MAPPINGS: JSON.stringify({
-          'claude-alias': 'claude-sonnet-4-5-high',
-        }),
-      };
-
-      let passCalledUrl = '';
-      fetchSpy.mockImplementation(async (input) => {
-        passCalledUrl = String(input);
-        return new Response(
-          JSON.stringify({
-            id: 'claude-alias',
-            display_name: 'Claude Alias',
-            type: 'model',
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      });
-
-      const passWaitUntilPromises: Promise<unknown>[] = [];
-      const passCtx = {
-        waitUntil: (p: Promise<unknown>) => passWaitUntilPromises.push(p),
-        passThroughOnException: () => {},
-      } as any;
-
-      const passRes = await app.request(
-        'http://localhost/v1/models/claude-alias',
-        { method: 'GET', headers: { 'x-api-key': 'sk-pass-key' } },
-        passEnvWithMapping,
-        passCtx
-      );
-      expect(passRes.status).toBe(200);
-      expect(passCalledUrl).toBe('https://passthrough-upstream.example.com/v1/models/claude-alias');
-
-      await Promise.all(passWaitUntilPromises);
-      const passLogsRes = await app.request(
-        'http://localhost/api/admin/logs?page=1&limit=10',
-        { headers: { 'x-admin-key': 'secret-admin-key' } },
-        passEnvWithMapping
-      );
-      const passLogsData = (await passLogsRes.json()) as { logs: Array<any> };
-      expect(passLogsData.logs[0].targetModel).toBe('claude-alias');
-
-      // 4. Unsupported model rejected with 403 and logged without calling fetch
-      payloadLogger.resetMemoryStore();
-      upstreamManager.reset();
-      configManager.resetMemoryCache();
-
-      const restrictedEnv = {
-        GEMINI_BASE_URL:
-          'https://gemini-proxy.example.com#name=ProxyNode&type=proxy&allowedModels=gemini-flash-lite-latest',
-        ADMIN_SECRET_KEY: 'secret-admin-key',
-      };
-
-      fetchSpy.mockClear();
-
-      const rejectWaitUntilPromises: Promise<unknown>[] = [];
-      const rejectCtx = {
-        waitUntil: (p: Promise<unknown>) => rejectWaitUntilPromises.push(p),
-        passThroughOnException: () => {},
-      } as any;
-
-      const rejectRes = await app.request(
-        'http://localhost/v1/models/claude-opus-4-6',
-        { method: 'GET', headers: { 'x-api-key': 'sk-reject-key' } },
-        restrictedEnv,
-        rejectCtx
-      );
-
-      expect(rejectRes.status).toBe(403);
-      expect(fetchSpy).not.toHaveBeenCalled();
-      const rejectData = (await rejectRes.json()) as any;
-      expect(rejectData).toEqual({
-        type: 'error',
-        error: {
-          type: 'permission_error',
-          message: "Model 'claude-opus-4-6' is not supported by any configured upstream server.",
-        },
-      });
-
-      await Promise.all(rejectWaitUntilPromises);
-      const rejectLogsRes = await app.request(
-        'http://localhost/api/admin/logs?page=1&limit=10',
-        { headers: { 'x-admin-key': 'secret-admin-key' } },
-        restrictedEnv
-      );
-      const rejectLogsData = (await rejectLogsRes.json()) as { logs: Array<any> };
-      expect(rejectLogsData.logs).toHaveLength(1);
-      expect(rejectLogsData.logs[0].status).toBe(403);
-      expect(rejectLogsData.logs[0].originalModel).toBe('claude-opus-4-6');
     });
   });
 
-  it('returns Claude 400 instead of 500 on mid-body malformed JSON or conflicting duplicate model in direct/proxy mode while keeping passthrough zero-parse', async () => {
+  it('returns Claude 400 instead of 500 on mid-body malformed JSON or conflicting duplicate model in direct and proxy modes', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response('event: message_start\ndata: {"type":"message_start"}\n\n', {
         status: 200,
@@ -2632,32 +2238,6 @@ describe('Worker Routes Integration', () => {
     );
     expect(dupStreamRes.status).toBe(200);
     expect(dupStreamRes.headers.get('x-accel-buffering')).toBe('no');
-
-    // 4. Passthrough mode avoids JSON.parse on valid-head payloads
-    const passBody =
-      '{"model":"claude-3-5-sonnet","stream":true,"messages":[{"role":"user","content":"hi"}]}';
-    const passEnv: Env = {
-      ...env,
-      GEMINI_BASE_URL: 'https://pass.example.com#type=passthrough',
-      STORAGE_BUCKET: { put: vi.fn(async () => null) } as unknown as R2Bucket,
-    };
-    configManager.resetMemoryCache();
-    upstreamManager.reset();
-    await configManager.getConfig(passEnv);
-    const parseSpy = vi.spyOn(JSON, 'parse');
-    parseSpy.mockClear();
-    const passRes = await app.request(
-      'http://localhost/v1/messages',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-pass' },
-        body: passBody,
-      },
-      passEnv
-    );
-    expect(passRes.status).toBe(200);
-    expect(parseSpy.mock.calls.some(([arg]) => arg === passBody)).toBe(false);
-    parseSpy.mockRestore();
   });
 
   it('handles Gemini non-JSON multipart uploads, empty body, malformed JSON 400, sanitized response headers, and SSE anti-buffering', async () => {
@@ -2757,7 +2337,7 @@ describe('Worker Routes Integration', () => {
     expect(sseRes.headers.get('x-accel-buffering')).toBe('no');
   });
 
-  it('strips Gemini request labels by default, preserves them when stripGeminiLabels is false, and leaves passthrough untouched', async () => {
+  it('strips Gemini request labels by default and preserves them when stripGeminiLabels is false', async () => {
     const capturedBodies: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
       capturedBodies.push(typeof init?.body === 'string' ? init.body : '');
@@ -2800,23 +2380,5 @@ describe('Worker Routes Integration', () => {
     expect(resKeep.status).toBe(200);
     const parsedKeep = JSON.parse(capturedBodies[1]) as Record<string, unknown>;
     expect(parsedKeep.labels).toEqual({ source: 'sdk', env: 'prod' });
-
-    // 3. Passthrough upstream preserves raw body byte-for-byte even with default stripGeminiLabels=true
-    configManager.resetMemoryCache();
-    upstreamManager.reset();
-    const resPassthrough = await app.request(
-      'http://localhost/v1beta/models/gemini-2.5-pro:generateContent',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'AIzaTest3' },
-        body: rawBody,
-      },
-      {
-        ...env,
-        GEMINI_BASE_URL: 'https://passthrough-upstream.example.com#type=passthrough',
-      }
-    );
-    expect(resPassthrough.status).toBe(200);
-    expect(capturedBodies[2]).toBe(rawBody);
   });
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import type { KVNamespace } from '@cloudflare/workers-types';
+import type { KVNamespace } from '../../types/bindings';
 
 export class LocalKVNamespace {
   private readonly dataDir: string;

@@ -12,7 +12,7 @@ import {
   todoService,
   validateTodoText,
 } from '../src/services/todoService';
-import type { Env, TodoItem } from '../src/types';
+import type { Env, KVNamespace, TodoItem } from '../src/types';
 
 function createMockKV(initial?: Record<string, string>): {
   kv: KVNamespace;

@@ -323,16 +323,12 @@ export const UpstreamNodesOverview: React.FC<UpstreamNodesOverviewProps> = ({
                     <span className="sm:hidden">
                       {node.type === 'proxy'
                         ? t('config.modeProxyShort', '代理')
-                        : node.type === 'passthrough'
-                          ? t('config.modePassthroughShort', '透传')
-                          : t('config.modeDirectShort', '直连')}
+                        : t('config.modeDirectShort', '直连')}
                     </span>
                     <span className="hidden sm:inline">
                       {node.type === 'proxy'
                         ? t('config.serverTypeProxy', '代理模式 (Proxy)')
-                        : node.type === 'passthrough'
-                          ? t('config.serverTypePassthrough', '透传模式 (Passthrough)')
-                          : t('config.serverTypeDirect', '直连模式 (Direct)')}
+                        : t('config.serverTypeDirect', '直连模式 (Direct)')}
                     </span>
                   </span>
                   <span className="text-[var(--text-muted)]">·</span>

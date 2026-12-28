@@ -3,7 +3,7 @@ export interface UpstreamNodeSummaryItem {
   name: string;
   host: string;
   url: string;
-  type: 'proxy' | 'direct' | 'passthrough';
+  type: 'proxy' | 'direct';
   weight: number;
   effectivePercent: number;
   enabled: boolean;
@@ -79,23 +79,6 @@ export function resolveServerDisplayName(
   const host = extractHost(server.url);
   if (host) return host;
   return `${fallbackPrefix} #${index + 1}`;
-}
-
-export function parseServerModelsInput(
-  rawInput?: string,
-  fallbackModels?: ReadonlyArray<string>
-): string[] {
-  const source =
-    rawInput !== undefined
-      ? rawInput
-      : Array.isArray(fallbackModels)
-        ? fallbackModels.join(', ')
-        : '';
-  const parts = source
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return Array.from(new Set(parts));
 }
 
 export function clampServerWeight(value: unknown, fallback = 1): number {
@@ -214,8 +197,7 @@ export function calculateUpstreamNodeSummary(
     const url = server.url || '';
     const host = extractHost(url);
     const name = resolveServerDisplayName(server, serverIndex);
-    const type =
-      server.type === 'proxy' ? 'proxy' : server.type === 'passthrough' ? 'passthrough' : 'direct';
+    const type = server.type === 'proxy' ? 'proxy' : 'direct';
     const weight = typeof server.weight === 'number' ? server.weight : 1;
     const effectivePercent =
       typeof server.effectivePercent === 'number' ? server.effectivePercent : 0;

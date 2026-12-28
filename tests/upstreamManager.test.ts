@@ -9,7 +9,6 @@ describe('UpstreamManager', () => {
       weight: 2,
       enabled: true,
       type: 'direct',
-      allowedModels: ['claude-sonnet-4-5'],
       apiKeys: ['n1-k1', 'n1-k2'],
     },
     {
@@ -17,7 +16,6 @@ describe('UpstreamManager', () => {
       weight: 1,
       enabled: true,
       type: 'direct',
-      allowedModels: ['claude-sonnet-4-5', 'gemini-2.5-pro'],
     },
   ];
 
@@ -35,17 +33,7 @@ describe('UpstreamManager', () => {
     expect(picks.filter((i) => i === 1)).toHaveLength(1);
   });
 
-  it('filters by allowedModels (including -high base model matching) and rotates node apiKeys', () => {
-    expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-high')).toBe(true);
-    expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-low')).toBe(true);
-    expect(upstreamManager.hasUpstreamForModel(servers, 'gemini-2.5-pro-medium')).toBe(true);
-    expect(upstreamManager.hasUpstreamForModel(servers, 'unsupported-model')).toBe(false);
-
-    const sel = upstreamManager.getUpstreamServer(servers, {
-      originalModel: 'gemini-2.5-pro-high',
-    });
-    expect(sel.serverIndex).toBe(1);
-
+  it('rotates node apiKeys in round-robin order and falls back to client key when node has no keys', () => {
     // Node 0 has apiKeys ['n1-k1', 'n1-k2']
     expect(upstreamManager.pickApiKey(servers[0], 0, 'client-key')).toBe('n1-k1');
     expect(upstreamManager.pickApiKey(servers[0], 0, 'client-key')).toBe('n1-k2');
@@ -54,25 +42,24 @@ describe('UpstreamManager', () => {
     expect(upstreamManager.pickApiKey(servers[1], 1, 'client-key')).toBe('client-key');
   });
 
-  it('preserves server type (proxy vs direct) in getUpstreamServerStatusList', () => {
+  it('preserves server type (proxy vs direct) in getUpstreamServerStatusList and normalizes legacy passthrough to direct', () => {
     const mixedServers: UpstreamServerConfig[] = [
       { url: 'https://direct.example.com', weight: 1, enabled: true, type: 'direct' },
       { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
+      {
+        url: 'https://legacy.example.com',
+        weight: 1,
+        enabled: true,
+        type: 'passthrough' as unknown as UpstreamServerConfig['type'],
+      },
     ];
     const statusList = upstreamManager.getUpstreamServerStatusList(mixedServers);
     expect(statusList[0].type).toBe('direct');
     expect(statusList[1].type).toBe('proxy');
+    expect(statusList[2].type).toBe('direct');
   });
 
-  it('preserves passthrough type in getUpstreamServerStatusList', () => {
-    const servers: UpstreamServerConfig[] = [
-      { url: 'https://raw.example.com', weight: 1, enabled: true, type: 'passthrough' },
-    ];
-    const statuses = upstreamManager.getUpstreamServerStatusList(servers);
-    expect(statuses[0].type).toBe('passthrough');
-  });
-
-  it('isolates a node after 3 consecutive failures and falls back to model-supporting pool if all are isolated', () => {
+  it('isolates a node after 3 consecutive failures and falls back to enabled pool if all are isolated', () => {
     upstreamManager.recordRequestResult(servers, 0, false, 502);
     upstreamManager.recordRequestResult(servers, 0, false, 502);
     upstreamManager.recordRequestResult(servers, 0, false, 502);
@@ -80,17 +67,17 @@ describe('UpstreamManager', () => {
     const status = upstreamManager.getUpstreamServerStatusList(servers);
     expect(status[0].isIsolated).toBe(true);
 
-    // Since node 0 is isolated, claude-sonnet-4-5 traffic goes to node 1
+    // Since node 0 is isolated, traffic goes to node 1
     const sel = upstreamManager.getUpstreamServer(servers, { model: 'claude-sonnet-4-5' });
     expect(sel.serverIndex).toBe(1);
 
-    // Isolate node 1 as well: gemini-2.5-pro is only supported by node 1, so it must fall back to node 1
+    // Isolate node 1 as well: all enabled nodes isolated -> falls back to enabled pool safely
     upstreamManager.recordRequestResult(servers, 1, false, 503);
     upstreamManager.recordRequestResult(servers, 1, false, 503);
     upstreamManager.recordRequestResult(servers, 1, false, 503);
 
     const fallbackSel = upstreamManager.getUpstreamServer(servers, { model: 'gemini-2.5-pro' });
-    expect(fallbackSel.serverIndex).toBe(1);
+    expect([0, 1]).toContain(fallbackSel.serverIndex);
   });
 
   it('manages HALF-OPEN circuit breaker transitions: probe success resets, probe failure re-trips', () => {
@@ -189,13 +176,12 @@ describe('UpstreamManager', () => {
     randomSpy.mockRestore();
   });
 
-  it('reuses cached allowedModels Set and returns original server config reference without cloning', () => {
+  it('returns original server config reference without cloning', () => {
     const serverNode: UpstreamServerConfig = {
       url: 'https://cached-node.example.com',
       weight: 1,
       enabled: true,
       type: 'direct',
-      allowedModels: ['Claude-Sonnet-4-5', 'Gemini-2.5-Pro'],
     };
     const nodeList = [serverNode];
 
@@ -204,10 +190,5 @@ describe('UpstreamManager', () => {
     });
     expect(selection.server).toBe(serverNode);
     expect(selection.serverIndex).toBe(0);
-
-    // Replacing allowedModels array on the same server object must invalidate the cached Set
-    serverNode.allowedModels = ['gemini-2.5-flash'];
-    expect(upstreamManager.serverSupportsModel(serverNode, 'claude-sonnet-4-5')).toBe(false);
-    expect(upstreamManager.serverSupportsModel(serverNode, 'gemini-2.5-flash-high')).toBe(true);
   });
 });

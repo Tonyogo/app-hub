@@ -1,4 +1,4 @@
-import type { ExecutionContext, Tracing } from '@cloudflare/workers-types';
+import type { ExecutionContext, Tracing } from '../types/bindings';
 
 export class LocalExecutionContext implements ExecutionContext {
   private readonly pending = new Set<Promise<unknown>>();

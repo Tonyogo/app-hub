@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import defaultConfigJson from '../config/defaultConfig.json';
-import type { Env } from '../src/types';
+import type { Env, KVNamespace } from '../src/types';
 import { configManager, parseUpstreamServers } from '../src/config/configManager';
 import {
   parseModelThinkingSuffix,
@@ -202,7 +202,7 @@ describe('modelThinkingHelper & ConfigManager', () => {
 
   it('parses upstream servers from string and array and defaults type to direct', () => {
     const servers = parseUpstreamServers(
-      'https://node1.example.com#weight=3&name=Node1&models=claude-sonnet-4-5&keys=k1|k2'
+      'https://node1.example.com#weight=3&name=Node1&keys=k1|k2'
     );
     expect(servers).toHaveLength(1);
     expect(servers[0]).toMatchObject({
@@ -210,7 +210,6 @@ describe('modelThinkingHelper & ConfigManager', () => {
       weight: 3,
       name: 'Node1',
       type: 'direct',
-      allowedModels: ['claude-sonnet-4-5'],
       apiKeys: ['k1', 'k2'],
       enabled: true,
     });
@@ -380,12 +379,12 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(c3.effortLevel).toBe('high');
   });
 
-  it('normalizes passthrough server type from array config and URL hash fragment', async () => {
+  it('falls back legacy passthrough server type to direct while preserving proxy', async () => {
     const parsed = parseUpstreamServers(
       'https://claude-raw.example.com#type=passthrough&weight=3&name=RawClaude,https://gem.example.com#type=proxy'
     );
     expect(parsed).toHaveLength(2);
-    expect(parsed[0].type).toBe('passthrough');
+    expect(parsed[0].type).toBe('direct');
     expect(parsed[0].weight).toBe(3);
     expect(parsed[0].name).toBe('RawClaude');
     expect(parsed[1].type).toBe('proxy');

@@ -15,3 +15,6 @@ coverage/
 .agents/
 .superpowers/
 /data/
+go/internal/assets/dist/
+go/internal/config/defaultConfig.json
+release/

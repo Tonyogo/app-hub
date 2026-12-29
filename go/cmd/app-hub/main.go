@@ -118,6 +118,13 @@ func startScheduledLogCleanup(ctx context.Context, cfgMgr *config.Manager, logge
 	}()
 }
 
+func resolveAdminSecretKey(envMap map[string]string, flagKey string) string {
+	if trimmed := strings.TrimSpace(flagKey); trimmed != "" {
+		return trimmed
+	}
+	return envMap["ADMIN_SECRET_KEY"]
+}
+
 func runCLI(args []string) error {
 	fs := flag.NewFlagSet("app-hub", flag.ContinueOnError)
 	var (
@@ -125,12 +132,14 @@ func runCLI(args []string) error {
 		flagPort    int
 		flagDataDir string
 		flagEnvFile string
+		flagKey     string
 		flagVersion bool
 	)
 	fs.StringVar(&flagHost, "host", "", "Listen host address (overrides HOST / .env)")
 	fs.IntVar(&flagPort, "port", 0, "Listen port (overrides PORT / .env)")
 	fs.StringVar(&flagDataDir, "data-dir", "", "Data directory path (overrides DATA_DIR / .env)")
 	fs.StringVar(&flagEnvFile, "env-file", "", "Optional path to .env file")
+	fs.StringVar(&flagKey, "key", "", "Admin secret key (overrides ADMIN_SECRET_KEY / .env)")
 	fs.BoolVar(&flagVersion, "version", false, "Print version information and exit")
 
 	if err := fs.Parse(args); err != nil {
@@ -143,8 +152,13 @@ func runCLI(args []string) error {
 	}
 
 	dotEnv := config.LoadDotEnv(flagEnvFile)
-	envVars, _ := config.LoadEnvVars(dotEnv, nil)
+	var envOverrides map[string]string
+	if trimmedKey := strings.TrimSpace(flagKey); trimmedKey != "" {
+		envOverrides = map[string]string{"ADMIN_SECRET_KEY": trimmedKey}
+	}
+	envVars, _ := config.LoadEnvVars(dotEnv, envOverrides)
 	envMap := loadMergedEnv(flagEnvFile)
+	adminSecretKey := resolveAdminSecretKey(envMap, flagKey)
 
 	host := "0.0.0.0"
 	if v := strings.TrimSpace(envMap["HOST"]); v != "" {
@@ -211,7 +225,7 @@ func runCLI(args []string) error {
 		TodoService:    todo.NewService(kvStore),
 		FaviconService: favicon.NewService(),
 		AssetsHandler:  assetsHandler,
-		AdminSecretKey: envMap["ADMIN_SECRET_KEY"],
+		AdminSecretKey: adminSecretKey,
 	})
 
 	addr := fmt.Sprintf("%s:%d", host, port)

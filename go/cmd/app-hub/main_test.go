@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Tonyogo/app-hub/go/internal/config"
 )
 
 func TestParseDotEnvAndVersionFlag(t *testing.T) {
@@ -33,5 +35,35 @@ ADMIN_SECRET_KEY=secret-from-file
 
 	if err := runCLI([]string{"--version"}); err != nil {
 		t.Fatalf("runCLI --version failed: %v", err)
+	}
+}
+
+func TestResolveAdminSecretKey(t *testing.T) {
+	dotEnv := map[string]string{"ADMIN_SECRET_KEY": "secret-from-dotenv"}
+	envMap := map[string]string{"ADMIN_SECRET_KEY": "secret-from-env"}
+
+	if got := resolveAdminSecretKey(envMap, ""); got != "secret-from-env" {
+		t.Fatalf("expected env fallback when --key is empty, got %q", got)
+	}
+
+	if got := resolveAdminSecretKey(envMap, "   "); got != "secret-from-env" {
+		t.Fatalf("expected env fallback when --key is whitespace, got %q", got)
+	}
+
+	if got := resolveAdminSecretKey(envMap, "  cli-secret-key  "); got != "cli-secret-key" {
+		t.Fatalf("expected trimmed CLI --key override, got %q", got)
+	}
+
+	if got := resolveAdminSecretKey(map[string]string{}, ""); got != "" {
+		t.Fatalf("expected empty string when neither env nor --key is set, got %q", got)
+	}
+
+	envVars, _ := config.LoadEnvVars(dotEnv, map[string]string{"ADMIN_SECRET_KEY": "cli-secret-key"})
+	if envVars.AdminSecretKey != "cli-secret-key" {
+		t.Fatalf("expected config.LoadEnvVars override to win, got %q", envVars.AdminSecretKey)
+	}
+
+	if err := runCLI([]string{"--key", "cli-secret-key", "--version"}); err != nil {
+		t.Fatalf("runCLI should accept --key flag alongside --version: %v", err)
 	}
 }

@@ -1,7 +1,7 @@
 # AGENTS.md — AI Agent Engineering Standards & System Architecture Guidelines
 
 > **Target Audience**: AI coding assistants and human developers contributing to `app-hub`.  
-> **Core Principle**: Do not invent new architectural patterns. Follow the established local Node.js + Hono gateway conventions, preserve strict dual-protocol fidelity, maintain backward compatibility, and verify all changes through automated checks.
+> **Core Principle**: Do not invent new architectural patterns. Preserve pure-Go (`CGO_ENABLED=0`) portability, strict dual-protocol fidelity, backward-compatible `./data` storage schemas, and verify all changes through automated checks.
 
 ---
 
@@ -9,39 +9,43 @@
 
 ### 1.1 Project Mission & Gateway Topography
 
-`app-hub` is a local Node.js LLM API gateway built on **Node.js + `@hono/node-server` + Hono**, providing protocol preprocessing, intelligent multi-node load balancing, and zero-latency audit logging for **Anthropic Claude** and **Google Gemini** models.
+`app-hub` is a local LLM API gateway compiled as a **pure-Go (`CGO_ENABLED=0`) single binary** (`net/http`), paired with an embedded **React 18 + Vite 5 + Tailwind CSS** management console (`ui/`). It provides protocol preprocessing, intelligent multi-node load balancing, and zero-latency audit logging for **Anthropic Claude** and **Google Gemini** models.
 
 It provides:
 
-- **Dual-Protocol Direct & Proxy Routing**: Dedicated endpoints for Claude (`/v1/*`) and Gemini (`/v1beta/*` and `/v1/models/*:*`), supporting `direct` (native upstream) and `proxy` (Claude <-> Gemini bidirectional translation) server modes.
+- **Dual-Protocol Direct & Proxy Routing**: Dedicated endpoints for Claude (`/v1/*`) and Gemini (`/v1beta/*` and `/v1/models/*:*`), supporting `direct` (native upstream) and `proxy` (Claude ↔ Gemini bidirectional translation) server modes.
 - **Smooth Weighted Round-Robin (SWRR) Scheduling**: Weighted traffic distribution with immediate repeat tie-breaking and per-node API key rotation.
 - **Three-Strike Circuit Breaker**: Fast failure isolation with 180s cooldown and HALF-OPEN probe recovery.
-- **4-Tier Configuration Cascade**: Hot-reloading via `data/config.json` (`LocalKVNamespace` exposed on `CONFIG_KV`) -> process/`.env` env vars -> `config/defaultConfig.json` -> code defaults, with a 5-second memory cache validated by file `mtimeMs` revision.
-- **Zero-Blocking Stream Pipeline**: Immediate client Time-to-First-Byte (TTFB) via `upstreamRes.body.tee()` and non-blocking background transaction auditing via `LocalExecutionContext.waitUntil()`.
-- **Integrated SPA Management Console**: Built with React 18, Vite 5, and Tailwind CSS (`ui/`), compiled to `dist/ui` and served via `LocalAssets` (`ASSETS` binding).
+- **4-Tier Configuration Cascade**: Hot-reloading via `data/config.json` (`storage.KVStore`) → CLI/env overrides → process environment / `.env` → embedded `config/defaultConfig.json` (`internal/config/defaultConfig.json`), with a 5-second memory cache validated by file modification time (`ModTime`).
+- **Zero-Blocking Stream Pipeline**: Immediate client Time-to-First-Byte (TTFB) via `io.Pipe` / tee stream wrapping in `internal/audit` and non-blocking background persistence drained cleanly by `Recorder.Drain()` on shutdown.
+- **Embedded Management Console**: Built from `ui/` into `dist/ui`, synced to `internal/assets/dist`, and embedded via `//go:embed all:dist`.
 
-### 1.2 Complete File Index & Directory Responsibilities
+### 1.2 Complete Package Index & Directory Responsibilities
 
-| File Path                              | Primary Architectural Responsibility                                                                                                                                                                                                | Layer      |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `src/node/server.ts`                   | Local Node.js HTTP server entrypoint (`@hono/node-server`), scheduled daily log retention cleanup, graceful `SIGINT`/`SIGTERM` shutdown and `LocalExecutionContext.drain()`.                                                        | Runtime    |
-| `src/node/env.ts`                      | `.env` + `process.env` loading and local adapter wiring (`DB`, `CONFIG_KV`, `STORAGE_BUCKET`, `ASSETS`).                                                                                                                            | Runtime    |
-| `src/node/context.ts`                  | `LocalExecutionContext` implementing `waitUntil()` tracking and graceful drain on shutdown.                                                                                                                                         | Runtime    |
-| `src/node/adapters/*`                  | Local persistence adapters: `localD1.ts` (`data/app-hub.sqlite` via `better-sqlite3`), `localKV.ts` (`data/config.json`), `localR2.ts` (`data/logs/`), `localAssets.ts` (`dist/ui`).                                                | Runtime    |
-| `src/index.ts`                         | Hono gateway entrypoint; global CORS; `/health`; route mounting (`/api/admin`, `/v1`, `/v1beta`, `/v1/models/:modelAndMethod`); SPA static fallback (`*`); `scheduled()` cleanup hook.                                              | Layer 1    |
-| `src/config/configManager.ts`          | Configuration cascade, 5000ms cache + KV revision checks, `CONFIG_KV` hot-reload write, effort level & model mapping bidirectional sync, URL hash fragment upstream parsing (`direct` / `proxy`).                                   | Layer 2    |
-| `src/routes/claudeDirectRoutes.ts`     | Claude `/v1/messages`, `/v1/messages/count_tokens`, `GET /v1/models`, `GET /v1/models/:model_id`; body validation (`parseClaudeDirectBody`), `direct`/`proxy` dispatch, `LocalTransactionRecorder` invocation.                      | Layer 1    |
-| `src/routes/geminiDirectRoutes.ts`     | Gemini `/v1beta/*` and `/v1/models/*:*`; query parameter sanitization (`?key=`); model/thinking rewrite; `GET /v1beta/models` thinking-tier expansion; `LocalTransactionRecorder` invocation.                                       | Layer 1    |
-| `src/routes/adminRoutes.ts`            | Administrative API routes under `/api/admin/*`; `x-admin-key` auth middleware; `/status`, `/stats`, `/models`, `/config`, `/probe`, `/favicon`, `/logs`, and `/todos`.                                                              | Layer 1    |
-| `src/services/upstreamManager.ts`      | Upstream node selection and resilience; SWRR scheduling; 3-strike circuit breaker FSM; per-node API key round-robin rotation.                                                                                                       | Layer 3    |
-| `src/services/directPreprocessor.ts`   | Request preprocessing: model alias resolution, `-low`/`-medium`/`-high`/`-xhigh` effort handling, system fingerprint stripping, inline system reminder conversion, ephemeral pruning, historical thinking slimming, tool filtering. | Layer 4    |
-| `src/services/geminiProxyConverter.ts` | Bidirectional Claude <-> Gemini request, response, SSE chunk, and error translation for `proxy` mode upstreams.                                                                                                                     | Layer 4    |
-| `src/services/modelThinkingHelper.ts`  | Effort suffix parsing and Gemini `thinkingConfig` / `v1beta/models` thinking-tier expansion helpers.                                                                                                                                | Layer 4    |
-| `src/services/transactionRecorder.ts`  | `LocalTransactionRecorder`: non-blocking SSE stream teeing / proxy event capture, JSON body cloning, token usage extraction, background `PayloadLogger` recording.                                                                  | Layer 5    |
-| `src/services/payloadLogger.ts`        | Transaction audit engine: SSE parsing (`collectSseStreamJsonPayload`), SQLite schema bootstrapping (`request_logs`), `data/logs/` JSON storage, 450KB truncation guard, 200-item memory fallback, retention pruning.                | Layer 5    |
-| `src/types/bindings.ts` & `index.ts`   | Local runtime binding interfaces (`D1Database`, `KVNamespace`, `R2Bucket`, `ExecutionContext`, `ScheduledController`), `Env`, `RuntimeConfig`, protocol and audit schemas.                                                          | Foundation |
-| `src/utils/requestHelper.ts`           | Key extraction (`extractClientKey`), `?key=` scrubbing, `scheduleBackgroundTask`, `maskApiKey`, `sanitizeData`, `normalizeError`, `parseClaudeDirectBody`.                                                                          | Foundation |
-| `ui/`                                  | React 18 + Vite 5 + Tailwind CSS SPA console compiled into `dist/ui`.                                                                                                                                                               | UI Console |
+| Path | Primary Architectural Responsibility | Layer |
+| --- | --- | --- |
+| `cmd/app-hub/main.go` | CLI entrypoint (`--host`, `--port`, `--data-dir`, `--env-file`, `--key`, `--version`), `.env` + env merging, embedded `time/tzdata`, scheduled daily log retention cleanup, graceful `SIGINT`/`SIGTERM` shutdown and `Recorder.Drain()`. | Runtime |
+| `internal/storage/kv.go` | Atomic JSON/KV persistence (`data/config.json` for `runtime_config`, `data/kv/*.json` for other keys) with modification-time revision checks. | Runtime |
+| `internal/storage/sqlite.go` | Pure-Go SQLite persistence (`modernc.org/sqlite`, `data/app-hub.sqlite`, WAL journal mode) and automatic `request_logs` schema migration (including legacy 19-column to 24-column upgrade). | Runtime |
+| `internal/storage/logfs.go` | Filesystem transaction payload storage (`data/logs/{date}/{hour}/{filename}`) with safe path resolution and pruning. | Runtime |
+| `internal/assets/assets.go` | `//go:embed all:dist` handler serving static UI bundles with immutable asset caching and SPA `index.html` fallback. | Runtime |
+| `internal/httpapi/server.go` | `net/http` `ServeMux` router, global CORS, `/health`, route mounting (`/api/admin/*`, `/v1/*`, `/v1beta/*`, `/v1/models/*`), and SPA fallback. | Layer 1 |
+| `internal/httpapi/claude.go` | Claude `/v1/messages`, `/v1/messages/count_tokens`, `GET /v1/models`, `GET /v1/models/{model_id}`; body validation, `direct`/`proxy` dispatch, and `audit.Recorder` invocation. | Layer 1 |
+| `internal/httpapi/gemini.go` | Gemini `/v1beta/*` and `/v1/models/*`; query parameter `?key=` scrubbing, model/thinking rewrite, `GET /v1beta/models` thinking-tier expansion, and `audit.Recorder` invocation. | Layer 1 |
+| `internal/httpapi/admin.go` | Administrative endpoints under `/api/admin/*`; `ADMIN_SECRET_KEY` auth middleware; `/status`, `/stats`, `/models`, `/config`, `/probe`, `/upstream/:index/toggle`, `/favicon`, `/logs`, and `/todos`. | Layer 1 |
+| `internal/config/manager.go` | 4-tier config cascade, 5s cache + KV revision checks, `UpdateConfig` preserving legacy keys in `data/config.json`, effort/model mapping sync, and `#weight=...` URL fragment parsing. | Layer 2 |
+| `internal/upstream/manager.go` | Upstream node selection and resilience; SWRR scheduling; 3-strike circuit breaker FSM; per-node API key round-robin rotation. | Layer 3 |
+| `internal/preprocess/` | Model alias resolution, `-low`/`-medium`/`-high` effort handling, system fingerprint stripping, inline system reminder conversion, ephemeral pruning, historical thinking slimming, tool filtering, and Gemini thinking helpers. | Layer 4 |
+| `internal/proxyconv/` | Bidirectional Claude ↔ Gemini request/response/SSE/error translation, JSON Schema sanitization, and 4096-entry LRU `ThoughtSignatureStore`. | Layer 4 |
+| `internal/audit/recorder.go` | Non-blocking stream wrapping (`StreamDirectSSE`, `StreamProxyGeminiToClaudeSSE`, `RecordJSONResponse`), token usage extraction, and `WaitGroup`/`Drain` lifecycle. | Layer 5 |
+| `internal/audit/logger.go` | Transaction audit engine: SSE parsing, SQLite `request_logs` queries, `data/logs/` JSON storage, 450KB truncation guard, 200-item memory fallback, retention pruning, and 3s stats cache + PST `today` reset. | Layer 5 |
+| `internal/todo/service.go` | KV-backed admin todo CRUD (`admin_todos` -> `data/kv/admin_todos.json`). | Service |
+| `internal/favicon/service.go` | SSRF-protected favicon discovery & resolution for Discover apps. | Service |
+| `internal/types/types.go` | Canonical structs, configuration schemas, audit schemas, and error payloads. | Foundation |
+| `internal/requtil/` | Client key extraction, `?key=` scrubbing, `MaskApiKey`, `NormalizeClaudeError` / `NormalizeGeminiError`, and token usage normalization helpers. | Foundation |
+| `ui/` | React 18 + Vite 5 + Tailwind CSS SPA console built into `dist/ui`. | UI Console |
+| `config/defaultConfig.json` | Canonical default gateway configuration synced into `internal/config/defaultConfig.json` at build time. | Config |
+| `scripts/build-go.sh` & `Makefile` | Embedded asset sync, UI build orchestration, `CGO_ENABLED=0` cross-compilation, and `.tar.gz`/`.zip` release packaging. | Build |
 
 ---
 
@@ -49,19 +53,18 @@ It provides:
 
 Every AI agent modifying or extending `app-hub` must treat these five constraints as absolute, inviolable rules.
 
-### 2.1 Constraint 1: Storage Topology & Config/Log Persistence
+### 2.1 Constraint 1: Storage Topology, Parity & `CGO_ENABLED=0` Portability
 
-Durable configuration and audit logs must go through the bound adapters (`CONFIG_KV`, `DB`, `STORAGE_BUCKET`), backed locally in `./data` (`data/config.json`, `data/app-hub.sqlite`, `data/logs/`):
+Durable configuration and audit logs must remain 100% compatible with `./data` (`data/config.json`, `data/kv/admin_todos.json`, `data/app-hub.sqlite`, `data/logs/`) and compile cleanly with `CGO_ENABLED=0`:
 
-1. **Do not rely on module-level memory for durable state**: Module-level caches (`memoryCache`, `circuitMap`, `keyCounters`, `memoryStore`) are runtime state lost on restart.
-2. **Configuration must be read from and written to `CONFIG_KV`**:
-   - Storage Key: `runtime_config` (persisted by `LocalKVNamespace` in `data/config.json`).
-   - Cache TTL: 5000ms (`CACHE_TTL_MS`), plus `getRevision()` (`mtimeMs`) checks so manual edits to `data/config.json` invalidate the cache automatically.
-   - Any write via `configManager.updateConfig()` writes to `CONFIG_KV` and invalidates `this.memoryCache`.
-3. **Transaction metadata and payloads must be stored via `DB` and `STORAGE_BUCKET`**:
-   - `c.env.DB`: SQLite table `request_logs` (`data/app-hub.sqlite` via `LocalD1Database`), storing structured index columns and token counts for fast pagination and stats aggregation.
-   - `c.env.STORAGE_BUCKET`: Full sanitized transaction payload JSON files under `logs/{date}/{hour}/{filename}` (`data/logs/` via `LocalR2Bucket`).
-   - Fallback: When `DB` and `STORAGE_BUCKET` are unbound (e.g. unit tests), `PayloadLogger` buffers up to 200 records in `this.memoryStore`.
+1. **No CGO dependencies**: Database access uses pure-Go `modernc.org/sqlite`. Do not introduce CGO-only drivers or native shared libraries.
+2. **Do not rely on in-memory state for durability**: Runtime caches (`ConfigManager` 5s cache, `UpstreamManager` circuit/key counters, `PayloadLogger` stats cache & 200-item memory fallback) are ephemeral.
+3. **Configuration persistence via `storage.KVStore`**:
+   - Storage key `runtime_config` maps to `data/config.json`; other keys map to `data/kv/<safeKey>.json`.
+   - `ConfigManager.UpdateConfig()` must preserve existing/legacy top-level keys in `data/config.json` and invalidate its memory cache immediately.
+4. **Transaction metadata & payloads via `storage.SQLiteDB` + `storage.LogFS`**:
+   - `request_logs` stores indexed metadata and token counts; full sanitized JSON payloads go under `logs/{date}/{hour}/{mmss}_{txId}.json`.
+   - Keep `EnsureSchema()` backward-compatible with older SQLite databases on disk.
 
 ---
 
@@ -69,27 +72,17 @@ Durable configuration and audit logs must go through the bound adapters (`CONFIG
 
 Gateway Time-to-First-Byte (TTFB) must never be delayed by logging, SSE parsing, or SQLite/file writes.
 
-1. **Mandatory Stream Splitting**:
-   Streaming responses use `LocalTransactionRecorder.recordStreamResponse()` which branches `upstreamRes.body.tee()` (in `direct` mode) or taps the transformed stream (in `claude-proxy` mode) before returning the `ReadableStream` to Hono immediately.
-2. **Immediate Client Return**:
-   Never `await` database writes, R2 payload writes, or full stream consumption before returning `new Response(clientStream, ...)`.
-3. **Background Audit via `scheduleBackgroundTask` / `waitUntil`**:
-   Offload persistence work using `scheduleBackgroundTask(c, logTask)` so `LocalExecutionContext.waitUntil()` tracks completion and drains cleanly on shutdown.
+1. **Mandatory Stream Splitting**: Streaming responses use `audit.Recorder` (`StreamDirectSSE` or `StreamProxyGeminiToClaudeSSE`) so bytes flow to the `http.ResponseWriter` (with `http.Flusher` flushing) immediately while a background goroutine parses SSE events and persists the audit record.
+2. **Never block client responses on DB/disk I/O**: Never wait for SQLite inserts or log JSON file writes before streaming or returning HTTP headers/body to the caller.
+3. **Graceful Shutdown Drain**: Track async audit tasks inside `audit.Recorder` and drain via `Recorder.Drain(ctx)` before closing `SQLiteDB` on `SIGINT`/`SIGTERM`.
 
 ---
 
-### 2.3 Constraint 3: TypeScript Strict Typing & Type Safety
+### 2.3 Constraint 3: Go Concurrency Safety, Strict Typing & Embedded Asset Sync
 
-`app-hub` enforces strict type checking across both the backend (`src/`) and UI (`ui/src/`).
-
-1. **Avoid `any` in New Code**:
-   Never introduce `any` into new functions, interfaces, or type signatures. Use concrete types or `unknown` with explicit type guards.
-2. **Use `unknown` with Type Guards for External Payloads**:
-   Validate untrusted JSON bodies (`parseClaudeDirectBody`, etc.) before accessing nested properties.
-3. **Explicit Return Types**:
-   All public methods in services (`ConfigManager`, `UpstreamManager`, `DirectPreprocessor`, `PayloadLogger`) must declare explicit return types.
-4. **Centralize Type Definitions in `src/types/index.ts` and `src/types/bindings.ts`**:
-   All domain entities, runtime bindings, gateway request options, and configuration schemas belong in `src/types/`.
+1. **Race-free concurrency**: Guard all shared mutable state (caches, circuit breakers, `ThoughtSignatureStore`, `UpstreamManager` counters, `ProbeCache`) with appropriate `sync.Mutex`/`sync.RWMutex` or atomic operations. `go test -race -count=1 ./...` must always pass.
+2. **Avoid unnecessary `any`**: Use concrete structs in `internal/types` for config, logs, stats, todos, probes, and error responses; reserve `map[string]any` / `any` strictly for dynamic LLM JSON payloads.
+3. **Embedded files are generated at build/test time**: `internal/assets/dist/` and `internal/config/defaultConfig.json` are gitignored copies synced by `scripts/build-go.sh --sync-only` (invoked automatically by `Makefile` targets `go-test`, `go-build`, `go-build-all`, and `go-run`). Edit canonical sources in `ui/` and `config/defaultConfig.json`, never only the synced copies.
 
 ---
 
@@ -109,8 +102,7 @@ The gateway proxies Anthropic Claude (`/v1/*`) and Google Gemini (`/v1beta/*`, `
    }
    ```
 
-   Standard error types: `invalid_request_error` (HTTP 400), `permission_error` (HTTP 403), `api_error` (HTTP 502/500).
-   In `proxy` mode, use `geminiProxyConverter.convertGeminiErrorToClaudeError(rawErr, status)` for upstream 4xx/5xx responses.
+   Use `requtil.NormalizeClaudeError(...)` (`invalid_request_error`, `permission_error`, `timeout_error`, `api_error`) and `proxyconv.ConvertGeminiErrorToClaudeError(...)` in `proxy` mode.
 
 2. **Google Gemini Error Format** (Applies strictly to `/v1beta/*` and `/v1/models/*:*` routes):
 
@@ -124,10 +116,10 @@ The gateway proxies Anthropic Claude (`/v1/*`) and Google Gemini (`/v1beta/*`, `
    }
    ```
 
-   Standard error status codes: `INVALID_ARGUMENT` (HTTP 400), `PERMISSION_DENIED` (HTTP 403), `UNAVAILABLE` (HTTP 502/503).
-   Never call `directPreprocessor.normalizeError(err)` on Gemini routes because it returns an Anthropic-formatted error object.
+   Use `requtil.NormalizeGeminiError(...)`. Never emit Anthropic error shapes on Gemini routes.
 
 3. **Admin Management Error Format** (Applies strictly to `/api/admin/*` routes):
+
    ```json
    {
      "error": "Unauthorized: invalid admin key"
@@ -140,63 +132,56 @@ The gateway proxies Anthropic Claude (`/v1/*`) and Google Gemini (`/v1beta/*`, `
 
 All persisted transaction data must be sanitized to avoid credential leaks and oversized SQLite/log rows:
 
-1. **API Key Masking (`maskApiKey`)**:
-   Retain first 6 and last 4 characters (`sk-ant...12ef`); keys shorter than 10 characters become `***`.
-2. **URL Query Parameter Stripping (`stripKeyQueryParam`)**:
-   Remove `?key=...` from Gemini URLs before forwarding/logging and pass credentials via `x-goog-api-key`.
-3. **Multimedia Base64 Omission**:
-   Base64 strings exceeding 256 bytes in `inlineData.data`, `inline_data.data`, or `source.data` must be replaced with `"[base64_data_omitted]"`.
-4. **450KB Single-Row Storage Guard (`safeStringify`)**:
-   Serialized fallback JSON fields stored in SQLite must stay within 450,000 characters via `safeStringify()`.
+1. **API Key Masking (`requtil.MaskApiKey`)**: Retain first 6 and last 4 characters (`sk-ant...12ef`); keys shorter than 10 characters become `***`. Never log raw `ADMIN_SECRET_KEY` or upstream API keys to stdout/stderr or logs.
+2. **URL Query Parameter Stripping (`requtil.StripKeyQueryParam`)**: Remove `?key=...` from Gemini URLs before forwarding/logging and pass credentials via `x-goog-api-key`.
+3. **Multimedia Base64 Omission**: Base64 strings exceeding 256 bytes in `inlineData.data`, `inline_data.data`, or `source.data` must be replaced with `"[base64_data_omitted]"`.
+4. **450KB Single-Row Storage Guard**: Serialized fallback JSON fields stored in SQLite must stay within `450,000` characters.
 
 ---
 
 ## 3. Architecture Layers & Modification Boundaries
 
-| Layer                                    | Source Files                                                                                                        | Allowed Callees                                                             | Prohibited Modifications                                                                                                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Layer 1: Entrance & Routing**          | `src/index.ts`, `src/routes/claudeDirectRoutes.ts`, `src/routes/geminiDirectRoutes.ts`, `src/routes/adminRoutes.ts` | Layers 2, 3, 4, 5, `src/utils/requestHelper.ts`                             | ❌ NEVER implement SWRR math directly in routes.<br>❌ NEVER block responses awaiting DB/file writes.                                                                                                      |
-| **Layer 2: Configuration Center**        | `src/config/configManager.ts`                                                                                       | `CONFIG_KV`, `defaultConfig.json`                                           | ❌ NEVER write logs/metrics into `CONFIG_KV`.<br>❌ NEVER bypass JSON parse try-catch guards.                                                                                                              |
-| **Layer 3: Upstream Management**         | `src/services/upstreamManager.ts`                                                                                   | Pure calculation on `UpstreamServerConfig[]`                                | ❌ NEVER perform HTTP fetches or DB queries inside `UpstreamManager`.                                                                                                                                      |
-| **Layer 4: Protocol Preprocessing**      | `src/services/directPreprocessor.ts`, `src/services/geminiProxyConverter.ts`, `src/services/modelThinkingHelper.ts` | Pure transformations                                                        | ❌ NEVER perform I/O operations (`fetch`, KV, DB).<br>❌ NEVER mutate caller request objects in-place without cloning when shared.                                                                         |
-| **Layer 5: Transaction Audit & Logging** | `src/services/transactionRecorder.ts`, `src/services/payloadLogger.ts`                                              | `DB`, `STORAGE_BUCKET`, `src/utils/requestHelper.ts`, `tokenUsageHelper.ts` | ❌ NEVER use multi-line SQL inside `db.exec()` (`LocalD1Database` executes statement-by-statement cleanly with single prepared/batch SQL).<br>❌ NEVER persist unsanitized API keys or >256B base64 media. |
+| Layer | Packages | Allowed Callees | Prohibited Modifications |
+| --- | --- | --- | --- |
+| **Layer 1: Entrance & Routing** | `internal/httpapi/*` | Layers 2, 3, 4, 5, `internal/requtil`, `internal/todo`, `internal/favicon`, `internal/assets` | ❌ Never implement SWRR math directly in HTTP handlers.<br>❌ Never block HTTP responses awaiting DB/file writes. |
+| **Layer 2: Configuration Center** | `internal/config` | `internal/storage` (`KVStore`), `internal/types`, `internal/preprocess` | ❌ Never write logs/metrics into `config.json`.<br>❌ Never drop unknown/legacy keys when updating `config.json`. |
+| **Layer 3: Upstream Management** | `internal/upstream` | Pure state & calculation on `types.UpstreamServerConfig` | ❌ Never perform HTTP fetches or DB/filesystem queries inside `upstream.Manager`. |
+| **Layer 4: Protocol Preprocessing** | `internal/preprocess`, `internal/proxyconv` | Pure transformations + in-memory `ThoughtSignatureStore` | ❌ Never perform network/DB/file I/O inside preprocessors or converters.<br>❌ Never mutate caller maps without deep/copy-on-write cloning. |
+| **Layer 5: Transaction Audit & Logging** | `internal/audit` | `internal/storage`, `internal/requtil`, `internal/types` | ❌ Never persist unsanitized API keys or >256B base64 media. |
 
 ---
 
 ## 4. Developer Workflows & Verification Checklist
 
-All commands must be executed from the project root (`/Users/yogo/github/app-hub`):
+All commands must be executed from the repository root (`/Users/yogo/github/app-hub`):
 
 ```bash
-# Run all unit and integration tests (Vitest)
-npm test
+# Sync embedded assets (dist/ui + config/defaultConfig.json) and run Go vet + race tests
+make go-test
 
-# Run TypeScript compilation check across Server and UI
-npm run typecheck
+# Check Go formatting
+gofmt -l cmd internal
 
-# Check Prettier formatting
-npm run format:check
+# Typecheck and build Management UI
+npm --prefix ui run typecheck
+npm --prefix ui run build
 
-# Auto-format with Prettier
-npm run format
+# Build current-platform single binary -> release/app-hub
+make go-build
 
-# Full verification (typecheck + format check + Vitest)
-npm run check
+# Cross-compile & package all release archives (.tar.gz / .zip + SHA256SUMS.txt)
+make go-build-all
 
-# Build UI bundle and run typecheck
-npm run build
-
-# Start local dev server (hot reload) / production build server
-npm run dev:local
-npm run start:build
+# Run local Go gateway from source
+make go-run
 ```
 
-> **Note**: Never run `npm run deploy` during development unless intentionally resetting the repo to `origin/main` for PM2 production deployment (`scripts/deploy.sh` runs `git reset --hard origin/main`).
+> **Note**: Never modify or inspect/print secret values inside local `./data/`. When verifying against local data, use an isolated copy in a temporary directory.
 
 ### Pre-Flight Checklist
 
-- [ ] `npm run typecheck` (`typecheck:server` + `typecheck:ui`) passes with zero errors.
-- [ ] `npm run format:check` passes cleanly.
-- [ ] `npm test` passes with zero skipped or weakened test assertions.
-- [ ] `npm run build` compiles `dist/ui` cleanly when UI files are touched.
-- [ ] Dual-protocol error formats, key masking, base64 omission, and non-blocking streaming are preserved.
+- [ ] `gofmt -l cmd internal` prints nothing.
+- [ ] `make go-test` (`go vet ./... && go test -race -count=1 ./...`) passes across all packages.
+- [ ] `npm --prefix ui run typecheck` and `npm --prefix ui run build` succeed when `ui/` files are touched.
+- [ ] `bash scripts/build-go.sh --current` builds `./release/app-hub` cleanly (`CGO_ENABLED=0`).
+- [ ] Dual-protocol error formats, key masking, `?key=` scrubbing, base64 omission, and non-blocking streaming are preserved.

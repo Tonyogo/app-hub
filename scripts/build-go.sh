@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-GO_DIR="${ROOT_DIR}/go"
+GO_DIR="${ROOT_DIR}"
 RELEASE_DIR="${ROOT_DIR}/release"
 ASSETS_DIST_DIR="${GO_DIR}/internal/assets/dist"
 CONFIG_EMBED_PATH="${GO_DIR}/internal/config/defaultConfig.json"
@@ -41,7 +41,7 @@ sync_assets() {
     npm --prefix "${ROOT_DIR}/ui" run build
   fi
 
-  echo "==> Syncing dist/ui and config/defaultConfig.json into go/..."
+  echo "==> Syncing dist/ui and config/defaultConfig.json into internal/..."
   rm -rf "${ASSETS_DIST_DIR}"
   mkdir -p "${ASSETS_DIST_DIR}"
   cp -R "${ROOT_DIR}/dist/ui/." "${ASSETS_DIST_DIR}/"
@@ -54,7 +54,7 @@ resolve_ldflags() {
   local version commit build_time
   version="$(git -C "${ROOT_DIR}" describe --tags --always --dirty 2>/dev/null || true)"
   if [ -z "$version" ]; then
-    version="$(node -e "console.log(require('${ROOT_DIR}/package.json').version || '1.0.0')" 2>/dev/null || echo "1.0.0")"
+    version="dev"
   fi
   commit="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
   build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

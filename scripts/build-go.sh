@@ -64,14 +64,47 @@ resolve_ldflags() {
 build_target() {
   local goos="$1"
   local goarch="$2"
-  local output_name="$3"
+  local output_path="$3"
   local ldflags="$4"
 
-  echo "--> Building ${goos}/${goarch} -> release/${output_name}"
+  echo "--> Building ${goos}/${goarch} -> ${output_path}"
   (
     cd "${GO_DIR}"
-    CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" go build -trimpath -ldflags "${ldflags}" -o "${RELEASE_DIR}/${output_name}" ./cmd/app-hub
+    CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" go build -trimpath -ldflags "${ldflags}" -o "${output_path}" ./cmd/app-hub
   )
+}
+
+package_target() {
+  local goos="$1"
+  local goarch="$2"
+  local ldflags="$3"
+
+  local bin_name="app-hub"
+  if [ "$goos" = "windows" ]; then
+    bin_name="app-hub.exe"
+  fi
+
+  local stage_dir="${RELEASE_DIR}/.staging/${goos}-${goarch}"
+  rm -rf "${stage_dir}"
+  mkdir -p "${stage_dir}"
+
+  build_target "${goos}" "${goarch}" "${stage_dir}/${bin_name}" "${ldflags}"
+
+  if [ "$goos" = "windows" ]; then
+    local archive_name="app-hub-${goos}-${goarch}.zip"
+    echo "--> Packaging ${archive_name}"
+    (
+      cd "${stage_dir}"
+      zip -9 -q "${RELEASE_DIR}/${archive_name}" "${bin_name}"
+    )
+  else
+    local archive_name="app-hub-${goos}-${goarch}.tar.gz"
+    echo "--> Packaging ${archive_name}"
+    (
+      cd "${stage_dir}"
+      COPYFILE_DISABLE=1 tar -czf "${RELEASE_DIR}/${archive_name}" "${bin_name}"
+    )
+  fi
 }
 
 generate_checksums() {
@@ -79,9 +112,9 @@ generate_checksums() {
   (
     cd "${RELEASE_DIR}"
     if command -v sha256sum >/dev/null 2>&1; then
-      sha256sum app-hub-* > SHA256SUMS.txt
+      sha256sum app-hub-*.tar.gz app-hub-*.zip > SHA256SUMS.txt
     else
-      shasum -a 256 app-hub-* > SHA256SUMS.txt
+      shasum -a 256 app-hub-*.tar.gz app-hub-*.zip > SHA256SUMS.txt
     fi
   )
 }
@@ -103,18 +136,19 @@ if [ "$MODE" = "current" ]; then
   if [ "$HOST_OS" = "windows" ]; then
     OUT_NAME="app-hub.exe"
   fi
-  build_target "${HOST_OS}" "${HOST_ARCH}" "${OUT_NAME}" "${LDFLAGS}"
+  build_target "${HOST_OS}" "${HOST_ARCH}" "${RELEASE_DIR}/${OUT_NAME}" "${LDFLAGS}"
   echo "Built release/${OUT_NAME}"
   exit 0
 fi
 
 if [ "$MODE" = "all" ]; then
-  rm -f "${RELEASE_DIR}"/app-hub-* "${RELEASE_DIR}/SHA256SUMS.txt"
-  build_target darwin amd64 "app-hub-darwin-amd64" "${LDFLAGS}"
-  build_target darwin arm64 "app-hub-darwin-arm64" "${LDFLAGS}"
-  build_target linux amd64 "app-hub-linux-amd64" "${LDFLAGS}"
-  build_target linux arm64 "app-hub-linux-arm64" "${LDFLAGS}"
-  build_target windows amd64 "app-hub-windows-amd64.exe" "${LDFLAGS}"
+  rm -rf "${RELEASE_DIR}/.staging" "${RELEASE_DIR}"/app-hub-* "${RELEASE_DIR}/SHA256SUMS.txt"
+  package_target darwin amd64 "${LDFLAGS}"
+  package_target darwin arm64 "${LDFLAGS}"
+  package_target linux amd64 "${LDFLAGS}"
+  package_target linux arm64 "${LDFLAGS}"
+  package_target windows amd64 "${LDFLAGS}"
+  rm -rf "${RELEASE_DIR}/.staging"
   generate_checksums
   echo "Cross-compilation complete. Artifacts in release/"
 fi

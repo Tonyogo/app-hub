@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { calculateUptime, resetIsolateStartTime } from '../src/routes/adminRoutes';
+import { calculateUptime, resetServerStartTime } from '../src/routes/adminRoutes';
 import { formatUptime } from '../ui/src/utils/chartHelpers';
 
 describe('Uptime Calculation & Formatting', () => {
   beforeEach(() => {
-    resetIsolateStartTime();
+    resetServerStartTime();
   });
 
   describe('calculateUptime', () => {
-    it('calculates consistent uptime across isolates using CF_VERSION_METADATA timestamp', () => {
+    it('calculates consistent uptime from an explicit startedAt ISO timestamp', () => {
       const deployedAtStr = '2026-10-31T10:00:00.000Z';
       const now = Date.parse('2026-10-31T11:01:05.000Z'); // 3665 seconds later
 
@@ -16,7 +16,7 @@ describe('Uptime Calculation & Formatting', () => {
       expect(uptime).toBe(3665);
     });
 
-    it('falls back to lazy isolateStartTime on first request when CF_VERSION_METADATA is absent', () => {
+    it('falls back to lazy serverStartTime on first request when startedAt is omitted', () => {
       const firstReqTime = 1730373600000;
       const firstUptime = calculateUptime(firstReqTime);
       expect(firstUptime).toBe(1);

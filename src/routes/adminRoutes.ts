@@ -14,23 +14,23 @@ import { getAdminSecretKey } from '../utils/requestHelper';
 
 const adminRoutes = new Hono<{ Bindings: Env }>();
 
-let isolateStartTime: number | null = null;
+let serverStartTime: number | null = null;
 
-export function resetIsolateStartTime(): void {
-  isolateStartTime = null;
+export function resetServerStartTime(): void {
+  serverStartTime = null;
 }
 
-export function calculateUptime(now: number = Date.now(), versionTimestamp?: string): number {
-  if (versionTimestamp) {
-    const deployedAt = Date.parse(versionTimestamp);
+export function calculateUptime(now: number = Date.now(), startedAt?: string): number {
+  if (startedAt) {
+    const deployedAt = Date.parse(startedAt);
     if (!Number.isNaN(deployedAt) && deployedAt > 0) {
       return Math.max(1, Math.floor(Math.max(0, now - deployedAt) / 1000));
     }
   }
-  if (isolateStartTime === null || isolateStartTime <= 0) {
-    isolateStartTime = now;
+  if (serverStartTime === null || serverStartTime <= 0) {
+    serverStartTime = now;
   }
-  return Math.max(1, Math.floor((now - isolateStartTime) / 1000));
+  return Math.max(1, Math.floor((now - serverStartTime) / 1000));
 }
 
 let probeCache: { timestamp: number; data: UpstreamProbeSummary } | null = null;
@@ -58,12 +58,12 @@ adminRoutes.use('*', async (c, next) => {
 adminRoutes.get('/status', async (c) => {
   const config = await configManager.getConfig(c.env);
   const nodes = upstreamManager.getUpstreamServerStatusList(config.upstreamServers);
-  const versionTimestamp = c.env?.CF_VERSION_METADATA?.timestamp;
+  const uptime = calculateUptime(Date.now());
+  const deployedAt = serverStartTime !== null ? new Date(serverStartTime).toISOString() : undefined;
   return c.json({
     status: 'ok',
-    uptime: calculateUptime(Date.now(), versionTimestamp),
-    versionId: c.env?.CF_VERSION_METADATA?.id,
-    deployedAt: versionTimestamp,
+    uptime,
+    deployedAt,
     effortLevel: config.effortLevel,
     nodes,
     upstreamStatus: nodes,

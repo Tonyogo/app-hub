@@ -58,7 +58,7 @@ app.all('*', async (c) => {
   if (c.env.ASSETS) {
     return await c.env.ASSETS.fetch(c.req.raw);
   }
-  return c.text('app-hub edge gateway is running', 200);
+  return c.text('app-hub local gateway is running', 200);
 });
 
 export async function scheduled(

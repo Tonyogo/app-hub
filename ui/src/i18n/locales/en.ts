@@ -246,7 +246,7 @@ export const en = {
     modelName: 'Model Name',
     trafficShare: 'Traffic Share',
     throughputRate: 'Throughput',
-    edgeGatewayRuntime: 'Edge Gateway Runtime',
+    localGatewayRuntime: 'Local Gateway Runtime',
     deployedAtLabel: 'Deployed',
     nodesHealthyShort: 'nodes online',
     modelHealth: 'Health',

@@ -80,7 +80,6 @@ Client Request ───> │  Hono Router (src/index.ts)                  │
 | `EFFORT_LEVEL`              | Default effort profile: `low`, `medium`, or `high`                    | `medium`                                               |
 | `MODEL_MAPPINGS`            | JSON object mapping model aliases per effort level                    | `{}`                                                   |
 | `ENABLE_TRANSACTION_LOGS`   | Toggle transaction logging (`"true"` / `"false"`)                     | `"true"`                                               |
-| `ENABLE_RESPONSE_LOGS`      | Toggle capturing full response payloads (`"true"` / `"false"`)        | `"true"` (local default)                               |
 | `LOG_RETENTION_DAYS`        | Number of days to retain transaction logs (1–90, or 0 for infinite)   | `"7"`                                                  |
 | `IGNORED_TOOLS`             | Comma-separated tool names to filter from requests                    | `Artifact,ArtifactCheck,ArtifactData,ArtifactComments` |
 | `CUSTOM_SYSTEM_INSTRUCTION` | Global instructions appended to system prompts                        | `""`                                                   |
@@ -109,7 +108,7 @@ https://node1.example.com#weight=3&name=Primary&keys=key1|key2
 ### Admin & Inspector Endpoints (Protected by `ADMIN_SECRET_KEY`)
 
 - `GET /api/admin/status`: Cluster and runtime configuration status.
-- `GET /api/admin/models`: Aggregate list of allowed and mapped models.
+- `GET /api/admin/models`: List of configured model mapping keys.
 - `POST /api/admin/config`: Hot-update configuration stored in `data/config.json`.
 - `GET /api/admin/logs`: Paginated transaction log list with date/hour counts (`?page=1&limit=50&date=YYYY-MM-DD&hour=HH`).
 - `GET /api/admin/logs/:date/:hour/:filename`: Full transaction record with parsed request and response payloads.

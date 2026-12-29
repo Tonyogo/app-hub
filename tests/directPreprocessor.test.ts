@@ -8,7 +8,6 @@ import {
   isJsonContentType,
   parseClaudeDirectBody,
   buildSanitizedProxyResponseHeaders,
-  inspectClaudeRawJsonBody,
 } from '../src/utils/requestHelper';
 
 describe('DirectPreprocessor & RequestHelper', () => {
@@ -666,24 +665,16 @@ describe('DirectPreprocessor & RequestHelper', () => {
     expect(uploadHeaders['content-type']).toBe('multipart/related; boundary=abc');
 
     const brokenBody = '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN]}';
-    const brokenInspection = inspectClaudeRawJsonBody(brokenBody, { needStream: true });
-    expect(brokenInspection.validJson).toBe(true);
-    expect(parseClaudeDirectBody(brokenBody, brokenInspection).ok).toBe(false);
+    expect(parseClaudeDirectBody(brokenBody).ok).toBe(false);
 
     const truncatedBody = '{"model":"claude-3-5-sonnet","stream":true,"messages":[BROKEN';
-    expect(
-      parseClaudeDirectBody(
-        truncatedBody,
-        inspectClaudeRawJsonBody(truncatedBody, { needStream: true })
-      ).ok
-    ).toBe(false);
+    expect(parseClaudeDirectBody(truncatedBody).ok).toBe(false);
 
-    const dupModelBody = '{"model":"claude-3-5-sonnet","messages":[],"model":"evil-model"}';
-    const dupInspection = inspectClaudeRawJsonBody(dupModelBody, { needStream: true });
-    expect(parseClaudeDirectBody(dupModelBody, dupInspection).ok).toBe(false);
+    const missingModelBody = '{"messages":[]}';
+    expect(parseClaudeDirectBody(missingModelBody).ok).toBe(false);
 
     const arrBody = '["claude-3-5-sonnet"]';
-    expect(parseClaudeDirectBody(arrBody, inspectClaudeRawJsonBody(arrBody)).ok).toBe(false);
+    expect(parseClaudeDirectBody(arrBody).ok).toBe(false);
 
     const rawHeaders = new Headers({
       'content-type': 'application/json',

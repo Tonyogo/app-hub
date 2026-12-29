@@ -7,9 +7,9 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck:worker": "tsc --noEmit",
+    "typecheck:server": "tsc --noEmit",
     "typecheck:ui": "npm --prefix ui run typecheck",
-    "typecheck": "npm run typecheck:worker && npm run typecheck:ui",
+    "typecheck": "npm run typecheck:server && npm run typecheck:ui",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run format:check && npm test",

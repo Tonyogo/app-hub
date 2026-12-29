@@ -57,11 +57,7 @@ export async function handleGeminiDirectProxy(c: Context<{ Bindings: Env }>) {
   const account = enableLogs ? maskApiKey(clientKey) : null;
   const isStreamRequest = url.pathname.includes(':streamGenerateContent');
 
-  const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
-    model: finalModelName,
-    originalModel: rawModel,
-    resolvedModel: finalModelName,
-  });
+  const selection = upstreamManager.getUpstreamServer(config.upstreamServers);
 
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,

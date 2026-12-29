@@ -25,9 +25,9 @@ describe('UpstreamManager', () => {
 
   it('distributes requests via Smooth Weighted Round-Robin (2:1 ratio)', () => {
     const picks = [
-      upstreamManager.getUpstreamServer(servers, { model: 'claude-sonnet-4-5' }).serverIndex,
-      upstreamManager.getUpstreamServer(servers, { model: 'claude-sonnet-4-5' }).serverIndex,
-      upstreamManager.getUpstreamServer(servers, { model: 'claude-sonnet-4-5' }).serverIndex,
+      upstreamManager.getUpstreamServer(servers).serverIndex,
+      upstreamManager.getUpstreamServer(servers).serverIndex,
+      upstreamManager.getUpstreamServer(servers).serverIndex,
     ];
     expect(picks.filter((i) => i === 0)).toHaveLength(2);
     expect(picks.filter((i) => i === 1)).toHaveLength(1);
@@ -42,7 +42,7 @@ describe('UpstreamManager', () => {
     expect(upstreamManager.pickApiKey(servers[1], 1, 'client-key')).toBe('client-key');
   });
 
-  it('preserves server type (proxy vs direct) in getUpstreamServerStatusList and normalizes legacy passthrough to direct', () => {
+  it('preserves server type (proxy vs direct) in getUpstreamServerStatusList and normalizes unknown type to direct', () => {
     const mixedServers: UpstreamServerConfig[] = [
       { url: 'https://direct.example.com', weight: 1, enabled: true, type: 'direct' },
       { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
@@ -50,7 +50,7 @@ describe('UpstreamManager', () => {
         url: 'https://legacy.example.com',
         weight: 1,
         enabled: true,
-        type: 'passthrough' as unknown as UpstreamServerConfig['type'],
+        type: 'legacy-unknown' as unknown as UpstreamServerConfig['type'],
       },
     ];
     const statusList = upstreamManager.getUpstreamServerStatusList(mixedServers);
@@ -68,7 +68,7 @@ describe('UpstreamManager', () => {
     expect(status[0].isIsolated).toBe(true);
 
     // Since node 0 is isolated, traffic goes to node 1
-    const sel = upstreamManager.getUpstreamServer(servers, { model: 'claude-sonnet-4-5' });
+    const sel = upstreamManager.getUpstreamServer(servers);
     expect(sel.serverIndex).toBe(1);
 
     // Isolate node 1 as well: all enabled nodes isolated -> falls back to enabled pool safely
@@ -76,7 +76,7 @@ describe('UpstreamManager', () => {
     upstreamManager.recordRequestResult(servers, 1, false, 503);
     upstreamManager.recordRequestResult(servers, 1, false, 503);
 
-    const fallbackSel = upstreamManager.getUpstreamServer(servers, { model: 'gemini-2.5-pro' });
+    const fallbackSel = upstreamManager.getUpstreamServer(servers);
     expect([0, 1]).toContain(fallbackSel.serverIndex);
   });
 
@@ -116,25 +116,23 @@ describe('UpstreamManager', () => {
     }
   });
 
-  it('shares SWRR state across different models and model-less requests when candidate pool is identical (1:1 ratio)', () => {
+  it('shares SWRR state across consecutive requests when candidate pool is identical (1:1 ratio)', () => {
     const equalServers: UpstreamServerConfig[] = [
       { url: 'https://node1.example.com', weight: 1, enabled: true, type: 'direct' },
       { url: 'https://node2.example.com', weight: 1, enabled: true, type: 'direct' },
     ];
 
     const picks = [
-      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-3.8-flash-high' })
-        .serverIndex,
-      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-flash-lite-latest' })
-        .serverIndex,
       upstreamManager.getUpstreamServer(equalServers).serverIndex,
-      upstreamManager.getUpstreamServer(equalServers, { model: 'gemini-4-argon-high' }).serverIndex,
+      upstreamManager.getUpstreamServer(equalServers).serverIndex,
+      upstreamManager.getUpstreamServer(equalServers).serverIndex,
+      upstreamManager.getUpstreamServer(equalServers).serverIndex,
     ];
 
     expect(picks).toEqual([0, 1, 0, 1]);
   });
 
-  it('randomizes initial node and API key offset on cold start while preserving strict round-robin within an isolate', () => {
+  it('randomizes initial node and API key offset on cold start while preserving strict round-robin', () => {
     const equalServers: UpstreamServerConfig[] = [
       {
         url: 'https://node1.example.com',
@@ -153,16 +151,12 @@ describe('UpstreamManager', () => {
 
     const randomSpy = vi.spyOn(Math, 'random');
 
-    // Simulate Isolate A cold start with random=0.8 (selects index 1 for 2 nodes, key index 2 for 3 keys)
+    // Simulate cold start with random=0.8 (selects index 1 for 2 nodes, key index 2 for 3 keys)
     randomSpy.mockReturnValue(0.8);
     upstreamManager.reset({ randomizeColdStart: true });
 
-    const firstNode = upstreamManager.getUpstreamServer(equalServers, {
-      model: 'gemini-3.8-flash-high',
-    }).serverIndex;
-    const secondNode = upstreamManager.getUpstreamServer(equalServers, {
-      model: 'gemini-flash-lite-latest',
-    }).serverIndex;
+    const firstNode = upstreamManager.getUpstreamServer(equalServers).serverIndex;
+    const secondNode = upstreamManager.getUpstreamServer(equalServers).serverIndex;
     expect([firstNode, secondNode]).toEqual([1, 0]);
 
     const keyPicks = [
@@ -185,9 +179,7 @@ describe('UpstreamManager', () => {
     };
     const nodeList = [serverNode];
 
-    const selection = upstreamManager.getUpstreamServer(nodeList, {
-      model: 'claude-sonnet-4-5-high',
-    });
+    const selection = upstreamManager.getUpstreamServer(nodeList);
     expect(selection.server).toBe(serverNode);
     expect(selection.serverIndex).toBe(0);
   });

@@ -87,7 +87,7 @@ export class LocalAssets {
       }
 
       return new Response(
-        'app-hub edge gateway is running (UI assets not built; run "npm run build:ui" to enable web console)',
+        'app-hub local gateway is running (UI assets not built; run "npm run build:ui" to enable web console)',
         {
           status: 200,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },

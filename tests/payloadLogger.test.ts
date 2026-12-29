@@ -286,7 +286,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       },
     } as unknown as D1Database;
 
-    const env = { LOGS_DB: mockDb };
+    const env = { DB: mockDb };
     await payloadLogger.saveTransaction(env, {
       transactionId: 'd1-tx-1',
       originalModel: 'claude-sonnet-4-5',
@@ -1430,7 +1430,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     await payloadLogger.saveTransaction(
       { STORAGE_BUCKET: mockR2 },
       {
-        transactionId: 'tx-raw-passthrough',
+        transactionId: 'tx-raw-serialized-reuse',
         protocol: 'claude',
         originalModel: 'claude-3-5-sonnet',
         targetModel: 'claude-sonnet-4-5',
@@ -1457,34 +1457,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(parsedR2.resSize).toBe(rawResJson.length);
   });
 
-  it('scans top-level model and stream in O(1) without traversing large messages array when tail has max_tokens/thinking or omits stream', async () => {
-    const { inspectClaudeRawJsonBody } = await import('../src/utils/requestHelper');
-
-    const hugeText = 'x'.repeat(200_000);
-    const rawWithTailObjects = `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"${hugeText}"}],"max_tokens":32000,"thinking":{"type":"enabled","budget_tokens":16000},"stream":true}`;
-
-    const charCodeSpy = vi.spyOn(String.prototype, 'charCodeAt');
-    charCodeSpy.mockClear();
-
-    const res1 = inspectClaudeRawJsonBody(rawWithTailObjects);
-    expect(res1.validJson).toBe(true);
-    expect(res1.model).toBe('claude-sonnet-4-5');
-    expect(res1.isStream).toBe(true);
-    // Must NOT scan the 200,000-char message body
-    expect(charCodeSpy.mock.calls.length).toBeLessThan(1000);
-
-    charCodeSpy.mockClear();
-    const rawWithoutStream = `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"${hugeText}"}],"max_tokens":8192}`;
-    const res2 = inspectClaudeRawJsonBody(rawWithoutStream);
-    expect(res2.validJson).toBe(true);
-    expect(res2.model).toBe('claude-sonnet-4-5');
-    expect(res2.isStream).toBe(false);
-    expect(charCodeSpy.mock.calls.length).toBeLessThan(1000);
-
-    charCodeSpy.mockRestore();
-  });
-
-  it('skips D1 schema PRAGMA on subsequent D1Database wrapper instances in the same isolate', async () => {
+  it('skips D1 schema PRAGMA on subsequent D1Database wrapper instances in the same server process', async () => {
     let pragmaCount = 0;
     const createMockDbWrapper = () =>
       ({
@@ -1505,7 +1478,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(pragmaCount).toBe(1);
   });
 
-  it('validates JSON fragments without JSON.parse, prevents R2 JSON corruption, omits media in generateContentRequest and passthrough, and applies hint-gated credential redaction', async () => {
+  it('validates JSON fragments without JSON.parse, prevents R2 JSON corruption, omits media in generateContentRequest and clientRequest, and applies hint-gated credential redaction', async () => {
     const parseSpy = vi.spyOn(JSON, 'parse');
     parseSpy.mockClear();
 
@@ -1556,7 +1529,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
     expect(guardR2.clientRequest).toEqual({ raw: '{"a":1,}' });
     expect(guardR2.response).toEqual({ raw: '<html>502 Bad Gateway</html>' });
 
-    // 2. generateContentRequest.contents and passthrough clientRequestSerialized omit >256B base64
+    // 2. generateContentRequest.contents and clientRequest with media hint omit >256B base64
     const gcrOmitted = omitRequestMediaBase64({
       generateContentRequest: {
         model: 'models/gemini-2.5-pro',
@@ -1576,7 +1549,7 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
       '[base64_data_omitted]'
     );
 
-    const rawPassWithMedia = JSON.stringify({
+    const rawClientWithMediaObj = {
       model: 'claude-3-5-sonnet',
       messages: [
         {
@@ -1589,24 +1562,25 @@ describe('sanitizeData, maskApiKey, and PayloadLogger', () => {
           ],
         },
       ],
-    });
+    };
+    const rawClientWithMedia = JSON.stringify(rawClientWithMediaObj);
     await payloadLogger.saveTransaction(
       { STORAGE_BUCKET: mockR2 },
       {
-        transactionId: 'tx-pass-media',
-        clientRequest: null,
-        clientRequestSerialized: rawPassWithMedia,
+        transactionId: 'tx-client-media',
+        clientRequest: rawClientWithMediaObj,
+        clientRequestSerialized: rawClientWithMedia,
         status: 200,
       }
     );
-    const passMediaR2 = JSON.parse(
-      Array.from(r2Map.entries()).find(([k]) => k.includes('tx-pass-media'))![1]
+    const clientMediaR2 = JSON.parse(
+      Array.from(r2Map.entries()).find(([k]) => k.includes('tx-client-media'))![1]
     );
-    expect(passMediaR2.clientRequest.messages[0].content[0].source.data).toBe(
+    expect(clientMediaR2.clientRequest.messages[0].content[0].source.data).toBe(
       '[base64_data_omitted]'
     );
 
-    // 3. Hint-gated credential redaction works on passthrough & ignores benign {"key":"Enter"}
+    // 3. Hint-gated credential redaction works on serialized JSON & ignores benign {"key":"Enter"}
     await payloadLogger.saveTransaction(
       { STORAGE_BUCKET: mockR2 },
       {

@@ -4,8 +4,7 @@ Thank you for your interest in contributing to `app-hub`!
 
 ## Getting Started
 
-1. **Architecture Overview**: Please read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to understand the system design, request flow, and cluster resilience models.
-2. **Development Standards**: Please review [docs/DEVELOPMENT_GUIDE.md](docs/DEVELOPMENT_GUIDE.md) for code styling, TypeScript requirements, error format conventions, credential masking, and testing standards.
+1. **Architecture & Agent Standards**: Please read [AGENTS.md](AGENTS.md) and [README.md](README.md) to understand the local Node.js gateway architecture, dual-protocol fidelity, error format conventions, credential masking, and testing standards.
 
 ## Development Workflow
 
@@ -24,5 +23,5 @@ Thank you for your interest in contributing to `app-hub`!
    npm run check
    npm run build
    ```
-5. Follow [Conventional Commits](docs/DEVELOPMENT_GUIDE.md#51-提交信息规范-conventional-commits) for commit messages.
+5. Use Conventional Commits (e.g., `feat:`, `fix:`, `refactor:`, `docs:`, `test:`) for commit messages.
 6. Submit a Pull Request targeting `main`.

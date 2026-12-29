@@ -176,11 +176,11 @@ describe('upstreamNodeHelpers', () => {
     ).toBe('down');
   });
 
-  it('calculateUpstreamNodeSummary normalizes legacy passthrough to direct while preserving proxy and direct', () => {
+  it('calculateUpstreamNodeSummary normalizes unknown type to direct while preserving proxy and direct', () => {
     const summary = calculateUpstreamNodeSummary([
       { url: 'https://generativelanguage.googleapis.com', weight: 1, enabled: true },
       { url: 'https://proxy.example.com', weight: 1, enabled: true, type: 'proxy' },
-      { url: 'https://raw.example.com', weight: 1, enabled: true, type: 'passthrough' },
+      { url: 'https://raw.example.com', weight: 1, enabled: true, type: 'legacy-unknown' },
     ]);
     expect(summary[0]?.type).toBe('direct');
     expect(summary[1]?.type).toBe('proxy');

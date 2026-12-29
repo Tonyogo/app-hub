@@ -7,7 +7,7 @@ import { payloadLogger } from '../src/services/payloadLogger';
 import { directPreprocessor } from '../src/services/directPreprocessor';
 import defaultConfigJson from '../config/defaultConfig.json';
 
-describe('Worker Routes Integration', () => {
+describe('Gateway Routes Integration', () => {
   const env = {
     GEMINI_BASE_URL: 'https://upstream.example.com#name=Primary&type=direct',
     ADMIN_SECRET_KEY: 'secret-admin-key',
@@ -280,7 +280,9 @@ describe('Worker Routes Integration', () => {
     const detail = (await detailRes.json()) as any;
     expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
     expect(detail.upstreamRequest.model).toBe('claude-sonnet-4-5');
-    expect(detail.response).toBeNull();
+    expect(detail.response).toHaveLength(2);
+    expect(detail.response[0].message.model).toBe('claude-sonnet-4-5');
+    expect(detail.response[1].delta.text).toBe('Hi there');
     expect(detail.client_req).toBeUndefined();
     expect(detail.gem_req).toBeUndefined();
     expect(detail.gem_res).toBeUndefined();
@@ -293,10 +295,8 @@ describe('Worker Routes Integration', () => {
     expect(detail.model).toBeUndefined();
   });
 
-  it('logs request metadata and payloads without calling body.tee() or response.clone() on streaming and non-streaming responses', async () => {
-    const teeSpy = vi.spyOn(ReadableStream.prototype, 'tee');
+  it('logs request metadata and response payloads while avoiding response.clone() in local mode', async () => {
     const cloneSpy = vi.spyOn(Response.prototype, 'clone');
-    teeSpy.mockClear();
     cloneSpy.mockClear();
 
     const encoder = new TextEncoder();
@@ -329,7 +329,7 @@ describe('Worker Routes Integration', () => {
         body: JSON.stringify({
           model: 'claude-3-5-sonnet',
           stream: true,
-          messages: [{ role: 'user', content: 'No tee test' }],
+          messages: [{ role: 'user', content: 'Stream tee test' }],
         }),
       },
       env,
@@ -340,10 +340,25 @@ describe('Worker Routes Integration', () => {
     await res.text();
     await Promise.all(waitUntilPromises);
 
-    expect(teeSpy).not.toHaveBeenCalled();
     expect(cloneSpy).not.toHaveBeenCalled();
 
-    teeSpy.mockRestore();
+    const logsRes = await app.request(
+      'http://localhost/api/admin/logs?page=1&limit=50',
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const logsData = (await logsRes.json()) as {
+      logs: Array<{ date: string; hour: string; filename: string }>;
+    };
+    const first = logsData.logs[0];
+    const detailRes = await app.request(
+      `http://localhost/api/admin/logs/${first.date}/${first.hour}/${first.filename}`,
+      { headers: { 'x-admin-key': 'secret-admin-key' } },
+      env
+    );
+    const detail = (await detailRes.json()) as any;
+    expect(detail.response).toEqual([{ type: 'message_start' }]);
+
     cloneSpy.mockRestore();
     fetchSpy.mockRestore();
   });
@@ -614,7 +629,10 @@ describe('Worker Routes Integration', () => {
       env
     );
     const detail = (await detailRes.json()) as any;
-    expect(detail.response).toBeNull();
+    expect(detail.response).toEqual({
+      type: 'error',
+      error: { type: 'rate_limit_error', message: 'Upstream rate limit exceeded' },
+    });
   });
 
   it('persists partial stream log immediately when client cancels response stream mid-flight', async () => {
@@ -1521,7 +1539,7 @@ describe('Worker Routes Integration', () => {
       const detail = (await detailRes.json()) as any;
       expect(detail.clientRequest.model).toBe('claude-3-5-sonnet');
       expect(detail.upstreamRequest.contents).toBeDefined();
-      expect(detail.response).toBeNull();
+      expect(detail.response).toEqual(data);
     });
 
     it('translates streaming POST /v1/messages to streamGenerateContent?alt=sse and returns Claude SSE', async () => {
@@ -1588,7 +1606,8 @@ describe('Worker Routes Integration', () => {
         proxyEnv
       );
       const detail = (await detailRes.json()) as any;
-      expect(detail.response).toBeNull();
+      expect(Array.isArray(detail.response)).toBe(true);
+      expect(detail.response.some((ev: any) => ev.type === 'message_stop')).toBe(true);
     });
 
     it('persists partial captured SSE events in proxy mode when client cancels stream early', async () => {
@@ -1652,7 +1671,10 @@ describe('Worker Routes Integration', () => {
         proxyEnv
       );
       const detail = (await detailRes.json()) as any;
-      expect(detail.response).toBeNull();
+      expect(Array.isArray(detail.response)).toBe(true);
+      expect(detail.response.some((ev: any) => ev.delta?.text === 'Partial proxy chunk')).toBe(
+        true
+      );
     });
 
     it('normalizes upstream Gemini errors on /v1/messages to Claude error format', async () => {
@@ -1768,7 +1790,6 @@ describe('Worker Routes Integration', () => {
 
       const htmlEnv = {
         ...proxyEnv,
-        ENABLE_RESPONSE_LOGS: 'true',
       };
 
       const res = await app.request(
@@ -1924,31 +1945,6 @@ describe('Worker Routes Integration', () => {
       );
     });
 
-    it('inspects top-level model and stream in raw JSON while ignoring nested model keys inside messages, and rewrites only top-level model', async () => {
-      const { inspectClaudeRawJsonBody, rewriteClaudeModelInRawJson } =
-        await import('../src/utils/requestHelper');
-
-      // Case 1: messages comes BEFORE top-level model and contains nested "model" and "stream"
-      const trickyJson =
-        '{"messages":[{"role":"user","content":"{\\"model\\":\\"fake-nested-model\\",\\"stream\\":false}","model":"also-nested"}],"model":"claude-3-5-sonnet","stream":true}';
-      const info = inspectClaudeRawJsonBody(trickyJson);
-      expect(info.validJson).toBe(true);
-      expect(info.model).toBe('claude-3-5-sonnet');
-      expect(info.isStream).toBe(true);
-
-      const rewritten = rewriteClaudeModelInRawJson(trickyJson, info, 'claude-sonnet-4-5');
-      const parsed = JSON.parse(rewritten);
-      expect(parsed.model).toBe('claude-sonnet-4-5');
-      expect(parsed.messages[0].model).toBe('also-nested');
-      expect(parsed.messages[0].content).toContain('"fake-nested-model"');
-
-      // Case 2: Invalid JSON and missing model
-      expect(inspectClaudeRawJsonBody('{not-json').validJson).toBe(false);
-      const missingModel = inspectClaudeRawJsonBody('{"messages":[]}');
-      expect(missingModel.validJson).toBe(true);
-      expect(missingModel.model).toBeNull();
-    });
-
     it('records response payload and resSize for GET /v1/models and GET /v1/models/:model_id in direct and proxy modes', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
         const urlStr = String(input);
@@ -2035,7 +2031,6 @@ describe('Worker Routes Integration', () => {
 
       const localEnv: Env = {
         ...env,
-        CF_VERSION_METADATA: { id: 'local-node', tag: 'local', timestamp: '' },
       };
 
       const res = await app.request(
@@ -2187,7 +2182,7 @@ describe('Worker Routes Integration', () => {
     });
   });
 
-  it('returns Claude 400 instead of 500 on mid-body malformed JSON or conflicting duplicate model in direct and proxy modes', async () => {
+  it('returns Claude 400 instead of 500 on mid-body malformed JSON and resolves final stream flag in direct and proxy modes', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
       return new Response('event: message_start\ndata: {"type":"message_start"}\n\n', {
         status: 200,
@@ -2211,22 +2206,7 @@ describe('Worker Routes Integration', () => {
     expect(badData.error.type).toBe('invalid_request_error');
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // 2. Duplicate conflicting model key in count_tokens -> 400 invalid_request_error
-    const dupRes = await app.request(
-      'http://localhost/v1/messages/count_tokens',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': 'sk-dup' },
-        body: '{"model":"claude-3-5-sonnet","messages":[],"model":"other-model"}',
-      },
-      env
-    );
-    expect(dupRes.status).toBe(400);
-    const dupData = (await dupRes.json()) as { type: string; error: { type: string } };
-    expect(dupData.type).toBe('error');
-    expect(dupData.error.type).toBe('invalid_request_error');
-
-    // 3. Duplicate stream key resolves effective isStream from final parsed JSON
+    // 2. Duplicate stream key resolves effective isStream from final parsed JSON
     const dupStreamRes = await app.request(
       'http://localhost/v1/messages',
       {

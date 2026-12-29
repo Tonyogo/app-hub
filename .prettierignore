@@ -2,7 +2,6 @@ node_modules
 ui/node_modules
 dist
 ui/dist
-.wrangler
 coverage
 package-lock.json
 ui/package-lock.json

@@ -241,7 +241,7 @@ export const zh: Translations = {
     modelName: '模型名称',
     trafficShare: '流量占比',
     throughputRate: '平均吞吐',
-    edgeGatewayRuntime: '边缘网关运行时',
+    localGatewayRuntime: '本地网关运行时',
     deployedAtLabel: '部署',
     nodesHealthyShort: '节点在线',
     modelHealth: '健康状态',

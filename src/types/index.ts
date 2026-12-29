@@ -204,12 +204,6 @@ export interface DefaultConfigFile {
   customWebApps?: CustomWebAppConfig[];
 }
 
-export interface WorkerVersionMetadata {
-  id: string;
-  tag?: string;
-  timestamp: string;
-}
-
 export interface RevisionAwareKVNamespace extends KVNamespace {
   getRevision?(key: string): Promise<number | null>;
 }
@@ -232,16 +226,12 @@ export interface Env {
   COUNT_TOKENS_MODEL?: string;
   TIME_ZONE?: string;
   ENABLE_TRANSACTION_LOGS?: string;
-  ENABLE_RESPONSE_LOGS?: string;
   LOG_RETENTION_DAYS?: string;
   GEMINI_MODELS_THINKING_TIERS_ONLY?: string;
   DB?: D1Database;
-  LOGS_DB?: D1Database;
   STORAGE_BUCKET?: R2Bucket;
   CONFIG_KV?: KVNamespace;
   ASSETS?: { fetch: typeof fetch };
-  CF_VERSION_METADATA?: WorkerVersionMetadata;
-  TRANSACTION_RECORDER?: TransactionRecorder;
 }
 
 export type LogProtocol = 'claude' | 'gemini';

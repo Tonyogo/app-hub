@@ -871,7 +871,7 @@ export default function DashboardView({
             <span className="truncate">
               {deployedAtLabel
                 ? `${t('dashboard.deployedAtLabel', '部署')}: ${deployedAtLabel}`
-                : t('dashboard.edgeGatewayRuntime', '边缘网关运行时')}
+                : t('dashboard.localGatewayRuntime', '本地网关运行时')}
             </span>
             {probeData && (
               <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0 tabular-nums">

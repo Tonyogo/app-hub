@@ -9,7 +9,6 @@ import { LocalExecutionContext } from '../src/node/context';
 import { startLocalServer, startScheduledLogCleanup } from '../src/node/server';
 import { configManager } from '../src/config/configManager';
 import { payloadLogger } from '../src/services/payloadLogger';
-import { shouldCaptureResponsePayload } from '../src/utils/requestHelper';
 import {
   getTransactionRecorder,
   localTransactionRecorder,
@@ -167,32 +166,14 @@ describe('Local Node Server Integration (Env, Assets, Hono Gateway)', () => {
     handle.close();
   });
 
-  it('determines response capture policy via shouldCaptureResponsePayload', () => {
-    // 1. Local environment defaults to true
+  it('uses localTransactionRecorder and omits legacy worker bindings in createLocalEnv', () => {
     const localHandle = createLocalEnv({ dataDir, staticDir });
-    expect(shouldCaptureResponsePayload(localHandle.env)).toBe(true);
-    expect(localHandle.env.TRANSACTION_RECORDER).toBeDefined();
     expect(getTransactionRecorder(localHandle.env)).toBe(localTransactionRecorder);
-
-    // 2. Local environment with ENABLE_RESPONSE_LOGS="false" overrides to false
-    expect(
-      shouldCaptureResponsePayload({
-        ...localHandle.env,
-        ENABLE_RESPONSE_LOGS: 'false',
-      })
-    ).toBe(false);
-
-    // 3. Cloudflare Worker environment defaults to false
-    const workerEnv = { ...localHandle.env, CF_VERSION_METADATA: undefined };
-    expect(shouldCaptureResponsePayload(workerEnv)).toBe(false);
-
-    // 4. Cloudflare Worker environment with ENABLE_RESPONSE_LOGS="true" overrides to true
-    expect(
-      shouldCaptureResponsePayload({
-        ...workerEnv,
-        ENABLE_RESPONSE_LOGS: 'true',
-      })
-    ).toBe(true);
+    const envRecord = localHandle.env as Record<string, unknown>;
+    expect(envRecord.CF_VERSION_METADATA).toBeUndefined();
+    expect(envRecord.LOGS_DB).toBeUndefined();
+    expect(envRecord.ENABLE_RESPONSE_LOGS).toBeUndefined();
+    expect(envRecord.TRANSACTION_RECORDER).toBeUndefined();
 
     localHandle.close();
   });

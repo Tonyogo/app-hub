@@ -166,9 +166,6 @@ export class UpstreamManager {
   public getUpstreamServer(
     servers: UpstreamServerConfig[],
     options?: {
-      model?: string;
-      originalModel?: string;
-      resolvedModel?: string;
       serverIndex?: number;
     }
   ): UpstreamServerSelection {

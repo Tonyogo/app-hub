@@ -1199,80 +1199,38 @@ export class PayloadLogger {
         return mediaMemo;
       };
 
-      const skipClientMediaOmit =
-        typeof params.clientRequestSerialized === 'string' &&
-        params.clientRequestSerialized.length > 0 &&
-        !RAW_MEDIA_HINT_RE.test(params.clientRequestSerialized);
-
-      let clientRequest: unknown;
-      if (skipClientMediaOmit) {
-        clientRequest = params.clientRequest ?? null;
-      } else if (
-        (params.clientRequest === undefined || params.clientRequest === null) &&
+      const rawClientStr =
         typeof params.clientRequestSerialized === 'string' &&
         params.clientRequestSerialized.length > 0
-      ) {
-        let omittedFromRaw: unknown = null;
-        try {
-          const parsedRaw = JSON.parse(params.clientRequestSerialized);
-          const omitted = omitRequestMediaBase64(parsedRaw, getMediaMemo());
-          if (omitted !== parsedRaw) {
-            omittedFromRaw = omitted;
-          }
-        } catch {
-          // Malformed serialized JSON will be wrapped safely by ensureSafeSerializedJson
-        }
-        clientRequest = omittedFromRaw;
-      } else {
-        clientRequest = omitRequestMediaBase64(params.clientRequest, getMediaMemo()) ?? null;
-      }
+          ? params.clientRequestSerialized
+          : null;
+      const skipClientMediaOmit = rawClientStr !== null && !RAW_MEDIA_HINT_RE.test(rawClientStr);
+      let clientRequest: unknown = skipClientMediaOmit
+        ? (params.clientRequest ?? null)
+        : (omitRequestMediaBase64(params.clientRequest, getMediaMemo()) ?? null);
 
-      const skipUpstreamMediaOmit =
-        typeof params.upstreamRequestSerialized === 'string' &&
-        params.upstreamRequestSerialized.length > 0 &&
-        !RAW_MEDIA_HINT_RE.test(params.upstreamRequestSerialized);
-
-      let upstreamRequest: unknown;
-      if (skipUpstreamMediaOmit) {
-        upstreamRequest = params.upstreamRequest ?? null;
-      } else if (
-        (params.upstreamRequest === undefined || params.upstreamRequest === null) &&
+      const rawUpstreamStr =
         typeof params.upstreamRequestSerialized === 'string' &&
         params.upstreamRequestSerialized.length > 0
-      ) {
-        if (
-          params.upstreamRequestSerialized === params.clientRequestSerialized &&
-          clientRequest !== null
-        ) {
-          upstreamRequest = clientRequest;
-        } else {
-          let omittedFromRaw: unknown = null;
-          try {
-            const parsedRaw = JSON.parse(params.upstreamRequestSerialized);
-            const omitted = omitRequestMediaBase64(parsedRaw, getMediaMemo());
-            if (omitted !== parsedRaw) {
-              omittedFromRaw = omitted;
-            }
-          } catch {
-            // Malformed serialized JSON will be wrapped safely by ensureSafeSerializedJson
-          }
-          upstreamRequest = omittedFromRaw;
-        }
-      } else {
-        upstreamRequest = omitRequestMediaBase64(params.upstreamRequest, getMediaMemo()) ?? null;
-      }
+          ? params.upstreamRequestSerialized
+          : null;
+      const skipUpstreamMediaOmit =
+        rawUpstreamStr !== null && !RAW_MEDIA_HINT_RE.test(rawUpstreamStr);
+      let upstreamRequest: unknown = skipUpstreamMediaOmit
+        ? (params.upstreamRequest ?? null)
+        : (omitRequestMediaBase64(params.upstreamRequest, getMediaMemo()) ?? null);
 
       let response: unknown = params.response ?? null;
 
       const canReuseClientSerialized =
-        typeof params.clientRequestSerialized === 'string' &&
-        params.clientRequestSerialized.length > 0 &&
-        clientRequest === (params.clientRequest ?? null);
+        rawClientStr !== null &&
+        (skipClientMediaOmit ||
+          (params.clientRequest != null && clientRequest === params.clientRequest));
 
       const canReuseUpstreamSerialized =
-        typeof params.upstreamRequestSerialized === 'string' &&
-        params.upstreamRequestSerialized.length > 0 &&
-        upstreamRequest === (params.upstreamRequest ?? null);
+        rawUpstreamStr !== null &&
+        (skipUpstreamMediaOmit ||
+          (params.upstreamRequest != null && upstreamRequest === params.upstreamRequest));
 
       const forceValidateDepth = resolvedStatus === 400;
 
@@ -1422,7 +1380,7 @@ export class PayloadLogger {
         response,
       };
 
-      const db = env?.DB ?? env?.LOGS_DB;
+      const db = env?.DB;
       const bucket = env?.STORAGE_BUCKET;
 
       let r2WriteFailed = false;
@@ -1565,7 +1523,7 @@ export class PayloadLogger {
   }> {
     const safeLimit = Math.max(1, Math.min(200, limit));
     const safePage = Math.max(1, page);
-    const db = env?.DB ?? env?.LOGS_DB;
+    const db = env?.DB;
 
     if (db) {
       await this.ensureD1Schema(db);
@@ -1802,7 +1760,7 @@ export class PayloadLogger {
     hour: string,
     filename: string
   ): Promise<LogDetailRecord | null> {
-    const db = env?.DB ?? env?.LOGS_DB;
+    const db = env?.DB;
     const bucket = env?.STORAGE_BUCKET;
     const r2Key = `logs/${date}/${hour}/${filename}`;
 
@@ -1963,7 +1921,7 @@ export class PayloadLogger {
 
   public async clearLogs(env: Env | undefined, date?: string): Promise<{ deleted: number }> {
     this.clearStatsCache();
-    const db = env?.DB ?? env?.LOGS_DB;
+    const db = env?.DB;
     const bucket = env?.STORAGE_BUCKET;
 
     let deleted = 0;
@@ -2021,7 +1979,7 @@ export class PayloadLogger {
     const getPart = (type: string) => parts.find((p) => p.type === type)?.value || '00';
     const cutoffStr = `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
 
-    const db = env?.DB ?? env?.LOGS_DB;
+    const db = env?.DB;
     const bucket = env?.STORAGE_BUCKET;
 
     let deletedCount = 0;
@@ -2323,7 +2281,7 @@ export class PayloadLogger {
       }
     };
 
-    const db = env?.DB ?? env?.LOGS_DB;
+    const db = env?.DB;
     let bucketTimes: string[] = [];
     let bucketAccumulators: BucketAccumulator[] = [];
 

@@ -15,7 +15,6 @@ import {
   extractClientSchedulingStrategy,
   extractTimeoutMs,
   getAdminSecretKey,
-  inspectClaudeRawJsonBody,
   maskApiKey,
   parseClaudeDirectBody,
   scheduleBackgroundTask,
@@ -47,30 +46,20 @@ claudeDirectRoutes.post('/messages', async (c) => {
   const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
   const rawBodyText = await c.req.text();
-  const inspection = inspectClaudeRawJsonBody(rawBodyText, { needStream: true });
-
-  if (!inspection.validJson) {
+  const parsedResult = parseClaudeDirectBody(rawBodyText);
+  if (!parsedResult.ok) {
     return c.json(
       {
         type: 'error',
-        error: { type: 'invalid_request_error', message: 'Invalid JSON request body' },
+        error: { type: 'invalid_request_error', message: parsedResult.message },
       },
       400
     );
   }
 
-  if (!inspection.model) {
-    return c.json(
-      {
-        type: 'error',
-        error: { type: 'invalid_request_error', message: "Missing required parameter: 'model'" },
-      },
-      400
-    );
-  }
-
-  const originalModel = inspection.model;
-  const isStream = inspection.isStream;
+  const claudeBody = parsedResult.body;
+  const originalModel = claudeBody.model.trim();
+  const effectiveIsStream = Boolean(claudeBody.stream);
   const mappingInfo = directPreprocessor.getModelMappingInfo(originalModel, config, true);
   const cleanModelName = mappingInfo.targetModel || originalModel.replace(/^models\//, '');
 
@@ -79,11 +68,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   const transactionId = enableLogs ? crypto.randomUUID() : '';
   const account = enableLogs ? maskApiKey(clientKey) : null;
 
-  const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
-    model: cleanModelName,
-    originalModel,
-    resolvedModel: cleanModelName,
-  });
+  const selection = upstreamManager.getUpstreamServer(config.upstreamServers);
 
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
@@ -101,46 +86,7 @@ claudeDirectRoutes.post('/messages', async (c) => {
   let directRequest: ClaudeRequest | null = null;
   let requestBodyString: string;
   let clientReqSnapshot: unknown = null;
-  let effectiveIsStream = isStream;
 
-  const parsedResult = parseClaudeDirectBody(rawBodyText, inspection);
-  if (!parsedResult.ok) {
-    const errPayload = {
-      type: 'error',
-      error: { type: 'invalid_request_error', message: parsedResult.message },
-    };
-    if (enableLogs) {
-      const duration = Date.now() - startTime;
-      scheduleBackgroundTask(
-        c,
-        payloadLogger.saveTransaction(c.env, {
-          transactionId,
-          protocol: 'claude',
-          originalModel,
-          targetModel: cleanModelName,
-          serverName: selection.server.name || null,
-          clientRequest: { raw: rawBodyText },
-          clientRequestSerialized: null,
-          upstreamRequest: null,
-          upstreamRequestSerialized: null,
-          response: errPayload,
-          durationMs: duration,
-          reqPath: '/v1/messages',
-          method: 'POST',
-          status: 400,
-          isStream: Boolean(isStream),
-          account,
-          serverIndex: selection.serverIndex,
-          timeZone: config.timeZone,
-          retentionDays: config.logRetentionDays,
-        })
-      );
-    }
-    return c.json(errPayload, 400);
-  }
-
-  const claudeBody = parsedResult.body;
-  effectiveIsStream = Boolean(claudeBody.stream);
   clientReqSnapshot = enableLogs ? claudeBody : null;
   const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
     claudeBody,
@@ -343,29 +289,19 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   const timeoutMs = extractTimeoutMs(c.req.raw.headers, config.upstreamTimeoutMs);
 
   const rawBodyText = await c.req.text();
-  const inspection = inspectClaudeRawJsonBody(rawBodyText, { needStream: false });
-
-  if (!inspection.validJson) {
+  const parsedResult = parseClaudeDirectBody(rawBodyText);
+  if (!parsedResult.ok) {
     return c.json(
       {
         type: 'error',
-        error: { type: 'invalid_request_error', message: 'Invalid JSON request body' },
+        error: { type: 'invalid_request_error', message: parsedResult.message },
       },
       400
     );
   }
 
-  if (!inspection.model) {
-    return c.json(
-      {
-        type: 'error',
-        error: { type: 'invalid_request_error', message: "Missing required parameter: 'model'" },
-      },
-      400
-    );
-  }
-
-  const originalModel = inspection.model;
+  const claudeBody = parsedResult.body;
+  const originalModel = claudeBody.model.trim();
   const isCountTokensOverride = Boolean(config.countTokensModel?.trim());
   const mappingInfo = isCountTokensOverride
     ? { targetModel: config.countTokensModel.trim() }
@@ -377,11 +313,7 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   const transactionId = enableLogs ? crypto.randomUUID() : '';
   const account = enableLogs ? maskApiKey(clientKey) : null;
 
-  const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
-    model: cleanModelName,
-    originalModel,
-    resolvedModel: cleanModelName,
-  });
+  const selection = upstreamManager.getUpstreamServer(config.upstreamServers);
 
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
@@ -400,43 +332,6 @@ claudeDirectRoutes.post('/messages/count_tokens', async (c) => {
   let requestBodyString: string;
   let clientReqSnapshot: unknown = null;
 
-  const parsedResult = parseClaudeDirectBody(rawBodyText, inspection);
-  if (!parsedResult.ok) {
-    const errPayload = {
-      type: 'error',
-      error: { type: 'invalid_request_error', message: parsedResult.message },
-    };
-    if (enableLogs) {
-      const duration = Date.now() - startTime;
-      scheduleBackgroundTask(
-        c,
-        payloadLogger.saveTransaction(c.env, {
-          transactionId,
-          protocol: 'claude',
-          originalModel,
-          targetModel: cleanModelName,
-          serverName: selection.server.name || null,
-          clientRequest: { raw: rawBodyText },
-          clientRequestSerialized: null,
-          upstreamRequest: null,
-          upstreamRequestSerialized: null,
-          response: errPayload,
-          durationMs: duration,
-          reqPath: '/v1/messages/count_tokens',
-          method: 'POST',
-          status: 400,
-          isStream: false,
-          account,
-          serverIndex: selection.serverIndex,
-          timeZone: config.timeZone,
-          retentionDays: config.logRetentionDays,
-        })
-      );
-    }
-    return c.json(errPayload, 400);
-  }
-
-  const claudeBody = parsedResult.body;
   clientReqSnapshot = enableLogs ? claudeBody : null;
   const preprocessed = directPreprocessor.preprocessClaudeDirectRequest(
     claudeBody,
@@ -762,11 +657,7 @@ claudeDirectRoutes.get('/models/:model_id', async (c) => {
   const thinkingInfo = parseModelEffortSuffix(cleanModelName);
   const finalModelName = thinkingInfo.effortLevel ? thinkingInfo.baseModel : cleanModelName;
 
-  const selection = upstreamManager.getUpstreamServer(config.upstreamServers, {
-    model: finalModelName,
-    originalModel: rawModelId,
-    resolvedModel: cleanModelName,
-  });
+  const selection = upstreamManager.getUpstreamServer(config.upstreamServers);
   const effectiveApiKey = upstreamManager.pickApiKey(
     selection.server,
     selection.serverIndex,

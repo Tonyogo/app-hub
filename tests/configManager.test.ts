@@ -379,9 +379,9 @@ describe('modelThinkingHelper & ConfigManager', () => {
     expect(c3.effortLevel).toBe('high');
   });
 
-  it('falls back legacy passthrough server type to direct while preserving proxy', async () => {
+  it('falls back unknown server type to direct while preserving proxy', async () => {
     const parsed = parseUpstreamServers(
-      'https://claude-raw.example.com#type=passthrough&weight=3&name=RawClaude,https://gem.example.com#type=proxy'
+      'https://claude-raw.example.com#type=legacy-unknown&weight=3&name=RawClaude,https://gem.example.com#type=proxy'
     );
     expect(parsed).toHaveLength(2);
     expect(parsed[0].type).toBe('direct');

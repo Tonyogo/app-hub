@@ -6,11 +6,7 @@ import { LocalD1Database } from './adapters/localD1';
 import { LocalKVNamespace } from './adapters/localKV';
 import { LocalR2Bucket } from './adapters/localR2';
 import { LocalAssets } from './adapters/localAssets';
-import {
-  localTransactionRecorder,
-  workerTransactionRecorder,
-} from '../services/transactionRecorder';
-import { getAdminSecretKey, shouldCaptureResponsePayload } from '../utils/requestHelper';
+import { getAdminSecretKey } from '../utils/requestHelper';
 
 export interface LocalEnvOptions {
   dataDir?: string;
@@ -114,24 +110,12 @@ export function createLocalEnv(options?: LocalEnvOptions): LocalEnvHandle {
     COUNT_TOKENS_MODEL: mergedEnv.COUNT_TOKENS_MODEL,
     TIME_ZONE: mergedEnv.TIME_ZONE,
     ENABLE_TRANSACTION_LOGS: mergedEnv.ENABLE_TRANSACTION_LOGS,
-    ENABLE_RESPONSE_LOGS: mergedEnv.ENABLE_RESPONSE_LOGS,
     LOG_RETENTION_DAYS: mergedEnv.LOG_RETENTION_DAYS,
     GEMINI_MODELS_THINKING_TIERS_ONLY: mergedEnv.GEMINI_MODELS_THINKING_TIERS_ONLY,
     DB: localD1.asD1Database(),
-    LOGS_DB: localD1.asD1Database(),
     STORAGE_BUCKET: localR2.asR2Bucket(),
     CONFIG_KV: localKV.asKVNamespace(),
     ASSETS: localAssets.asAssetsBinding(),
-    TRANSACTION_RECORDER:
-      mergedEnv.ENABLE_RESPONSE_LOGS !== undefined &&
-      !shouldCaptureResponsePayload({ ENABLE_RESPONSE_LOGS: mergedEnv.ENABLE_RESPONSE_LOGS })
-        ? workerTransactionRecorder
-        : localTransactionRecorder,
-    CF_VERSION_METADATA: {
-      id: 'local-node',
-      tag: 'local',
-      timestamp: new Date().toISOString(),
-    },
   };
 
   const close = (): void => {

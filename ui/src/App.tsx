@@ -58,6 +58,7 @@ import {
   createBuiltinPane,
   createEmbeddedPane,
   createInitialDiscoverWorkspace,
+  resolveLegacyBuiltinToolRedirect,
   openSinglePane,
   addSplitPane,
   replaceFocusedPane,
@@ -129,7 +130,7 @@ const ViewLoadingFallback: React.FC = () => (
 );
 
 type TabType = 'dashboard' | 'logs' | 'discover';
-export type DiscoverSubView = 'hub' | 'playground' | 'agentGroupChat' | 'embeddedWeb';
+export type DiscoverSubView = 'hub' | 'playground' | 'embeddedWeb';
 
 interface NavItem {
   id: TabType;
@@ -156,6 +157,7 @@ export default function App() {
       rawSaved === 'accounts' ||
       rawSaved === 'systemLogs' ||
       rawSaved === 'playground' ||
+      rawSaved === 'agentGroupChat' ||
       rawSaved === 'translate' ||
       rawSaved === 'tasks' ||
       rawSaved === 'upstreamNodes'
@@ -167,8 +169,21 @@ export default function App() {
   });
   const [discoverWorkspace, setDiscoverWorkspace] = useState<DiscoverWorkspaceState>(() => {
     const rawSaved = localStorage.getItem('admin_active_tab');
+    if (rawSaved === 'agentGroupChat') {
+      try {
+        localStorage.setItem('app_hub_workbench_mode_v1', 'roundtable');
+        localStorage.setItem('admin_active_tab', 'playground');
+      } catch {
+        // ignore storage errors
+      }
+      return createInitialDiscoverWorkspace('playground');
+    }
     return createInitialDiscoverWorkspace(rawSaved === 'playground' ? 'playground' : undefined);
   });
+  const [workbenchModeRequest, setWorkbenchModeRequest] = useState<
+    { mode: 'single' | 'roundtable'; nonce: number } | undefined
+  >(undefined);
+  const workbenchModeNonceRef = useRef<number>(0);
   const discoverSubView = deriveDiscoverSubView(discoverWorkspace);
   const activeEmbeddedApp = deriveActiveEmbeddedApp(discoverWorkspace);
   const splitPaneIds = useMemo(
@@ -177,7 +192,6 @@ export default function App() {
   );
   const [builtinReloadKeys, setBuiltinReloadKeys] = useState<BuiltinWorkbenchReloadKeys>({
     playground: 0,
-    agentGroupChat: 0,
   });
   const [adminKey, setAdminKey] = useState(() => {
     const saved = localStorage.getItem('adminKey');
@@ -208,17 +222,10 @@ export default function App() {
       activeTab === 'discover' &&
       discoverWorkspace.isOpen &&
       discoverWorkspace.panes.some((pane) => pane.kind === 'playground'),
-    agentGroupChat:
-      activeTab === 'discover' &&
-      discoverWorkspace.isOpen &&
-      discoverWorkspace.panes.some((pane) => pane.kind === 'agentGroupChat'),
   }));
   const builtinAccessRef = useRef<BuiltinWorkbenchAccessMap>({
     ...(mountedWorkbenches.playground
       ? { playground: { lastAccessedAt: Date.now(), lastAccessedSeq: 1 } }
-      : {}),
-    ...(mountedWorkbenches.agentGroupChat
-      ? { agentGroupChat: { lastAccessedAt: Date.now(), lastAccessedSeq: 2 } }
       : {}),
   });
   const embeddedPoolRef = useRef<EmbeddedAppPoolEntry[]>(embeddedPool);
@@ -471,38 +478,23 @@ export default function App() {
     [activeTab, discoverSubView]
   );
 
-  // Lazily mount built-in AI workbenches on first visit (and remount after TTL eviction)
+  // Lazily mount built-in AI workbench on first visit (and remount after TTL eviction)
   useEffect(() => {
     if (activeTab !== 'discover' || !discoverWorkspace.isOpen) return;
     const needsPlayground = discoverWorkspace.panes.some((pane) => pane.kind === 'playground');
-    const needsAgentGroupChat = discoverWorkspace.panes.some(
-      (pane) => pane.kind === 'agentGroupChat'
-    );
-    if (!needsPlayground && !needsAgentGroupChat) return;
+    if (!needsPlayground) return;
     const now = Date.now();
-    if (needsPlayground) {
-      builtinAccessRef.current = recordBuiltinWorkbenchAccess(
-        builtinAccessRef.current,
-        embeddedPoolRef.current,
-        'playground',
-        now
-      );
-    }
-    if (needsAgentGroupChat) {
-      builtinAccessRef.current = recordBuiltinWorkbenchAccess(
-        builtinAccessRef.current,
-        embeddedPoolRef.current,
-        'agentGroupChat',
-        now
-      );
-    }
+    builtinAccessRef.current = recordBuiltinWorkbenchAccess(
+      builtinAccessRef.current,
+      embeddedPoolRef.current,
+      'playground',
+      now
+    );
     setMountedWorkbenches((prev) => {
-      const nextPlayground = prev.playground || needsPlayground;
-      const nextAgentGroupChat = prev.agentGroupChat || needsAgentGroupChat;
-      if (nextPlayground === prev.playground && nextAgentGroupChat === prev.agentGroupChat) {
+      if (prev.playground) {
         return prev;
       }
-      return { playground: nextPlayground, agentGroupChat: nextAgentGroupChat };
+      return { playground: true };
     });
   }, [activeTab, discoverWorkspace.isOpen, discoverWorkspace.panes]);
 
@@ -577,12 +569,22 @@ export default function App() {
     setEmbeddedPool((prev) => touchEmbeddedPoolApp(prev, paneId, now, minIntervalMs, minNextSeq));
   }, []);
 
+  const requestWorkbenchMode = useCallback((mode: 'single' | 'roundtable') => {
+    workbenchModeNonceRef.current += 1;
+    setWorkbenchModeRequest({ mode, nonce: workbenchModeNonceRef.current });
+  }, []);
+
   const handleSelectDiscoverTool = useCallback(
-    (tool: DiscoverToolId) => {
-      recordPaneAccess(tool);
-      setDiscoverWorkspace((prev) => openSinglePane(prev, createBuiltinPane(tool)));
+    (tool: DiscoverToolId | string) => {
+      const redirect = resolveLegacyBuiltinToolRedirect(tool);
+      const targetTool: DiscoverToolId = redirect ? redirect.tool : 'playground';
+      if (redirect?.workbenchMode) {
+        requestWorkbenchMode(redirect.workbenchMode);
+      }
+      recordPaneAccess(targetTool);
+      setDiscoverWorkspace((prev) => openSinglePane(prev, createBuiltinPane(targetTool)));
     },
-    [recordPaneAccess]
+    [recordPaneAccess, requestWorkbenchMode]
   );
 
   const handleSelectCustomApp = useCallback(
@@ -594,9 +596,7 @@ export default function App() {
       setDiscoverWorkspace(nextWorkspace);
       const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
       const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
-      const builtinResidentCount =
-        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
-        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const builtinResidentCount = mountedWorkbenchesRef.current.playground ? 1 : 0;
       const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
         activateEmbeddedPoolApp(
@@ -615,14 +615,19 @@ export default function App() {
   );
 
   const handleSwitchDiscoverTool = useCallback(
-    (tool: DiscoverToolId) => {
-      recordPaneAccess(tool);
-      const pane = createBuiltinPane(tool);
+    (tool: DiscoverToolId | string) => {
+      const redirect = resolveLegacyBuiltinToolRedirect(tool);
+      const targetTool: DiscoverToolId = redirect ? redirect.tool : 'playground';
+      if (redirect?.workbenchMode) {
+        requestWorkbenchMode(redirect.workbenchMode);
+      }
+      recordPaneAccess(targetTool);
+      const pane = createBuiltinPane(targetTool);
       setDiscoverWorkspace((prev) =>
         prev.panes.length >= 2 ? replaceFocusedPane(prev, pane) : openSinglePane(prev, pane)
       );
     },
-    [recordPaneAccess]
+    [recordPaneAccess, requestWorkbenchMode]
   );
 
   const handleSwitchCustomApp = useCallback(
@@ -637,9 +642,7 @@ export default function App() {
       setDiscoverWorkspace(nextWorkspace);
       const protectedIds = collectVisibleEmbeddedAppIds(nextWorkspace);
       const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
-      const builtinResidentCount =
-        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
-        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const builtinResidentCount = mountedWorkbenchesRef.current.playground ? 1 : 0;
       const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
         activateEmbeddedPoolApp(
@@ -658,10 +661,15 @@ export default function App() {
   );
 
   const handleAddSplitTool = useCallback(
-    (tool: DiscoverToolId) => {
+    (tool: DiscoverToolId | string) => {
+      const redirect = resolveLegacyBuiltinToolRedirect(tool);
+      const targetTool: DiscoverToolId = redirect ? redirect.tool : 'playground';
+      if (redirect?.workbenchMode) {
+        requestWorkbenchMode(redirect.workbenchMode);
+      }
       const result = addSplitPane(
         discoverWorkspace,
-        createBuiltinPane(tool),
+        createBuiltinPane(targetTool),
         MAX_DISCOVER_SPLIT_PANES
       );
       if (result.status === 'limit_reached') {
@@ -671,10 +679,10 @@ export default function App() {
         );
         return;
       }
-      recordPaneAccess(tool);
+      recordPaneAccess(targetTool);
       setDiscoverWorkspace(result.state);
     },
-    [discoverWorkspace, recordPaneAccess, showToast, t]
+    [discoverWorkspace, recordPaneAccess, requestWorkbenchMode, showToast, t]
   );
 
   const handleAddSplitCustomApp = useCallback(
@@ -693,9 +701,7 @@ export default function App() {
       setDiscoverWorkspace(result.state);
       const protectedIds = collectVisibleEmbeddedAppIds(result.state);
       const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, embeddedPoolRef.current);
-      const builtinResidentCount =
-        (mountedWorkbenchesRef.current.playground ? 1 : 0) +
-        (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+      const builtinResidentCount = mountedWorkbenchesRef.current.playground ? 1 : 0;
       const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
       setEmbeddedPool((prev) =>
         activateEmbeddedPoolApp(
@@ -836,9 +842,7 @@ export default function App() {
       for (const app of visibleEmbeddedApps) {
         if (!next.some((entry) => entry.app.id === app.id)) {
           const minNextSeq = getNextKeepAliveSeq(builtinAccessRef.current, next);
-          const builtinResidentCount =
-            (mountedWorkbenchesRef.current.playground ? 1 : 0) +
-            (mountedWorkbenchesRef.current.agentGroupChat ? 1 : 0);
+          const builtinResidentCount = mountedWorkbenchesRef.current.playground ? 1 : 0;
           const minEmbeddedFloor = Math.max(0, MIN_DISCOVER_KEEP_ALIVE - builtinResidentCount);
           next = activateEmbeddedPoolApp(
             next,
@@ -862,10 +866,7 @@ export default function App() {
     visibleEmbeddedIds,
   ]);
 
-  const totalResidentCount =
-    (mountedWorkbenches.playground ? 1 : 0) +
-    (mountedWorkbenches.agentGroupChat ? 1 : 0) +
-    embeddedPool.length;
+  const totalResidentCount = (mountedWorkbenches.playground ? 1 : 0) + embeddedPool.length;
 
   // Periodically sweep idle background apps (built-in workbenches + external apps)
   // while protecting currently visible panes and keeping at least MIN_DISCOVER_KEEP_ALIVE (2).
@@ -1100,10 +1101,11 @@ export default function App() {
     setInputKey('');
     setProbeSummary(null);
     setDiscoverWorkspace(createInitialDiscoverWorkspace());
-    setBuiltinReloadKeys({ playground: 0, agentGroupChat: 0 });
+    setWorkbenchModeRequest(undefined);
+    setBuiltinReloadKeys({ playground: 0 });
     setEmbeddedPool([]);
     builtinAccessRef.current = {};
-    setMountedWorkbenches({ playground: false, agentGroupChat: false });
+    setMountedWorkbenches({ playground: false });
     wasNativeFullscreenRef.current = false;
     setIsAppFullscreen(false);
     void exitNativeFullscreen(document);
@@ -1253,8 +1255,6 @@ export default function App() {
         return t('logs.detailTitle', '请求详情');
       case 'playground':
         return t('discover.playgroundTitle', 'AI 对话工作台');
-      case 'agentGroupChat':
-        return t('discover.agentGroupChatTitle', 'Agent 圆桌');
       case 'embeddedWeb':
         return activeEmbeddedApp?.name || t('discover.customAppsTitle', '自定义应用');
       default:
@@ -1278,9 +1278,7 @@ export default function App() {
     activeTab === 'dashboard' || (activeTab === 'discover' && discoverSubView === 'hub');
 
   const isMobileImmersiveChat =
-    activeTab === 'discover' &&
-    (discoverSubView === 'playground' || discoverSubView === 'agentGroupChat') &&
-    !isConfigModalOpen;
+    activeTab === 'discover' && discoverSubView === 'playground' && !isConfigModalOpen;
 
   const hideMobileExtraControls =
     isMobileDetailActive &&
@@ -1977,9 +1975,7 @@ export default function App() {
         </main>
 
         {/* Unified Multi-App Discover Keep-Alive Workspace Stage */}
-        {(mountedWorkbenches.playground ||
-          mountedWorkbenches.agentGroupChat ||
-          embeddedPool.length > 0) && (
+        {(mountedWorkbenches.playground || embeddedPool.length > 0) && (
           <DiscoverWorkspaceStage
             isVisible={isDiscoverWorkspaceVisible}
             isFullscreen={isAppFullscreen}
@@ -1989,6 +1985,7 @@ export default function App() {
             mountedWorkbenches={mountedWorkbenches}
             builtinReloadKeys={builtinReloadKeys}
             embeddedPool={embeddedPool}
+            externalModeRequest={workbenchModeRequest}
             onFocusPane={handleFocusPane}
             onReloadPane={handleReloadPane}
             onSoloPane={handleSoloPane}

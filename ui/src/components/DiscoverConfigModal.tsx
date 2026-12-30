@@ -24,6 +24,7 @@ import { resolveTintedTone } from '../theme/toneHelpers';
 import { DiscoverAppItem } from '../types/discoverApps';
 import {
   DEFAULT_DISCOVER_APPS,
+  sanitizeDiscoverAppsList,
   moveAppInList,
   toggleAppVisibilityInList,
   deleteCustomAppInList,
@@ -59,14 +60,16 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
   onSaveApps,
 }) => {
   const { t } = useTranslation();
-  const [apps, setApps] = useState<DiscoverAppItem[]>(() => initialApps || DEFAULT_DISCOVER_APPS);
+  const [apps, setApps] = useState<DiscoverAppItem[]>(() =>
+    sanitizeDiscoverAppsList(initialApps || DEFAULT_DISCOVER_APPS)
+  );
   const [confirmState, setConfirmState] = useState<
     { type: 'delete'; app: DiscoverAppItem } | { type: 'reset' } | null
   >(null);
 
   useEffect(() => {
     if (initialApps && initialApps.length > 0) {
-      setApps(initialApps);
+      setApps(sanitizeDiscoverAppsList(initialApps));
     }
   }, [initialApps]);
 
@@ -75,7 +78,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
       if (!initialApps || initialApps.length === 0) {
         fetchRemoteDiscoverApps(adminKey).then((remote) => {
           if (remote && remote.length > 0) {
-            setApps(remote);
+            setApps(sanitizeDiscoverAppsList(remote));
           }
         });
       }
@@ -166,7 +169,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
     if (app.id === 'playground' || app.icon === 'Play') {
       return <Play className={`${iconClass} ml-0.5 fill-current`} />;
     }
-    if (app.id === 'agentGroupChat' || app.icon === 'Users') {
+    if (app.icon === 'Users') {
       return <Users className={iconClass} />;
     }
     if (app.type === 'custom' && app.url) {
@@ -288,9 +291,7 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
                         {app.id === 'playground'
                           ? t('discover.playgroundTitle', 'AI 对话工作台')
-                          : app.id === 'agentGroupChat'
-                            ? t('discover.agentGroupChatTitle', 'Agent 圆桌')
-                            : app.name}
+                          : app.name}
                       </span>
                       <span
                         className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${
@@ -306,15 +307,10 @@ export const DiscoverConfigModal: React.FC<DiscoverConfigModalProps> = ({
                       {app.id === 'playground'
                         ? t(
                             'discover.playgroundDesc',
-                            '多轮对话工作台，支持双协议、思维链与流式生成'
+                            '多轮对话与多角色 Agent 圆桌工作台，支持思维链、工具调用与并行盲审'
                           )
-                        : app.id === 'agentGroupChat'
-                          ? t(
-                              'discover.agentGroupChatDesc',
-                              '多角色 Agent 实时接力讨论、自主点名交锋与圆桌总结'
-                            )
-                          : app.description ||
-                            (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
+                        : app.description ||
+                          (app.type === 'custom' && app.url ? getHostname(app.url) : '')}
                     </p>
                   </div>
                 </div>

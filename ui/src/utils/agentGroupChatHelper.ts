@@ -2,6 +2,9 @@ import {
   PLAYGROUND_DEFAULT_MODELS,
   extractLatestThoughtHeading,
   type GroundingMetadata,
+  type PlaygroundAttachment,
+  type PlaygroundChatTurn,
+  type PlaygroundSessionTokenBreakdown,
 } from './playgroundChatHelper';
 import {
   type GeminiThinkingLevel,
@@ -72,6 +75,7 @@ export interface GroupChatMessage {
   avatarColor?: string;
   model?: string;
   content: string;
+  attachments?: PlaygroundAttachment[];
   thinking?: string;
   searchEnabled?: boolean;
   groundingMetadata?: GroundingMetadata;
@@ -82,8 +86,16 @@ export interface GroupChatMessage {
   passed?: boolean;
   batchId?: string;
   latencyMs?: number;
+  statusCode?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
+  thinkingDurationMs?: number;
+  ttftMs?: number;
+  lastOutputMs?: number;
+  outputChunks?: number;
+  nonStream?: boolean;
   finishReason?: string;
   isError?: boolean;
   timestamp: number;
@@ -154,7 +166,7 @@ export interface GeminiGroupChatRequestSpec {
   body: {
     contents: Array<{
       role: 'user' | 'model';
-      parts: Array<{ text: string }>;
+      parts: Array<Record<string, unknown>>;
     }>;
     systemInstruction?: {
       parts: Array<{ text: string }>;
@@ -851,19 +863,48 @@ export function buildGeminiGroupChatRequest(
         msg.senderType === 'agent' && Boolean(msg.batchId) && msg.batchId !== options?.blindBatchId
       );
     }
-    return typeof msg.content === 'string' && msg.content.trim().length > 0;
+    const hasContent = typeof msg.content === 'string' && msg.content.trim().length > 0;
+    const hasAttachments =
+      msg.senderType === 'user' && Array.isArray(msg.attachments) && msg.attachments.length > 0;
+    return hasContent || hasAttachments;
   });
 
-  const rawTurns: Array<{ role: 'user' | 'model'; text: string }> = [];
+  const rawTurns: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
 
   for (const msg of validMessages) {
     if (msg.senderType === 'agent' && msg.agentId === currentAgent.id && !msg.isError) {
-      rawTurns.push({ role: 'model', text: msg.content.trim() });
+      rawTurns.push({ role: 'model', parts: [{ text: msg.content.trim() }] });
     } else if (msg.senderType === 'user') {
-      rawTurns.push({
-        role: 'user',
-        text: `<host_request>\n${msg.content.trim()}\n</host_request>`,
-      });
+      const userParts: Array<Record<string, unknown>> = [];
+      if (msg.attachments && msg.attachments.length > 0) {
+        for (const att of msg.attachments) {
+          if (att.category === 'image' || att.category === 'document') {
+            if (att.base64Data) {
+              userParts.push({
+                inlineData: {
+                  mimeType:
+                    att.type || (att.category === 'document' ? 'application/pdf' : 'image/png'),
+                  data: att.base64Data,
+                },
+              });
+            }
+          } else if (att.category === 'text') {
+            const ext = att.name.includes('.') ? att.name.split('.').pop() || '' : '';
+            userParts.push({
+              text: `[File: ${att.name}]\n\`\`\`${ext}\n${att.textContent || ''}\n\`\`\``,
+            });
+          }
+        }
+      }
+      const trimmedContent = typeof msg.content === 'string' ? msg.content.trim() : '';
+      if (trimmedContent.length > 0) {
+        userParts.push({
+          text: `<host_request>\n${trimmedContent}\n</host_request>`,
+        });
+      }
+      if (userParts.length > 0) {
+        rawTurns.push({ role: 'user', parts: userParts });
+      }
     } else {
       const escapedSpeaker = escapeXmlAttr(msg.senderName || '专家');
       const roleAttr = msg.senderRole ? ` role="${escapeXmlAttr(msg.senderRole)}"` : '';
@@ -874,32 +915,46 @@ export function buildGeminiGroupChatRequest(
           .slice(0, 160);
         rawTurns.push({
           role: 'user',
-          text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="failed">\n该专家本次检索/生成失败（${errBrief}），此维度数据缺失，请在终审结论中明确提示该维度未完成核验，严禁假设无风险。\n</peer_report>`,
+          parts: [
+            {
+              text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="failed">\n该专家本次检索/生成失败（${errBrief}），此维度数据缺失，请在终审结论中明确提示该维度未完成核验，严禁假设无风险。\n</peer_report>`,
+            },
+          ],
         });
       } else if (msg.phase === 'synthesis' || msg.isSummary) {
         rawTurns.push({
           role: 'user',
-          text: `<final_verdict speaker="${escapedSpeaker}"${roleAttr}>\n${msg.content.trim()}\n</final_verdict>`,
+          parts: [
+            {
+              text: `<final_verdict speaker="${escapedSpeaker}"${roleAttr}>\n${msg.content.trim()}\n</final_verdict>`,
+            },
+          ],
         });
       } else {
         rawTurns.push({
           role: 'user',
-          text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="ok">\n${msg.content.trim()}\n</peer_report>`,
+          parts: [
+            {
+              text: `<peer_report speaker="${escapedSpeaker}"${roleAttr} status="ok">\n${msg.content.trim()}\n</peer_report>`,
+            },
+          ],
         });
       }
     }
   }
 
   // Merge adjacent identical roles using separate Gemini parts[] entries
-  const mergedContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+  const mergedContents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> =
+    [];
 
   for (const turn of rawTurns) {
+    if (turn.parts.length === 0) continue;
     if (mergedContents.length > 0 && mergedContents[mergedContents.length - 1].role === turn.role) {
-      mergedContents[mergedContents.length - 1].parts.push({ text: turn.text });
+      mergedContents[mergedContents.length - 1].parts.push(...turn.parts);
     } else {
       mergedContents.push({
         role: turn.role,
-        parts: [{ text: turn.text }],
+        parts: [...turn.parts],
       });
     }
   }
@@ -1372,6 +1427,87 @@ const getDefaultStorage = (): StorageLike | undefined => {
   const globalScope = globalThis as unknown as { localStorage?: StorageLike };
   return globalScope.localStorage;
 };
+
+export const WORKBENCH_MODE_STORAGE_KEY = 'app_hub_workbench_mode_v1';
+
+export type WorkbenchMode = 'single' | 'roundtable';
+
+export function loadWorkbenchMode(storage?: StorageLike): WorkbenchMode {
+  try {
+    const store = storage || getDefaultStorage();
+    if (!store) return 'single';
+    return store.getItem(WORKBENCH_MODE_STORAGE_KEY) === 'roundtable' ? 'roundtable' : 'single';
+  } catch {
+    return 'single';
+  }
+}
+
+export function saveWorkbenchMode(mode: WorkbenchMode, storage?: StorageLike): void {
+  try {
+    const store = storage || getDefaultStorage();
+    if (!store) return;
+    store.setItem(WORKBENCH_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function calculateGroupSessionTokenBreakdown(
+  messages: ReadonlyArray<GroupChatMessage>
+): PlaygroundSessionTokenBreakdown {
+  let input = 0;
+  let cached = 0;
+  let output = 0;
+  let thoughts = 0;
+
+  for (const msg of messages) {
+    if (typeof msg.inputTokens === 'number' && Number.isFinite(msg.inputTokens)) {
+      input += msg.inputTokens;
+    }
+    if (typeof msg.cachedTokens === 'number' && Number.isFinite(msg.cachedTokens)) {
+      cached += msg.cachedTokens;
+    }
+    if (typeof msg.outputTokens === 'number' && Number.isFinite(msg.outputTokens)) {
+      output += msg.outputTokens;
+    }
+    if (typeof msg.thoughtsTokens === 'number' && Number.isFinite(msg.thoughtsTokens)) {
+      thoughts += msg.thoughtsTokens;
+    }
+  }
+
+  // `outputTokens` already includes `thoughtsTokens`, so do not double-count `thoughts`.
+  return {
+    total: input + output,
+    input,
+    cached,
+    output,
+    thoughts,
+  };
+}
+
+export function groupChatMessageToStatsTurn(msg: GroupChatMessage): PlaygroundChatTurn {
+  return {
+    id: msg.id,
+    role: msg.senderType === 'user' ? 'user' : 'assistant',
+    content: msg.content,
+    attachments: msg.attachments,
+    thinking: msg.thinking,
+    groundingMetadata: msg.groundingMetadata,
+    latencyMs: msg.latencyMs,
+    statusCode: msg.statusCode,
+    inputTokens: msg.inputTokens,
+    outputTokens: msg.outputTokens,
+    cachedTokens: msg.cachedTokens,
+    thoughtsTokens: msg.thoughtsTokens,
+    thinkingDurationMs: msg.thinkingDurationMs,
+    ttftMs: msg.ttftMs,
+    lastOutputMs: msg.lastOutputMs,
+    outputChunks: msg.outputChunks,
+    nonStream: msg.nonStream,
+    isError: msg.isError,
+    timestamp: msg.timestamp,
+  };
+}
 
 export function loadGroupChatSessionsFromStorage(storage?: StorageLike): GroupChatSession[] {
   const store = storage || getDefaultStorage();

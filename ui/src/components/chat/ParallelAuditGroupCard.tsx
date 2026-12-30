@@ -15,10 +15,15 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { resolveTintedTone } from '../../theme/toneHelpers';
-import { extractAuditPreviewLine, type GroupChatMessage } from '../../utils/agentGroupChatHelper';
+import {
+  extractAuditPreviewLine,
+  groupChatMessageToStatsTurn,
+  type GroupChatMessage,
+} from '../../utils/agentGroupChatHelper';
 import ThinkingBlock from './ThinkingBlock';
 import MarkdownContent from './MarkdownContent';
 import { GroundingSourcesBlock } from './GroundingSourcesBlock';
+import { PlaygroundRunStatsPill } from './PlaygroundRunStatsPill';
 
 export interface ParallelAuditGroupCardProps {
   batchId: string;
@@ -36,6 +41,7 @@ export interface ParallelAuditGroupCardProps {
 
 export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = React.memo(
   ({
+    batchId,
     messages,
     speakingAgentIds,
     streamingMessageIds,
@@ -236,7 +242,15 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
               inGrid ? 'flex-1 overflow-y-auto pr-1' : ''
             }`}
           >
-            {msg.thinking && <ThinkingBlock thinking={msg.thinking} isStreaming={isMsgStreaming} />}
+            {msg.thinking && (
+              <ThinkingBlock
+                variant="studio"
+                thinking={msg.thinking}
+                isStreaming={isMsgStreaming}
+                durationMs={msg.thinkingDurationMs}
+                tokens={msg.thoughtsTokens}
+              />
+            )}
 
             {msg.isError ? (
               <div className="p-3 rounded-xl ui-badge-danger text-xs space-y-2">
@@ -287,15 +301,13 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
           </div>
 
           {/* Per-Specialist Action Bar */}
-          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[var(--border-subtle)] text-[10px] text-[var(--text-muted)] shrink-0 select-none">
-            <span className="truncate">
-              {msg.inputTokens !== undefined && msg.outputTokens !== undefined
-                ? t('groupChat.tokensInfo', '{inTokens} 输入 / {outTokens} 输出 tokens', {
-                    inTokens: msg.inputTokens,
-                    outTokens: msg.outputTokens,
-                  })
-                : ''}
-            </span>
+          <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-[var(--border-subtle)] text-[10px] text-[var(--text-muted)] shrink-0 select-none">
+            <div className="min-w-0">
+              <PlaygroundRunStatsPill
+                turn={groupChatMessageToStatsTurn(msg)}
+                isStreaming={isMsgStreaming}
+              />
+            </div>
 
             <div className="flex items-center space-x-1 shrink-0">
               <button
@@ -337,12 +349,19 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
     const activeTabMessage = messages.find((m) => m.id === activeTabId) || messages[0];
 
     return (
-      <div ref={cardRootRef} className="chat-bubble-enter w-full max-w-full min-w-0 py-1">
+      <div
+        id={`turn-${batchId}`}
+        data-turn-id={batchId}
+        ref={cardRootRef}
+        className="chat-bubble-enter w-full max-w-full min-w-0 py-1"
+      >
         <div
-          className={`rounded-2xl border shadow-xs overflow-hidden transition-colors ${
-            failedCount > 0 && !anyMemberStreaming
-              ? 'border-amber-500/35 bg-amber-500/[0.03]'
-              : 'border-[var(--accent-soft-border)] bg-blue-500/[0.03] dark:bg-blue-500/[0.04]'
+          className={`rounded-2xl border shadow-xs transition-colors ${
+            anyMemberStreaming
+              ? 'border-[var(--accent-soft-border)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)]'
+              : failedCount > 0
+                ? 'border-[var(--status-warning-border)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)]'
           }`}
         >
           {/* Card Header */}
@@ -357,7 +376,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 setExpanded((prev) => !prev);
               }
             }}
-            className="flex flex-col gap-2 px-3.5 py-2.5 bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors select-none"
+            className="flex flex-col gap-2 px-3.5 py-2.5 rounded-t-[15px] bg-[var(--bg-surface)] dark:bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] cursor-pointer transition-colors select-none"
           >
             {/* Top Row: Aggregate Title + Status + Desktop Grid/Tabs Switcher + Chevron */}
             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -365,9 +384,9 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 {anyMemberStreaming ? (
                   <Sparkles className="w-4 h-4 text-[var(--accent-text)] animate-pulse shrink-0" />
                 ) : failedCount > 0 ? (
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-[var(--status-warning-text)] shrink-0" />
                 ) : (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[var(--status-success-text)] shrink-0" />
                 )}
 
                 <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
@@ -478,7 +497,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                     className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full border text-[10px] font-medium shrink-0 transition-all cursor-pointer ${pillClass} ${
                       isSelected
                         ? 'ring-1 ring-[var(--accent-fill)]'
-                        : 'hover:border-[var(--accent-soft-border)]'
+                        : 'hover:border-[var(--border-hover)]'
                     }`}
                   >
                     <span
@@ -496,7 +515,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
 
           {/* Expanded Area */}
           {expanded && (
-            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+            <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)]">
               {effectiveLayout === 'grid' ? (
                 <div
                   className={`grid gap-3 p-3 ${
@@ -568,7 +587,7 @@ export const ParallelAuditGroupCard: React.FC<ParallelAuditGroupCardProps> = Rea
                 setExpanded((prev) => !prev);
               }
             }}
-            className="flex items-center justify-between px-3.5 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition-colors select-none"
+            className="flex items-center justify-between px-3.5 py-1.5 rounded-b-[15px] border-t border-[var(--border-subtle)] bg-[var(--bg-surface-sub)] hover:bg-[var(--bg-surface-hover)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition-colors select-none"
           >
             <span className="truncate mr-2">{livePreviewText}</span>
             <span className="text-[10px] text-[var(--accent-text)] font-medium shrink-0">

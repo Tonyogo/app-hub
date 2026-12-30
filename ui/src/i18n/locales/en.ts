@@ -631,6 +631,17 @@ export const en = {
     outputLengthLabel: 'Output length',
     noToolsEnabled: 'No tools enabled',
     thoughtsStreaming: 'Thinking...',
+    modeSingle: 'Single',
+    modeRoundtable: 'Roundtable',
+    modeRunningHint: 'Running in background',
+    roundtableStarterHeading: 'Start an Agent Roundtable',
+    roundtableStarterDesc:
+      'Pick a preset expert panel or enter a topic below for parallel blind audits, cross-review, and verdict synthesis.',
+    roundtableQuickStart: 'Start topic',
+    roundtableAttachmentsHint: 'Attach images, PDFs, or text files with your prompt',
+    roundtableEmptyTemplates: 'Quick templates',
+    roundtableSelectModel: 'Select or search a model',
+    roundtableThinkingHint: 'Off disables thinking; Low–XHigh sets reasoning effort',
   },
   translate: {
     title: 'AI Translate Studio',
@@ -931,7 +942,8 @@ export const en = {
     systemLogsTitle: 'System Logs',
     systemLogsDesc: 'Real-time SSE console log stream with level filtering & search',
     playgroundTitle: 'AI Chat Workbench',
-    playgroundDesc: 'Multi-turn chat workbench with dual protocols, thinking mode & streaming',
+    playgroundDesc:
+      'Multi-turn chat and multi-agent roundtable workbench with thinking, tools, and parallel audits',
     agentGroupChatTitle: 'Agent Roundtable',
     agentGroupChatDesc:
       'Real-time multi-agent roundtable discussions, autonomous handoffs, and consensus summaries',
@@ -987,6 +999,8 @@ export const en = {
     playgroundCapProtocol: 'Dual Protocol',
     playgroundCapThinking: 'Thinking Trace',
     playgroundCapStream: 'Live SSE Stream',
+    playgroundCapRoundtable: 'Agent Roundtable',
+    playgroundCapTools: 'Thinking & Tools',
     roundtableCapRelay: 'Multi-Role Relay',
     roundtableCapAudit: 'Parallel Audit',
     roundtableCapSynthesis: 'Auto Synthesis',

@@ -31,9 +31,8 @@ export function isMobileScreenOrDevice(): boolean {
 }
 
 export type MobileTabType = 'dashboard' | 'logs' | 'discover';
-export type MobileDiscoverSubView = 'hub' | 'playground' | 'agentGroupChat' | 'embeddedWeb';
-export type MobileSecondaryViewType =
-  'none' | 'config' | 'logDetail' | 'playground' | 'agentGroupChat' | 'embeddedWeb';
+export type MobileDiscoverSubView = 'hub' | 'playground' | 'embeddedWeb';
+export type MobileSecondaryViewType = 'none' | 'config' | 'logDetail' | 'playground' | 'embeddedWeb';
 
 export interface MobileNavigationInput {
   activeTab: MobileTabType;
@@ -82,15 +81,6 @@ export function resolveMobileShellState(input: MobileNavigationInput): MobileShe
     return {
       isSecondaryView: true,
       secondaryViewType: 'playground',
-      showBottomNav: false,
-      showEffortSelectorOnMobile: true,
-    };
-  }
-
-  if (input.activeTab === 'discover' && input.discoverSubView === 'agentGroupChat') {
-    return {
-      isSecondaryView: true,
-      secondaryViewType: 'agentGroupChat',
       showBottomNav: false,
       showEffortSelectorOnMobile: true,
     };

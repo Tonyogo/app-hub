@@ -7,7 +7,19 @@ export const MIN_PANE_WIDTH_PCT = 20;
 export const MIN_PANE_WIDTH_PX = 280;
 export const SPLIT_DIVIDER_WIDTH_PX = 8;
 
-export type DiscoverPaneKind = 'playground' | 'agentGroupChat' | 'embedded';
+export type DiscoverPaneKind = 'playground' | 'embedded';
+
+export interface LegacyBuiltinToolRedirect {
+  tool: DiscoverToolId;
+  workbenchMode?: 'roundtable';
+}
+
+export function resolveLegacyBuiltinToolRedirect(id: string): LegacyBuiltinToolRedirect | null {
+  if (id === 'agentGroupChat') {
+    return { tool: 'playground', workbenchMode: 'roundtable' };
+  }
+  return null;
+}
 
 export interface DiscoverPaneItem {
   id: string;
@@ -53,11 +65,9 @@ export function createEmbeddedPane(app: CustomWebAppItem): DiscoverPaneItem | nu
   };
 }
 
-export function createInitialDiscoverWorkspace(
-  initialTool?: DiscoverToolId
-): DiscoverWorkspaceState {
+export function createInitialDiscoverWorkspace(initialTool?: string): DiscoverWorkspaceState {
   if (initialTool === 'playground' || initialTool === 'agentGroupChat') {
-    const pane = createBuiltinPane(initialTool);
+    const pane = createBuiltinPane('playground');
     return {
       isOpen: true,
       panes: [pane],
@@ -437,9 +447,31 @@ export function reconcileWorkspaceWithDiscoverApps(
       ? state.paneWidths
       : createEqualPaneWidths(state.panes.length);
 
+  const seenIds = new Set<string>();
+  let remappedFocusedPaneId = state.focusedPaneId;
+
   for (let i = 0; i < state.panes.length; i += 1) {
     const pane = state.panes[i];
+    if ((pane.kind as string) === 'agentGroupChat') {
+      changed = true;
+      if (state.focusedPaneId === pane.id) {
+        remappedFocusedPaneId = 'playground';
+      }
+      if (seenIds.has('playground')) {
+        continue;
+      }
+      seenIds.add('playground');
+      nextPanes.push(createBuiltinPane('playground'));
+      nextRawWidths.push(sourceWidths[i]);
+      continue;
+    }
+
     if (pane.kind !== 'embedded') {
+      if (seenIds.has(pane.id)) {
+        changed = true;
+        continue;
+      }
+      seenIds.add(pane.id);
       nextPanes.push(pane);
       nextRawWidths.push(sourceWidths[i]);
       continue;
@@ -451,6 +483,11 @@ export function reconcileWorkspaceWithDiscoverApps(
       continue;
     }
 
+    if (seenIds.has(pane.id)) {
+      changed = true;
+      continue;
+    }
+    seenIds.add(pane.id);
     const nextApp = toCustomWebAppFromDiscover(matched, pane.customApp?.createdAt);
     if (hasCustomAppChanged(pane.customApp, nextApp)) {
       changed = true;
@@ -474,7 +511,7 @@ export function reconcileWorkspaceWithDiscoverApps(
     };
   }
 
-  let nextFocusedPaneId = state.focusedPaneId;
+  let nextFocusedPaneId = remappedFocusedPaneId;
   if (!nextFocusedPaneId || !nextPanes.some((p) => p.id === nextFocusedPaneId)) {
     const oldFocusIdx = state.panes.findIndex((p) => p.id === state.focusedPaneId);
     const fallbackIdx = oldFocusIdx >= 0 ? Math.min(oldFocusIdx, nextPanes.length - 1) : 0;
@@ -528,11 +565,8 @@ export function deriveDiscoverSubView(state: DiscoverWorkspaceState): MobileDisc
     return 'hub';
   }
   const focusedPane = state.panes.find((p) => p.id === state.focusedPaneId) ?? state.panes[0];
-  if (focusedPane.kind === 'playground') {
+  if (focusedPane.kind === 'playground' || (focusedPane.kind as string) === 'agentGroupChat') {
     return 'playground';
-  }
-  if (focusedPane.kind === 'agentGroupChat') {
-    return 'agentGroupChat';
   }
   return 'embeddedWeb';
 }

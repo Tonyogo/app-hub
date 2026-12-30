@@ -49,21 +49,11 @@
       "id": "playground",
       "type": "builtin",
       "name": "AI 对话工作台",
-      "description": "多轮对话工作台，支持双协议、思维链与流式生成",
+      "description": "多轮对话与多角色 Agent 圆桌工作台，支持思维链、工具调用与并行盲审",
       "icon": "Play",
       "color": "from-orange-500 to-amber-600",
       "enabled": true,
       "order": 0
-    },
-    {
-      "id": "agentGroupChat",
-      "type": "builtin",
-      "name": "Agent 圆桌",
-      "description": "多角色 Agent 实时接力讨论、自主点名交锋与圆桌总结",
-      "icon": "Users",
-      "color": "from-blue-500 to-cyan-600",
-      "enabled": true,
-      "order": 1
     }
   ],
   "customWebApps": []

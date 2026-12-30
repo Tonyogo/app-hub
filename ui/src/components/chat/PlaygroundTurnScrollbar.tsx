@@ -1,9 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from '../../i18n/LanguageContext';
 import type { PlaygroundChatTurn } from '../../utils/playgroundChatHelper';
 
+export interface TurnScrollbarItem {
+  id: string;
+  role: 'user' | 'assistant';
+  label?: string;
+  snippet: string;
+}
+
 export interface PlaygroundTurnScrollbarProps {
-  turns: PlaygroundChatTurn[];
+  turns?: PlaygroundChatTurn[];
+  items?: TurnScrollbarItem[];
   activeTurnId?: string | null;
   onJumpToTurn: (turnId: string) => void;
   containerRef?: React.RefObject<HTMLElement>;
@@ -25,6 +33,7 @@ function getTurnSnippet(turn: PlaygroundChatTurn, fallbackLabel: string): string
 
 export const PlaygroundTurnScrollbar: React.FC<PlaygroundTurnScrollbarProps> = ({
   turns,
+  items,
   activeTurnId,
   onJumpToTurn,
   containerRef,
@@ -32,10 +41,27 @@ export const PlaygroundTurnScrollbar: React.FC<PlaygroundTurnScrollbarProps> = (
   const { t } = useTranslation();
   const [observedTurnId, setObservedTurnId] = useState<string | null>(null);
 
+  const resolvedItems = useMemo<TurnScrollbarItem[]>(() => {
+    if (items !== undefined) return items;
+    const list = turns ?? [];
+    return list.map((turn, idx) => {
+      const label =
+        turn.role === 'user'
+          ? t('playground.userRole', 'User')
+          : t('playground.modelRole', 'Model');
+      return {
+        id: turn.id,
+        role: turn.role,
+        label,
+        snippet: getTurnSnippet(turn, `${label} #${idx + 1}`),
+      };
+    });
+  }, [items, turns, t]);
+
   useEffect(() => {
     if (activeTurnId !== undefined) return;
     const container = containerRef?.current;
-    if (!container || turns.length < 2) return;
+    if (!container || resolvedItems.length < 2) return;
 
     let rafId: number | null = null;
     const updateActiveTurn = () => {
@@ -73,32 +99,33 @@ export const PlaygroundTurnScrollbar: React.FC<PlaygroundTurnScrollbarProps> = (
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [activeTurnId, containerRef, turns]);
+  }, [activeTurnId, containerRef, resolvedItems]);
 
-  if (!turns || turns.length < 2) return null;
+  if (resolvedItems.length < 2) return null;
 
-  const currentActiveId = activeTurnId ?? observedTurnId ?? turns[turns.length - 1]?.id ?? null;
+  const currentActiveId =
+    activeTurnId ?? observedTurnId ?? resolvedItems[resolvedItems.length - 1]?.id ?? null;
 
   return (
     <nav
       aria-label="Conversation turns"
       className="hidden lg:flex flex-col items-end justify-center gap-1.5 absolute right-2 top-1/2 -translate-y-1/2 z-20 max-h-[68%] py-2 px-1 select-none"
     >
-      {turns.map((turn, idx) => {
-        const isUser = turn.role === 'user';
-        const isActive = turn.id === currentActiveId;
-        const roleLabel = isUser
-          ? t('playground.userRole', 'User')
-          : t('playground.modelRole', 'Model');
-        const snippet = getTurnSnippet(turn, `${roleLabel} #${idx + 1}`);
+      {resolvedItems.map((item, idx) => {
+        const isUser = item.role === 'user';
+        const isActive = item.id === currentActiveId;
+        const roleLabel =
+          item.label ||
+          (isUser ? t('playground.userRole', 'User') : t('playground.modelRole', 'Model'));
+        const snippet = item.snippet || `${roleLabel} #${idx + 1}`;
 
         return (
           <button
-            key={turn.id}
+            key={item.id}
             type="button"
             aria-label={`${roleLabel}: ${snippet}`}
             aria-current={isActive ? 'location' : undefined}
-            onClick={() => onJumpToTurn(turn.id)}
+            onClick={() => onJumpToTurn(item.id)}
             className="group relative flex items-center justify-end w-6 h-2.5 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-fill)] rounded"
           >
             <span

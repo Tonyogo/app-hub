@@ -21,7 +21,6 @@ import { DiscoverPaneFrame } from './DiscoverPaneFrame';
 const lazy = createLazyWithRetry(reactLazy, React.createElement);
 
 const PlaygroundView = lazy(() => import('./PlaygroundView'));
-const AgentGroupChatView = lazy(() => import('./AgentGroupChatView'));
 const EmbeddedWebView = lazy(() => import('./EmbeddedWebView'));
 
 const ViewLoadingFallback: React.FC = () => (
@@ -32,7 +31,11 @@ const ViewLoadingFallback: React.FC = () => (
 
 export interface BuiltinWorkbenchReloadKeys {
   playground: number;
-  agentGroupChat: number;
+}
+
+export interface WorkbenchModeRequest {
+  mode: 'single' | 'roundtable';
+  nonce: number;
 }
 
 export interface DiscoverWorkspaceStageProps {
@@ -41,9 +44,10 @@ export interface DiscoverWorkspaceStageProps {
   adminKey: string;
   presetModels: ReadonlyArray<string>;
   workspace: DiscoverWorkspaceState;
-  mountedWorkbenches: { playground: boolean; agentGroupChat: boolean };
+  mountedWorkbenches: { playground: boolean };
   builtinReloadKeys: BuiltinWorkbenchReloadKeys;
   embeddedPool: ReadonlyArray<EmbeddedAppPoolEntry>;
+  externalModeRequest?: WorkbenchModeRequest;
   onFocusPane: (paneId: string) => void;
   onReloadPane: (paneId: string) => void;
   onSoloPane: (paneId: string) => void;
@@ -72,6 +76,7 @@ export const DiscoverWorkspaceStage: React.FC<DiscoverWorkspaceStageProps> = ({
   mountedWorkbenches,
   builtinReloadKeys,
   embeddedPool,
+  externalModeRequest,
   onFocusPane,
   onReloadPane,
   onSoloPane,
@@ -367,7 +372,6 @@ export const DiscoverWorkspaceStage: React.FC<DiscoverWorkspaceStageProps> = ({
   };
 
   const playgroundSlot = getSlotPresentation('playground');
-  const agentGroupChatSlot = getSlotPresentation('agentGroupChat');
 
   return (
     <section
@@ -418,48 +422,7 @@ export const DiscoverWorkspaceStage: React.FC<DiscoverWorkspaceStageProps> = ({
                   presetModels={presetModels}
                   isFullscreen={isFullscreen}
                   isCompactPane={isSplitMode}
-                />
-              </Suspense>
-            </AppErrorBoundary>
-          </DiscoverPaneFrame>
-        </div>
-      )}
-
-      {/* Fixed DOM Order Slot 2: Agent Group Chat */}
-      {mountedWorkbenches.agentGroupChat && (
-        <div
-          data-testid="builtin-keepalive-slot-agentGroupChat"
-          data-active={agentGroupChatSlot.isSlotVisible ? 'true' : 'false'}
-          aria-hidden={!agentGroupChatSlot.isSlotVisible}
-          hidden={!agentGroupChatSlot.isSlotVisible}
-          ref={registerSlotRef('agentGroupChat', agentGroupChatSlot.isSlotVisible)}
-          style={agentGroupChatSlot.style}
-          className={agentGroupChatSlot.className}
-        >
-          <DiscoverPaneFrame
-            paneId="agentGroupChat"
-            kind="agentGroupChat"
-            title={t('discover.agentGroupChatTitle', 'Agent 圆桌')}
-            adminKey={adminKey}
-            isSplitMode={isSplitMode}
-            isFocused={projection.focusedPaneId === 'agentGroupChat'}
-            isFullscreen={isFullscreen}
-            isDragging={dragMode === 'reorder' && reorderDrag?.fromPaneId === 'agentGroupChat'}
-            dropIndicatorSide={agentGroupChatSlot.dropIndicatorSide}
-            onFocus={onFocusPane}
-            onReload={onReloadPane}
-            onSolo={onSoloPane}
-            onClose={onClosePane}
-            onHeaderPointerDown={handleHeaderPointerDown}
-          >
-            <AppErrorBoundary resetKey={`agentGroupChat:${builtinReloadKeys.agentGroupChat}`}>
-              <Suspense fallback={<ViewLoadingFallback />}>
-                <AgentGroupChatView
-                  key={builtinReloadKeys.agentGroupChat}
-                  adminKey={adminKey}
-                  onMobileBack={onMobileBack}
-                  presetModels={presetModels}
-                  isCompactPane={isSplitMode}
+                  externalModeRequest={externalModeRequest}
                 />
               </Suspense>
             </AppErrorBoundary>

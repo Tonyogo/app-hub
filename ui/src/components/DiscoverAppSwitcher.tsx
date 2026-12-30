@@ -15,7 +15,7 @@ import { useTranslation } from '../i18n/LanguageContext';
 import { resolveTintedTone } from '../theme/toneHelpers';
 import type { DiscoverAppItem, DiscoverToolId } from '../types/discoverApps';
 import type { CustomWebAppItem } from '../types/customWebApps';
-import { loadDiscoverApps } from '../utils/discoverAppsStorage';
+import { loadDiscoverApps, sanitizeDiscoverAppsList } from '../utils/discoverAppsStorage';
 import type { MobileDiscoverSubView } from '../utils/mobileViewportHelper';
 import {
   resolveActiveDiscoverMeta,
@@ -70,7 +70,10 @@ export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
 
   const isMobileVariant = variant === 'mobile';
 
-  const resolvedApps = useMemo(() => (apps && apps.length > 0 ? apps : loadDiscoverApps()), [apps]);
+  const resolvedApps = useMemo(
+    () => sanitizeDiscoverAppsList(apps && apps.length > 0 ? apps : loadDiscoverApps()),
+    [apps]
+  );
 
   const groupedApps = useMemo(() => groupDiscoverSwitcherApps(resolvedApps), [resolvedApps]);
 
@@ -121,16 +124,12 @@ export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
 
   const getItemTitle = (app: DiscoverAppItem): string => {
     if (app.id === 'playground') return t('discover.playgroundTitle', 'AI 对话工作台');
-    if (app.id === 'agentGroupChat') return t('discover.agentGroupChatTitle', 'Agent 圆桌');
     return app.name;
   };
 
   const renderActiveTriggerIcon = () => {
     if (discoverSubView === 'playground') {
       return <Play className="w-3.5 h-3.5 text-[var(--accent-text)] fill-current shrink-0" />;
-    }
-    if (discoverSubView === 'agentGroupChat') {
-      return <Users className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />;
     }
     if (discoverSubView === 'embeddedWeb' && activeEmbeddedApp?.url) {
       return (
@@ -149,7 +148,7 @@ export const DiscoverAppSwitcher: React.FC<DiscoverAppSwitcherProps> = ({
     if (app.id === 'playground' || app.icon === 'Play') {
       return <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />;
     }
-    if (app.id === 'agentGroupChat' || app.icon === 'Users') {
+    if (app.icon === 'Users') {
       return <Users className="w-3.5 h-3.5" />;
     }
     if (app.type === 'custom' && app.url) {

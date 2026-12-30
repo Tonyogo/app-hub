@@ -21,6 +21,7 @@ import { CustomWebAppItem } from '../types/customWebApps';
 import { loadCustomWebApps } from '../utils/customWebAppsStorage';
 import {
   DEFAULT_DISCOVER_APPS,
+  sanitizeDiscoverAppsList,
   loadDiscoverApps,
   fetchRemoteDiscoverApps,
   saveRemoteDiscoverApps,
@@ -67,7 +68,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   const keepAliveSet = new Set(keepAliveAppIds);
   const splitSet = new Set(splitAppIds);
   const [apps, setApps] = useState<DiscoverAppItem[]>(() =>
-    initialApps && initialApps.length > 0 ? initialApps : loadDiscoverApps()
+    sanitizeDiscoverAppsList(initialApps && initialApps.length > 0 ? initialApps : loadDiscoverApps())
   );
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
   const [isCustomAppModalOpen, setIsCustomAppModalOpen] = useState(false);
@@ -75,13 +76,14 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   useEffect(() => {
     if (initialApps && initialApps.length > 0) {
-      setApps(initialApps);
+      setApps(sanitizeDiscoverAppsList(initialApps));
       return;
     }
     fetchRemoteDiscoverApps(adminKey).then((remoteApps) => {
       if (remoteApps && remoteApps.length > 0) {
-        setApps(remoteApps);
-        onAppsChange?.(remoteApps);
+        const sanitized = sanitizeDiscoverAppsList(remoteApps);
+        setApps(sanitized);
+        onAppsChange?.(sanitized);
       }
     });
   }, [adminKey, initialApps, onAppsChange]);
@@ -89,23 +91,27 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
   const refreshApps = () => {
     fetchRemoteDiscoverApps(adminKey).then((remoteApps) => {
       if (remoteApps && remoteApps.length > 0) {
-        setApps(remoteApps);
-        onAppsChange?.(remoteApps);
+        const sanitized = sanitizeDiscoverAppsList(remoteApps);
+        setApps(sanitized);
+        onAppsChange?.(sanitized);
       }
     });
   };
 
   const applyAndSaveApps = async (nextApps: DiscoverAppItem[]) => {
-    setApps(nextApps);
-    onAppsChange?.(nextApps);
-    await saveRemoteDiscoverApps(nextApps, adminKey);
+    const sanitized = sanitizeDiscoverAppsList(nextApps);
+    setApps(sanitized);
+    onAppsChange?.(sanitized);
+    await saveRemoteDiscoverApps(sanitized, adminKey);
   };
 
   const handleSaveApps = async (newApps: DiscoverAppItem[]) => {
     await applyAndSaveApps(newApps);
   };
 
-  const visibleApps = apps.filter((app) => app.enabled).sort((a, b) => a.order - b.order);
+  const visibleApps = sanitizeDiscoverAppsList(apps)
+    .filter((app) => app.enabled)
+    .sort((a, b) => a.order - b.order);
   const builtinApps = visibleApps.filter((app) => app.type === 'builtin');
   const customApps = visibleApps.filter((app) => app.type !== 'builtin');
 
@@ -113,15 +119,8 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
     if (app.id === 'playground') {
       return [
         t('discover.playgroundCapProtocol', 'Claude / Gemini 双协议'),
-        t('discover.playgroundCapThinking', '思维链展开'),
-        t('discover.playgroundCapStream', '实时流式 SSE'),
-      ];
-    }
-    if (app.id === 'agentGroupChat') {
-      return [
-        t('discover.roundtableCapRelay', '多角色接力'),
-        t('discover.roundtableCapAudit', '并行审计'),
-        t('discover.roundtableCapSynthesis', '圆桌自动总结'),
+        t('discover.playgroundCapRoundtable', 'Agent 圆桌'),
+        t('discover.playgroundCapTools', '思维链与工具'),
       ];
     }
     return [];
@@ -231,7 +230,7 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
     if (app.id === 'playground' || app.icon === 'Play') {
       return <Play className={`${sizeClass} ml-0.5 fill-current`} />;
     }
-    if (app.id === 'agentGroupChat' || app.icon === 'Users') {
+    if (app.icon === 'Users') {
       return <Users className={sizeClass} />;
     }
     if (app.type === 'custom' && app.url) {
@@ -249,15 +248,15 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   const getAppTitle = (app: DiscoverAppItem) => {
     if (app.id === 'playground') return t('discover.playgroundTitle', 'AI 对话工作台');
-    if (app.id === 'agentGroupChat') return t('discover.agentGroupChatTitle', 'Agent 圆桌');
     return app.name;
   };
 
   const getAppDesc = (app: DiscoverAppItem) => {
     if (app.id === 'playground')
-      return t('discover.playgroundDesc', '多轮对话工作台，支持双协议、思维链与流式生成');
-    if (app.id === 'agentGroupChat')
-      return t('discover.agentGroupChatDesc', '多角色 Agent 实时接力讨论、自主点名交锋与圆桌总结');
+      return t(
+        'discover.playgroundDesc',
+        '多轮对话与多角色 Agent 圆桌工作台，支持思维链、工具调用与并行盲审'
+      );
     if (app.description) return app.description;
     if (app.type === 'custom' && app.url) return getHostname(app.url);
     return '';
@@ -265,7 +264,6 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
   const getAppBadge = (app: DiscoverAppItem) => {
     if (app.id === 'playground') return undefined;
-    if (app.id === 'agentGroupChat') return undefined;
     if (app.badge) return app.badge;
     return undefined;
   };
@@ -417,16 +415,9 @@ export const DiscoverHubView: React.FC<DiscoverHubViewProps> = ({
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
                   {builtinApps.map((app) => {
-                    const spotlightVariant =
-                      app.id === 'agentGroupChat' ? 'ui-spotlight-violet' : 'ui-spotlight-azure';
-                    const categoryPill =
-                      app.id === 'agentGroupChat'
-                        ? t('discover.builtinBadgeRoundtable', 'MULTI-AGENT')
-                        : t('discover.builtinBadgePlayground', 'CORE WORKBENCH');
-                    const ctaLabel =
-                      app.id === 'agentGroupChat'
-                        ? t('discover.startRoundtable', '开启圆桌讨论')
-                        : t('discover.enterWorkbench', '立即进入工作台');
+                    const spotlightVariant = 'ui-spotlight-azure';
+                    const categoryPill = t('discover.builtinBadgePlayground', 'CORE WORKBENCH');
+                    const ctaLabel = t('discover.enterWorkbench', '立即进入工作台');
                     const capabilities = getAppCapabilities(app);
 
                     return (

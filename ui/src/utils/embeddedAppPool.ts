@@ -6,7 +6,7 @@ export const MIN_DISCOVER_KEEP_ALIVE = 2;
 export const EMBEDDED_KEEP_ALIVE_TTL_MS = 10 * 60 * 1000;
 export const EMBEDDED_TTL_SWEEP_INTERVAL_MS = 30 * 1000;
 
-export type BuiltinWorkbenchId = 'playground' | 'agentGroupChat';
+export type BuiltinWorkbenchId = 'playground';
 
 export interface BuiltinWorkbenchAccessEntry {
   lastAccessedAt: number;
@@ -19,7 +19,6 @@ export type BuiltinWorkbenchAccessMap = Partial<
 
 export interface MountedWorkbenchesState {
   playground: boolean;
-  agentGroupChat: boolean;
 }
 
 export interface EmbeddedAppPoolEntry {
@@ -30,7 +29,7 @@ export interface EmbeddedAppPoolEntry {
 }
 
 export function isBuiltinWorkbenchId(paneId: string): paneId is BuiltinWorkbenchId {
-  return paneId === 'playground' || paneId === 'agentGroupChat';
+  return paneId === 'playground';
 }
 
 function toCustomWebAppItem(item: DiscoverAppItem, fallbackCreatedAt?: number): CustomWebAppItem {
@@ -99,7 +98,8 @@ export function getNextKeepAliveSeq(
   embeddedPool: ReadonlyArray<EmbeddedAppPoolEntry>
 ): number {
   let maxSeq = 0;
-  for (const entry of Object.values(builtinAccess)) {
+  for (const [id, entry] of Object.entries(builtinAccess)) {
+    if (!isBuiltinWorkbenchId(id)) continue;
     if (entry && entry.lastAccessedSeq > maxSeq) {
       maxSeq = entry.lastAccessedSeq;
     }
@@ -272,8 +272,8 @@ export interface UnifiedKeepAlivePruneResult {
 }
 
 /**
- * Unified LRU + idle TTL recycling across built-in workbenches (`playground`,
- * `agentGroupChat`) and external embedded apps.
+ * Unified LRU + idle TTL recycling across the built-in workbench (`playground`)
+ * and external embedded apps.
  * - Protected (currently visible/split) apps are never evicted.
  * - Total resident apps never drop below `minKeepAlive` (default 2).
  * - Oldest expired unprotected apps are evicted first (by `lastAccessedAt`, then `lastAccessedSeq`).
@@ -313,15 +313,6 @@ export function pruneExpiredKeepAlivePool(
       lastAccessedSeq: access?.lastAccessedSeq ?? 0,
     });
   }
-  if (mountedWorkbenches.agentGroupChat) {
-    const access = builtinAccess.agentGroupChat;
-    resident.push({
-      id: 'agentGroupChat',
-      kind: 'builtin',
-      lastAccessedAt: access?.lastAccessedAt ?? 0,
-      lastAccessedSeq: access?.lastAccessedSeq ?? 0,
-    });
-  }
   for (const entry of embeddedPool) {
     resident.push({
       id: entry.app.id,
@@ -356,9 +347,6 @@ export function pruneExpiredKeepAlivePool(
   if (evictedBuiltinIds.size > 0) {
     nextMounted = {
       playground: evictedBuiltinIds.has('playground') ? false : mountedWorkbenches.playground,
-      agentGroupChat: evictedBuiltinIds.has('agentGroupChat')
-        ? false
-        : mountedWorkbenches.agentGroupChat,
     };
     nextBuiltinAccess = { ...builtinAccess };
     for (const id of evictedBuiltinIds) {

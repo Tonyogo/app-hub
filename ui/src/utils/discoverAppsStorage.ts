@@ -11,7 +11,9 @@ export { normalizeWebAppUrl };
 
 export const DISCOVER_APPS_STORAGE_KEY = 'discover_apps_cache';
 
-export const BUILTIN_DISCOVER_IDS = ['playground', 'agentGroupChat'] as const;
+export const BUILTIN_DISCOVER_IDS = ['playground'] as const;
+
+export const LEGACY_REDIRECT_BUILTIN_IDS = ['agentGroupChat'] as const;
 
 const rawDefaultDiscoverApps: DiscoverAppItem[] = Array.isArray(defaultConfigJson.discoverApps)
   ? (defaultConfigJson.discoverApps as DiscoverAppItem[])

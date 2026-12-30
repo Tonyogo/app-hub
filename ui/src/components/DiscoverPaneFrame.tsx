@@ -1,5 +1,5 @@
 import React from 'react';
-import { GripVertical, Maximize2, Play, RefreshCw, Users, X } from 'lucide-react';
+import { GripVertical, Maximize2, Play, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import type { CustomWebAppItem } from '../types/customWebApps';
 import type { DiscoverPaneKind } from '../utils/discoverWorkspaceHelper';
@@ -92,8 +92,6 @@ export const DiscoverPaneFrame: React.FC<DiscoverPaneFrameProps> = ({
           <GripVertical className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
           {kind === 'playground' ? (
             <Play className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-          ) : kind === 'agentGroupChat' ? (
-            <Users className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
           ) : (
             <ExternalAppFavicon
               url={customApp?.url}

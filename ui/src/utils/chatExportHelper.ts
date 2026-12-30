@@ -438,6 +438,11 @@ function formatGroupMessageMarkdown(
     blocks.push(`> ${metaBadges.join(' | ')}`);
   }
 
+  const attLines = formatAttachmentMarkdown(msg.attachments, labels);
+  if (attLines.length > 0) {
+    blocks.push(attLines.join('\n'));
+  }
+
   const thinkingLines = formatThinkingMarkdown(msg.thinking, labels);
   if (thinkingLines.length > 0) {
     blocks.push(thinkingLines.join('\n'));
@@ -518,12 +523,24 @@ export function formatGroupChatSessionAsJson(
   }
 ): string {
   const exportedAt = options?.exportedAt ?? new Date();
+  const sanitizedSession = {
+    ...session,
+    messages: session.messages.map((msg) => {
+      if (!msg.attachments || msg.attachments.length === 0) {
+        return msg;
+      }
+      return {
+        ...msg,
+        attachments: msg.attachments.map(sanitizePlaygroundAttachmentForJson),
+      };
+    }),
+  };
   return JSON.stringify(
     {
       exportVersion: 1,
       app: 'agentGroupChat',
       exportedAt: exportedAt.toISOString(),
-      session,
+      session: sanitizedSession,
     },
     null,
     2

@@ -16,22 +16,16 @@ export interface GroupedDiscoverSwitcherApps {
 }
 
 export function resolveActiveDiscoverMeta(
-  discoverSubView: MobileDiscoverSubView,
+  discoverSubView: MobileDiscoverSubView | string,
   activeEmbeddedApp: CustomWebAppItem | null
 ): DiscoverSwitcherMeta {
   switch (discoverSubView) {
     case 'playground':
+    case 'agentGroupChat':
       return {
         activeId: 'playground',
         titleKey: 'discover.playgroundTitle',
         fallbackTitle: 'AI 对话工作台',
-        customApp: null,
-      };
-    case 'agentGroupChat':
-      return {
-        activeId: 'agentGroupChat',
-        titleKey: 'discover.agentGroupChatTitle',
-        fallbackTitle: 'Agent 圆桌',
         customApp: null,
       };
     case 'embeddedWeb':

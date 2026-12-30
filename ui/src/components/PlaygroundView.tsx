@@ -10,16 +10,34 @@ import {
   Braces,
   Terminal,
   Link2,
+  Users,
+  RefreshCw,
+  Layers,
+  Lightbulb,
+  Swords,
+  TrendingUp,
+  ShieldAlert,
+  Scale,
+  History,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
 import ConfirmDialog from './ConfirmDialog';
+import { resolveTintedTone } from '../theme/toneHelpers';
 import { PlaygroundAttachment, readFileAsAttachment } from '../utils/fileAttachmentHelper';
 import {
   DEFAULT_THINKING_LEVEL,
   ModelEffortSuffix,
   normalizeThinkingLevel,
 } from '../utils/modelHelpers';
+import {
+  AVATAR_GRADIENT_OPTIONS,
+  PRESET_GROUP_TEMPLATES,
+  loadWorkbenchMode,
+  saveWorkbenchMode,
+  type GroupAgentMember,
+  type WorkbenchMode,
+} from '../utils/agentGroupChatHelper';
 import {
   DEFAULT_RESPONSE_SCHEMA,
   resolvePlaygroundSamplingPreset,
@@ -62,6 +80,7 @@ import {
 } from '../utils/mobileViewportHelper';
 import { useChatScrollController } from '../hooks/useChatScrollController';
 import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
+import { useRoundtableController } from '../hooks/useRoundtableController';
 import type { ChatPlusTrayItem } from './chat/ChatPlusTray';
 import { PlaygroundTurnItem } from './chat/PlaygroundTurnItem';
 import { PlaygroundHeader } from './chat/PlaygroundHeader';
@@ -72,8 +91,19 @@ import { PlaygroundCodeModal } from './chat/PlaygroundCodeModal';
 import { PlaygroundModelSelectorModal } from './chat/PlaygroundModelSelectorModal';
 import { PlaygroundSystemModal } from './chat/PlaygroundSystemModal';
 import { PlaygroundSchemaModal } from './chat/PlaygroundSchemaModal';
-import { PlaygroundZeroState } from './chat/PlaygroundZeroState';
-import { PlaygroundTurnScrollbar } from './chat/PlaygroundTurnScrollbar';
+import {
+  PlaygroundZeroState,
+  type PlaygroundZeroStateChip,
+} from './chat/PlaygroundZeroState';
+import {
+  PlaygroundTurnScrollbar,
+  type TurnScrollbarItem,
+} from './chat/PlaygroundTurnScrollbar';
+import { RoundtableRosterPanel } from './chat/RoundtableRosterPanel';
+import { RoundtableMemberModal } from './chat/RoundtableMemberModal';
+import { RoundtableComposer } from './chat/RoundtableComposer';
+import { GroupChatMessageItem } from './chat/GroupChatMessageItem';
+import { ParallelAuditGroupCard } from './chat/ParallelAuditGroupCard';
 import {
   formatPlaygroundSessionAsMarkdown,
   formatPlaygroundSessionAsJson,
@@ -89,10 +119,31 @@ export interface PlaygroundViewProps {
   presetModels?: ReadonlyArray<string>;
   isFullscreen?: boolean;
   isCompactPane?: boolean;
+  initialMode?: WorkbenchMode;
+  externalModeRequest?: { mode: WorkbenchMode; nonce: number };
 }
 
 const DEFAULT_TOP_P = 0.95;
 const DEFAULT_TOP_K = 64;
+
+function renderRoundtableTemplateIcon(templateId: string): React.ReactNode {
+  switch (templateId) {
+    case 'tech_review':
+      return <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    case 'brainstorm':
+      return <Lightbulb className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    case 'debate':
+      return <Swords className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    case 'stock_analysis':
+      return <TrendingUp className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    case 'stock_risk':
+      return <ShieldAlert className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    case 'legal_counsel':
+      return <Scale className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+    default:
+      return <Users className="w-4 h-4 text-[var(--accent-text)] shrink-0" />;
+  }
+}
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   adminKey,
@@ -100,6 +151,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   presetModels,
   isFullscreen = false,
   isCompactPane = false,
+  initialMode,
+  externalModeRequest,
 }) => {
   const { t } = useTranslation();
   const {
@@ -108,6 +161,45 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     success: showSuccessToast,
     error: showErrorToast,
   } = useToast();
+
+  // Unified workbench mode ('single' | 'roundtable'), persisted locally
+  const [mode, setMode] = useState<WorkbenchMode>(() => initialMode ?? loadWorkbenchMode());
+  const isRoundtableMode = mode === 'roundtable';
+  const lastExternalModeNonceRef = useRef<number | null>(null);
+
+  const handleChangeMode = useCallback((nextMode: WorkbenchMode) => {
+    setMode(nextMode);
+    saveWorkbenchMode(nextMode);
+    setIsMoreMenuOpen(false);
+    setIsToolsPopoverOpen(false);
+    setIsPlusTrayOpen(false);
+    setIsRoundtablePlusTrayOpen(false);
+    setIsEditingTitle(false);
+  }, []);
+
+  useEffect(() => {
+    if (
+      externalModeRequest &&
+      externalModeRequest.nonce !== lastExternalModeNonceRef.current
+    ) {
+      lastExternalModeNonceRef.current = externalModeRequest.nonce;
+      setMode(externalModeRequest.mode);
+      saveWorkbenchMode(externalModeRequest.mode);
+      setIsMoreMenuOpen(false);
+      setIsToolsPopoverOpen(false);
+      setIsPlusTrayOpen(false);
+      setIsRoundtablePlusTrayOpen(false);
+      setIsEditingTitle(false);
+    }
+  }, [externalModeRequest]);
+
+  // Mount independent roundtable controller (keeps streaming alive across mode switches)
+  const roundtable = useRoundtableController({
+    adminKey: adminKey || '',
+    presetModels,
+    onSuccess: showSuccessToast,
+    onError: showErrorToast,
+  });
 
   // Multi-session state initialization
   const initialSessionsRef = useRef<PlaygroundChatSession[] | null>(null);
@@ -193,12 +285,27 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState<boolean>(false);
   const [isCodeModalOpen, setIsCodeModalOpen] = useState<boolean>(false);
-  const [isModelSelectorOpen, setIsModelSelectorOpen] = useState<boolean>(false);
+  const [modelSelectorTarget, setModelSelectorTarget] = useState<
+    'single' | 'roundtableMember' | null
+  >(null);
   const [isSystemModalOpen, setIsSystemModalOpen] = useState<boolean>(false);
   const [isSchemaModalOpen, setIsSchemaModalOpen] = useState<boolean>(false);
   const [isClearAllConfirmOpen, setIsClearAllConfirmOpen] = useState<boolean>(false);
   const [codeLanguage, setCodeLanguage] = useState<PlaygroundCodeLanguage>('curl');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
+
+  // Roundtable UI, modal, attachment, and action states (isolated from single chat)
+  const [roundtableInputPrompt, setRoundtableInputPrompt] = useState<string>('');
+  const [roundtableAttachments, setRoundtableAttachments] = useState<PlaygroundAttachment[]>([]);
+  const [isRoundtablePlusTrayOpen, setIsRoundtablePlusTrayOpen] = useState<boolean>(false);
+  const [activeRoundtableMessageActionsId, setActiveRoundtableMessageActionsId] = useState<
+    string | null
+  >(null);
+  const [copiedRoundtableMessageId, setCopiedRoundtableMessageId] = useState<string | null>(null);
+  const [editingMember, setEditingMember] = useState<GroupAgentMember | null>(null);
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState<boolean>(false);
+  const [memberFormData, setMemberFormData] = useState<Partial<GroupAgentMember>>({});
+  const isMemberModalOpen = Boolean(editingMember || isAddMemberOpen);
 
   // Turn inline editing state
   const [editingTurnId, setEditingTurnId] = useState<string | null>(null);
@@ -214,7 +321,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const toolsPopoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Multimodal file attachments state
+  // Separate roundtable refs so switching modes preserves scroll & input independently
+  const roundtableContainerRef = useRef<HTMLDivElement | null>(null);
+  const roundtableTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const roundtableFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Abort single-chat stream on true unmount only (never on mode switch)
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  // Multimodal file attachments state (single chat)
   const [stagedAttachments, setStagedAttachments] = useState<PlaygroundAttachment[]>([]);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -224,24 +343,34 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [activeTurnActionsId, setActiveTurnActionsId] = useState<string | null>(null);
 
   // Layered Escape closing order:
-  // top-most modal (lightbox -> ModelSelector / System / Schema / CodeModal) -> popovers -> editing -> drawers
+  // 1. previewImageUrl -> 2. modelSelectorTarget -> 3. isMemberModalOpen -> 4. isSchemaModalOpen
+  // -> 5. isSystemModalOpen -> 6. isCodeModalOpen -> 7. popovers/trays -> 8. editingTurnId -> 9. mobile/compact drawers
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (previewImageUrl) {
         setPreviewImageUrl(null);
-      } else if (isModelSelectorOpen) {
-        setIsModelSelectorOpen(false);
+      } else if (modelSelectorTarget !== null) {
+        setModelSelectorTarget(null);
+      } else if (isMemberModalOpen) {
+        setEditingMember(null);
+        setIsAddMemberOpen(false);
       } else if (isSchemaModalOpen) {
         setIsSchemaModalOpen(false);
       } else if (isSystemModalOpen) {
         setIsSystemModalOpen(false);
       } else if (isCodeModalOpen) {
         setIsCodeModalOpen(false);
-      } else if (isMoreMenuOpen || isToolsPopoverOpen || isPlusTrayOpen) {
+      } else if (
+        isMoreMenuOpen ||
+        isToolsPopoverOpen ||
+        isPlusTrayOpen ||
+        isRoundtablePlusTrayOpen
+      ) {
         setIsMoreMenuOpen(false);
         setIsToolsPopoverOpen(false);
         setIsPlusTrayOpen(false);
+        setIsRoundtablePlusTrayOpen(false);
       } else if (editingTurnId) {
         setEditingTurnId(null);
       } else if (isCompactPane || isMobileScreenOrDevice()) {
@@ -256,13 +385,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     previewImageUrl,
-    isModelSelectorOpen,
+    modelSelectorTarget,
+    isMemberModalOpen,
     isSchemaModalOpen,
     isSystemModalOpen,
     isCodeModalOpen,
     isMoreMenuOpen,
     isToolsPopoverOpen,
     isPlusTrayOpen,
+    isRoundtablePlusTrayOpen,
     editingTurnId,
     isCompactPane,
     isSettingsOpen,
@@ -302,12 +433,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     });
   }, []);
 
-  const handleFilesUpload = async (files: FileList | File[]) => {
+  const handleFilesUpload = async (
+    files: FileList | File[],
+    targetMode: WorkbenchMode = mode
+  ) => {
     const fileArray = Array.from(files);
+    const setTargetAttachments =
+      targetMode === 'roundtable' ? setRoundtableAttachments : setStagedAttachments;
     for (const file of fileArray) {
       try {
         const att = await readFileAsAttachment(file);
-        setStagedAttachments((prev) => [...prev, att]);
+        setTargetAttachments((prev) => [...prev, att]);
       } catch (err: unknown) {
         const msg =
           err instanceof Error
@@ -327,7 +463,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
       e.preventDefault();
-      void handleFilesUpload(e.clipboardData.files);
+      void handleFilesUpload(e.clipboardData.files, 'single');
       return;
     }
 
@@ -341,7 +477,28 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const meridiem = now.getHours() < 12 ? 'AM' : 'PM';
       const name = `Paste ${month} ${day}, ${now.getFullYear()} - ${now.getHours() % 12 || 12}:${minute}${meridiem}.txt`;
       const file = new File([text], name, { type: 'text/plain' });
-      void handleFilesUpload([file]);
+      void handleFilesUpload([file], 'single');
+    }
+  };
+
+  const handleRoundtablePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
+      e.preventDefault();
+      void handleFilesUpload(e.clipboardData.files, 'roundtable');
+      return;
+    }
+
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (text.length > 25000) {
+      e.preventDefault();
+      const now = new Date();
+      const month = now.toLocaleString('en-US', { month: 'long' });
+      const day = String(now.getDate()).padStart(2, '0');
+      const minute = String(now.getMinutes()).padStart(2, '0');
+      const meridiem = now.getHours() < 12 ? 'AM' : 'PM';
+      const name = `Paste ${month} ${day}, ${now.getFullYear()} - ${now.getHours() % 12 || 12}:${minute}${meridiem}.txt`;
+      const file = new File([text], name, { type: 'text/plain' });
+      void handleFilesUpload([file], 'roundtable');
     }
   };
 
@@ -365,7 +522,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     e.stopPropagation();
     setIsDraggingOver(false);
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      void handleFilesUpload(e.dataTransfer.files);
+      void handleFilesUpload(e.dataTransfer.files, mode);
     }
   };
 
@@ -374,6 +531,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (att && att.textContent) {
       setInputPrompt((prev) => (prev ? `${prev}\n\n${att.textContent}` : att.textContent || ''));
       setStagedAttachments((prev) => prev.filter((a) => a.id !== attId));
+    }
+  };
+
+  const handleRoundtableInlineText = (attId: string) => {
+    const att = roundtableAttachments.find((a) => a.id === attId);
+    if (att && att.textContent) {
+      setRoundtableInputPrompt((prev) =>
+        prev ? `${prev}\n\n${att.textContent}` : att.textContent || ''
+      );
+      setRoundtableAttachments((prev) => prev.filter((a) => a.id !== attId));
     }
   };
 
@@ -445,6 +612,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     (selected: string) => {
       const trimmed = selected.trim();
       if (!trimmed) return;
+      if (modelSelectorTarget === 'roundtableMember') {
+        setMemberFormData((prev) => ({ ...prev, model: trimmed }));
+        return;
+      }
       if (effectivePresetModels.includes(trimmed)) {
         setModel(trimmed);
         setIsCustomModel(false);
@@ -453,7 +624,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         setIsCustomModel(true);
       }
     },
-    [effectivePresetModels]
+    [effectivePresetModels, modelSelectorTarget]
   );
 
   const displayTitle = useMemo(() => {
@@ -651,6 +822,57 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
   useAutoResizeTextarea(textareaRef, inputPrompt, { minHeightPx: 40, maxHeightPx: 140 });
 
+  // Isolated scroll controller and textarea auto-resize for roundtable mode
+  const roundtableScroll = useChatScrollController({
+    containerRef: roundtableContainerRef,
+    textareaRef: roundtableTextareaRef,
+    isStreaming: roundtable.isStreaming,
+    contentVersion: roundtable.scrollContentVersion,
+    onDismissOverlay: () => {
+      setIsRoundtablePlusTrayOpen(false);
+      setActiveRoundtableMessageActionsId(null);
+    },
+  });
+
+  useAutoResizeTextarea(roundtableTextareaRef, roundtableInputPrompt, {
+    minHeightPx: 40,
+    maxHeightPx: 140,
+  });
+
+  const handleRoundtablePromptFocus = () => {
+    setIsRoundtablePlusTrayOpen(false);
+    setActiveRoundtableMessageActionsId(null);
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      syncMobileVisualViewport(window, document);
+    }
+    if (
+      roundtableScroll.isPinnedToBottom ||
+      roundtable.activeSession.messages.length > 0
+    ) {
+      roundtableScroll.scrollToBottom('auto');
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => {
+          if (roundtableContainerRef.current) {
+            syncChatContainerScrollToBottom(roundtableContainerRef.current, 'auto');
+          }
+        });
+      }
+    }
+  };
+
+  const handleRoundtablePromptBlur = () => {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      resetMobileViewportScrollAndScale(window, document);
+    }
+    if (roundtableScroll.isPinnedToBottom && roundtableContainerRef.current) {
+      requestAnimationFrame(() => {
+        if (roundtableContainerRef.current) {
+          syncChatContainerScrollToBottom(roundtableContainerRef.current, 'auto');
+        }
+      });
+    }
+  };
+
   const handlePromptFocus = () => {
     setIsPlusTrayOpen(false);
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -690,7 +912,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   };
 
   const handleStartRename = () => {
-    setEditingTitleText(displayTitle);
+    setEditingTitleText(isRoundtableMode ? roundtable.activeSession.title : displayTitle);
     setIsEditingTitle(true);
     setTimeout(() => {
       titleInputRef.current?.focus();
@@ -700,7 +922,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
   const handleSaveTitle = () => {
     const trimmed = editingTitleText.trim();
-    if (trimmed) {
+    if (isRoundtableMode) {
+      if (trimmed) {
+        roundtable.renameSession(roundtable.activeSession.id, trimmed);
+      }
+    } else if (trimmed) {
       setIsCustomTitle(true);
       setSessionTitle(trimmed);
     } else {
@@ -1688,12 +1914,267 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   }, []);
 
+  // Roundtable derived UI data & handlers
+  const enabledRoundtableMembers = useMemo(
+    () => roundtable.activeSession.members.filter((m) => m.enabled),
+    [roundtable.activeSession.members]
+  );
+
+  const roundtableSpeakingStatusText = useMemo(() => {
+    if (!roundtable.isStreaming || roundtable.speakingAgentIds.length === 0) {
+      return undefined;
+    }
+    if (roundtable.speakingAgentIds.length > 1) {
+      return t('groupChat.parallelSpeakingStatus', '{count} experts auditing in parallel...', {
+        count: roundtable.speakingAgentIds.length,
+      });
+    }
+    const speakerName =
+      roundtable.activeSession.members.find((m) => m.id === roundtable.speakingAgentIds[0])
+        ?.name || '';
+    return t('groupChat.speakingStatus', '{name} is speaking · {count} remaining in queue', {
+      name: speakerName,
+      count: roundtable.speakerQueueState?.queue?.length || 0,
+    });
+  }, [
+    roundtable.isStreaming,
+    roundtable.speakingAgentIds,
+    roundtable.activeSession.members,
+    roundtable.speakerQueueState,
+    t,
+  ]);
+
+  const roundtableStatusSlot = useMemo(
+    () => (
+      <div className="flex items-center gap-2 shrink-0">
+        {roundtableSpeakingStatusText && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full ui-badge-accent text-[11px] animate-pulse max-w-[200px] truncate">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-fill)] shrink-0" />
+            <span className="truncate">{roundtableSpeakingStatusText}</span>
+          </div>
+        )}
+        <div className="hidden xl:flex items-center -space-x-1.5 overflow-hidden">
+          {enabledRoundtableMembers.slice(0, 5).map((m) => (
+            <div
+              key={m.id}
+              title={`${m.name} (${m.roleTitle})`}
+              className={`w-6 h-6 rounded-full ${resolveTintedTone(m.avatarColor).container} ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[10px] font-bold`}
+            >
+              {m.name.slice(0, 1)}
+            </div>
+          ))}
+          {enabledRoundtableMembers.length > 5 && (
+            <div className="w-6 h-6 rounded-full bg-[var(--bg-surface-sub)] border border-[var(--border-subtle)] ring-2 ring-[var(--bg-surface)] flex items-center justify-center text-[9px] font-bold text-[var(--text-secondary)]">
+              +{enabledRoundtableMembers.length - 5}
+            </div>
+          )}
+        </div>
+      </div>
+    ),
+    [roundtableSpeakingStatusText, enabledRoundtableMembers]
+  );
+
+  const roundtableMobileStatus = useMemo(() => {
+    if (roundtableSpeakingStatusText) {
+      return (
+        <span className="flex items-center gap-1 text-[var(--accent-text)] animate-pulse truncate font-sans">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-fill)] shrink-0" />
+          <span className="truncate">{roundtableSpeakingStatusText}</span>
+        </span>
+      );
+    }
+    return undefined;
+  }, [roundtableSpeakingStatusText]);
+
+  const roundtableTurnScrollbarItems = useMemo<TurnScrollbarItem[]>(() => {
+    return roundtable.displayItems.map((item) => {
+      if (item.kind === 'parallel_batch') {
+        const names = item.messages.map((m) => m.senderName).join(' / ');
+        return {
+          id: item.batchId,
+          role: 'assistant',
+          label: t('groupChat.parallelAuditTitle', 'Parallel Blind Audit · {count} Experts', {
+            count: item.messages.length,
+          }),
+          snippet: names,
+        };
+      }
+      const msg = item.message;
+      const singleLine = (msg.content || '').replace(/\s+/g, ' ').trim();
+      const snippet = singleLine
+        ? singleLine.length > 56
+          ? `${singleLine.slice(0, 55)}…`
+          : singleLine
+        : msg.attachments?.[0]?.name || msg.senderRole || msg.senderName;
+      return {
+        id: msg.id,
+        role: msg.senderType === 'user' ? 'user' : 'assistant',
+        label: msg.senderName,
+        snippet,
+      };
+    });
+  }, [roundtable.displayItems, t]);
+
+  const roundtableZeroStateChips = useMemo<PlaygroundZeroStateChip[]>(
+    () =>
+      PRESET_GROUP_TEMPLATES.map((tmpl) => ({
+        key: tmpl.id,
+        icon: renderRoundtableTemplateIcon(tmpl.id),
+        label: tmpl.name,
+        prompt: tmpl.description,
+        onClick: () => {
+          roundtable.createFromTemplate(tmpl.id);
+          roundtableTextareaRef.current?.focus();
+        },
+      })),
+    [roundtable]
+  );
+
+  const handleRoundtableSend = useCallback(() => {
+    if (roundtable.isStreaming) return;
+    const sent = roundtable.sendMessage(roundtableInputPrompt, roundtableAttachments);
+    if (sent) {
+      setRoundtableInputPrompt('');
+      setRoundtableAttachments([]);
+      setIsRoundtablePlusTrayOpen(false);
+      setActiveRoundtableMessageActionsId(null);
+      roundtableScroll.scrollToBottom('auto');
+      if (isMobileScreenOrDevice()) {
+        roundtableTextareaRef.current?.blur();
+      }
+    }
+  }, [roundtable, roundtableInputPrompt, roundtableAttachments, roundtableScroll]);
+
+  const handleRoundtableQuickMention = useCallback((agentName: string) => {
+    const mentionTag = `@${agentName} `;
+    setRoundtableInputPrompt((prev) => {
+      if (prev.endsWith(' ') || prev === '') return prev + mentionTag;
+      return `${prev} ${mentionTag}`;
+    });
+    roundtableTextareaRef.current?.focus();
+  }, []);
+
+  const handleCopyRoundtableMessage = useCallback((msgId: string, text: string) => {
+    void copyTextToClipboard(text);
+    setCopiedRoundtableMessageId(msgId);
+    setTimeout(() => setCopiedRoundtableMessageId(null), 2000);
+  }, []);
+
+  const roundtablePlusTrayItems: ChatPlusTrayItem[] = useMemo(
+    () => [
+      {
+        id: 'attach',
+        label: t('playground.attachFiles', 'Attach'),
+        icon: <Paperclip className="w-5 h-5" />,
+        onClick: () => {
+          setIsRoundtablePlusTrayOpen(false);
+          roundtableFileInputRef.current?.click();
+        },
+      },
+      {
+        id: 'discuss',
+        label: t('groupChat.quickDiscussAgain', 'Another Round'),
+        icon: <RefreshCw className="w-5 h-5" />,
+        disabled: roundtable.isStreaming,
+        onClick: () => {
+          setIsRoundtablePlusTrayOpen(false);
+          roundtable.discussAgain();
+        },
+      },
+      {
+        id: 'summarize',
+        label: t('groupChat.quickSummarize', 'Summarize Roundtable'),
+        icon: <Layers className="w-5 h-5" />,
+        disabled: roundtable.isStreaming,
+        onClick: () => {
+          setIsRoundtablePlusTrayOpen(false);
+          roundtable.summarize();
+        },
+      },
+      {
+        id: 'sessions',
+        label: t('groupChat.sessions', 'Sessions'),
+        icon: <History className="w-5 h-5" />,
+        onClick: () => {
+          setIsRoundtablePlusTrayOpen(false);
+          handleToggleDrawer('history');
+        },
+      },
+      {
+        id: 'roster',
+        label: t('groupChat.rosterAction', 'Roster'),
+        icon: <Users className="w-5 h-5" />,
+        onClick: () => {
+          setIsRoundtablePlusTrayOpen(false);
+          handleToggleDrawer('settings');
+        },
+      },
+    ],
+    [t, roundtable, handleToggleDrawer]
+  );
+
+  const handleOpenAddMember = useCallback(() => {
+    setEditingMember(null);
+    setIsAddMemberOpen(true);
+    setMemberFormData({
+      id: `agent_${Date.now()}`,
+      name: '',
+      roleTitle: '',
+      avatarColor: AVATAR_GRADIENT_OPTIONS[0],
+      systemPrompt: '',
+      model: 'gemini-flash-latest',
+      thinkingEnabled: false,
+      thinkingLevel: DEFAULT_THINKING_LEVEL,
+      searchEnabled: false,
+      temperature: 0.8,
+      enabled: true,
+    });
+  }, []);
+
+  const handleOpenEditMember = useCallback((member: GroupAgentMember) => {
+    setIsAddMemberOpen(false);
+    setEditingMember(member);
+    setMemberFormData({
+      ...member,
+      thinkingLevel: normalizeThinkingLevel(member.thinkingLevel),
+    });
+  }, []);
+
+  const handleCloseMemberModal = useCallback(() => {
+    setEditingMember(null);
+    setIsAddMemberOpen(false);
+  }, []);
+
+  const handleSaveMember = useCallback(() => {
+    if (!memberFormData.name?.trim()) return;
+    roundtable.saveMember(memberFormData, editingMember?.id ?? null);
+    setEditingMember(null);
+    setIsAddMemberOpen(false);
+    setMemberFormData({});
+  }, [roundtable, memberFormData, editingMember]);
+
+  const handleDeleteMember = useCallback(
+    (agentId: string) => {
+      roundtable.deleteMember(agentId);
+      setEditingMember(null);
+      setIsAddMemberOpen(false);
+      setMemberFormData({});
+    },
+    [roundtable]
+  );
+
   const canStartNewChat = turns.length > 0 || Boolean(inputPrompt) || stagedAttachments.length > 0;
   const hasActiveIndicators =
     urlContextEnabled ||
     codeExecutionEnabled ||
     structuredOutputEnabled ||
     Boolean(apiKey.trim());
+
+  const activeHeaderTitle = isRoundtableMode ? roundtable.activeSession.title : displayTitle;
+  const activeHeaderTokens = isRoundtableMode ? roundtable.tokenBreakdown : tokenBreakdown;
+  const activeHeaderHasTurns = isRoundtableMode
+    ? roundtable.activeSession.messages.length > 0
+    : turns.length > 0;
 
   return (
     <div
@@ -1703,8 +2184,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           : 'md:rounded-xl md:border md:border-[var(--border-subtle)] md:shadow-sm'
       }`}
     >
-      {/* Column 1: Left Chat History Sidebar */}
+      {/* Column 1: Left Unified History / Templates Sidebar */}
       <PlaygroundHistorySidebar
+        mode={mode}
+        onChangeMode={handleChangeMode}
+        singleStreaming={isStreaming}
+        roundtableStreaming={roundtable.isStreaming}
         isOpen={isHistoryOpen}
         isCompactPane={isCompactPane}
         sessions={sessions}
@@ -1717,9 +2202,28 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         onSelectSession={handleSelectSession}
         onDeleteSession={handleDeleteSession}
         onClearAll={handleClearAllHistory}
+        roundtableSessions={roundtable.sessions}
+        filteredRoundtableSessions={roundtable.filteredSessions}
+        activeRoundtableSessionId={roundtable.activeSession.id}
+        roundtableSearchQuery={roundtable.searchSessionQuery}
+        onChangeRoundtableSearch={roundtable.setSearchSessionQuery}
+        onSelectRoundtableSession={(sessionId) => {
+          roundtable.selectSession(sessionId);
+          if (isMobileScreenOrDevice()) {
+            setIsHistoryOpen(false);
+          }
+        }}
+        onCreateRoundtableFromTemplate={(templateId) => {
+          roundtable.createFromTemplate(templateId);
+          if (isMobileScreenOrDevice()) {
+            setIsHistoryOpen(false);
+          }
+        }}
+        onDeleteRoundtableSession={roundtable.deleteSession}
+        onRenameRoundtableSession={roundtable.renameSession}
       />
 
-      {/* Column 2: Center Main Chat Workbench */}
+      {/* Column 2: Center Main Workbench */}
       <div
         className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-surface)] relative"
         onDragOver={handleDragOver}
@@ -1739,13 +2243,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         )}
 
         <PlaygroundHeader
-          displayTitle={displayTitle}
+          mode={mode}
+          onChangeMode={handleChangeMode}
+          singleStreaming={isStreaming}
+          roundtableStreaming={roundtable.isStreaming}
+          roundtableActiveCount={enabledRoundtableMembers.length}
+          roundtableStatusSlot={roundtableStatusSlot}
+          roundtableMobileStatus={roundtableMobileStatus}
+          displayTitle={activeHeaderTitle}
           effectiveModel={effectiveModel}
           thinkingEnabled={thinkingEnabled}
           searchEnabled={searchEnabled}
           hasActiveIndicators={hasActiveIndicators}
-          tokenBreakdown={tokenBreakdown}
-          hasTurns={turns.length > 0}
+          tokenBreakdown={activeHeaderTokens}
+          hasTurns={activeHeaderHasTurns}
           canStartNewChat={canStartNewChat}
           isHistoryOpen={isHistoryOpen}
           isSettingsOpen={isSettingsOpen}
@@ -1761,197 +2272,426 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           onChangeEditingTitle={setEditingTitleText}
           onSaveTitle={handleSaveTitle}
           onCancelRename={() => setIsEditingTitle(false)}
-          onNewChat={handleNewChat}
+          onNewChat={
+            isRoundtableMode
+              ? () => roundtable.createFromTemplate(roundtable.activeSession.templateId)
+              : handleNewChat
+          }
           onToggleMoreMenu={() => setIsMoreMenuOpen((prev) => !prev)}
           onCloseMoreMenu={() => setIsMoreMenuOpen(false)}
           onToggleRawMode={() => setIsRawMode((prev) => !prev)}
           onMakeCopy={handleMakeCopy}
-          onClearChat={handleClearChat}
-          onExportMarkdown={handleExportMarkdown}
-          onExportJson={handleExportJson}
-          onCopyMarkdown={() => void handleCopyMarkdown()}
+          onClearChat={
+            isRoundtableMode
+              ? () => roundtable.createFromTemplate(roundtable.activeSession.templateId)
+              : handleClearChat
+          }
+          onDiscussAgain={roundtable.discussAgain}
+          onSummarize={roundtable.summarize}
+          onExportMarkdown={
+            isRoundtableMode ? roundtable.exportMarkdown : handleExportMarkdown
+          }
+          onExportJson={isRoundtableMode ? roundtable.exportJson : handleExportJson}
+          onCopyMarkdown={() =>
+            void (isRoundtableMode ? roundtable.copyMarkdown() : handleCopyMarkdown())
+          }
         />
 
-        {/* Center Workbench Stage (Zero state or Left-Aligned Document Stream + Always-Docked Composer) */}
-        <div className="flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)]">
-          {turns.length === 0 ? (
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-center">
-              <PlaygroundZeroState
-                model={effectiveModel}
-                onSelectPrompt={(prompt) => {
-                  setInputPrompt(prompt);
-                  textareaRef.current?.focus();
-                }}
-              />
-            </div>
-          ) : (
-            <div
-              ref={chatContainerRef}
-              onScroll={handleScroll}
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onClick={handleCanvasClick}
-              className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 pt-5 pb-6 min-h-0 bg-[var(--bg-surface)]"
-            >
-              <div className="min-h-full flex flex-col justify-start max-w-[1000px] w-full mx-auto space-y-6">
-                {turns.map((turn, index) => {
-                  const prevTurn = index > 0 ? turns[index - 1] : null;
-                  const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;
-                  const isLatestAssistant =
-                    turn.role === 'assistant' &&
-                    (index === turns.length - 1 ||
-                      (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
-
-                  return (
-                    <PlaygroundTurnItem
-                      key={turn.id}
-                      turn={turn}
-                      index={index}
-                      showAuthorHeader={showAuthorHeader}
-                      isStreamingTurn={isStreaming && index === turns.length - 1}
-                      isLatestAssistant={isLatestAssistant}
-                      isRawMode={isRawMode}
-                      isEditing={editingTurnId === turn.id}
-                      editingText={editingTurnText}
-                      isCopied={copiedTurnId === turn.id}
-                      isActionsExpanded={activeTurnActionsId === turn.id}
-                      onToggleActions={(turnId) =>
-                        setActiveTurnActionsId((prev) => (prev === turnId ? null : turnId))
-                      }
-                      onStartEdit={(turnId, content) => {
-                        setEditingTurnId(turnId);
-                        setEditingTurnText(content);
-                      }}
-                      onChangeEditText={setEditingTurnText}
-                      onSaveEdit={handleSaveTurnEdit}
-                      onCancelEdit={() => setEditingTurnId(null)}
-                      onRegenerate={handleRegenerate}
-                      onCopy={handleCopyTurn}
-                      onCopyMarkdown={(item) => void handleCopyTurnMarkdown(item)}
-                      onBranch={handleBranchFromTurn}
-                      onDelete={handleDeleteTurn}
-                      onPreviewImage={(url) => setPreviewImageUrl(url)}
-                    />
-                  );
-                })}
-                <div ref={chatBottomRef} />
+        {/* Center Workbench Stage (Single Chat or Agent Roundtable) */}
+        {!isRoundtableMode ? (
+          <div className="flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)]">
+            {turns.length === 0 ? (
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-center">
+                <PlaygroundZeroState
+                  model={effectiveModel}
+                  onSelectPrompt={(prompt) => {
+                    setInputPrompt(prompt);
+                    textareaRef.current?.focus();
+                  }}
+                />
               </div>
-            </div>
-          )}
+            ) : (
+              <div
+                ref={chatContainerRef}
+                onScroll={handleScroll}
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onClick={handleCanvasClick}
+                className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 pt-5 pb-6 min-h-0 bg-[var(--bg-surface)]"
+              >
+                <div className="min-h-full flex flex-col justify-start max-w-[1000px] w-full mx-auto space-y-6">
+                  {turns.map((turn, index) => {
+                    const prevTurn = index > 0 ? turns[index - 1] : null;
+                    const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;
+                    const isLatestAssistant =
+                      turn.role === 'assistant' &&
+                      (index === turns.length - 1 ||
+                        (index === turns.length - 2 && turns[turns.length - 1].role === 'user'));
 
-          {/* Right-edge turn scrollbar (desktop only, >= 2 turns) */}
-          <PlaygroundTurnScrollbar
-            turns={turns}
-            onJumpToTurn={handleJumpToTurn}
-            containerRef={chatContainerRef}
-          />
+                    return (
+                      <PlaygroundTurnItem
+                        key={turn.id}
+                        turn={turn}
+                        index={index}
+                        showAuthorHeader={showAuthorHeader}
+                        isStreamingTurn={isStreaming && index === turns.length - 1}
+                        isLatestAssistant={isLatestAssistant}
+                        isRawMode={isRawMode}
+                        isEditing={editingTurnId === turn.id}
+                        editingText={editingTurnText}
+                        isCopied={copiedTurnId === turn.id}
+                        isActionsExpanded={activeTurnActionsId === turn.id}
+                        onToggleActions={(turnId) =>
+                          setActiveTurnActionsId((prev) => (prev === turnId ? null : turnId))
+                        }
+                        onStartEdit={(turnId, content) => {
+                          setEditingTurnId(turnId);
+                          setEditingTurnText(content);
+                        }}
+                        onChangeEditText={setEditingTurnText}
+                        onSaveEdit={handleSaveTurnEdit}
+                        onCancelEdit={() => setEditingTurnId(null)}
+                        onRegenerate={handleRegenerate}
+                        onCopy={handleCopyTurn}
+                        onCopyMarkdown={(item) => void handleCopyTurnMarkdown(item)}
+                        onBranch={handleBranchFromTurn}
+                        onDelete={handleDeleteTurn}
+                        onPreviewImage={(url) => setPreviewImageUrl(url)}
+                      />
+                    );
+                  })}
+                  <div ref={chatBottomRef} />
+                </div>
+              </div>
+            )}
 
-          {/* Always-docked bottom composer */}
-          <PlaygroundComposer
-            textareaRef={textareaRef}
-            fileInputRef={fileInputRef}
-            toolsPopoverRef={toolsPopoverRef}
-            inputPrompt={inputPrompt}
-            stagedAttachments={stagedAttachments}
-            isStreaming={isStreaming}
-            searchEnabled={searchEnabled}
-            urlContextEnabled={urlContextEnabled}
-            codeExecutionEnabled={codeExecutionEnabled}
-            structuredOutputEnabled={structuredOutputEnabled}
-            schemaError={schemaError}
-            isToolsPopoverOpen={isToolsPopoverOpen}
-            isPlusTrayOpen={isPlusTrayOpen}
-            plusTrayItems={plusTrayItems}
-            showScrollToBottom={turns.length > 0 && !isPinnedToBottom}
-            hasUnreadBelow={hasUnreadBelow}
-            onScrollToBottom={() => scrollToBottom('smooth')}
-            onChangePrompt={setInputPrompt}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            onPromptFocus={handlePromptFocus}
-            onPromptBlur={handlePromptBlur}
-            onFilesSelected={(files) => void handleFilesUpload(files)}
-            onInlineText={handleInlineText}
-            onRemoveAttachment={(id) =>
-              setStagedAttachments((prev) => prev.filter((item) => item.id !== id))
-            }
-            onPreviewImage={(url) => setPreviewImageUrl(url || null)}
-            onTogglePlusTray={() => {
-              const next = !isPlusTrayOpen;
-              setIsPlusTrayOpen(next);
-              if (next) {
-                textareaRef.current?.blur();
+            {/* Right-edge turn scrollbar (desktop only, >= 2 turns) */}
+            <PlaygroundTurnScrollbar
+              turns={turns}
+              onJumpToTurn={handleJumpToTurn}
+              containerRef={chatContainerRef}
+            />
+
+            {/* Always-docked bottom composer */}
+            <PlaygroundComposer
+              textareaRef={textareaRef}
+              fileInputRef={fileInputRef}
+              toolsPopoverRef={toolsPopoverRef}
+              inputPrompt={inputPrompt}
+              stagedAttachments={stagedAttachments}
+              isStreaming={isStreaming}
+              searchEnabled={searchEnabled}
+              urlContextEnabled={urlContextEnabled}
+              codeExecutionEnabled={codeExecutionEnabled}
+              structuredOutputEnabled={structuredOutputEnabled}
+              schemaError={schemaError}
+              isToolsPopoverOpen={isToolsPopoverOpen}
+              isPlusTrayOpen={isPlusTrayOpen}
+              plusTrayItems={plusTrayItems}
+              showScrollToBottom={turns.length > 0 && !isPinnedToBottom}
+              hasUnreadBelow={hasUnreadBelow}
+              onScrollToBottom={() => scrollToBottom('smooth')}
+              onChangePrompt={setInputPrompt}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onPromptFocus={handlePromptFocus}
+              onPromptBlur={handlePromptBlur}
+              onFilesSelected={(files) => void handleFilesUpload(files, 'single')}
+              onInlineText={handleInlineText}
+              onRemoveAttachment={(id) =>
+                setStagedAttachments((prev) => prev.filter((item) => item.id !== id))
               }
-            }}
-            onToggleToolsPopover={() => setIsToolsPopoverOpen((prev) => !prev)}
-            onCloseToolsPopover={() => setIsToolsPopoverOpen(false)}
-            onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
-            onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
-            onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
-            onToggleSearch={() => setSearchEnabled((prev) => !prev)}
-            onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
-            onSend={() => void handleSend()}
-            onStop={handleStop}
-          />
-        </div>
+              onPreviewImage={(url) => setPreviewImageUrl(url || null)}
+              onTogglePlusTray={() => {
+                const next = !isPlusTrayOpen;
+                setIsPlusTrayOpen(next);
+                if (next) {
+                  textareaRef.current?.blur();
+                }
+              }}
+              onToggleToolsPopover={() => setIsToolsPopoverOpen((prev) => !prev)}
+              onCloseToolsPopover={() => setIsToolsPopoverOpen(false)}
+              onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
+              onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
+              onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
+              onToggleSearch={() => setSearchEnabled((prev) => !prev)}
+              onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
+              onSend={() => void handleSend()}
+              onStop={handleStop}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)]">
+            {roundtable.activeSession.messages.length === 0 ? (
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-center">
+                <PlaygroundZeroState
+                  model={roundtable.activeSession.title}
+                  badgeText={roundtable.activeSession.title}
+                  heading={t('playground.roundtableStarterHeading', 'Start an Agent Roundtable')}
+                  description={t(
+                    'playground.roundtableStarterDesc',
+                    'Pick a preset expert panel or enter a topic below for parallel blind audits, cross-review, and verdict synthesis.'
+                  )}
+                  chips={roundtableZeroStateChips}
+                  footerActions={
+                    <>
+                      <button
+                        type="button"
+                        disabled={roundtable.isStreaming}
+                        onClick={roundtable.discussAgain}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--accent-soft-bg)] border border-[var(--border-subtle)] hover:border-[var(--accent-soft-border)] text-xs font-medium text-[var(--text-primary)] disabled:opacity-40 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t('groupChat.quickDiscussAgain', 'Another Round')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={roundtable.isStreaming}
+                        onClick={roundtable.summarize}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--accent-soft-bg)] border border-[var(--border-subtle)] hover:border-[var(--accent-soft-border)] text-xs font-medium text-[var(--text-primary)] disabled:opacity-40 transition-colors cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t('groupChat.quickSummarize', 'Summarize Roundtable')}</span>
+                      </button>
+                    </>
+                  }
+                  onSelectPrompt={(prompt) => {
+                    setRoundtableInputPrompt(prompt);
+                    roundtableTextareaRef.current?.focus();
+                  }}
+                />
+              </div>
+            ) : (
+              <div
+                ref={roundtableContainerRef}
+                onScroll={roundtableScroll.handleScroll}
+                onTouchStart={roundtableScroll.handleTouchStart}
+                onTouchMove={roundtableScroll.handleTouchMove}
+                onClick={roundtableScroll.handleCanvasClick}
+                className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 pt-5 pb-6 min-h-0 bg-[var(--bg-surface)]"
+              >
+                <div className="min-h-full flex flex-col justify-start max-w-[1000px] w-full mx-auto space-y-6">
+                  {roundtable.displayItems.map((item) => {
+                    if (item.kind === 'parallel_batch') {
+                      const batchEndIdx = item.startIndex + item.messages.length;
+                      const messagesAfterBatch =
+                        roundtable.activeSession.messages.slice(batchEndIdx);
+                      const nextUserIdx = messagesAfterBatch.findIndex(
+                        (m) => m.senderType === 'user'
+                      );
+                      const turnWindow =
+                        nextUserIdx === -1
+                          ? messagesAfterBatch
+                          : messagesAfterBatch.slice(0, nextUserIdx);
+                      const hasSubsequentVerdict = turnWindow.some(
+                        (m) => m.phase === 'synthesis' || Boolean(m.isSummary)
+                      );
+
+                      return (
+                        <ParallelAuditGroupCard
+                          key={item.batchId}
+                          batchId={item.batchId}
+                          messages={item.messages}
+                          speakingAgentIds={roundtable.speakingAgentIds}
+                          streamingMessageIds={roundtable.streamingMessageIds}
+                          isStreaming={roundtable.isStreaming}
+                          copiedMessageId={copiedRoundtableMessageId}
+                          hasSubsequentVerdict={hasSubsequentVerdict}
+                          onCopy={handleCopyRoundtableMessage}
+                          onRetryMessage={(msgId) => void roundtable.retryBatchMessage(msgId)}
+                          onDelete={roundtable.deleteMessage}
+                          onRegenerateSynthesis={() =>
+                            void roundtable.regenerateBatchSynthesis(item.batchId)
+                          }
+                        />
+                      );
+                    }
+
+                    const msg = item.message;
+                    const isStreamingMessage =
+                      roundtable.isStreaming &&
+                      (roundtable.streamingMessageIds.includes(msg.id) ||
+                        (Boolean(msg.agentId && roundtable.speakingAgentIds.includes(msg.agentId)) &&
+                          item.index === roundtable.activeSession.messages.length - 1));
+
+                    return (
+                      <GroupChatMessageItem
+                        key={msg.id}
+                        msg={msg}
+                        isStreamingMessage={isStreamingMessage}
+                        isCopied={copiedRoundtableMessageId === msg.id}
+                        isActionsExpanded={activeRoundtableMessageActionsId === msg.id}
+                        onToggleActions={(msgId) =>
+                          setActiveRoundtableMessageActionsId((prev) =>
+                            prev === msgId ? null : msgId
+                          )
+                        }
+                        onCopy={handleCopyRoundtableMessage}
+                        onDelete={roundtable.deleteMessage}
+                        onRetryAgent={(agentId) => roundtable.singleSpeak(agentId)}
+                        onPreviewImage={(url) => setPreviewImageUrl(url)}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Right-edge turn scrollbar for roundtable stream */}
+            <PlaygroundTurnScrollbar
+              items={roundtableTurnScrollbarItems}
+              onJumpToTurn={handleJumpToTurn}
+              containerRef={roundtableContainerRef}
+            />
+
+            {/* Always-docked roundtable composer */}
+            <RoundtableComposer
+              textareaRef={roundtableTextareaRef}
+              fileInputRef={roundtableFileInputRef}
+              inputPrompt={roundtableInputPrompt}
+              stagedAttachments={roundtableAttachments}
+              enabledMembers={enabledRoundtableMembers}
+              isStreaming={roundtable.isStreaming}
+              speakingStatusText={roundtableSpeakingStatusText}
+              isPlusTrayOpen={isRoundtablePlusTrayOpen}
+              plusTrayItems={roundtablePlusTrayItems}
+              showScrollToBottom={
+                roundtable.activeSession.messages.length > 0 && !roundtableScroll.isPinnedToBottom
+              }
+              hasUnreadBelow={roundtableScroll.hasUnreadBelow}
+              onScrollToBottom={() => roundtableScroll.scrollToBottom('smooth')}
+              onChangePrompt={setRoundtableInputPrompt}
+              onPaste={handleRoundtablePaste}
+              onPromptFocus={handleRoundtablePromptFocus}
+              onPromptBlur={handleRoundtablePromptBlur}
+              onFilesSelected={(files) => void handleFilesUpload(files, 'roundtable')}
+              onInlineText={handleRoundtableInlineText}
+              onRemoveAttachment={(id) =>
+                setRoundtableAttachments((prev) => prev.filter((item) => item.id !== id))
+              }
+              onPreviewImage={(url) => setPreviewImageUrl(url || null)}
+              onTogglePlusTray={() => {
+                const next = !isRoundtablePlusTrayOpen;
+                setIsRoundtablePlusTrayOpen(next);
+                if (next) {
+                  roundtableTextareaRef.current?.blur();
+                }
+              }}
+              onClosePlusTray={() => setIsRoundtablePlusTrayOpen(false)}
+              onDiscussAgain={roundtable.discussAgain}
+              onSummarize={roundtable.summarize}
+              onQuickMention={handleRoundtableQuickMention}
+              onSend={handleRoundtableSend}
+              onStop={roundtable.stop}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Column 3: Right RunSettings Panel */}
-      <PlaygroundRunSettings
-        isOpen={isSettingsOpen}
-        isCompactPane={isCompactPane}
-        effectiveModel={effectiveModel}
-        totalTokens={tokenBreakdown.total}
-        temperature={temperature}
-        topP={topP}
-        topK={topK}
-        maxTokens={maxTokens}
-        stopSequences={stopSequences}
-        stream={stream}
-        thinkingEnabled={thinkingEnabled}
-        thinkingLevel={thinkingLevel}
-        searchEnabled={searchEnabled}
-        urlContextEnabled={urlContextEnabled}
-        codeExecutionEnabled={codeExecutionEnabled}
-        structuredOutputEnabled={structuredOutputEnabled}
-        schemaError={schemaError}
-        systemInstruction={systemInstruction}
-        systemInstructionPreview={systemInstructionPreview}
-        isAdvancedGroupOpen={isAdvancedGroupOpen}
-        activeSamplingPreset={activeSamplingPreset}
-        apiKey={apiKey}
-        showApiKey={showApiKey}
-        onClose={() => setIsSettingsOpen(false)}
-        onReset={handleResetSettings}
-        onOpenCodeModal={() => setIsCodeModalOpen(true)}
-        onOpenModelSelector={() => setIsModelSelectorOpen(true)}
-        onOpenSystemModal={() => setIsSystemModalOpen(true)}
-        onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
-        onApplySamplingPreset={handleApplySamplingPreset}
-        onChangeTemperature={setTemperature}
-        onChangeTopP={setTopP}
-        onChangeTopK={setTopK}
-        onChangeStopSequences={setStopSequences}
-        onChangeThinkingSetting={(next) => {
-          setThinkingEnabled(next.thinkingEnabled);
-          setThinkingLevel(next.thinkingLevel);
-        }}
-        onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
-        onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
-        onToggleSearch={() => setSearchEnabled((prev) => !prev)}
-        onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
-        onToggleAdvancedGroup={() => setIsAdvancedGroupOpen((prev) => !prev)}
-        onChangeMaxTokens={setMaxTokens}
-        onToggleStream={() => setStream((prev) => !prev)}
-        onChangeApiKey={setApiKey}
-        onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+      {/* Column 3: Right Panel (Run Settings or Roundtable Roster) */}
+      {!isRoundtableMode ? (
+        <PlaygroundRunSettings
+          isOpen={isSettingsOpen}
+          isCompactPane={isCompactPane}
+          effectiveModel={effectiveModel}
+          totalTokens={tokenBreakdown.total}
+          temperature={temperature}
+          topP={topP}
+          topK={topK}
+          maxTokens={maxTokens}
+          stopSequences={stopSequences}
+          stream={stream}
+          thinkingEnabled={thinkingEnabled}
+          thinkingLevel={thinkingLevel}
+          searchEnabled={searchEnabled}
+          urlContextEnabled={urlContextEnabled}
+          codeExecutionEnabled={codeExecutionEnabled}
+          structuredOutputEnabled={structuredOutputEnabled}
+          schemaError={schemaError}
+          systemInstruction={systemInstruction}
+          systemInstructionPreview={systemInstructionPreview}
+          isAdvancedGroupOpen={isAdvancedGroupOpen}
+          activeSamplingPreset={activeSamplingPreset}
+          apiKey={apiKey}
+          showApiKey={showApiKey}
+          onClose={() => setIsSettingsOpen(false)}
+          onReset={handleResetSettings}
+          onOpenCodeModal={() => setIsCodeModalOpen(true)}
+          onOpenModelSelector={() => setModelSelectorTarget('single')}
+          onOpenSystemModal={() => setIsSystemModalOpen(true)}
+          onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
+          onApplySamplingPreset={handleApplySamplingPreset}
+          onChangeTemperature={setTemperature}
+          onChangeTopP={setTopP}
+          onChangeTopK={setTopK}
+          onChangeStopSequences={setStopSequences}
+          onChangeThinkingSetting={(next) => {
+            setThinkingEnabled(next.thinkingEnabled);
+            setThinkingLevel(next.thinkingLevel);
+          }}
+          onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
+          onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
+          onToggleSearch={() => setSearchEnabled((prev) => !prev)}
+          onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
+          onToggleAdvancedGroup={() => setIsAdvancedGroupOpen((prev) => !prev)}
+          onChangeMaxTokens={setMaxTokens}
+          onToggleStream={() => setStream((prev) => !prev)}
+          onChangeApiKey={setApiKey}
+          onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+        />
+      ) : (
+        <RoundtableRosterPanel
+          isOpen={isSettingsOpen}
+          isCompactPane={isCompactPane}
+          topic={roundtable.activeSession.topic}
+          maxAutoRounds={roundtable.activeSession.maxAutoRounds}
+          maxTokens={roundtable.activeSession.maxTokens}
+          orchestrationMode={roundtable.activeOrchestrationMode}
+          members={roundtable.activeSession.members}
+          activeSynthesizerId={roundtable.activeSynthesizer?.id}
+          isStreaming={roundtable.isStreaming}
+          onClose={() => setIsSettingsOpen(false)}
+          onChangeTopic={roundtable.updateTopic}
+          onChangeMaxAutoRounds={roundtable.updateMaxAutoRounds}
+          onChangeMaxTokens={roundtable.updateMaxTokens}
+          onAddMember={handleOpenAddMember}
+          onEditMember={handleOpenEditMember}
+          onToggleMember={roundtable.toggleMember}
+          onMoveMember={roundtable.moveMember}
+          onSingleSpeak={(agentId) => {
+            if (isMobileScreenOrDevice()) {
+              setIsSettingsOpen(false);
+            }
+            roundtable.singleSpeak(agentId);
+          }}
+        />
+      )}
+
+      {/* Render RoundtableMemberModal BEFORE PlaygroundModelSelectorModal so the selector stacks cleanly on top (both z-50) */}
+      <RoundtableMemberModal
+        isOpen={isMemberModalOpen}
+        editingMember={editingMember}
+        formData={memberFormData}
+        onChangeFormData={setMemberFormData}
+        onOpenModelSelector={() => setModelSelectorTarget('roundtableMember')}
+        onSave={handleSaveMember}
+        onDelete={handleDeleteMember}
+        onClose={handleCloseMemberModal}
       />
 
       <PlaygroundModelSelectorModal
-        isOpen={isModelSelectorOpen}
-        onClose={() => setIsModelSelectorOpen(false)}
-        currentModel={effectiveModel}
-        models={effectivePresetModels}
+        isOpen={modelSelectorTarget !== null}
+        onClose={() => setModelSelectorTarget(null)}
+        currentModel={
+          modelSelectorTarget === 'roundtableMember'
+            ? memberFormData.model?.trim() || 'gemini-flash-latest'
+            : effectiveModel
+        }
+        models={
+          modelSelectorTarget === 'roundtableMember'
+            ? roundtable.effectivePresetModels
+            : effectivePresetModels
+        }
         starredModels={starredModels}
         onToggleStar={handleToggleStarModel}
         onSelectModel={handleSelectModelFromModal}

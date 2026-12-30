@@ -50,6 +50,80 @@ export function resolveEffectivePresetModels(configuredModels?: ReadonlyArray<st
 
 export type PlaygroundProtocol = 'gemini';
 
+export type PlaygroundThinkingLevelSetting = 'off' | ModelEffortSuffix;
+
+export interface PlaygroundExecutionBlock {
+  kind: 'code' | 'result';
+  language?: string;
+  code?: string;
+  outcome?: string;
+  output?: string;
+}
+
+export interface PlaygroundUrlMetadataItem {
+  retrievedUrl: string;
+  urlRetrievalStatus?: string;
+}
+
+export interface PlaygroundUrlContextMetadata {
+  urlMetadata?: PlaygroundUrlMetadataItem[];
+}
+
+export type PlaygroundSchemaFieldType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'array'
+  | 'object';
+
+export interface PlaygroundSchemaField {
+  id: string;
+  name: string;
+  type: PlaygroundSchemaFieldType;
+  description?: string;
+  required?: boolean;
+  itemsType?: Exclude<PlaygroundSchemaFieldType, 'array'>;
+}
+
+export interface PlaygroundSessionTokenBreakdown {
+  total: number;
+  input: number;
+  cached: number;
+  output: number;
+  thoughts: number;
+}
+
+export interface PlaygroundRunSpeedResult {
+  tps: number;
+  outputChunks: number;
+  elapsedMs: number;
+}
+
+export interface PlaygroundSamplingPreset {
+  id: 'code' | 'balanced' | 'creative';
+  temperature: number;
+  topP: number;
+  topK: number;
+}
+
+export const DEFAULT_RESPONSE_SCHEMA = JSON.stringify(
+  {
+    type: 'object',
+    properties: {
+      answer: {
+        type: 'string',
+        description: 'The main answer.',
+      },
+    },
+    required: ['answer'],
+  },
+  null,
+  2
+);
+
+export const PLAYGROUND_STARRED_MODELS_STORAGE_KEY = 'app_hub_playground_starred_models_v1';
+
 export interface PlaygroundChatTurn {
   id: string;
   role: 'user' | 'assistant';
@@ -57,10 +131,19 @@ export interface PlaygroundChatTurn {
   attachments?: PlaygroundAttachment[];
   thinking?: string;
   groundingMetadata?: GroundingMetadata;
+  executionBlocks?: PlaygroundExecutionBlock[];
+  urlContextMetadata?: PlaygroundUrlContextMetadata;
   latencyMs?: number;
   statusCode?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
+  thinkingDurationMs?: number;
+  ttftMs?: number;
+  lastOutputMs?: number;
+  outputChunks?: number;
+  nonStream?: boolean;
   isError?: boolean;
   timestamp: number;
 }
@@ -69,11 +152,18 @@ export interface PlaygroundRunSettings {
   protocol?: PlaygroundProtocol;
   model: string;
   temperature: number;
+  topP?: number;
+  topK?: number;
   maxTokens: number;
+  stopSequences?: string[];
   stream: boolean;
   thinkingEnabled: boolean;
   thinkingLevel?: ModelEffortSuffix;
   searchEnabled: boolean;
+  urlContextEnabled?: boolean;
+  codeExecutionEnabled?: boolean;
+  structuredOutputEnabled?: boolean;
+  responseSchema?: string;
   systemInstruction: string;
   apiKey: string;
   adminKey?: string;
@@ -144,11 +234,42 @@ export function buildPlaygroundRequest(
     temperature: settings.temperature,
     maxOutputTokens: settings.maxTokens,
   };
+  if (
+    typeof settings.topP === 'number' &&
+    Number.isFinite(settings.topP) &&
+    settings.topP >= 0 &&
+    settings.topP <= 1
+  ) {
+    generationConfig.topP = settings.topP;
+  }
+  if (
+    typeof settings.topK === 'number' &&
+    Number.isFinite(settings.topK) &&
+    Number.isInteger(settings.topK) &&
+    settings.topK > 0
+  ) {
+    generationConfig.topK = settings.topK;
+  }
+  if (Array.isArray(settings.stopSequences)) {
+    const cleanedStops = settings.stopSequences
+      .map((s) => (typeof s === 'string' ? s.trim() : ''))
+      .filter(Boolean);
+    if (cleanedStops.length > 0) {
+      generationConfig.stopSequences = cleanedStops;
+    }
+  }
   if (settings.thinkingEnabled) {
     generationConfig.thinkingConfig = {
       includeThoughts: true,
       thinkingLevel: toGeminiThinkingLevel(settings.thinkingLevel),
     };
+  }
+  if (settings.structuredOutputEnabled) {
+    const schemaCheck = validateJsonSchemaText(settings.responseSchema || '');
+    if (schemaCheck.ok && 'schema' in schemaCheck) {
+      generationConfig.responseMimeType = 'application/json';
+      generationConfig.responseSchema = schemaCheck.schema;
+    }
   }
 
   const body: Record<string, any> = {
@@ -156,8 +277,18 @@ export function buildPlaygroundRequest(
     generationConfig,
   };
 
+  const tools: Array<Record<string, unknown>> = [];
   if (settings.searchEnabled) {
-    body.tools = [{ googleSearch: {} }];
+    tools.push({ googleSearch: {} });
+  }
+  if (settings.urlContextEnabled) {
+    tools.push({ urlContext: {} });
+  }
+  if (settings.codeExecutionEnabled) {
+    tools.push({ codeExecution: {} });
+  }
+  if (tools.length > 0) {
+    body.tools = tools;
   }
 
   if (settings.systemInstruction.trim()) {
@@ -190,12 +321,90 @@ export function buildPlaygroundCurlCommand(
   return `curl -X POST "${fullUrl}" \\\n${headerLines} \\\n  -d '${escapedBody}'`;
 }
 
+function normalizeUrlContextMetadata(raw: unknown): PlaygroundUrlContextMetadata | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const record = raw as Record<string, unknown>;
+  const rawItems = Array.isArray(record.urlMetadata)
+    ? record.urlMetadata
+    : Array.isArray(record.url_metadata)
+      ? record.url_metadata
+      : undefined;
+  if (!rawItems) {
+    return undefined;
+  }
+  const urlMetadata: PlaygroundUrlMetadataItem[] = [];
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const retrievedUrl =
+      typeof entry.retrievedUrl === 'string'
+        ? entry.retrievedUrl.trim()
+        : typeof entry.retrieved_url === 'string'
+          ? entry.retrieved_url.trim()
+          : '';
+    if (!retrievedUrl) continue;
+    const status =
+      typeof entry.urlRetrievalStatus === 'string'
+        ? entry.urlRetrievalStatus
+        : typeof entry.url_retrieval_status === 'string'
+          ? entry.url_retrieval_status
+          : undefined;
+    urlMetadata.push(status ? { retrievedUrl, urlRetrievalStatus: status } : { retrievedUrl });
+  }
+  return urlMetadata.length > 0 ? { urlMetadata } : undefined;
+}
+
+export function mergeExecutionBlocks(
+  existing?: PlaygroundExecutionBlock[],
+  incoming?: PlaygroundExecutionBlock[]
+): PlaygroundExecutionBlock[] | undefined {
+  const prev = Array.isArray(existing) ? existing : [];
+  const next = Array.isArray(incoming) ? incoming : [];
+  if (prev.length === 0 && next.length === 0) {
+    return undefined;
+  }
+  if (next.length === 0) {
+    return prev.map((b) => ({ ...b }));
+  }
+  if (prev.length === 0) {
+    return next.map((b) => ({ ...b }));
+  }
+  const merged = prev.map((b) => ({ ...b }));
+  for (const block of next) {
+    const last = merged[merged.length - 1];
+    if (
+      last &&
+      last.kind === block.kind &&
+      block.kind === 'code' &&
+      (last.language || '') === (block.language || '')
+    ) {
+      last.code = `${last.code || ''}${block.code || ''}`;
+    } else if (
+      last &&
+      last.kind === block.kind &&
+      block.kind === 'result' &&
+      (last.outcome || '') === (block.outcome || '')
+    ) {
+      last.output = `${last.output || ''}${block.output || ''}`;
+    } else {
+      merged.push({ ...block });
+    }
+  }
+  return merged;
+}
+
 interface ExtractedPayloadFields {
   text: string;
   thinking: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  executionBlocks?: PlaygroundExecutionBlock[];
+  urlContextMetadata?: PlaygroundUrlContextMetadata;
   errorMessage?: string;
   finishReason?: string;
 }
@@ -205,7 +414,11 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
   let thinking = '';
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
+  let cachedTokens: number | undefined;
+  let thoughtsTokens: number | undefined;
   let groundingMetadata: GroundingMetadata | undefined;
+  let executionBlocks: PlaygroundExecutionBlock[] | undefined;
+  let urlContextMetadata: PlaygroundUrlContextMetadata | undefined;
   let errorMessage: string | undefined;
   let finishReason: string | undefined;
 
@@ -219,8 +432,14 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
       if (sub.text) text += sub.text;
       if (sub.thinking) thinking += sub.thinking;
       if (sub.groundingMetadata) groundingMetadata = sub.groundingMetadata;
+      if (sub.executionBlocks) {
+        executionBlocks = mergeExecutionBlocks(executionBlocks, sub.executionBlocks);
+      }
+      if (sub.urlContextMetadata) urlContextMetadata = sub.urlContextMetadata;
       if (sub.inputTokens !== undefined) inputTokens = sub.inputTokens;
       if (sub.outputTokens !== undefined) outputTokens = sub.outputTokens;
+      if (sub.cachedTokens !== undefined) cachedTokens = sub.cachedTokens;
+      if (sub.thoughtsTokens !== undefined) thoughtsTokens = sub.thoughtsTokens;
       if (sub.errorMessage) errorMessage = sub.errorMessage;
       if (sub.finishReason) finishReason = sub.finishReason;
     }
@@ -229,7 +448,11 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
       thinking,
       inputTokens,
       outputTokens,
+      cachedTokens,
+      thoughtsTokens,
       groundingMetadata,
+      executionBlocks,
+      urlContextMetadata,
       errorMessage,
       finishReason,
     };
@@ -256,6 +479,33 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
   if (candidate?.content?.parts && Array.isArray(candidate.content.parts)) {
     for (const part of candidate.content.parts) {
       if (!part || typeof part !== 'object') continue;
+      if (part.executableCode && typeof part.executableCode === 'object') {
+        const execBlock: PlaygroundExecutionBlock = {
+          kind: 'code',
+          language:
+            typeof part.executableCode.language === 'string'
+              ? part.executableCode.language
+              : undefined,
+          code: typeof part.executableCode.code === 'string' ? part.executableCode.code : '',
+        };
+        executionBlocks = executionBlocks ? [...executionBlocks, execBlock] : [execBlock];
+        continue;
+      }
+      if (part.codeExecutionResult && typeof part.codeExecutionResult === 'object') {
+        const resultBlock: PlaygroundExecutionBlock = {
+          kind: 'result',
+          outcome:
+            typeof part.codeExecutionResult.outcome === 'string'
+              ? part.codeExecutionResult.outcome
+              : undefined,
+          output:
+            typeof part.codeExecutionResult.output === 'string'
+              ? part.codeExecutionResult.output
+              : '',
+        };
+        executionBlocks = executionBlocks ? [...executionBlocks, resultBlock] : [resultBlock];
+        continue;
+      }
       if (part.thought) {
         thinking +=
           typeof part.thought === 'string'
@@ -270,6 +520,15 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
   }
   if (candidate?.groundingMetadata && typeof candidate.groundingMetadata === 'object') {
     groundingMetadata = candidate.groundingMetadata;
+  }
+  const normalizedUrlContext = normalizeUrlContextMetadata(
+    candidate?.urlContextMetadata ??
+      candidate?.url_context_metadata ??
+      record.urlContextMetadata ??
+      record.url_context_metadata
+  );
+  if (normalizedUrlContext) {
+    urlContextMetadata = normalizedUrlContext;
   }
   if (typeof candidate?.finishReason === 'string' && candidate.finishReason) {
     finishReason = candidate.finishReason;
@@ -333,16 +592,19 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
     if (typeof record.usageMetadata.promptTokenCount === 'number') {
       inputTokens = record.usageMetadata.promptTokenCount;
     }
+    if (typeof record.usageMetadata.cachedContentTokenCount === 'number') {
+      cachedTokens = record.usageMetadata.cachedContentTokenCount;
+    }
+    if (typeof record.usageMetadata.thoughtsTokenCount === 'number') {
+      thoughtsTokens = record.usageMetadata.thoughtsTokenCount;
+    }
     const candTokens =
       typeof record.usageMetadata.candidatesTokenCount === 'number'
         ? record.usageMetadata.candidatesTokenCount
         : undefined;
-    const thoughtTokens =
-      typeof record.usageMetadata.thoughtsTokenCount === 'number'
-        ? record.usageMetadata.thoughtsTokenCount
-        : 0;
-    if (candTokens !== undefined || thoughtTokens > 0) {
-      outputTokens = (candTokens ?? 0) + thoughtTokens;
+    const thoughtTokensNum = thoughtsTokens ?? 0;
+    if (candTokens !== undefined || thoughtTokensNum > 0) {
+      outputTokens = (candTokens ?? 0) + thoughtTokensNum;
     }
   } else if (record.usage && typeof record.usage === 'object') {
     if (typeof record.usage.input_tokens === 'number') {
@@ -368,7 +630,11 @@ function extractPayloadItemFields(parsed: unknown): ExtractedPayloadFields {
     thinking,
     inputTokens,
     outputTokens,
+    cachedTokens,
+    thoughtsTokens,
     groundingMetadata,
+    executionBlocks,
+    urlContextMetadata,
     errorMessage,
     finishReason,
   };
@@ -382,7 +648,11 @@ export function extractSseDataDelta(
   thinkingDelta: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  executionBlocks?: PlaygroundExecutionBlock[];
+  urlContextMetadata?: PlaygroundUrlContextMetadata;
   errorMessage?: string;
   finishReason?: string;
 } {
@@ -407,7 +677,11 @@ export function extractSseDataDelta(
     thinkingDelta: extracted.thinking,
     inputTokens: extracted.inputTokens,
     outputTokens: extracted.outputTokens,
+    cachedTokens: extracted.cachedTokens,
+    thoughtsTokens: extracted.thoughtsTokens,
     groundingMetadata: extracted.groundingMetadata,
+    executionBlocks: extracted.executionBlocks,
+    urlContextMetadata: extracted.urlContextMetadata,
     errorMessage: extracted.errorMessage,
     finishReason: extracted.finishReason,
   };
@@ -421,7 +695,11 @@ export function extractNonStreamResult(
   thinking: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  executionBlocks?: PlaygroundExecutionBlock[];
+  urlContextMetadata?: PlaygroundUrlContextMetadata;
   errorMessage?: string;
   finishReason?: string;
 } {
@@ -437,7 +715,11 @@ export function parseStreamingFallbackPayload(rawResponseText: string): {
   thinking: string;
   inputTokens?: number;
   outputTokens?: number;
+  cachedTokens?: number;
+  thoughtsTokens?: number;
   groundingMetadata?: GroundingMetadata;
+  executionBlocks?: PlaygroundExecutionBlock[];
+  urlContextMetadata?: PlaygroundUrlContextMetadata;
   errorMessage?: string;
   finishReason?: string;
 } | null {
@@ -465,11 +747,18 @@ export interface PlaygroundChatSession {
   updatedAt: number;
   protocol?: PlaygroundProtocol;
   searchEnabled: boolean;
+  urlContextEnabled?: boolean;
+  codeExecutionEnabled?: boolean;
+  structuredOutputEnabled?: boolean;
+  responseSchema?: string;
   model: string;
   isCustomModel: boolean;
   customModelName: string;
   temperature: number;
+  topP?: number;
+  topK?: number;
   maxTokens: number;
+  stopSequences?: string[];
   stream: boolean;
   thinkingEnabled: boolean;
   thinkingLevel?: ModelEffortSuffix;
@@ -489,11 +778,27 @@ export function createPlaygroundSession(
     updatedAt: typeof partial.updatedAt === 'number' ? partial.updatedAt : now,
     protocol: 'gemini',
     searchEnabled: Boolean(partial.searchEnabled),
+    urlContextEnabled:
+      typeof partial.urlContextEnabled === 'boolean' ? partial.urlContextEnabled : undefined,
+    codeExecutionEnabled:
+      typeof partial.codeExecutionEnabled === 'boolean' ? partial.codeExecutionEnabled : undefined,
+    structuredOutputEnabled:
+      typeof partial.structuredOutputEnabled === 'boolean'
+        ? partial.structuredOutputEnabled
+        : undefined,
+    responseSchema: typeof partial.responseSchema === 'string' ? partial.responseSchema : undefined,
     model: partial.model?.trim() || PLAYGROUND_DEFAULT_MODEL,
     isCustomModel: Boolean(partial.isCustomModel),
     customModelName: partial.customModelName || '',
     temperature: typeof partial.temperature === 'number' ? partial.temperature : 1.0,
+    topP:
+      typeof partial.topP === 'number' && Number.isFinite(partial.topP) ? partial.topP : undefined,
+    topK:
+      typeof partial.topK === 'number' && Number.isFinite(partial.topK) ? partial.topK : undefined,
     maxTokens: typeof partial.maxTokens === 'number' ? partial.maxTokens : 8192,
+    stopSequences: Array.isArray(partial.stopSequences)
+      ? partial.stopSequences.filter((s): s is string => typeof s === 'string')
+      : undefined,
     stream: partial.stream !== false,
     thinkingEnabled: Boolean(partial.thinkingEnabled),
     thinkingLevel: normalizeThinkingLevel(partial.thinkingLevel),
@@ -611,6 +916,16 @@ export function loadPlaygroundSessionsFromStorage(
           updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : Date.now(),
           protocol: 'gemini',
           searchEnabled: Boolean(item.searchEnabled),
+          urlContextEnabled:
+            typeof item.urlContextEnabled === 'boolean' ? item.urlContextEnabled : undefined,
+          codeExecutionEnabled:
+            typeof item.codeExecutionEnabled === 'boolean' ? item.codeExecutionEnabled : undefined,
+          structuredOutputEnabled:
+            typeof item.structuredOutputEnabled === 'boolean'
+              ? item.structuredOutputEnabled
+              : undefined,
+          responseSchema:
+            typeof item.responseSchema === 'string' ? item.responseSchema : undefined,
           model:
             typeof item.model === 'string' && item.model.trim()
               ? item.model
@@ -618,7 +933,14 @@ export function loadPlaygroundSessionsFromStorage(
           isCustomModel: Boolean(item.isCustomModel),
           customModelName: typeof item.customModelName === 'string' ? item.customModelName : '',
           temperature: typeof item.temperature === 'number' ? item.temperature : 1.0,
+          topP:
+            typeof item.topP === 'number' && Number.isFinite(item.topP) ? item.topP : undefined,
+          topK:
+            typeof item.topK === 'number' && Number.isFinite(item.topK) ? item.topK : undefined,
           maxTokens: typeof item.maxTokens === 'number' ? item.maxTokens : 8192,
+          stopSequences: Array.isArray(item.stopSequences)
+            ? item.stopSequences.filter((s): s is string => typeof s === 'string')
+            : undefined,
           stream: item.stream !== false,
           thinkingEnabled: Boolean(item.thinkingEnabled),
           thinkingLevel: normalizeThinkingLevel(item.thinkingLevel),
@@ -653,11 +975,22 @@ export function savePlaygroundSessionsToStorage(
     updatedAt: s.updatedAt,
     protocol: s.protocol || 'gemini',
     searchEnabled: Boolean(s.searchEnabled),
+    ...(s.urlContextEnabled !== undefined ? { urlContextEnabled: s.urlContextEnabled } : {}),
+    ...(s.codeExecutionEnabled !== undefined
+      ? { codeExecutionEnabled: s.codeExecutionEnabled }
+      : {}),
+    ...(s.structuredOutputEnabled !== undefined
+      ? { structuredOutputEnabled: s.structuredOutputEnabled }
+      : {}),
+    ...(s.responseSchema !== undefined ? { responseSchema: s.responseSchema } : {}),
     model: s.model,
     isCustomModel: s.isCustomModel,
     customModelName: s.customModelName,
     temperature: s.temperature,
+    ...(s.topP !== undefined ? { topP: s.topP } : {}),
+    ...(s.topK !== undefined ? { topK: s.topK } : {}),
     maxTokens: s.maxTokens,
+    ...(s.stopSequences !== undefined ? { stopSequences: s.stopSequences } : {}),
     stream: s.stream,
     thinkingEnabled: s.thinkingEnabled,
     thinkingLevel: normalizeThinkingLevel(s.thinkingLevel),
@@ -711,44 +1044,68 @@ export function savePlaygroundSessionsToStorage(
 
 export type PlaygroundCodeLanguage = 'curl' | 'javascript' | 'python';
 
-export type PlaygroundSamplingPreset = 'custom' | 'code' | 'balanced' | 'creative';
-
-export const PLAYGROUND_SAMPLING_PRESETS: ReadonlyArray<{
-  value: Exclude<PlaygroundSamplingPreset, 'custom'>;
-  label: string;
-  temperature: number;
-  topP: number;
-  topK: number;
-}> = [
-  { value: 'code', label: 'Code', temperature: 0.1, topP: 0.95, topK: 40 },
-  { value: 'balanced', label: 'Balanced', temperature: 1.0, topP: 0.95, topK: 40 },
-  { value: 'creative', label: 'Creative', temperature: 1.1, topP: 0.95, topK: 40 },
+export const PLAYGROUND_SAMPLING_PRESETS: readonly PlaygroundSamplingPreset[] = [
+  { id: 'code', temperature: 0.1, topP: 0.1, topK: 4 },
+  { id: 'balanced', temperature: 1.0, topP: 0.95, topK: 64 },
+  { id: 'creative', temperature: 1.1, topP: 0.95, topK: 64 },
 ];
 
-export function resolvePlaygroundSamplingPreset(temperature: number): PlaygroundSamplingPreset {
-  if (Math.abs(temperature - 0.1) < 0.001) return 'code';
-  if (Math.abs(temperature - 1.0) < 0.001) return 'balanced';
-  if (Math.abs(temperature - 1.1) < 0.001) return 'creative';
+export function resolvePlaygroundSamplingPreset(
+  temperature: number,
+  topP?: number,
+  topK?: number
+): 'code' | 'balanced' | 'creative' | 'custom' {
+  for (const preset of PLAYGROUND_SAMPLING_PRESETS) {
+    const tempMatch = Math.abs(temperature - preset.temperature) < 0.001;
+    const topPMatch = topP === undefined || Math.abs(topP - preset.topP) < 0.001;
+    const topKMatch = topK === undefined || topK === preset.topK;
+    if (tempMatch && topPMatch && topKMatch) {
+      return preset.id;
+    }
+  }
   return 'custom';
 }
 
+export function resolveThinkingLevelSetting(
+  thinkingEnabled: boolean,
+  thinkingLevel?: ModelEffortSuffix
+): PlaygroundThinkingLevelSetting {
+  if (!thinkingEnabled) {
+    return 'off';
+  }
+  return normalizeThinkingLevel(thinkingLevel);
+}
+
+export function applyThinkingLevelSetting(setting: PlaygroundThinkingLevelSetting): {
+  thinkingEnabled: boolean;
+  thinkingLevel: ModelEffortSuffix;
+} {
+  if (setting === 'off') {
+    return { thinkingEnabled: false, thinkingLevel: 'high' };
+  }
+  return { thinkingEnabled: true, thinkingLevel: normalizeThinkingLevel(setting) };
+}
+
 /**
- * Extracts the latest bold heading from thinking markdown lines (e.g. `**Designing Architecture**`).
- * Used by ThoughtChunk collapsed footer. Returns '' if no bold heading is found.
+ * Extracts the latest bold heading or markdown heading from thinking text (e.g. `**Designing Architecture**` or `## Step`).
+ * Scans backward from the last line. Returns '' if no heading is found.
  */
 export function extractLatestThoughtHeading(thinkingText?: string | null): string {
   if (!thinkingText || typeof thinkingText !== 'string' || !thinkingText.trim()) return '';
-  const headings = thinkingText
-    .split('\n')
-    .map(
-      (line) =>
-        line
-          .trim()
-          .match(/\*\*(.*)\*\*/)?.[1]
-          ?.trim() ?? ''
-    )
-    .filter(Boolean);
-  return headings.at(-1) ?? '';
+  const lines = thinkingText.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) continue;
+    const boldMatch = trimmed.match(/\*\*([^*]+)\*\*/);
+    if (boldMatch?.[1]?.trim()) {
+      return boldMatch[1].trim();
+    }
+    const mdHeadingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
+    if (mdHeadingMatch?.[1]?.trim()) {
+      return mdHeadingMatch[1].trim();
+    }
+  }
+  return '';
 }
 
 /**
@@ -767,6 +1124,428 @@ export function calculateSessionTotalTokens(
     }
   }
   return hasTokens ? total : null;
+}
+
+export function calculateSessionTokenBreakdown(
+  turns: ReadonlyArray<PlaygroundChatTurn>
+): PlaygroundSessionTokenBreakdown {
+  let input = 0;
+  let cached = 0;
+  let output = 0;
+  let thoughts = 0;
+  for (const turn of turns) {
+    if (typeof turn.inputTokens === 'number' && Number.isFinite(turn.inputTokens)) {
+      input += turn.inputTokens;
+    }
+    if (typeof turn.cachedTokens === 'number' && Number.isFinite(turn.cachedTokens)) {
+      cached += turn.cachedTokens;
+    }
+    if (typeof turn.outputTokens === 'number' && Number.isFinite(turn.outputTokens)) {
+      output += turn.outputTokens;
+    }
+    if (typeof turn.thoughtsTokens === 'number' && Number.isFinite(turn.thoughtsTokens)) {
+      thoughts += turn.thoughtsTokens;
+    }
+  }
+  return {
+    total: input + output,
+    input,
+    cached,
+    output,
+    thoughts,
+  };
+}
+
+export function computePlaygroundSpeed(
+  turn: Pick<
+    PlaygroundChatTurn,
+    | 'outputTokens'
+    | 'thoughtsTokens'
+    | 'latencyMs'
+    | 'ttftMs'
+    | 'lastOutputMs'
+    | 'outputChunks'
+    | 'nonStream'
+  >
+): PlaygroundRunSpeedResult | null {
+  // `extractPayloadItemFields` already includes `thoughtsTokens` inside `outputTokens`.
+  // Fall back to `thoughtsTokens` only when `outputTokens` is missing or non-positive.
+  const outputTok =
+    typeof turn.outputTokens === 'number' && Number.isFinite(turn.outputTokens) && turn.outputTokens > 0
+      ? turn.outputTokens
+      : 0;
+  const thoughtsTok =
+    typeof turn.thoughtsTokens === 'number' &&
+    Number.isFinite(turn.thoughtsTokens) &&
+    turn.thoughtsTokens > 0
+      ? turn.thoughtsTokens
+      : 0;
+  const totalOut = outputTok > 0 ? outputTok : thoughtsTok;
+  const outputChunks =
+    typeof turn.outputChunks === 'number' && Number.isFinite(turn.outputChunks)
+      ? turn.outputChunks
+      : 0;
+
+  if (totalOut <= 0) {
+    return null;
+  }
+
+  let elapsedMs = 0;
+  if (turn.nonStream) {
+    elapsedMs = typeof turn.latencyMs === 'number' && Number.isFinite(turn.latencyMs) ? turn.latencyMs : 0;
+  } else if (
+    typeof turn.lastOutputMs === 'number' &&
+    typeof turn.ttftMs === 'number' &&
+    turn.lastOutputMs > turn.ttftMs
+  ) {
+    elapsedMs = turn.lastOutputMs - turn.ttftMs;
+  } else if (typeof turn.latencyMs === 'number' && typeof turn.ttftMs === 'number' && turn.latencyMs > turn.ttftMs) {
+    elapsedMs = turn.latencyMs - turn.ttftMs;
+  } else if (typeof turn.latencyMs === 'number' && Number.isFinite(turn.latencyMs)) {
+    elapsedMs = turn.latencyMs;
+  }
+
+  if (elapsedMs <= 0) {
+    return null;
+  }
+
+  const tps = totalOut / (elapsedMs / 1000);
+  if (!Number.isFinite(tps) || tps <= 0) {
+    return null;
+  }
+
+  return {
+    tps: Math.round(tps * 10) / 10,
+    outputChunks,
+    elapsedMs: Math.round(elapsedMs),
+  };
+}
+
+export function formatRunDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) {
+    return '0ms';
+  }
+  const rounded = Math.round(ms);
+  if (rounded < 1000) {
+    return `${rounded}ms`;
+  }
+  if (rounded < 60_000) {
+    const secs = Math.round((rounded / 1000) * 10) / 10;
+    return `${secs}s`;
+  }
+  const totalSeconds = Math.floor(rounded / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${seconds}s`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function validateJsonSchemaText(
+  text: string
+): { ok: true; schema: Record<string, unknown> } | { ok: false; error: string } {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (!trimmed) {
+    return { ok: false, error: 'Schema JSON cannot be empty' };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
+  }
+  if (!isPlainObject(parsed)) {
+    return { ok: false, error: 'Schema root must be a JSON object' };
+  }
+  return { ok: true, schema: parsed };
+}
+
+const VALID_SCHEMA_FIELD_TYPES = new Set<PlaygroundSchemaFieldType>([
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'array',
+  'object',
+]);
+
+const VALID_ARRAY_ITEM_TYPES = new Set<Exclude<PlaygroundSchemaFieldType, 'array'>>([
+  'string',
+  'number',
+  'integer',
+  'boolean',
+  'object',
+]);
+
+export function parseSimpleSchemaFields(text: string): {
+  isComplex: boolean;
+  fields: PlaygroundSchemaField[];
+  error?: string;
+} {
+  const validated = validateJsonSchemaText(text);
+  if (!validated.ok) {
+    return {
+      isComplex: true,
+      fields: [],
+      error: 'error' in validated ? validated.error : 'Invalid JSON',
+    };
+  }
+  if (!('schema' in validated)) {
+    return { isComplex: true, fields: [], error: 'Invalid JSON' };
+  }
+
+  const root = validated.schema;
+  if (
+    '$ref' in root ||
+    'oneOf' in root ||
+    'anyOf' in root ||
+    'allOf' in root ||
+    'enum' in root
+  ) {
+    return { isComplex: true, fields: [] };
+  }
+
+  if (root.type !== undefined && root.type !== 'object') {
+    return { isComplex: true, fields: [] };
+  }
+
+  if (root.properties === undefined) {
+    return { isComplex: false, fields: [] };
+  }
+
+  if (!isPlainObject(root.properties)) {
+    return { isComplex: true, fields: [] };
+  }
+
+  const requiredSet = new Set<string>(
+    Array.isArray(root.required)
+      ? root.required.filter((item): item is string => typeof item === 'string')
+      : []
+  );
+
+  const fields: PlaygroundSchemaField[] = [];
+  let idx = 0;
+
+  for (const [name, rawDef] of Object.entries(root.properties)) {
+    if (!isPlainObject(rawDef)) {
+      return { isComplex: true, fields: [] };
+    }
+    if (
+      '$ref' in rawDef ||
+      'oneOf' in rawDef ||
+      'anyOf' in rawDef ||
+      'allOf' in rawDef ||
+      'enum' in rawDef ||
+      'properties' in rawDef
+    ) {
+      return { isComplex: true, fields: [] };
+    }
+
+    const fieldType = rawDef.type;
+    if (typeof fieldType !== 'string' || !VALID_SCHEMA_FIELD_TYPES.has(fieldType as PlaygroundSchemaFieldType)) {
+      return { isComplex: true, fields: [] };
+    }
+
+    const typedFieldType = fieldType as PlaygroundSchemaFieldType;
+    let itemsType: Exclude<PlaygroundSchemaFieldType, 'array'> | undefined;
+
+    if (typedFieldType === 'array') {
+      if (rawDef.items !== undefined) {
+        if (!isPlainObject(rawDef.items)) {
+          return { isComplex: true, fields: [] };
+        }
+        if (
+          '$ref' in rawDef.items ||
+          'oneOf' in rawDef.items ||
+          'anyOf' in rawDef.items ||
+          'allOf' in rawDef.items ||
+          'enum' in rawDef.items ||
+          'properties' in rawDef.items
+        ) {
+          return { isComplex: true, fields: [] };
+        }
+        const rawItemType = rawDef.items.type;
+        if (
+          typeof rawItemType !== 'string' ||
+          rawItemType === 'object' ||
+          !VALID_ARRAY_ITEM_TYPES.has(rawItemType as Exclude<PlaygroundSchemaFieldType, 'array'>)
+        ) {
+          return { isComplex: true, fields: [] };
+        }
+        itemsType = rawItemType as Exclude<PlaygroundSchemaFieldType, 'array'>;
+      } else {
+        itemsType = 'string';
+      }
+    }
+
+    fields.push({
+      id: `field-${idx++}-${name}`,
+      name,
+      type: typedFieldType,
+      description: typeof rawDef.description === 'string' ? rawDef.description : undefined,
+      required: requiredSet.has(name),
+      ...(typedFieldType === 'array' ? { itemsType } : {}),
+    });
+  }
+
+  return { isComplex: false, fields };
+}
+
+export function serializeSimpleSchemaFields(fields: PlaygroundSchemaField[]): string {
+  const properties: Record<string, Record<string, unknown>> = {};
+  const required: string[] = [];
+
+  for (const field of fields) {
+    const trimmedName = field.name.trim();
+    if (!trimmedName) continue;
+    const def: Record<string, unknown> = { type: field.type };
+    if (field.description && field.description.trim()) {
+      def.description = field.description.trim();
+    }
+    if (field.type === 'array') {
+      def.items = { type: field.itemsType || 'string' };
+    }
+    properties[trimmedName] = def;
+    if (field.required) {
+      required.push(trimmedName);
+    }
+  }
+
+  const schema: Record<string, unknown> = {
+    type: 'object',
+    properties,
+  };
+  if (required.length > 0) {
+    schema.required = required;
+  }
+  return JSON.stringify(schema, null, 2);
+}
+
+export function isPlaygroundSubmitShortcut(e: {
+  key: string;
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  isComposing?: boolean;
+  nativeEvent?: { isComposing?: boolean };
+}): boolean {
+  if (e.isComposing || e.nativeEvent?.isComposing) {
+    return false;
+  }
+  return (
+    e.key === 'Enter' &&
+    Boolean(e.metaKey || e.ctrlKey) &&
+    !e.altKey &&
+    !e.shiftKey
+  );
+}
+
+export function formatSubmitShortcutHint(): string {
+  if (typeof navigator === 'undefined') {
+    return 'Ctrl ↵';
+  }
+  const platform = `${navigator.platform || ''} ${navigator.userAgent || ''}`;
+  return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘ ↵' : 'Ctrl ↵';
+}
+
+export function branchSessionFromTurn(
+  session: PlaygroundChatSession,
+  turnId: string
+): PlaygroundChatSession {
+  const now = Date.now();
+  const idx = session.turns.findIndex((t) => t.id === turnId);
+  const slicedTurns = idx >= 0 ? session.turns.slice(0, idx + 1) : [...session.turns];
+  const clonedTurns: PlaygroundChatTurn[] = slicedTurns.map((turn, i) => ({
+    ...turn,
+    id: `turn-${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+    attachments: turn.attachments ? turn.attachments.map((att) => ({ ...att })) : undefined,
+    executionBlocks: turn.executionBlocks
+      ? turn.executionBlocks.map((block) => ({ ...block }))
+      : undefined,
+    urlContextMetadata: turn.urlContextMetadata?.urlMetadata
+      ? {
+          urlMetadata: turn.urlContextMetadata.urlMetadata.map((item) => ({ ...item })),
+        }
+      : turn.urlContextMetadata,
+    groundingMetadata: turn.groundingMetadata
+      ? {
+          ...turn.groundingMetadata,
+          webSearchQueries: turn.groundingMetadata.webSearchQueries
+            ? [...turn.groundingMetadata.webSearchQueries]
+            : undefined,
+          groundingChunks: turn.groundingMetadata.groundingChunks
+            ? turn.groundingMetadata.groundingChunks.map((c) => ({
+                ...c,
+                web: c.web ? { ...c.web } : undefined,
+              }))
+            : undefined,
+          searchEntryPoint: turn.groundingMetadata.searchEntryPoint
+            ? { ...turn.groundingMetadata.searchEntryPoint }
+            : undefined,
+        }
+      : undefined,
+  }));
+
+  return createPlaygroundSession({
+    ...session,
+    id: `chat-${now}-${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: now,
+    updatedAt: now,
+    stopSequences: session.stopSequences ? [...session.stopSequences] : undefined,
+    turns: clonedTurns,
+  });
+}
+
+export function loadStarredPlaygroundModels(): string[] {
+  try {
+    if (typeof globalThis === 'undefined' || !('localStorage' in globalThis)) {
+      return [];
+    }
+    const raw = (globalThis as unknown as { localStorage?: PlaygroundStorageReader }).localStorage?.getItem(
+      PLAYGROUND_STARRED_MODELS_STORAGE_KEY
+    );
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+export function saveStarredPlaygroundModels(models: string[]): void {
+  try {
+    if (typeof globalThis === 'undefined' || !('localStorage' in globalThis)) {
+      return;
+    }
+    const seen = new Set<string>();
+    const normalized: string[] = [];
+    for (const item of models) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      normalized.push(trimmed);
+    }
+    (globalThis as unknown as { localStorage?: PlaygroundStorageWriter }).localStorage?.setItem(
+      PLAYGROUND_STARRED_MODELS_STORAGE_KEY,
+      JSON.stringify(normalized)
+    );
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export interface TurnScrollbarItem {

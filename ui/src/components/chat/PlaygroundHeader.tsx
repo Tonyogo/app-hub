@@ -5,14 +5,14 @@ import {
   Plus,
   SlidersHorizontal,
   Edit3,
-  Code2,
   MoreHorizontal,
   Check,
   Copy,
   Trash2,
-  Sparkles,
+  FileText,
 } from 'lucide-react';
 import { useTranslation } from '../../i18n/LanguageContext';
+import type { PlaygroundSessionTokenBreakdown } from '../../utils/playgroundChatHelper';
 import { ChatExportMenu } from './ChatExportMenu';
 
 export interface PlaygroundHeaderProps {
@@ -20,15 +20,13 @@ export interface PlaygroundHeaderProps {
   effectiveModel: string;
   thinkingEnabled: boolean;
   searchEnabled: boolean;
-  totalTokens: number | null;
+  hasActiveIndicators?: boolean;
+  tokenBreakdown: PlaygroundSessionTokenBreakdown;
   hasTurns: boolean;
   canStartNewChat: boolean;
-  hasSystemInstruction: boolean;
-  isSystemBarOpen: boolean;
   isHistoryOpen: boolean;
   isSettingsOpen: boolean;
   isRawMode: boolean;
-  hasCustomApiKey: boolean;
   isEditingTitle: boolean;
   editingTitleText: string;
   titleInputRef: React.RefObject<HTMLInputElement>;
@@ -36,13 +34,11 @@ export interface PlaygroundHeaderProps {
   onMobileBack?: () => void;
   onToggleHistory: () => void;
   onToggleSettings: () => void;
-  onToggleSystemBar: () => void;
   onStartRename: () => void;
   onChangeEditingTitle: (value: string) => void;
   onSaveTitle: () => void;
   onCancelRename: () => void;
   onNewChat: () => void;
-  onOpenCodeModal: () => void;
   onToggleMoreMenu: () => void;
   onCloseMoreMenu: () => void;
   onToggleRawMode: () => void;
@@ -58,15 +54,13 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
   effectiveModel,
   thinkingEnabled,
   searchEnabled,
-  totalTokens,
+  hasActiveIndicators = false,
+  tokenBreakdown,
   hasTurns,
   canStartNewChat,
-  hasSystemInstruction,
-  isSystemBarOpen,
   isHistoryOpen,
   isSettingsOpen,
   isRawMode,
-  hasCustomApiKey,
   isEditingTitle,
   editingTitleText,
   titleInputRef,
@@ -74,13 +68,11 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
   onMobileBack,
   onToggleHistory,
   onToggleSettings,
-  onToggleSystemBar,
   onStartRename,
   onChangeEditingTitle,
   onSaveTitle,
   onCancelRename,
   onNewChat,
-  onOpenCodeModal,
   onToggleMoreMenu,
   onCloseMoreMenu,
   onToggleRawMode,
@@ -91,6 +83,10 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
   onCopyMarkdown,
 }) => {
   const { t } = useTranslation();
+
+  const totalTokens = tokenBreakdown.total;
+  const showSettingsDot =
+    !isSettingsOpen && (thinkingEnabled || searchEnabled || hasActiveIndicators);
 
   return (
     <>
@@ -177,7 +173,7 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
 
       {/* Top Header Bar (Desktop >= md) */}
       <div className="hidden md:flex items-center justify-between px-4 h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] select-none shrink-0 gap-2">
-        {/* Left: History Toggle + Editable Title + System Instructions Pill */}
+        {/* Left: History Toggle + Session Title + Inline Edit Pencil */}
         <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <button
             type="button"
@@ -188,11 +184,11 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
                 : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
             }`}
             title={t('playground.toggleHistory', 'Toggle history sidebar')}
+            aria-label={t('playground.toggleHistory', 'Toggle history sidebar')}
           >
             <PanelLeft className="w-4 h-4" />
           </button>
 
-          {/* Editable Title */}
           {isEditingTitle ? (
             <input
               ref={titleInputRef}
@@ -201,54 +197,91 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
               onChange={(e) => onChangeEditingTitle(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') onSaveTitle();
-                if (e.key === 'Escape') onCancelRename();
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  onCancelRename();
+                }
               }}
               onBlur={onSaveTitle}
-              className="ui-input px-2 py-0.5 text-xs font-semibold w-28 sm:w-44 max-w-full min-w-0"
+              className="ui-input px-2 py-0.5 text-xs font-semibold w-40 sm:w-56 max-w-full min-w-0"
               autoFocus
             />
           ) : (
             <button
               type="button"
               onClick={onStartRename}
-              className="group flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[var(--bg-surface-hover)] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[160px] lg:max-w-[280px] transition-colors text-left cursor-pointer"
+              className="group flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[var(--bg-surface-hover)] text-xs font-semibold text-[var(--text-primary)] min-w-0 max-w-[260px] lg:max-w-[360px] transition-colors text-left cursor-pointer"
               title={t('playground.renameSession', 'Rename chat')}
             >
               <span className="truncate">{displayTitle}</span>
-              <Edit3 className="w-3 h-3 text-[var(--text-muted)] opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" />
+              <Edit3 className="w-3 h-3 text-[var(--text-muted)] opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
             </button>
           )}
-
-          {/* System Instructions Quick Toggle */}
-          <button
-            type="button"
-            data-testid="playground-system-trigger"
-            aria-expanded={isSystemBarOpen}
-            onClick={onToggleSystemBar}
-            className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-              isSystemBarOpen
-                ? 'bg-[var(--accent-soft-bg)] text-[var(--accent-text)] border-[var(--accent-soft-border)]'
-                : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
-            }`}
-            title={t('playground.systemInstructions', 'System Instructions')}
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('playground.systemChip', 'System')}</span>
-            {hasSystemInstruction && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-            )}
-          </button>
         </div>
 
-        {/* Right: Token Badge + New Chat + Get Code + Export + More Menu (⋯) + Run Settings */}
+        {/* Right: Token Count HoverCard + New Chat + Export + More Menu (⋯) + Settings Toggle */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {totalTokens !== null && (
-            <span className="hidden lg:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-[var(--bg-surface)] dark:bg-white/[0.05] text-[var(--text-secondary)] border border-[var(--border-subtle)] shrink-0">
-              {t('playground.totalTokensBadge', '{count} tokens').replace(
-                '{count}',
-                totalTokens.toLocaleString()
-              )}
-            </span>
+          {(totalTokens > 0 || hasTurns) && (
+            <div className="group/tok relative hidden sm:block">
+              <button
+                type="button"
+                className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-mono tabular-nums bg-[var(--bg-surface-sub)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] transition-colors cursor-default shrink-0"
+                aria-label={t('playground.tokenUsageHeader', 'Token usage')}
+              >
+                {t('playground.totalTokensBadge', '{count} tokens').replace(
+                  '{count}',
+                  totalTokens.toLocaleString()
+                )}
+              </button>
+
+              <div className="pointer-events-none opacity-0 group-hover/tok:opacity-100 group-focus-within/tok:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1.5 w-52 ui-popover p-3 z-40 text-[11px]">
+                <div className="font-semibold text-[var(--text-primary)] pb-1.5 mb-1.5 border-b border-[var(--border-subtle)]">
+                  {t('playground.tokenUsageHeader', 'Token usage')}
+                </div>
+                <div className="space-y-1 font-mono tabular-nums">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--text-secondary)] font-sans">
+                      {t('playground.tokenTotal', 'Total')}
+                    </span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {tokenBreakdown.total.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--text-muted)] font-sans">
+                      {t('playground.tokenInput', 'Input')}
+                    </span>
+                    <span className="text-[var(--text-secondary)]">
+                      {tokenBreakdown.input.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--text-muted)] font-sans">
+                      {t('playground.tokenCached', 'Cached')}
+                    </span>
+                    <span className="text-[var(--text-secondary)]">
+                      {tokenBreakdown.cached.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--text-muted)] font-sans">
+                      {t('playground.tokenOutput', 'Output')}
+                    </span>
+                    <span className="text-[var(--text-secondary)]">
+                      {tokenBreakdown.output.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--text-muted)] font-sans">
+                      {t('playground.tokenThoughts', 'Thoughts')}
+                    </span>
+                    <span className="text-[var(--text-secondary)]">
+                      {tokenBreakdown.thoughts.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* New Chat Button */}
@@ -258,20 +291,9 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
             disabled={!canStartNewChat}
             className="p-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-surface)] dark:bg-white/[0.04] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)] border border-[var(--border-subtle)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             title={t('playground.newChat', 'New Chat')}
+            aria-label={t('playground.newChat', 'New Chat')}
           >
             <Plus className="w-4 h-4" />
-          </button>
-
-          {/* Get Code Button */}
-          <button
-            type="button"
-            data-testid="playground-get-code-btn"
-            onClick={onOpenCodeModal}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-surface)] dark:bg-white/[0.04] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)] border border-[var(--border-subtle)] transition-colors cursor-pointer"
-            title={t('playground.getCode', 'Get Code')}
-          >
-            <Code2 className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">{t('playground.getCode', 'Get Code')}</span>
           </button>
 
           {/* Export Chat Menu */}
@@ -289,12 +311,15 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
             <button
               type="button"
               onClick={onToggleMoreMenu}
+              aria-expanded={isMoreMenuOpen}
+              aria-haspopup="menu"
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isMoreMenuOpen
                   ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] border-[var(--border-hover)]'
                   : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
               }`}
-              title="More actions"
+              title={t('playground.moreOptions', 'More options')}
+              aria-label={t('playground.moreOptions', 'More options')}
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -302,10 +327,29 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
             {isMoreMenuOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={onCloseMoreMenu} />
-                <div className="absolute right-0 top-full mt-1.5 w-48 ui-popover py-1 z-40 text-xs font-sans animate-in fade-in zoom-in-95 duration-150">
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-1.5 w-52 ui-popover py-1 z-40 text-xs font-sans animate-in fade-in zoom-in-95 duration-150"
+                >
+                  {/* Copy Conversation Markdown */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!hasTurns}
+                    onClick={() => {
+                      onCloseMoreMenu();
+                      onCopyMarkdown();
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)] text-left disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span>{t('chatExport.copyMarkdown', 'Copy as Markdown')}</span>
+                  </button>
+
                   {/* Raw Mode Toggle */}
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       onToggleRawMode();
                       onCloseMoreMenu();
@@ -319,6 +363,7 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
                   {/* Make a copy */}
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={onMakeCopy}
                     className="w-full flex items-center gap-2 px-3 py-2 hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)] text-left cursor-pointer transition-colors"
                   >
@@ -331,6 +376,7 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
                   {/* Clear chat */}
                   <button
                     type="button"
+                    role="menuitem"
                     onClick={() => {
                       onCloseMoreMenu();
                       onClearChat();
@@ -356,9 +402,10 @@ export const PlaygroundHeader: React.FC<PlaygroundHeaderProps> = ({
                 : 'bg-[var(--bg-surface)] dark:bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)] hover:border-[var(--border-hover)]'
             }`}
             title={t('playground.runSettings', 'Run Settings')}
+            aria-label={t('playground.runSettings', 'Run Settings')}
           >
             <SlidersHorizontal className="w-4 h-4" />
-            {(thinkingEnabled || hasCustomApiKey) && !isSettingsOpen && (
+            {showSettingsDot && (
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[var(--accent-fill)] ring-2 ring-[var(--bg-surface)]" />
             )}
           </button>

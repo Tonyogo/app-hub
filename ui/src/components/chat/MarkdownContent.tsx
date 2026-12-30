@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown, { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check, Download, ChevronDown } from 'lucide-react';
+import { useTranslation } from '../../i18n/LanguageContext';
 import { splitStableMarkdownBlocks } from '../../utils/markdownStreamHelper';
 
 export interface MarkdownContentProps {
@@ -86,7 +87,7 @@ const MARKDOWN_COMPONENTS: Components = {
     </td>
   ),
   code: ({ node: _node, inline, className, children, ...props }: any) => {
-    const match = /language-(\w+)/.exec(className || '');
+    const match = /language-([\w+-]+)/.exec(className || '');
     const lang = match ? match[1] : '';
     const codeString = String(children).replace(/\n$/, '');
 
@@ -149,42 +150,171 @@ function MarkdownContentInner({
 const MarkdownContent = React.memo(MarkdownContentInner);
 export default MarkdownContent;
 
+const LANGUAGE_EXT_MAP: Record<string, string> = {
+  js: 'js',
+  javascript: 'js',
+  mjs: 'mjs',
+  cjs: 'cjs',
+  jsx: 'jsx',
+  ts: 'ts',
+  typescript: 'ts',
+  tsx: 'tsx',
+  py: 'py',
+  python: 'py',
+  go: 'go',
+  golang: 'go',
+  rs: 'rs',
+  rust: 'rs',
+  java: 'java',
+  kt: 'kt',
+  kotlin: 'kt',
+  c: 'c',
+  cpp: 'cpp',
+  'c++': 'cpp',
+  cc: 'cpp',
+  h: 'h',
+  hpp: 'hpp',
+  cs: 'cs',
+  csharp: 'cs',
+  rb: 'rb',
+  ruby: 'rb',
+  php: 'php',
+  swift: 'swift',
+  sh: 'sh',
+  shell: 'sh',
+  bash: 'sh',
+  zsh: 'zsh',
+  json: 'json',
+  yaml: 'yaml',
+  yml: 'yml',
+  toml: 'toml',
+  xml: 'xml',
+  html: 'html',
+  css: 'css',
+  scss: 'scss',
+  sql: 'sql',
+  md: 'md',
+  markdown: 'md',
+  graphql: 'graphql',
+  gql: 'graphql',
+  dockerfile: 'dockerfile',
+  csv: 'csv',
+  ini: 'ini',
+  env: 'env',
+  txt: 'txt',
+  text: 'txt',
+};
+
 function CodeBlock({ language, code }: { language: string; code: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(code);
+    navigator.clipboard?.writeText(code).catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      timerRef.current = null;
+    }, 2000);
+  };
+
+  const handleDownload = () => {
+    const normalizedLang = language.trim().toLowerCase();
+    const ext = LANGUAGE_EXT_MAP[normalizedLang] || 'txt';
+    const filename = `snippet.${ext}`;
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 100);
   };
 
   return (
     <div className="my-2.5 rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--code-bg)] font-mono text-xs shadow-sm dark:shadow-md w-full min-w-0">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-surface-sub)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)]">
-        <span className="font-semibold text-[var(--accent-text)]">{language || 'code'}</span>
-        <button
-          onClick={handleCopy}
-          className="flex items-center space-x-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors p-0.5 rounded"
-          title="Copy code"
-        >
-          {copied ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span className="text-emerald-700 dark:text-emerald-400 text-[10px]">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5" />
-              <span className="text-[10px]">Copy</span>
-            </>
-          )}
-        </button>
+      <div
+        className={`flex items-center justify-between gap-2 px-3 py-1.5 bg-[var(--bg-surface-sub)] text-[11px] text-[var(--text-secondary)] ${
+          collapsed ? '' : 'border-b border-[var(--border-subtle)]'
+        }`}
+      >
+        <span className="font-semibold text-[var(--accent-text)] truncate">
+          {language || 'code'}
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors px-1.5 py-0.5 rounded"
+            title={t('playground.downloadCodeBlock', 'Download')}
+            aria-label={t('playground.downloadCodeBlock', 'Download')}
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors px-1.5 py-0.5 rounded"
+            title="Copy code"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                <span className="text-emerald-700 dark:text-emerald-400 text-[10px]">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span className="text-[10px]">Copy</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            aria-expanded={!collapsed}
+            className="flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors p-0.5 rounded"
+            title={
+              collapsed
+                ? t('playground.expandCodeBlock', 'Expand code')
+                : t('playground.collapseCodeBlock', 'Collapse code')
+            }
+            aria-label={
+              collapsed
+                ? t('playground.expandCodeBlock', 'Expand code')
+                : t('playground.collapseCodeBlock', 'Collapse code')
+            }
+          >
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                collapsed ? '-rotate-90' : ''
+              }`}
+            />
+          </button>
+        </div>
       </div>
-      <div className="p-3 overflow-x-auto overscroll-x-contain text-[11px] font-mono text-[var(--code-text)] leading-relaxed">
-        <pre className="m-0 whitespace-pre">
-          <code>{code}</code>
-        </pre>
-      </div>
+      {!collapsed && (
+        <div className="p-3 overflow-x-auto overscroll-x-contain text-[11px] font-mono text-[var(--code-text)] leading-relaxed">
+          <pre className="m-0 whitespace-pre">
+            <code>{code}</code>
+          </pre>
+        </div>
+      )}
     </div>
   );
 }

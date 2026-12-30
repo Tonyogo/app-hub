@@ -1,5 +1,16 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { Sparkles, Paperclip } from 'lucide-react';
+import {
+  Paperclip,
+  SlidersHorizontal,
+  Copy,
+  Trash2,
+  Code2,
+  FileCode,
+  Globe,
+  Braces,
+  Terminal,
+  Link2,
+} from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
 import ConfirmDialog from './ConfirmDialog';
@@ -10,14 +21,22 @@ import {
   normalizeThinkingLevel,
 } from '../utils/modelHelpers';
 import {
-  PLAYGROUND_CUSTOM_MODEL_VALUE,
+  DEFAULT_RESPONSE_SCHEMA,
   resolvePlaygroundSamplingPreset,
-  calculateSessionTotalTokens,
-  buildTurnScrollbarItems,
+  calculateSessionTokenBreakdown,
   generatePlaygroundCodeSnippet,
   resolveEffectivePresetModels,
+  validateJsonSchemaText,
+  isPlaygroundSubmitShortcut,
+  branchSessionFromTurn,
+  mergeExecutionBlocks,
+  loadStarredPlaygroundModels,
+  saveStarredPlaygroundModels,
   PlaygroundCodeLanguage,
   PlaygroundChatTurn,
+  PlaygroundExecutionBlock,
+  PlaygroundUrlContextMetadata,
+  PlaygroundSamplingPreset,
   PlaygroundRunSettings as PlaygroundRunSettingsType,
   GroundingMetadata,
   PlaygroundChatSession,
@@ -28,7 +47,6 @@ import {
   createPlaygroundSession,
   deriveSessionTitleFromTurns,
   formatSystemInstructionPreview,
-  buildPlaygroundModelSelectOptions,
   upsertPlaygroundSession,
   loadPlaygroundSessionsFromStorage,
   savePlaygroundSessionsToStorage,
@@ -42,17 +60,20 @@ import {
   resetMobileViewportScrollAndScale,
   syncChatContainerScrollToBottom,
 } from '../utils/mobileViewportHelper';
-import CustomSelect from './CustomSelect';
 import { useChatScrollController } from '../hooks/useChatScrollController';
 import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea';
 import type { ChatPlusTrayItem } from './chat/ChatPlusTray';
 import { PlaygroundTurnItem } from './chat/PlaygroundTurnItem';
 import { PlaygroundHeader } from './chat/PlaygroundHeader';
-import { PlaygroundSystemBar } from './chat/PlaygroundSystemBar';
 import { PlaygroundHistorySidebar } from './chat/PlaygroundHistorySidebar';
 import { PlaygroundComposer } from './chat/PlaygroundComposer';
 import { PlaygroundRunSettings } from './chat/PlaygroundRunSettings';
 import { PlaygroundCodeModal } from './chat/PlaygroundCodeModal';
+import { PlaygroundModelSelectorModal } from './chat/PlaygroundModelSelectorModal';
+import { PlaygroundSystemModal } from './chat/PlaygroundSystemModal';
+import { PlaygroundSchemaModal } from './chat/PlaygroundSchemaModal';
+import { PlaygroundZeroState } from './chat/PlaygroundZeroState';
+import { PlaygroundTurnScrollbar } from './chat/PlaygroundTurnScrollbar';
 import {
   formatPlaygroundSessionAsMarkdown,
   formatPlaygroundSessionAsJson,
@@ -61,7 +82,6 @@ import {
   copyTextToClipboard,
   type ChatExportLabels,
 } from '../utils/chatExportHelper';
-import { SlidersHorizontal, Copy, Trash2, Code2, FileCode, Globe } from 'lucide-react';
 
 export interface PlaygroundViewProps {
   adminKey?: string;
@@ -70,6 +90,9 @@ export interface PlaygroundViewProps {
   isFullscreen?: boolean;
   isCompactPane?: boolean;
 }
+
+const DEFAULT_TOP_P = 0.95;
+const DEFAULT_TOP_K = 64;
 
 export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   adminKey,
@@ -97,8 +120,23 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [sessions, setSessions] = useState<PlaygroundChatSession[]>(initialSessionsRef.current);
   const [activeSessionId, setActiveSessionId] = useState<string>(firstSession.id);
 
+  // Starred models persisted locally
+  const [starredModels, setStarredModels] = useState<string[]>(() => loadStarredPlaygroundModels());
+
   // Active session parameters
   const [searchEnabled, setSearchEnabled] = useState<boolean>(Boolean(firstSession.searchEnabled));
+  const [urlContextEnabled, setUrlContextEnabled] = useState<boolean>(
+    Boolean(firstSession.urlContextEnabled)
+  );
+  const [codeExecutionEnabled, setCodeExecutionEnabled] = useState<boolean>(
+    Boolean(firstSession.codeExecutionEnabled)
+  );
+  const [structuredOutputEnabled, setStructuredOutputEnabled] = useState<boolean>(
+    Boolean(firstSession.structuredOutputEnabled)
+  );
+  const [responseSchema, setResponseSchema] = useState<string>(
+    firstSession.responseSchema ?? DEFAULT_RESPONSE_SCHEMA
+  );
   const [model, setModel] = useState<string>(firstSession.model);
   const [isCustomModel, setIsCustomModel] = useState<boolean>(firstSession.isCustomModel);
   const [customModelName, setCustomModelName] = useState<string>(firstSession.customModelName);
@@ -108,7 +146,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   );
   const [stream, setStream] = useState<boolean>(firstSession.stream);
   const [temperature, setTemperature] = useState<number>(firstSession.temperature);
+  const [topP, setTopP] = useState<number>(
+    typeof firstSession.topP === 'number' ? firstSession.topP : DEFAULT_TOP_P
+  );
+  const [topK, setTopK] = useState<number>(
+    typeof firstSession.topK === 'number' ? firstSession.topK : DEFAULT_TOP_K
+  );
   const [maxTokens, setMaxTokens] = useState<number>(firstSession.maxTokens);
+  const [stopSequences, setStopSequences] = useState<string[]>(
+    Array.isArray(firstSession.stopSequences) ? firstSession.stopSequences : []
+  );
   const [apiKey, setApiKey] = useState<string>('');
   const [showApiKey, setShowApiKey] = useState<boolean>(false);
   const [turns, setTurns] = useState<PlaygroundChatTurn[]>(firstSession.turns);
@@ -118,7 +165,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [sessionTitle, setSessionTitle] = useState<string>(firstSession.title);
   const [isCustomTitle, setIsCustomTitle] = useState<boolean>(Boolean(firstSession.isCustomTitle));
 
-  // History sidebar & Title edit states (AI Studio style: History starts collapsed)
+  // History sidebar & Title edit states
   const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(() =>
     getInitialPlaygroundHistoryOpen()
   );
@@ -126,10 +173,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState<boolean>(false);
   const [editingTitleText, setEditingTitleText] = useState<string>('');
 
-  // UI state & panels (Desktop starts with Run Settings open; Mobile/compact split starts with both closed)
+  // UI state & panels
   const [inputPrompt, setInputPrompt] = useState<string>('');
-  const [isSystemBarOpen, setIsSystemBarOpen] = useState<boolean>(false);
-  const [isSystemOpen, setIsSystemOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(() =>
     isCompactPane ? false : getInitialPlaygroundSettingsOpen()
   );
@@ -142,11 +187,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
     wasCompactPaneRef.current = isCompactPane;
   }, [isCompactPane]);
+
   const [isAdvancedGroupOpen, setIsAdvancedGroupOpen] = useState<boolean>(false);
   const [isRawMode, setIsRawMode] = useState<boolean>(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const [isToolsPopoverOpen, setIsToolsPopoverOpen] = useState<boolean>(false);
   const [isCodeModalOpen, setIsCodeModalOpen] = useState<boolean>(false);
+  const [isModelSelectorOpen, setIsModelSelectorOpen] = useState<boolean>(false);
+  const [isSystemModalOpen, setIsSystemModalOpen] = useState<boolean>(false);
+  const [isSchemaModalOpen, setIsSchemaModalOpen] = useState<boolean>(false);
   const [isClearAllConfirmOpen, setIsClearAllConfirmOpen] = useState<boolean>(false);
   const [codeLanguage, setCodeLanguage] = useState<PlaygroundCodeLanguage>('curl');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
@@ -171,32 +220,53 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Layered Escape closing order
+  const [isPlusTrayOpen, setIsPlusTrayOpen] = useState<boolean>(false);
+  const [activeTurnActionsId, setActiveTurnActionsId] = useState<string | null>(null);
+
+  // Layered Escape closing order:
+  // top-most modal (lightbox -> ModelSelector / System / Schema / CodeModal) -> popovers -> editing -> drawers
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (previewImageUrl) {
         setPreviewImageUrl(null);
+      } else if (isModelSelectorOpen) {
+        setIsModelSelectorOpen(false);
+      } else if (isSchemaModalOpen) {
+        setIsSchemaModalOpen(false);
+      } else if (isSystemModalOpen) {
+        setIsSystemModalOpen(false);
       } else if (isCodeModalOpen) {
         setIsCodeModalOpen(false);
-      } else if (isMoreMenuOpen || isToolsPopoverOpen) {
+      } else if (isMoreMenuOpen || isToolsPopoverOpen || isPlusTrayOpen) {
         setIsMoreMenuOpen(false);
         setIsToolsPopoverOpen(false);
+        setIsPlusTrayOpen(false);
       } else if (editingTurnId) {
         setEditingTurnId(null);
-      } else if (isSystemBarOpen) {
-        setIsSystemBarOpen(false);
+      } else if (isCompactPane || isMobileScreenOrDevice()) {
+        if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else if (isHistoryOpen) {
+          setIsHistoryOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     previewImageUrl,
+    isModelSelectorOpen,
+    isSchemaModalOpen,
+    isSystemModalOpen,
     isCodeModalOpen,
     isMoreMenuOpen,
     isToolsPopoverOpen,
+    isPlusTrayOpen,
     editingTurnId,
-    isSystemBarOpen,
+    isCompactPane,
+    isSettingsOpen,
+    isHistoryOpen,
   ]);
 
   useEffect(() => {
@@ -211,6 +281,26 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       document.removeEventListener('mousedown', handleMouseDown);
     };
   }, [isToolsPopoverOpen]);
+
+  const schemaValidation = useMemo(
+    () => validateJsonSchemaText(responseSchema),
+    [responseSchema]
+  );
+  const schemaError =
+    structuredOutputEnabled && !schemaValidation.ok
+      ? ('error' in schemaValidation ? schemaValidation.error : null) ||
+        t('playground.schemaInvalidJson', 'Invalid JSON schema')
+      : null;
+
+  const handleToggleStarModel = useCallback((targetModel: string) => {
+    setStarredModels((prev) => {
+      const next = prev.includes(targetModel)
+        ? prev.filter((m) => m !== targetModel)
+        : [targetModel, ...prev];
+      saveStarredPlaygroundModels(next);
+      return next;
+    });
+  }, []);
 
   const handleFilesUpload = async (files: FileList | File[]) => {
     const fileArray = Array.from(files);
@@ -295,11 +385,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     () => ({
       model: effectiveModel,
       temperature,
+      topP,
+      topK,
       maxTokens,
+      stopSequences,
       stream,
       thinkingEnabled,
       thinkingLevel,
       searchEnabled,
+      urlContextEnabled,
+      codeExecutionEnabled,
+      structuredOutputEnabled,
+      responseSchema,
       systemInstruction,
       apiKey,
       adminKey,
@@ -307,11 +404,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     [
       effectiveModel,
       temperature,
+      topP,
+      topK,
       maxTokens,
+      stopSequences,
       stream,
       thinkingEnabled,
       thinkingLevel,
       searchEnabled,
+      urlContextEnabled,
+      codeExecutionEnabled,
+      structuredOutputEnabled,
+      responseSchema,
       systemInstruction,
       apiKey,
       adminKey,
@@ -337,17 +441,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   }, [effectivePresetModels, isCustomModel, customModelName, model]);
 
-  const modelSelectOptions = useMemo(
-    () =>
-      buildPlaygroundModelSelectOptions(
-        effectivePresetModels,
-        t('playground.customModel', 'Custom Model')
-      ),
-    [effectivePresetModels, t]
+  const handleSelectModelFromModal = useCallback(
+    (selected: string) => {
+      const trimmed = selected.trim();
+      if (!trimmed) return;
+      if (effectivePresetModels.includes(trimmed)) {
+        setModel(trimmed);
+        setIsCustomModel(false);
+      } else {
+        setCustomModelName(trimmed);
+        setIsCustomModel(true);
+      }
+    },
+    [effectivePresetModels]
   );
-
-  const selectModelValue =
-    !isCustomModel && effectivePresetModels.includes(model) ? model : PLAYGROUND_CUSTOM_MODEL_VALUE;
 
   const displayTitle = useMemo(() => {
     if (isCustomTitle && sessionTitle.trim()) {
@@ -357,20 +464,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   }, [isCustomTitle, sessionTitle, turns, t]);
 
   const systemInstructionPreview = useMemo(
-    () => formatSystemInstructionPreview(systemInstruction, 60),
+    () => formatSystemInstructionPreview(systemInstruction, 72),
     [systemInstruction]
   );
 
-  const totalTokens = useMemo(() => calculateSessionTotalTokens(turns), [turns]);
-
-  const scrollbarItems = useMemo(
-    () => buildTurnScrollbarItems(turns, t('playground.userRole', 'User')),
-    [turns, t]
-  );
+  const tokenBreakdown = useMemo(() => calculateSessionTokenBreakdown(turns), [turns]);
 
   const activeSamplingPreset = useMemo(
-    () => resolvePlaygroundSamplingPreset(temperature),
-    [temperature]
+    () => resolvePlaygroundSamplingPreset(temperature, topP, topK),
+    [temperature, topP, topK]
   );
 
   const codeSnippet = useMemo(() => {
@@ -397,6 +499,33 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     [isHistoryOpen, isSettingsOpen, isCompactPane]
   );
 
+  const applySessionToState = useCallback((session: PlaygroundChatSession) => {
+    setActiveSessionId(session.id);
+    setSearchEnabled(Boolean(session.searchEnabled));
+    setUrlContextEnabled(Boolean(session.urlContextEnabled));
+    setCodeExecutionEnabled(Boolean(session.codeExecutionEnabled));
+    setStructuredOutputEnabled(Boolean(session.structuredOutputEnabled));
+    setResponseSchema(session.responseSchema ?? DEFAULT_RESPONSE_SCHEMA);
+    setModel(session.model);
+    setIsCustomModel(session.isCustomModel);
+    setCustomModelName(session.customModelName);
+    setThinkingEnabled(session.thinkingEnabled);
+    setThinkingLevel(normalizeThinkingLevel(session.thinkingLevel));
+    setStream(session.stream);
+    setTemperature(session.temperature);
+    setTopP(typeof session.topP === 'number' ? session.topP : DEFAULT_TOP_P);
+    setTopK(typeof session.topK === 'number' ? session.topK : DEFAULT_TOP_K);
+    setMaxTokens(session.maxTokens);
+    setStopSequences(Array.isArray(session.stopSequences) ? session.stopSequences : []);
+    setSystemInstruction(session.systemInstruction);
+    setTurns(session.turns);
+    setSessionTitle(session.title);
+    setIsCustomTitle(Boolean(session.isCustomTitle));
+    setIsEditingTitle(false);
+    setInputPrompt('');
+    setStagedAttachments([]);
+  }, []);
+
   // Synchronize changes in active session into sessions array & localStorage
   useEffect(() => {
     if (isStreaming) return;
@@ -405,9 +534,15 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       const existing = prevSessions.find((s) => s.id === activeSessionId);
       if (!existing) return prevSessions;
 
+      const stopsEqual =
+        JSON.stringify(existing.stopSequences ?? []) === JSON.stringify(stopSequences);
       const turnsEqual = existing.turns === turns;
       const settingsEqual =
         Boolean(existing.searchEnabled) === searchEnabled &&
+        Boolean(existing.urlContextEnabled) === urlContextEnabled &&
+        Boolean(existing.codeExecutionEnabled) === codeExecutionEnabled &&
+        Boolean(existing.structuredOutputEnabled) === structuredOutputEnabled &&
+        (existing.responseSchema ?? DEFAULT_RESPONSE_SCHEMA) === responseSchema &&
         existing.model === model &&
         existing.isCustomModel === isCustomModel &&
         existing.customModelName === customModelName &&
@@ -415,7 +550,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         normalizeThinkingLevel(existing.thinkingLevel) === thinkingLevel &&
         existing.stream === stream &&
         existing.temperature === temperature &&
+        (typeof existing.topP === 'number' ? existing.topP : DEFAULT_TOP_P) === topP &&
+        (typeof existing.topK === 'number' ? existing.topK : DEFAULT_TOP_K) === topK &&
         existing.maxTokens === maxTokens &&
+        stopsEqual &&
         existing.systemInstruction === systemInstruction &&
         existing.title === sessionTitle &&
         Boolean(existing.isCustomTitle) === Boolean(isCustomTitle);
@@ -436,11 +574,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         updatedAt: Date.now(),
         protocol: 'gemini',
         searchEnabled,
+        urlContextEnabled,
+        codeExecutionEnabled,
+        structuredOutputEnabled,
+        responseSchema,
         model,
         isCustomModel,
         customModelName,
         temperature,
+        topP,
+        topK,
         maxTokens,
+        stopSequences,
         stream,
         thinkingEnabled,
         thinkingLevel,
@@ -456,6 +601,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     isStreaming,
     activeSessionId,
     searchEnabled,
+    urlContextEnabled,
+    codeExecutionEnabled,
+    structuredOutputEnabled,
+    responseSchema,
     model,
     isCustomModel,
     customModelName,
@@ -463,7 +612,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     thinkingLevel,
     stream,
     temperature,
+    topP,
+    topK,
     maxTokens,
+    stopSequences,
     systemInstruction,
     turns,
     sessionTitle,
@@ -471,16 +623,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     t,
   ]);
 
-  const contentVersion = useMemo(
-    () =>
-      `${turns.length}_${turns[turns.length - 1]?.content?.length ?? 0}_${
-        turns[turns.length - 1]?.thinking?.length ?? 0
-      }`,
-    [turns]
-  );
-
-  const [isPlusTrayOpen, setIsPlusTrayOpen] = useState<boolean>(false);
-  const [activeTurnActionsId, setActiveTurnActionsId] = useState<string | null>(null);
+  const contentVersion = useMemo(() => {
+    const last = turns[turns.length - 1];
+    return `${turns.length}_${last?.content?.length ?? 0}_${last?.thinking?.length ?? 0}_${
+      last?.executionBlocks?.length ?? 0
+    }`;
+  }, [turns]);
 
   const {
     isPinnedToBottom,
@@ -541,26 +689,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   };
 
-  const handleSelectModel = (selected: string) => {
-    setIsCustomModel(false);
-    setModel(selected);
-  };
-
-  const handleSelectCustomModel = () => {
-    setIsCustomModel(true);
-    if (!customModelName && model) {
-      setCustomModelName(model);
-    }
-  };
-
-  const handleModelDropdownChange = (val: string) => {
-    if (val === PLAYGROUND_CUSTOM_MODEL_VALUE) {
-      handleSelectCustomModel();
-    } else {
-      handleSelectModel(val);
-    }
-  };
-
   const handleStartRename = () => {
     setEditingTitleText(displayTitle);
     setIsEditingTitle(true);
@@ -588,25 +716,25 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
     const fresh = createPlaygroundSession({
       searchEnabled,
+      urlContextEnabled,
+      codeExecutionEnabled,
+      structuredOutputEnabled,
+      responseSchema,
       model,
       isCustomModel,
       customModelName,
       thinkingEnabled,
       thinkingLevel,
+      topP,
+      topK,
+      stopSequences,
     });
     setSessions((prev) => {
       const next = upsertPlaygroundSession(prev, fresh);
       savePlaygroundSessionsToStorage(next);
       return next;
     });
-    setActiveSessionId(fresh.id);
-    setTurns([]);
-    setSessionTitle('');
-    setIsCustomTitle(false);
-    setSystemInstruction('');
-    setInputPrompt('');
-    setStagedAttachments([]);
-    setIsEditingTitle(false);
+    applySessionToState(fresh);
     if (isMobileScreenOrDevice()) {
       setIsHistoryOpen(false);
     }
@@ -622,23 +750,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (isStreaming) {
       handleStop();
     }
-    setActiveSessionId(session.id);
-    setSearchEnabled(Boolean(session.searchEnabled));
-    setModel(session.model);
-    setIsCustomModel(session.isCustomModel);
-    setCustomModelName(session.customModelName);
-    setThinkingEnabled(session.thinkingEnabled);
-    setThinkingLevel(normalizeThinkingLevel(session.thinkingLevel));
-    setStream(session.stream);
-    setTemperature(session.temperature);
-    setMaxTokens(session.maxTokens);
-    setSystemInstruction(session.systemInstruction);
-    setTurns(session.turns);
-    setSessionTitle(session.title);
-    setIsCustomTitle(Boolean(session.isCustomTitle));
-    setIsEditingTitle(false);
-    setInputPrompt('');
-    setStagedAttachments([]);
+    applySessionToState(session);
     if (isMobileScreenOrDevice()) {
       setIsHistoryOpen(false);
     }
@@ -661,12 +773,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       });
       setSessions([fresh]);
       savePlaygroundSessionsToStorage([fresh]);
-      setActiveSessionId(fresh.id);
-      setTurns([]);
-      setSessionTitle('');
-      setIsCustomTitle(false);
-      setSystemInstruction('');
-      setInputPrompt('');
+      applySessionToState(fresh);
       return;
     }
 
@@ -674,23 +781,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     savePlaygroundSessionsToStorage(remaining);
 
     if (sessionId === activeSessionId) {
-      const nextActive = remaining[0];
-      setActiveSessionId(nextActive.id);
-      setSearchEnabled(Boolean(nextActive.searchEnabled));
-      setModel(nextActive.model);
-      setIsCustomModel(nextActive.isCustomModel);
-      setCustomModelName(nextActive.customModelName);
-      setThinkingEnabled(nextActive.thinkingEnabled);
-      setThinkingLevel(normalizeThinkingLevel(nextActive.thinkingLevel));
-      setStream(nextActive.stream);
-      setTemperature(nextActive.temperature);
-      setMaxTokens(nextActive.maxTokens);
-      setSystemInstruction(nextActive.systemInstruction);
-      setTurns(nextActive.turns);
-      setSessionTitle(nextActive.title);
-      setIsCustomTitle(Boolean(nextActive.isCustomTitle));
-      setIsEditingTitle(false);
-      setInputPrompt('');
+      applySessionToState(remaining[0]);
     }
   };
 
@@ -713,13 +804,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     });
     setSessions([fresh]);
     savePlaygroundSessionsToStorage([]);
-    setActiveSessionId(fresh.id);
-    setTurns([]);
-    setSessionTitle('');
-    setIsCustomTitle(false);
-    setSystemInstruction('');
-    setInputPrompt('');
-    setIsEditingTitle(false);
+    applySessionToState(fresh);
   };
 
   const handleClearChat = useCallback(() => {
@@ -733,59 +818,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     }
   }, [isStreaming, isCustomTitle]);
 
-  const handleMakeCopy = useCallback(() => {
-    const cloned = createPlaygroundSession({
-      title: sessionTitle ? `${sessionTitle} (Copy)` : 'Copy of Chat',
-      isCustomTitle: true,
-      model,
-      isCustomModel,
-      customModelName,
-      temperature,
-      maxTokens,
-      stream,
-      thinkingEnabled,
-      thinkingLevel,
-      searchEnabled,
-      systemInstruction,
-      turns: JSON.parse(JSON.stringify(turns)),
-    });
-    setSessions((prev) => {
-      const next = upsertPlaygroundSession(prev, cloned);
-      savePlaygroundSessionsToStorage(next);
-      return next;
-    });
-    setActiveSessionId(cloned.id);
-    setSessionTitle(cloned.title);
-    setIsCustomTitle(true);
-    setIsMoreMenuOpen(false);
-    showInfoToast(t('playground.copyCreated', 'Session copy created'));
-  }, [
-    sessionTitle,
-    model,
-    isCustomModel,
-    customModelName,
-    temperature,
-    maxTokens,
-    stream,
-    thinkingEnabled,
-    thinkingLevel,
-    searchEnabled,
-    systemInstruction,
-    turns,
-    showInfoToast,
-    t,
-  ]);
-
-  // Reset Run Settings to defaults (preserves system instructions)
-  const handleResetSettings = () => {
-    setTemperature(1.0);
-    setMaxTokens(8192);
-    setThinkingEnabled(false);
-    setThinkingLevel(DEFAULT_THINKING_LEVEL);
-    setSearchEnabled(false);
-    setStream(true);
-  };
-
   const buildActiveExportSession = useCallback((): PlaygroundChatSession => {
     const existing = sessions.find((s) => s.id === activeSessionId);
     const now = Date.now();
@@ -797,11 +829,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       updatedAt: now,
       protocol: 'gemini',
       searchEnabled,
+      urlContextEnabled,
+      codeExecutionEnabled,
+      structuredOutputEnabled,
+      responseSchema,
       model,
       isCustomModel,
       customModelName,
       temperature,
+      topP,
+      topK,
       maxTokens,
+      stopSequences,
       stream,
       thinkingEnabled,
       thinkingLevel,
@@ -814,17 +853,121 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     displayTitle,
     isCustomTitle,
     searchEnabled,
+    urlContextEnabled,
+    codeExecutionEnabled,
+    structuredOutputEnabled,
+    responseSchema,
     model,
     isCustomModel,
     customModelName,
     temperature,
+    topP,
+    topK,
     maxTokens,
+    stopSequences,
     stream,
     thinkingEnabled,
     thinkingLevel,
     systemInstruction,
     turns,
   ]);
+
+  const handleMakeCopy = useCallback(() => {
+    const cloned = createPlaygroundSession({
+      title: displayTitle ? `${displayTitle} (Copy)` : 'Copy of Chat',
+      isCustomTitle: true,
+      model,
+      isCustomModel,
+      customModelName,
+      temperature,
+      topP,
+      topK,
+      maxTokens,
+      stopSequences,
+      stream,
+      thinkingEnabled,
+      thinkingLevel,
+      searchEnabled,
+      urlContextEnabled,
+      codeExecutionEnabled,
+      structuredOutputEnabled,
+      responseSchema,
+      systemInstruction,
+      turns: JSON.parse(JSON.stringify(turns)),
+    });
+    setSessions((prev) => {
+      const next = upsertPlaygroundSession(prev, cloned);
+      savePlaygroundSessionsToStorage(next);
+      return next;
+    });
+    applySessionToState(cloned);
+    setIsMoreMenuOpen(false);
+    showInfoToast(t('playground.copyCreated', 'Session copy created'));
+  }, [
+    displayTitle,
+    model,
+    isCustomModel,
+    customModelName,
+    temperature,
+    topP,
+    topK,
+    maxTokens,
+    stopSequences,
+    stream,
+    thinkingEnabled,
+    thinkingLevel,
+    searchEnabled,
+    urlContextEnabled,
+    codeExecutionEnabled,
+    structuredOutputEnabled,
+    responseSchema,
+    systemInstruction,
+    turns,
+    applySessionToState,
+    showInfoToast,
+    t,
+  ]);
+
+  const handleBranchFromTurn = useCallback(
+    (turnId: string) => {
+      if (isStreaming) {
+        handleStop();
+      }
+      const snapshot = buildActiveExportSession();
+      const branched = branchSessionFromTurn(snapshot, turnId);
+      setSessions((prev) => {
+        const next = upsertPlaygroundSession(prev, branched);
+        savePlaygroundSessionsToStorage(next);
+        return next;
+      });
+      applySessionToState(branched);
+      showSuccessToast(t('playground.branchTurn', 'Branched to new session'));
+    },
+    [isStreaming, buildActiveExportSession, applySessionToState, showSuccessToast, t]
+  );
+
+  const handleApplySamplingPreset = useCallback((preset: PlaygroundSamplingPreset) => {
+    setTemperature(preset.temperature);
+    setTopP(preset.topP);
+    setTopK(preset.topK);
+  }, []);
+
+  // Reset Run Settings to defaults (preserves system instructions)
+  const handleResetSettings = () => {
+    setTemperature(1.0);
+    setTopP(DEFAULT_TOP_P);
+    setTopK(DEFAULT_TOP_K);
+    setMaxTokens(8192);
+    setStopSequences([]);
+    setThinkingEnabled(false);
+    setThinkingLevel(DEFAULT_THINKING_LEVEL);
+    setSearchEnabled(false);
+    setUrlContextEnabled(false);
+    setCodeExecutionEnabled(false);
+    setStructuredOutputEnabled(false);
+    setResponseSchema(DEFAULT_RESPONSE_SCHEMA);
+    setStream(true);
+  };
 
   const buildPlaygroundExportLabels = useCallback(
     (): ChatExportLabels => ({
@@ -900,11 +1043,32 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     t,
   ]);
 
+  const handleCopyTurnMarkdown = useCallback(
+    async (turn: PlaygroundChatTurn) => {
+      const parts: string[] = [];
+      if (turn.thinking) {
+        parts.push(`<details><summary>Thoughts</summary>\n\n${turn.thinking}\n\n</details>`);
+      }
+      if (turn.content) {
+        parts.push(turn.content);
+      }
+      const md = parts.join('\n\n');
+      const copied = await copyTextToClipboard(md);
+      if (copied) {
+        showSuccessToast(t('playground.copiedMarkdown', 'Copied Markdown'));
+      } else {
+        showErrorToast(t('chatExport.copyFailedToast', 'Failed to copy to clipboard'));
+      }
+    },
+    [showSuccessToast, showErrorToast, t]
+  );
+
+  // Mobile plus tray: updated tool toggles (no duplicate thinking toggle)
   const plusTrayItems: ChatPlusTrayItem[] = useMemo(
     () => [
       {
         id: 'attach',
-        label: t('playground.attachFiles', '图片/文件'),
+        label: t('playground.attachFiles', 'Attach'),
         icon: <Paperclip className="w-5 h-5" />,
         onClick: () => {
           setIsPlusTrayOpen(false);
@@ -912,24 +1076,40 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         },
       },
       {
-        id: 'thinking',
-        label: t('playground.thinkingMode', '深度思考'),
-        icon: <Sparkles className="w-5 h-5" />,
-        active: thinkingEnabled,
-        activeTone: 'amber',
-        onClick: () => setThinkingEnabled(!thinkingEnabled),
+        id: 'schema',
+        label: t('playground.structuredOutputs', 'JSON Schema'),
+        icon: <Braces className="w-5 h-5" />,
+        active: structuredOutputEnabled,
+        activeTone: schemaError ? 'rose' : 'indigo',
+        onClick: () => setStructuredOutputEnabled((prev) => !prev),
+      },
+      {
+        id: 'codeExec',
+        label: t('playground.codeExecution', 'Code Exec'),
+        icon: <Terminal className="w-5 h-5" />,
+        active: codeExecutionEnabled,
+        activeTone: 'blue',
+        onClick: () => setCodeExecutionEnabled((prev) => !prev),
       },
       {
         id: 'search',
-        label: t('playground.searchSources', '联网搜索'),
+        label: t('playground.searchSources', 'Search'),
         icon: <Globe className="w-5 h-5" />,
         active: searchEnabled,
         activeTone: 'blue',
-        onClick: () => setSearchEnabled(!searchEnabled),
+        onClick: () => setSearchEnabled((prev) => !prev),
+      },
+      {
+        id: 'urlContext',
+        label: t('playground.urlContext', 'URL Context'),
+        icon: <Link2 className="w-5 h-5" />,
+        active: urlContextEnabled,
+        activeTone: 'indigo',
+        onClick: () => setUrlContextEnabled((prev) => !prev),
       },
       {
         id: 'settings',
-        label: t('playground.runSettings', '模型设置'),
+        label: t('playground.runSettings', 'Settings'),
         icon: <SlidersHorizontal className="w-5 h-5" />,
         onClick: () => {
           setIsPlusTrayOpen(false);
@@ -938,7 +1118,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       },
       {
         id: 'copy',
-        label: t('playground.makeCopy', '复制会话'),
+        label: t('playground.makeCopy', 'Duplicate'),
         icon: <Copy className="w-5 h-5" />,
         onClick: () => {
           setIsPlusTrayOpen(false);
@@ -946,8 +1126,25 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         },
       },
       {
+        id: 'code',
+        label: t('playground.getCode', 'Get code'),
+        icon: <FileCode className="w-5 h-5" />,
+        onClick: () => {
+          setIsPlusTrayOpen(false);
+          setIsCodeModalOpen(true);
+        },
+      },
+      {
+        id: 'raw',
+        label: t('playground.rawMode', 'Raw'),
+        icon: <Code2 className="w-5 h-5" />,
+        active: isRawMode,
+        activeTone: 'blue',
+        onClick: () => setIsRawMode((prev) => !prev),
+      },
+      {
         id: 'clear',
-        label: t('playground.clearChat', '清空消息'),
+        label: t('playground.clearChat', 'Clear'),
         icon: <Trash2 className="w-5 h-5 text-rose-500" />,
         disabled: turns.length === 0,
         onClick: () => {
@@ -955,28 +1152,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           handleClearChat();
         },
       },
-      {
-        id: 'raw',
-        label: t('playground.rawMode', '原始模式'),
-        icon: <Code2 className="w-5 h-5" />,
-        active: isRawMode,
-        activeTone: 'blue',
-        onClick: () => setIsRawMode(!isRawMode),
-      },
-      {
-        id: 'code',
-        label: t('playground.getCode', '导出代码'),
-        icon: <FileCode className="w-5 h-5" />,
-        onClick: () => {
-          setIsPlusTrayOpen(false);
-          setIsCodeModalOpen(true);
-        },
-      },
     ],
     [
       t,
-      thinkingEnabled,
+      structuredOutputEnabled,
+      schemaError,
+      codeExecutionEnabled,
       searchEnabled,
+      urlContextEnabled,
       turns.length,
       isRawMode,
       handleMakeCopy,
@@ -1000,7 +1183,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   }, [sessions, historySearch, t]);
 
   const handleCopyTurn = (turnId: string, content: string) => {
-    navigator.clipboard.writeText(content);
+    void copyTextToClipboard(content);
     setCopiedTurnId(turnId);
     setTimeout(() => setCopiedTurnId(null), 2000);
   };
@@ -1020,7 +1203,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   };
 
   const handleCopyGeneratedCode = () => {
-    navigator.clipboard.writeText(codeSnippet.code);
+    void copyTextToClipboard(codeSnippet.code);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
@@ -1037,6 +1220,18 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
   const handleSend = async (overrideBaseTurns?: PlaygroundChatTurn[]) => {
     if (isStreaming) return;
+
+    if (structuredOutputEnabled) {
+      const check = validateJsonSchemaText(responseSchema);
+      if (!check.ok) {
+        const errMsg =
+          ('error' in check ? check.error : undefined) ||
+          t('playground.schemaInvalidJson', 'Invalid JSON schema');
+        showErrorToast(`${t('playground.schemaInvalidJson', 'Invalid JSON schema')}: ${errMsg}`);
+        setIsSchemaModalOpen(true);
+        return;
+      }
+    }
 
     scrollToBottom('auto');
     setIsPlusTrayOpen(false);
@@ -1070,6 +1265,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       role: 'assistant',
       content: '',
       thinking: '',
+      nonStream: !stream ? true : undefined,
       timestamp: Date.now(),
     };
 
@@ -1090,10 +1286,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         signal: abortController.signal,
       });
 
-      const latencyMs = Date.now() - startTime;
       const statusCode = res.status;
 
       if (!res.ok) {
+        const latencyMs = Date.now() - startTime;
         const errText = await res.text();
         setTurns((prev) =>
           prev.map((turn) =>
@@ -1114,15 +1310,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
       if (!stream) {
         const json: unknown = await res.json();
+        const latencyMs = Date.now() - startTime;
         const extracted = extractNonStreamResult(json);
         const hasError = Boolean(extracted.errorMessage && !extracted.text);
         const resolvedContent = hasError
           ? extracted.errorMessage!
           : !extracted.text &&
               !extracted.thinking &&
+              !(extracted.executionBlocks && extracted.executionBlocks.length > 0) &&
               extracted.finishReason &&
               extracted.finishReason !== 'STOP'
-            ? `[生成中断: ${extracted.finishReason}]`
+            ? `[${extracted.finishReason}]`
             : extracted.text;
         setTurns((prev) =>
           prev.map((turn) =>
@@ -1132,11 +1330,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   content: resolvedContent,
                   thinking: extracted.thinking || undefined,
                   groundingMetadata: extracted.groundingMetadata,
+                  executionBlocks: extracted.executionBlocks,
+                  urlContextMetadata: extracted.urlContextMetadata,
                   inputTokens: extracted.inputTokens,
                   outputTokens: extracted.outputTokens,
+                  cachedTokens: extracted.cachedTokens,
+                  thoughtsTokens: extracted.thoughtsTokens,
                   isError: hasError ? true : undefined,
                   latencyMs,
                   statusCode,
+                  nonStream: true,
                 }
               : turn
           )
@@ -1153,7 +1356,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   ...turn,
                   content: 'Error: No response body received from server.',
                   isError: true,
-                  latencyMs,
+                  latencyMs: Date.now() - startTime,
                   statusCode,
                 }
               : turn
@@ -1168,8 +1371,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       let accumulatedText = '';
       let accumulatedThinking = '';
       let latestGroundingMetadata: GroundingMetadata | undefined;
+      let latestExecutionBlocks: PlaygroundExecutionBlock[] | undefined;
+      let latestUrlContextMetadata: PlaygroundUrlContextMetadata | undefined;
       let totalInputTokens: number | undefined;
       let totalOutputTokens: number | undefined;
+      let totalCachedTokens: number | undefined;
+      let totalThoughtsTokens: number | undefined;
+      let ttftMs: number | undefined;
+      let thinkingStartMs: number | undefined;
+      let thinkingDurationMs: number | undefined;
+      let lastOutputMs: number | undefined;
+      let outputChunks = 0;
       let streamErrorMessage: string | undefined;
       let latestFinishReason: string | undefined;
       let sseBuffer = '';
@@ -1187,8 +1399,17 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   content: accumulatedText,
                   thinking: accumulatedThinking || undefined,
                   groundingMetadata: latestGroundingMetadata,
+                  executionBlocks: latestExecutionBlocks,
+                  urlContextMetadata: latestUrlContextMetadata,
                   inputTokens: totalInputTokens,
                   outputTokens: totalOutputTokens,
+                  cachedTokens: totalCachedTokens,
+                  thoughtsTokens: totalThoughtsTokens,
+                  thinkingDurationMs,
+                  ttftMs,
+                  lastOutputMs,
+                  outputChunks: outputChunks > 0 ? outputChunks : undefined,
+                  latencyMs: Date.now() - startTime,
                   statusCode,
                 }
               : turn
@@ -1211,18 +1432,54 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         const trimmed = rawLine.trim();
         if (!trimmed || trimmed.startsWith(':')) return false;
 
+        const now = Date.now();
         const delta = extractSseDataDelta(trimmed);
         let changed = false;
+
+        const hasVisibleChunk = Boolean(
+          delta.textDelta ||
+            delta.thinkingDelta ||
+            (delta.executionBlocks && delta.executionBlocks.length > 0)
+        );
+        if (hasVisibleChunk) {
+          if (ttftMs === undefined) {
+            ttftMs = now - startTime;
+          }
+          lastOutputMs = now - startTime;
+          outputChunks += 1;
+        }
+
+        if (delta.thinkingDelta) {
+          if (thinkingStartMs === undefined) {
+            thinkingStartMs = now;
+          }
+          thinkingDurationMs = now - thinkingStartMs;
+          accumulatedThinking += delta.thinkingDelta;
+          changed = true;
+        }
         if (delta.textDelta) {
+          if (thinkingStartMs !== undefined && !accumulatedText) {
+            thinkingDurationMs = now - thinkingStartMs;
+          }
           accumulatedText += delta.textDelta;
           changed = true;
         }
-        if (delta.thinkingDelta) {
-          accumulatedThinking += delta.thinkingDelta;
+        if (delta.executionBlocks && delta.executionBlocks.length > 0) {
+          if (thinkingStartMs !== undefined && !accumulatedText && !latestExecutionBlocks) {
+            thinkingDurationMs = now - thinkingStartMs;
+          }
+          latestExecutionBlocks = mergeExecutionBlocks(
+            latestExecutionBlocks,
+            delta.executionBlocks
+          );
           changed = true;
         }
         if (delta.groundingMetadata) {
           latestGroundingMetadata = delta.groundingMetadata;
+          changed = true;
+        }
+        if (delta.urlContextMetadata) {
+          latestUrlContextMetadata = delta.urlContextMetadata;
           changed = true;
         }
         if (delta.inputTokens !== undefined) {
@@ -1231,6 +1488,14 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         }
         if (delta.outputTokens !== undefined) {
           totalOutputTokens = delta.outputTokens;
+          changed = true;
+        }
+        if (delta.cachedTokens !== undefined) {
+          totalCachedTokens = delta.cachedTokens;
+          changed = true;
+        }
+        if (delta.thoughtsTokens !== undefined) {
+          totalThoughtsTokens = delta.thoughtsTokens;
           changed = true;
         }
         if (delta.errorMessage) {
@@ -1284,14 +1549,29 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           }
         }
 
-        if (!accumulatedText && !accumulatedThinking && !streamErrorMessage && rawResponseText) {
+        if (
+          !accumulatedText &&
+          !accumulatedThinking &&
+          !(latestExecutionBlocks && latestExecutionBlocks.length > 0) &&
+          !streamErrorMessage &&
+          rawResponseText
+        ) {
           const fallback = parseStreamingFallbackPayload(rawResponseText);
           if (fallback) {
             if (fallback.text) accumulatedText = fallback.text;
             if (fallback.thinking) accumulatedThinking = fallback.thinking;
             if (fallback.groundingMetadata) latestGroundingMetadata = fallback.groundingMetadata;
+            if (fallback.executionBlocks) {
+              latestExecutionBlocks = mergeExecutionBlocks(
+                latestExecutionBlocks,
+                fallback.executionBlocks
+              );
+            }
+            if (fallback.urlContextMetadata) latestUrlContextMetadata = fallback.urlContextMetadata;
             if (fallback.inputTokens !== undefined) totalInputTokens = fallback.inputTokens;
             if (fallback.outputTokens !== undefined) totalOutputTokens = fallback.outputTokens;
+            if (fallback.cachedTokens !== undefined) totalCachedTokens = fallback.cachedTokens;
+            if (fallback.thoughtsTokens !== undefined) totalThoughtsTokens = fallback.thoughtsTokens;
             if (fallback.errorMessage) streamErrorMessage = fallback.errorMessage;
             if (fallback.finishReason) latestFinishReason = fallback.finishReason;
           }
@@ -1302,9 +1582,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           ? streamErrorMessage!
           : !accumulatedText &&
               !accumulatedThinking &&
+              !(latestExecutionBlocks && latestExecutionBlocks.length > 0) &&
               latestFinishReason &&
               latestFinishReason !== 'STOP'
-            ? `[生成中断: ${latestFinishReason}]`
+            ? `[${latestFinishReason}]`
             : accumulatedText;
 
         setTurns((prev) =>
@@ -1315,8 +1596,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   content: finalContent,
                   thinking: accumulatedThinking || undefined,
                   groundingMetadata: latestGroundingMetadata,
+                  executionBlocks: latestExecutionBlocks,
+                  urlContextMetadata: latestUrlContextMetadata,
                   inputTokens: totalInputTokens,
                   outputTokens: totalOutputTokens,
+                  cachedTokens: totalCachedTokens,
+                  thoughtsTokens: totalThoughtsTokens,
+                  thinkingDurationMs,
+                  ttftMs,
+                  lastOutputMs,
+                  outputChunks: outputChunks > 0 ? outputChunks : undefined,
                   isError: hasError ? true : undefined,
                   latencyMs: Date.now() - startTime,
                   statusCode,
@@ -1371,10 +1660,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
 
     if (targetTurn.role === 'assistant') {
       const baseTurns = turns.slice(0, turnIndex);
-      handleSend(baseTurns);
+      void handleSend(baseTurns);
     } else {
       const baseTurns = turns.slice(0, turnIndex + 1);
-      handleSend(baseTurns);
+      void handleSend(baseTurns);
     }
   };
 
@@ -1382,36 +1671,29 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
     if (isMobileScreenOrDevice()) {
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (isPlaygroundSubmitShortcut(e)) {
       e.preventDefault();
-      if (inputPrompt.trim() || stagedAttachments.length > 0) {
-        handleSend();
+      if ((inputPrompt.trim() || stagedAttachments.length > 0) && !schemaError) {
+        void handleSend();
+      } else if (schemaError) {
+        showErrorToast(`${t('playground.schemaInvalidJson', 'Invalid JSON schema')}: ${schemaError}`);
       }
     }
   };
 
-  const starterPrompts = [
-    {
-      title: '绝句创作',
-      prompt: t('playground.starterPoem', '写一首关于边缘计算和分布式网关的五言绝句。'),
-    },
-    {
-      title: '代码生成',
-      prompt: t(
-        'playground.starterCode',
-        '用 TypeScript 实现一个支持重试与指数退避的 fetchWithRetry 包装器。'
-      ),
-    },
-    {
-      title: '架构对比',
-      prompt: t(
-        'playground.starterAnalysis',
-        '分析 Google Gemini 与 Claude 在思维链推理及代码生成上的架构差异与权衡。'
-      ),
-    },
-  ];
+  const handleJumpToTurn = useCallback((turnId: string) => {
+    const el = document.getElementById(`turn-${turnId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
 
   const canStartNewChat = turns.length > 0 || Boolean(inputPrompt) || stagedAttachments.length > 0;
+  const hasActiveIndicators =
+    urlContextEnabled ||
+    codeExecutionEnabled ||
+    structuredOutputEnabled ||
+    Boolean(apiKey.trim());
 
   return (
     <div
@@ -1461,15 +1743,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           effectiveModel={effectiveModel}
           thinkingEnabled={thinkingEnabled}
           searchEnabled={searchEnabled}
-          totalTokens={totalTokens}
+          hasActiveIndicators={hasActiveIndicators}
+          tokenBreakdown={tokenBreakdown}
           hasTurns={turns.length > 0}
           canStartNewChat={canStartNewChat}
-          hasSystemInstruction={Boolean(systemInstruction.trim())}
-          isSystemBarOpen={isSystemBarOpen}
           isHistoryOpen={isHistoryOpen}
           isSettingsOpen={isSettingsOpen}
           isRawMode={isRawMode}
-          hasCustomApiKey={Boolean(apiKey.trim())}
           isEditingTitle={isEditingTitle}
           editingTitleText={editingTitleText}
           titleInputRef={titleInputRef}
@@ -1477,13 +1757,11 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           onMobileBack={onMobileBack}
           onToggleHistory={() => handleToggleDrawer('history')}
           onToggleSettings={() => handleToggleDrawer('settings')}
-          onToggleSystemBar={() => setIsSystemBarOpen((prev) => !prev)}
           onStartRename={handleStartRename}
           onChangeEditingTitle={setEditingTitleText}
           onSaveTitle={handleSaveTitle}
           onCancelRename={() => setIsEditingTitle(false)}
           onNewChat={handleNewChat}
-          onOpenCodeModal={() => setIsCodeModalOpen(true)}
           onToggleMoreMenu={() => setIsMoreMenuOpen((prev) => !prev)}
           onCloseMoreMenu={() => setIsMoreMenuOpen(false)}
           onToggleRawMode={() => setIsRawMode((prev) => !prev)}
@@ -1491,90 +1769,20 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
           onClearChat={handleClearChat}
           onExportMarkdown={handleExportMarkdown}
           onExportJson={handleExportJson}
-          onCopyMarkdown={handleCopyMarkdown}
+          onCopyMarkdown={() => void handleCopyMarkdown()}
         />
 
-        <PlaygroundSystemBar
-          isOpen={isSystemBarOpen}
-          value={systemInstruction}
-          onChange={setSystemInstruction}
-          onClose={() => setIsSystemBarOpen(false)}
-        />
-
-        {/* Center Workbench Stage (Single-DOM Composer across Hero and Docked states) */}
-        <div
-          className={`flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)] ${
-            turns.length === 0 ? 'md:justify-center' : ''
-          }`}
-        >
+        {/* Center Workbench Stage (Zero state or Left-Aligned Document Stream + Always-Docked Composer) */}
+        <div className="flex-1 min-h-0 flex flex-col relative bg-[var(--bg-surface)]">
           {turns.length === 0 ? (
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-between md:contents">
-              <div className="order-1 ui-ambient-stage rounded-xl flex flex-col items-center justify-center text-center max-w-xl w-full mx-auto px-4 pt-6 pb-4 md:pb-6 select-none">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ui-brand-medallion text-[var(--accent-text)] flex items-center justify-center mb-3">
-                  <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
-                </div>
-                <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] mb-1">
-                  {t('playground.aiStudioTitle', 'AI Chat Workbench')}
-                </h2>
-                <p className="text-xs text-[var(--text-secondary)] max-w-md mb-4 leading-relaxed">
-                  {t(
-                    'playground.aiStudioSubtitle',
-                    'Interactive multi-turn chat and prototyping workbench'
-                  )}
-                </p>
-
-                {/* Inline Model Switcher */}
-                <div className="flex items-center justify-center w-full max-w-xs sm:w-72">
-                  <div className="w-full">
-                    <CustomSelect
-                      size="sm"
-                      value={selectModelValue}
-                      onChange={handleModelDropdownChange}
-                      options={modelSelectOptions}
-                      icon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
-                    />
-                  </div>
-                </div>
-
-                {isCustomModel && (
-                  <div className="w-full max-w-xs sm:w-72 mt-2.5">
-                    <input
-                      type="text"
-                      value={customModelName}
-                      onChange={(e) => setCustomModelName(e.target.value)}
-                      placeholder={t(
-                        'playground.customModelPlaceholder',
-                        'Enter model ID, e.g. gemini-2.5-pro'
-                      )}
-                      className="w-full ui-input px-3 py-2 text-xs font-mono"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Starter Prompt Pills (Empty state: above composer on mobile, below composer on desktop) */}
-              <div className="order-2 md:order-3 px-3 sm:px-5 pb-2 md:pt-4">
-                <div className="max-w-[840px] w-full mx-auto flex flex-wrap items-center justify-center gap-2">
-                  {starterPrompts.map((s, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setInputPrompt(s.prompt);
-                        textareaRef.current?.focus();
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-soft-border)] hover:bg-[var(--accent-soft-bg)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer max-w-full"
-                      title={s.prompt}
-                    >
-                      <span className="font-semibold text-[var(--accent-text)] shrink-0">
-                        {s.title}
-                      </span>
-                      <span className="text-[var(--text-muted)]">·</span>
-                      <span className="truncate max-w-[200px] sm:max-w-[230px]">{s.prompt}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col justify-center">
+              <PlaygroundZeroState
+                model={effectiveModel}
+                onSelectPrompt={(prompt) => {
+                  setInputPrompt(prompt);
+                  textareaRef.current?.focus();
+                }}
+              />
             </div>
           ) : (
             <div
@@ -1583,9 +1791,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onClick={handleCanvasClick}
-              className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-5 pt-4 pb-6 min-h-0 bg-[var(--bg-surface)]"
+              className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-6 md:px-8 pt-5 pb-6 min-h-0 bg-[var(--bg-surface)]"
             >
-              <div className="min-h-full flex flex-col justify-end max-w-[840px] w-full mx-auto space-y-6">
+              <div className="min-h-full flex flex-col justify-start max-w-[1000px] w-full mx-auto space-y-6">
                 {turns.map((turn, index) => {
                   const prevTurn = index > 0 ? turns[index - 1] : null;
                   const showAuthorHeader = !prevTurn || prevTurn.role !== turn.role;
@@ -1619,6 +1827,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                       onCancelEdit={() => setEditingTurnId(null)}
                       onRegenerate={handleRegenerate}
                       onCopy={handleCopyTurn}
+                      onCopyMarkdown={(item) => void handleCopyTurnMarkdown(item)}
+                      onBranch={handleBranchFromTurn}
                       onDelete={handleDeleteTurn}
                       onPreviewImage={(url) => setPreviewImageUrl(url)}
                     />
@@ -1629,83 +1839,60 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             </div>
           )}
 
-          {/* ItemsScrollbar Navigation along right edge */}
-          {turns.length > 0 && scrollbarItems.length > 0 && (
-            <div className="absolute right-2 top-4 bottom-28 w-5 flex-col items-center justify-center pointer-events-none z-10 hidden sm:flex">
-              <div className="flex flex-col items-center gap-2 py-2 px-1 rounded-full ui-frosted-surface-soft backdrop-blur-sm border border-[var(--border-subtle)] shadow-2xs pointer-events-auto">
-                {scrollbarItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      const el = document.getElementById(`turn-${item.id}`);
-                      if (el) {
-                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }
-                    }}
-                    className="group/marker relative w-2.5 h-2.5 rounded-full bg-zinc-300 dark:bg-zinc-600 hover:bg-[var(--accent-fill)] hover:scale-125 transition-all cursor-pointer"
-                    title={item.label}
-                  >
-                    <div className="absolute right-full mr-2 top-1/2 -translate-y-1/2 hidden group-hover/marker:block px-2 py-1 rounded bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-900 text-[10px] font-mono whitespace-nowrap shadow-md pointer-events-none z-30">
-                      {item.label}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Right-edge turn scrollbar (desktop only, >= 2 turns) */}
+          <PlaygroundTurnScrollbar
+            turns={turns}
+            onJumpToTurn={handleJumpToTurn}
+            containerRef={chatContainerRef}
+          />
 
-          {/* Single-DOM Composer Slot */}
-          <div
-            key="playground-composer-slot"
-            className={
-              turns.length === 0 ? 'order-3 md:order-2 w-full shrink-0' : 'w-full shrink-0'
+          {/* Always-docked bottom composer */}
+          <PlaygroundComposer
+            textareaRef={textareaRef}
+            fileInputRef={fileInputRef}
+            toolsPopoverRef={toolsPopoverRef}
+            inputPrompt={inputPrompt}
+            stagedAttachments={stagedAttachments}
+            isStreaming={isStreaming}
+            searchEnabled={searchEnabled}
+            urlContextEnabled={urlContextEnabled}
+            codeExecutionEnabled={codeExecutionEnabled}
+            structuredOutputEnabled={structuredOutputEnabled}
+            schemaError={schemaError}
+            isToolsPopoverOpen={isToolsPopoverOpen}
+            isPlusTrayOpen={isPlusTrayOpen}
+            plusTrayItems={plusTrayItems}
+            showScrollToBottom={turns.length > 0 && !isPinnedToBottom}
+            hasUnreadBelow={hasUnreadBelow}
+            onScrollToBottom={() => scrollToBottom('smooth')}
+            onChangePrompt={setInputPrompt}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            onPromptFocus={handlePromptFocus}
+            onPromptBlur={handlePromptBlur}
+            onFilesSelected={(files) => void handleFilesUpload(files)}
+            onInlineText={handleInlineText}
+            onRemoveAttachment={(id) =>
+              setStagedAttachments((prev) => prev.filter((item) => item.id !== id))
             }
-          >
-            <PlaygroundComposer
-              variant={turns.length === 0 ? 'hero' : 'docked'}
-              textareaRef={textareaRef}
-              fileInputRef={fileInputRef}
-              toolsPopoverRef={toolsPopoverRef}
-              inputPrompt={inputPrompt}
-              stagedAttachments={stagedAttachments}
-              isStreaming={isStreaming}
-              thinkingEnabled={thinkingEnabled}
-              thinkingLevel={thinkingLevel}
-              searchEnabled={searchEnabled}
-              isToolsPopoverOpen={isToolsPopoverOpen}
-              isPlusTrayOpen={isPlusTrayOpen}
-              plusTrayItems={plusTrayItems}
-              showScrollToBottom={!isPinnedToBottom}
-              hasUnreadBelow={hasUnreadBelow}
-              onScrollToBottom={() => scrollToBottom('smooth')}
-              onChangePrompt={setInputPrompt}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              onPromptFocus={handlePromptFocus}
-              onPromptBlur={handlePromptBlur}
-              onFilesSelected={(files) => void handleFilesUpload(files)}
-              onInlineText={handleInlineText}
-              onRemoveAttachment={(id) =>
-                setStagedAttachments((prev) => prev.filter((item) => item.id !== id))
+            onPreviewImage={(url) => setPreviewImageUrl(url || null)}
+            onTogglePlusTray={() => {
+              const next = !isPlusTrayOpen;
+              setIsPlusTrayOpen(next);
+              if (next) {
+                textareaRef.current?.blur();
               }
-              onPreviewImage={(url) => setPreviewImageUrl(url || null)}
-              onTogglePlusTray={() => {
-                const next = !isPlusTrayOpen;
-                setIsPlusTrayOpen(next);
-                if (next) {
-                  textareaRef.current?.blur();
-                }
-              }}
-              onToggleToolsPopover={() => setIsToolsPopoverOpen((prev) => !prev)}
-              onCloseToolsPopover={() => setIsToolsPopoverOpen(false)}
-              onToggleThinking={() => setThinkingEnabled((prev) => !prev)}
-              onChangeThinkingLevel={setThinkingLevel}
-              onToggleSearch={() => setSearchEnabled((prev) => !prev)}
-              onSend={() => void handleSend()}
-              onStop={handleStop}
-            />
-          </div>
+            }}
+            onToggleToolsPopover={() => setIsToolsPopoverOpen((prev) => !prev)}
+            onCloseToolsPopover={() => setIsToolsPopoverOpen(false)}
+            onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
+            onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
+            onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
+            onToggleSearch={() => setSearchEnabled((prev) => !prev)}
+            onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
+            onSend={() => void handleSend()}
+            onStop={handleStop}
+          />
         </div>
       </div>
 
@@ -1714,39 +1901,74 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         isOpen={isSettingsOpen}
         isCompactPane={isCompactPane}
         effectiveModel={effectiveModel}
-        selectModelValue={selectModelValue}
-        modelSelectOptions={modelSelectOptions}
-        isCustomModel={isCustomModel}
-        customModelName={customModelName}
-        totalTokens={totalTokens}
+        totalTokens={tokenBreakdown.total}
         temperature={temperature}
+        topP={topP}
+        topK={topK}
         maxTokens={maxTokens}
+        stopSequences={stopSequences}
         stream={stream}
         thinkingEnabled={thinkingEnabled}
         thinkingLevel={thinkingLevel}
         searchEnabled={searchEnabled}
+        urlContextEnabled={urlContextEnabled}
+        codeExecutionEnabled={codeExecutionEnabled}
+        structuredOutputEnabled={structuredOutputEnabled}
+        schemaError={schemaError}
         systemInstruction={systemInstruction}
         systemInstructionPreview={systemInstructionPreview}
-        isSystemOpen={isSystemOpen}
         isAdvancedGroupOpen={isAdvancedGroupOpen}
         activeSamplingPreset={activeSamplingPreset}
         apiKey={apiKey}
         showApiKey={showApiKey}
         onClose={() => setIsSettingsOpen(false)}
         onReset={handleResetSettings}
-        onModelDropdownChange={handleModelDropdownChange}
-        onChangeCustomModelName={setCustomModelName}
+        onOpenCodeModal={() => setIsCodeModalOpen(true)}
+        onOpenModelSelector={() => setIsModelSelectorOpen(true)}
+        onOpenSystemModal={() => setIsSystemModalOpen(true)}
+        onOpenSchemaModal={() => setIsSchemaModalOpen(true)}
+        onApplySamplingPreset={handleApplySamplingPreset}
         onChangeTemperature={setTemperature}
-        onToggleThinking={() => setThinkingEnabled((prev) => !prev)}
-        onChangeThinkingLevel={setThinkingLevel}
+        onChangeTopP={setTopP}
+        onChangeTopK={setTopK}
+        onChangeStopSequences={setStopSequences}
+        onChangeThinkingSetting={(next) => {
+          setThinkingEnabled(next.thinkingEnabled);
+          setThinkingLevel(next.thinkingLevel);
+        }}
+        onToggleStructuredOutput={() => setStructuredOutputEnabled((prev) => !prev)}
+        onToggleCodeExecution={() => setCodeExecutionEnabled((prev) => !prev)}
         onToggleSearch={() => setSearchEnabled((prev) => !prev)}
-        onToggleSystemOpen={() => setIsSystemOpen((prev) => !prev)}
-        onChangeSystemInstruction={setSystemInstruction}
+        onToggleUrlContext={() => setUrlContextEnabled((prev) => !prev)}
         onToggleAdvancedGroup={() => setIsAdvancedGroupOpen((prev) => !prev)}
         onChangeMaxTokens={setMaxTokens}
         onToggleStream={() => setStream((prev) => !prev)}
         onChangeApiKey={setApiKey}
         onToggleShowApiKey={() => setShowApiKey((prev) => !prev)}
+      />
+
+      <PlaygroundModelSelectorModal
+        isOpen={isModelSelectorOpen}
+        onClose={() => setIsModelSelectorOpen(false)}
+        currentModel={effectiveModel}
+        models={effectivePresetModels}
+        starredModels={starredModels}
+        onToggleStar={handleToggleStarModel}
+        onSelectModel={handleSelectModelFromModal}
+      />
+
+      <PlaygroundSystemModal
+        isOpen={isSystemModalOpen}
+        onClose={() => setIsSystemModalOpen(false)}
+        value={systemInstruction}
+        onChange={setSystemInstruction}
+      />
+
+      <PlaygroundSchemaModal
+        isOpen={isSchemaModalOpen}
+        onClose={() => setIsSchemaModalOpen(false)}
+        value={responseSchema}
+        onChange={setResponseSchema}
       />
 
       <PlaygroundCodeModal
@@ -1765,12 +1987,12 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       <ConfirmDialog
         isOpen={isClearAllConfirmOpen}
         tone="danger"
-        title={t('playground.clearAllHistory', '清空全部历史记录')}
+        title={t('playground.clearAllHistory', 'Clear All History')}
         message={t(
           'playground.confirmClearAllHistory',
           'Are you sure you want to delete all saved conversations from this browser?'
         )}
-        confirmLabel={t('playground.clearAllHistory', '确认清空')}
+        confirmLabel={t('playground.clearAllHistory', 'Clear All History')}
         onCancel={() => setIsClearAllConfirmOpen(false)}
         onConfirm={executeClearAllHistory}
       />

@@ -17,6 +17,7 @@ import (
 	"github.com/Tonyogo/app-hub/internal/requtil"
 	"github.com/Tonyogo/app-hub/internal/todo"
 	"github.com/Tonyogo/app-hub/internal/types"
+	"github.com/Tonyogo/app-hub/internal/updater"
 	"github.com/Tonyogo/app-hub/internal/upstream"
 )
 
@@ -28,6 +29,7 @@ type Server struct {
 	logger         *audit.PayloadLogger
 	todoSvc        *todo.Service
 	faviconSvc     *favicon.Service
+	updater        *updater.Service
 	assetsHandler  http.Handler
 	adminSecretKey string
 	httpClient     *http.Client
@@ -49,6 +51,7 @@ type Dependencies struct {
 	Logger         *audit.PayloadLogger
 	TodoService    *todo.Service
 	FaviconService *favicon.Service
+	Updater        *updater.Service
 	AssetsHandler  http.Handler
 	AdminSecretKey string
 	HTTPClient     *http.Client
@@ -105,6 +108,7 @@ func NewServer(deps Dependencies) *Server {
 		logger:         deps.Logger,
 		todoSvc:        deps.TodoService,
 		faviconSvc:     favSvc,
+		updater:        deps.Updater,
 		assetsHandler:  assetsH,
 		adminSecretKey: requtil.GetAdminSecretKey(deps.AdminSecretKey),
 		httpClient:     client,
@@ -134,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/admin/logs", s.withAdminAuth(s.handleAdminLogs))
 	mux.HandleFunc("/api/admin/todos/{id}", s.withAdminAuth(s.handleAdminTodoByID))
 	mux.HandleFunc("/api/admin/todos", s.withAdminAuth(s.handleAdminTodos))
+	mux.HandleFunc("/api/admin/update", s.withAdminAuth(s.handleAdminUpdate))
 
 	// Claude routes + unified /v1/models/{target} dispatcher (avoids Go 1.22+ ServeMux wildcard overlap panic)
 	mux.HandleFunc("POST /v1/messages", s.handleClaudeMessages)

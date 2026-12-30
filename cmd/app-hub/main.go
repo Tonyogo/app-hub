@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -24,6 +25,7 @@ import (
 	"github.com/Tonyogo/app-hub/internal/preprocess"
 	"github.com/Tonyogo/app-hub/internal/storage"
 	"github.com/Tonyogo/app-hub/internal/todo"
+	"github.com/Tonyogo/app-hub/internal/updater"
 	"github.com/Tonyogo/app-hub/internal/upstream"
 )
 
@@ -161,6 +163,15 @@ func runCLI(args []string) error {
 		return nil
 	}
 
+	execPath, execErr := os.Executable()
+	if execErr == nil {
+		if err := updater.CleanupOldExecutables(execPath); err != nil {
+			log.Printf("[app-hub] Warning: failed to cleanup old executables: %v", err)
+		}
+	} else {
+		execPath = ""
+	}
+
 	dotEnv := config.LoadDotEnv(flagEnvFile)
 	var envOverrides map[string]string
 	if trimmedKey := strings.TrimSpace(flagKey); trimmedKey != "" {
@@ -219,6 +230,21 @@ func runCLI(args []string) error {
 		_ = sqliteDB.Close()
 		return err
 	}
+	var restarting atomic.Bool
+	restartCh := make(chan struct{}, 1)
+	updaterSvc := updater.NewService(updater.Options{
+		Version:  version,
+		ExecPath: execPath,
+		OnRestart: func() {
+			if restarting.CompareAndSwap(false, true) {
+				select {
+				case restartCh <- struct{}{}:
+				default:
+				}
+			}
+		},
+	})
+
 	srv := httpapi.NewServer(httpapi.Dependencies{
 		ConfigManager:  cfgMgr,
 		UpstreamMgr:    upstream.NewManager(true),
@@ -227,6 +253,7 @@ func runCLI(args []string) error {
 		Logger:         logger,
 		TodoService:    todo.NewService(kvStore),
 		FaviconService: favicon.NewService(),
+		Updater:        updaterSvc,
 		AssetsHandler:  assetsHandler,
 		AdminSecretKey: adminSecretKey,
 	})
@@ -259,6 +286,8 @@ func runCLI(args []string) error {
 		return listenErr
 	case <-sigCh:
 		log.Println("\n[app-hub] Gracefully shutting down server...")
+	case <-restartCh:
+		log.Println("\n[app-hub] Update installed, draining server for restart...")
 	}
 
 	cancelCleanup()
@@ -277,6 +306,13 @@ func runCLI(args []string) error {
 
 	if err := sqliteDB.Close(); err != nil {
 		log.Printf("[app-hub] SQLite close error: %v", err)
+	}
+
+	if restarting.Load() && execPath != "" {
+		log.Printf("[app-hub] Relaunching executable %s...", execPath)
+		if err := updater.Relaunch(execPath, args); err != nil {
+			return err
+		}
 	}
 
 	return nil

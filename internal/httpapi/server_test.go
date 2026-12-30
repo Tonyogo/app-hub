@@ -16,6 +16,7 @@ import (
 	"github.com/Tonyogo/app-hub/internal/storage"
 	"github.com/Tonyogo/app-hub/internal/todo"
 	"github.com/Tonyogo/app-hub/internal/types"
+	"github.com/Tonyogo/app-hub/internal/updater"
 	"github.com/Tonyogo/app-hub/internal/upstream"
 )
 
@@ -221,4 +222,129 @@ func TestGatewayDualProtocolAndAdminE2E(t *testing.T) {
 		t.Fatalf("expected converted Claude SSE body, got %s", proxyBodyBuf.String())
 	}
 	_ = proxyRec.Drain(context.Background())
+}
+
+func TestAdminUpdateEndpoint(t *testing.T) {
+	releaseMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases/latest":
+			w.Header().Set("Location", "/Tonyogo/app-hub/releases/tag/v2.9.0")
+			w.WriteHeader(http.StatusFound)
+		case "/releases.atom":
+			w.Header().Set("Content-Type", "application/atom+xml")
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer releaseMock.Close()
+
+	// 1. When Updater == nil -> 503 with {"error": "..."}
+	nilSrv, _, _, _ := setupTestServer(t, nil, nil)
+	nilTS := httptest.NewServer(nilSrv.Handler())
+	defer nilTS.Close()
+
+	// Unauthorized request without admin key -> 401 {"error": "..."}
+	unauthRes, err := http.Get(nilTS.URL + "/api/admin/update")
+	if err != nil {
+		t.Fatalf("GET /api/admin/update without auth: %v", err)
+	}
+	var unauthBody map[string]string
+	_ = json.NewDecoder(unauthRes.Body).Decode(&unauthBody)
+	_ = unauthRes.Body.Close()
+	if unauthRes.StatusCode != http.StatusUnauthorized || unauthBody["error"] == "" {
+		t.Fatalf("expected 401 with error JSON, got status=%d body=%v", unauthRes.StatusCode, unauthBody)
+	}
+
+	reqNil, _ := http.NewRequest(http.MethodGet, nilTS.URL+"/api/admin/update", nil)
+	reqNil.Header.Set("x-admin-key", "test-secret")
+	nilRes, err := http.DefaultClient.Do(reqNil)
+	if err != nil {
+		t.Fatalf("GET /api/admin/update (nil updater): %v", err)
+	}
+	var nilBody map[string]string
+	_ = json.NewDecoder(nilRes.Body).Decode(&nilBody)
+	_ = nilRes.Body.Close()
+	if nilRes.StatusCode != http.StatusServiceUnavailable || nilBody["error"] == "" {
+		t.Fatalf("expected 503 with error JSON, got status=%d body=%v", nilRes.StatusCode, nilBody)
+	}
+
+	// 2. Wired updater.Service in development mode
+	srv, _, _, _ := setupTestServer(t, nil, nil)
+	srv.updater = updater.NewService(updater.Options{
+		Version:     "dev",
+		ReleaseRepo: releaseMock.URL,
+		HTTPClient:  releaseMock.Client(),
+	})
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	// GET /api/admin/update without auth -> 401 {"error": "..."}
+	unauthWiredRes, err := http.Get(ts.URL + "/api/admin/update")
+	if err != nil {
+		t.Fatalf("GET /api/admin/update without auth: %v", err)
+	}
+	var unauthWiredBody map[string]string
+	_ = json.NewDecoder(unauthWiredRes.Body).Decode(&unauthWiredBody)
+	_ = unauthWiredRes.Body.Close()
+	if unauthWiredRes.StatusCode != http.StatusUnauthorized || unauthWiredBody["error"] == "" {
+		t.Fatalf("expected 401 with error JSON, got status=%d body=%v", unauthWiredRes.StatusCode, unauthWiredBody)
+	}
+
+	// GET /api/admin/update with admin key -> 200 with mode=="development" and current=="dev"
+	reqGet, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/admin/update", nil)
+	reqGet.Header.Set("x-admin-key", "test-secret")
+	getRes, err := http.DefaultClient.Do(reqGet)
+	if err != nil {
+		t.Fatalf("GET /api/admin/update: %v", err)
+	}
+	var status types.UpdateStatus
+	_ = json.NewDecoder(getRes.Body).Decode(&status)
+	_ = getRes.Body.Close()
+	if getRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", getRes.StatusCode)
+	}
+	if status.Mode != "development" || status.Current != "dev" {
+		t.Fatalf("expected mode=development current=dev, got %+v", status)
+	}
+
+	// GET /api/admin/update?refresh=true -> 200
+	reqRefresh, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/admin/update?refresh=true", nil)
+	reqRefresh.Header.Set("x-admin-key", "test-secret")
+	refreshRes, err := http.DefaultClient.Do(reqRefresh)
+	if err != nil {
+		t.Fatalf("GET /api/admin/update?refresh=true: %v", err)
+	}
+	_ = refreshRes.Body.Close()
+	if refreshRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on refresh=true, got %d", refreshRes.StatusCode)
+	}
+
+	// POST /api/admin/update in development mode -> 409 {"error": "..."}
+	reqPost, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/admin/update", nil)
+	reqPost.Header.Set("x-admin-key", "test-secret")
+	postRes, err := http.DefaultClient.Do(reqPost)
+	if err != nil {
+		t.Fatalf("POST /api/admin/update: %v", err)
+	}
+	var postBody map[string]string
+	_ = json.NewDecoder(postRes.Body).Decode(&postBody)
+	_ = postRes.Body.Close()
+	if postRes.StatusCode != http.StatusConflict || postBody["error"] == "" {
+		t.Fatalf("expected 409 with error JSON, got status=%d body=%v", postRes.StatusCode, postBody)
+	}
+
+	// DELETE /api/admin/update -> 405 {"error": "..."}
+	reqDel, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/admin/update", nil)
+	reqDel.Header.Set("x-admin-key", "test-secret")
+	delRes, err := http.DefaultClient.Do(reqDel)
+	if err != nil {
+		t.Fatalf("DELETE /api/admin/update: %v", err)
+	}
+	var delBody map[string]string
+	_ = json.NewDecoder(delRes.Body).Decode(&delBody)
+	_ = delRes.Body.Close()
+	if delRes.StatusCode != http.StatusMethodNotAllowed || delBody["error"] == "" {
+		t.Fatalf("expected 405 with error JSON, got status=%d body=%v", delRes.StatusCode, delBody)
+	}
 }

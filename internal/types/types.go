@@ -321,3 +321,53 @@ func MarshalJSONIndentNoEscape(v any) ([]byte, error) {
 	}
 	return b, nil
 }
+
+type UpdateProgress struct {
+	Stage      string `json:"stage"`
+	BytesDone  int64  `json:"bytesDone"`
+	BytesTotal int64  `json:"bytesTotal"`
+	From       string `json:"from,omitempty"`
+	To         string `json:"to,omitempty"`
+	Method     string `json:"method,omitempty"`
+}
+
+type UpdateStatus struct {
+	Current     string          `json:"current"`
+	Mode        string          `json:"mode"`
+	Latest      string          `json:"latest,omitempty"`
+	Available   bool            `json:"available"`
+	URL         string          `json:"url,omitempty"`
+	Notes       string          `json:"notes,omitempty"`
+	PublishedAt string          `json:"publishedAt,omitempty"`
+	CheckedAt   string          `json:"checkedAt,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	RateLimited bool            `json:"rateLimited,omitempty"`
+	RetryAt     string          `json:"retryAt,omitempty"`
+	Updating    bool            `json:"updating"`
+	Progress    *UpdateProgress `json:"progress,omitempty"`
+}
+
+type UpdateManifest struct {
+	Tag     string                        `json:"tag"`
+	Targets map[string]UpdateTargetAssets `json:"targets"`
+}
+
+type UpdateTargetAssets struct {
+	Full   UpdateFullAsset             `json:"full"`
+	Deltas map[string]UpdateDeltaAsset `json:"deltas,omitempty"`
+}
+
+type UpdateFullAsset struct {
+	File          string `json:"file,omitempty"`
+	ArchiveSHA256 string `json:"archiveSha256,omitempty"`
+	ArchiveSize   int64  `json:"archiveSize,omitempty"`
+	SHA256        string `json:"sha256"`
+	Size          int64  `json:"size"`
+}
+
+type UpdateDeltaAsset struct {
+	File       string `json:"file"`
+	FromSHA256 string `json:"fromSha256"`
+	SHA256     string `json:"sha256"`
+	Size       int64  `json:"size"`
+}

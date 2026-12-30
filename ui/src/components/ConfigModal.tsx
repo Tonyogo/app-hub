@@ -27,6 +27,11 @@ import {
   EyeOff,
   Copy,
   Key,
+  Download,
+  ExternalLink,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useToast } from './ToastContext';
@@ -52,6 +57,10 @@ import {
   resolveConfigTab,
   parseTagItemsInput,
   removeTagItemCaseInsensitive,
+  formatUpdateBytes,
+  stripHtmlToText,
+  type UpdateStatus,
+  type UpdateStage,
 } from '../utils/configModalHelpers';
 import {
   MappingEntry,
@@ -211,6 +220,27 @@ export default function ConfigModal({
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+
+  // Version & Online Update State
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [updateLoading, setUpdateLoading] = useState<boolean>(false);
+  const [updateStarting, setUpdateStarting] = useState<boolean>(false);
+  const [updateFetchError, setUpdateFetchError] = useState<string | null>(null);
+  const [restartPhase, setRestartPhase] = useState<'idle' | 'waiting' | 'ready' | 'timeout'>(
+    'idle'
+  );
+  const [restartElapsedSec, setRestartElapsedSec] = useState<number>(0);
+
+  const updateAbortRef = useRef<AbortController | null>(null);
+  const updatePollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const healthAbortRef = useRef<AbortController | null>(null);
+  const healthPollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const restartPhaseRef = useRef<'idle' | 'waiting' | 'ready' | 'timeout'>('idle');
+  restartPhaseRef.current = restartPhase;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const activeTotalWeight = useMemo(() => {
     return upstreamServers
@@ -432,12 +462,342 @@ export default function ConfigModal({
       .finally(() => setLoading(false));
   };
 
+  const plainReleaseNotes = useMemo(
+    () => stripHtmlToText(updateStatus?.notes || ''),
+    [updateStatus?.notes]
+  );
+
+  const formatUpdateTimestamp = useCallback((iso?: string): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString();
+  }, []);
+
+  const getUpdateStageLabel = useCallback(
+    (stage?: UpdateStage): string => {
+      switch (stage) {
+        case 'checking':
+          return t('config.updateStageChecking');
+        case 'downloading':
+          return t('config.updateStageDownloading');
+        case 'verifying':
+          return t('config.updateStageVerifying');
+        case 'patching':
+          return t('config.updateStagePatching');
+        case 'extracting':
+          return t('config.updateStageExtracting');
+        case 'replacing':
+          return t('config.updateStageReplacing');
+        case 'restarting':
+          return t('config.updateStageRestarting');
+        case 'failed':
+          return t('config.updateStageFailed');
+        default:
+          return t('config.updateBadgeUpdating');
+      }
+    },
+    [t]
+  );
+
+  const cleanupUpdateLifecycle = useCallback(() => {
+    if (updateAbortRef.current) {
+      updateAbortRef.current.abort();
+      updateAbortRef.current = null;
+    }
+    if (updatePollTimerRef.current !== null) {
+      clearTimeout(updatePollTimerRef.current);
+      updatePollTimerRef.current = null;
+    }
+    if (healthAbortRef.current) {
+      healthAbortRef.current.abort();
+      healthAbortRef.current = null;
+    }
+    if (healthPollTimerRef.current !== null) {
+      clearInterval(healthPollTimerRef.current);
+      healthPollTimerRef.current = null;
+    }
+  }, []);
+
+  const startHealthPolling = useCallback(() => {
+    if (updateAbortRef.current) {
+      updateAbortRef.current.abort();
+      updateAbortRef.current = null;
+    }
+    if (updatePollTimerRef.current !== null) {
+      clearTimeout(updatePollTimerRef.current);
+      updatePollTimerRef.current = null;
+    }
+    if (healthAbortRef.current) {
+      healthAbortRef.current.abort();
+      healthAbortRef.current = null;
+    }
+    if (healthPollTimerRef.current !== null) {
+      clearInterval(healthPollTimerRef.current);
+      healthPollTimerRef.current = null;
+    }
+
+    setRestartPhase('waiting');
+    setRestartElapsedSec(0);
+
+    const startedAt = Date.now();
+    let healthInFlight = false;
+
+    const probeHealth = async () => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      if (elapsed >= 60) {
+        if (healthPollTimerRef.current !== null) {
+          clearInterval(healthPollTimerRef.current);
+          healthPollTimerRef.current = null;
+        }
+        if (healthAbortRef.current) {
+          healthAbortRef.current.abort();
+          healthAbortRef.current = null;
+        }
+        setRestartElapsedSec(60);
+        setRestartPhase('timeout');
+        return;
+      }
+
+      setRestartElapsedSec(elapsed);
+      if (healthInFlight) return;
+      healthInFlight = true;
+
+      const controller = new AbortController();
+      healthAbortRef.current = controller;
+
+      try {
+        const res = await fetch('/health', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (res.status === 200) {
+          if (healthPollTimerRef.current !== null) {
+            clearInterval(healthPollTimerRef.current);
+            healthPollTimerRef.current = null;
+          }
+          healthAbortRef.current = null;
+          setRestartPhase('ready');
+          setUpdateStatus((prev) => (prev ? { ...prev, updating: false } : prev));
+          toastRef.current.success(tRef.current('config.updateToastRestarted'));
+        }
+      } catch {
+        // Server is still restarting; keep polling until 60s timeout
+      } finally {
+        healthInFlight = false;
+      }
+    };
+
+    healthPollTimerRef.current = setInterval(() => {
+      void probeHealth();
+    }, 1000);
+  }, []);
+
+  const fetchUpdateStatus = useCallback(
+    async (refresh: boolean) => {
+      if (updateAbortRef.current) {
+        updateAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      updateAbortRef.current = controller;
+
+      setUpdateLoading(true);
+      setUpdateFetchError(null);
+
+      const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+      const endpoint = refresh ? '/api/admin/update?refresh=1' : '/api/admin/update';
+
+      try {
+        const res = await fetch(endpoint, {
+          headers,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+
+        if (!res.ok) {
+          let errMsg = `HTTP ${res.status}`;
+          try {
+            const errBody = await res.json();
+            if (errBody && typeof errBody.error === 'string' && errBody.error) {
+              errMsg = errBody.error;
+            }
+          } catch {
+            // ignore non-json error response
+          }
+          setUpdateFetchError(errMsg);
+          return;
+        }
+
+        const data = (await res.json()) as UpdateStatus;
+        if (controller.signal.aborted) return;
+
+        setUpdateStatus(data);
+        if (data.progress?.stage === 'restarting') {
+          startHealthPolling();
+        } else if (refresh && !data.available && !data.error && !data.rateLimited) {
+          toastRef.current.info(tRef.current('config.updateToastUpToDate'));
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setUpdateFetchError(msg || 'Failed to check updates');
+      } finally {
+        if (!controller.signal.aborted) {
+          setUpdateLoading(false);
+        }
+      }
+    },
+    [adminKey, startHealthPolling]
+  );
+
+  const executeStartUpdate = useCallback(async () => {
+    if (updateAbortRef.current) {
+      updateAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    updateAbortRef.current = controller;
+
+    setUpdateStarting(true);
+    setUpdateFetchError(null);
+
+    const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+
+    try {
+      const res = await fetch('/api/admin/update', {
+        method: 'POST',
+        headers,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+
+      if (res.status === 202 || res.ok) {
+        const data = (await res.json()) as UpdateStatus;
+        if (controller.signal.aborted) return;
+        setUpdateStatus(data);
+        toastRef.current.info(tRef.current('config.updateToastStarted'));
+        if (data.progress?.stage === 'restarting') {
+          startHealthPolling();
+        }
+      } else {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errBody = await res.json();
+          if (errBody && typeof errBody.error === 'string' && errBody.error) {
+            errMsg = errBody.error;
+          }
+        } catch {
+          // ignore non-json error response
+        }
+        toastRef.current.error(`${tRef.current('config.updateToastStartFailed')}${errMsg}`);
+        void fetchUpdateStatus(false);
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      const msg = err instanceof Error ? err.message : String(err);
+      toastRef.current.error(`${tRef.current('config.updateToastStartFailed')}${msg}`);
+    } finally {
+      if (!controller.signal.aborted) {
+        setUpdateStarting(false);
+      }
+    }
+  }, [adminKey, fetchUpdateStatus, startHealthPolling]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      cleanupUpdateLifecycle();
+      setUpdateLoading(false);
+      setUpdateStarting(false);
+      setRestartPhase('idle');
+      setRestartElapsedSec(0);
+    }
+  }, [isOpen, cleanupUpdateLifecycle]);
+
+  useEffect(() => {
+    return () => {
+      cleanupUpdateLifecycle();
+    };
+  }, [cleanupUpdateLifecycle]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'general') return;
+    if (restartPhaseRef.current !== 'idle') return;
+    void fetchUpdateStatus(false);
+  }, [isOpen, activeTab, fetchUpdateStatus]);
+
+  useEffect(() => {
+    if (!isOpen || !updateStatus?.updating || restartPhase !== 'idle') return;
+
+    let cancelled = false;
+    const pollController = new AbortController();
+    const headers: Record<string, string> = adminKey ? { 'x-admin-key': adminKey } : {};
+
+    const pollOnce = async () => {
+      if (cancelled) return;
+      try {
+        const res = await fetch('/api/admin/update', {
+          headers,
+          signal: pollController.signal,
+        });
+        if (cancelled || pollController.signal.aborted) return;
+
+        if (!res.ok) {
+          startHealthPolling();
+          return;
+        }
+
+        const data = (await res.json()) as UpdateStatus;
+        if (cancelled || pollController.signal.aborted) return;
+
+        setUpdateStatus(data);
+
+        if (data.progress?.stage === 'restarting') {
+          startHealthPolling();
+          return;
+        }
+
+        if (!data.updating) {
+          if (data.progress?.stage === 'failed' || data.error) {
+            if (data.error) {
+              toastRef.current.error(`${tRef.current('config.updateErrorPrefix')}${data.error}`);
+            }
+          } else {
+            startHealthPolling();
+          }
+          return;
+        }
+
+        updatePollTimerRef.current = setTimeout(() => {
+          void pollOnce();
+        }, 800);
+      } catch (err: unknown) {
+        if (cancelled || (err instanceof Error && err.name === 'AbortError')) return;
+        startHealthPolling();
+      }
+    };
+
+    updatePollTimerRef.current = setTimeout(() => {
+      void pollOnce();
+    }, 800);
+
+    return () => {
+      cancelled = true;
+      pollController.abort();
+      if (updatePollTimerRef.current !== null) {
+        clearTimeout(updatePollTimerRef.current);
+        updatePollTimerRef.current = null;
+      }
+    };
+  }, [isOpen, updateStatus?.updating, restartPhase, adminKey, startHealthPolling]);
+
   useEffect(() => {
     if (!isOpen) return;
     fetchConfig();
   }, [isOpen, adminKey]);
 
-  const [confirmAction, setConfirmAction] = useState<'reset' | 'revert' | 'close' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'revert' | 'close' | 'update' | null>(
+    null
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -2651,7 +3011,320 @@ export default function ConfigModal({
                       </div>
                     </div>
 
-                    {/* Section 3: Security & Baseline Recovery */}
+                    {/* Section 3: Version & Online Update */}
+                    <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
+                          <Download className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+                          <span>{t('config.updateSectionTitle')}</span>
+                          {updateStatus?.mode && (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                                updateStatus.mode === 'binary'
+                                  ? 'ui-badge-success'
+                                  : 'ui-badge-neutral'
+                              }`}
+                            >
+                              {updateStatus.mode === 'binary'
+                                ? t('config.updateModeBinary')
+                                : updateStatus.mode === 'container'
+                                  ? t('config.updateModeContainer')
+                                  : t('config.updateModeDevelopment')}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center space-x-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void fetchUpdateStatus(true)}
+                            disabled={
+                              updateLoading ||
+                              Boolean(updateStatus?.updating) ||
+                              updateStarting ||
+                              restartPhase === 'waiting'
+                            }
+                            className="px-3 py-1.5 ui-btn-secondary text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <RefreshCw
+                              className={`w-3.5 h-3.5 ${updateLoading ? 'animate-spin' : ''}`}
+                            />
+                            <span>
+                              {updateLoading
+                                ? t('config.updateCheckingBtn')
+                                : t('config.updateCheckBtn')}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction('update')}
+                            disabled={
+                              !updateStatus ||
+                              updateStatus.mode !== 'binary' ||
+                              !updateStatus.available ||
+                              updateStatus.updating ||
+                              updateStarting ||
+                              restartPhase !== 'idle'
+                            }
+                            className="px-3 py-1.5 ui-btn-primary text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{t('config.updateApplyBtn')}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Version Summary Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-1">
+                          <span className="text-[10px] font-medium text-[var(--text-secondary)] block">
+                            {t('config.updateCurrentVersion')}
+                          </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono font-bold text-[var(--text-primary)]">
+                              {updateStatus?.current || '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-medium text-[var(--text-secondary)]">
+                              {t('config.updateLatestVersion')}
+                            </span>
+                            {updateStatus?.url && (
+                              <a
+                                href={updateStatus.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center space-x-1 text-[10px] font-medium text-[var(--accent-text)] hover:underline"
+                              >
+                                <span>{t('config.updateViewRelease')}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-mono font-bold text-[var(--text-primary)]">
+                              {updateStatus?.latest || '—'}
+                            </span>
+                            {updateStatus?.updating ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium ui-badge-accent">
+                                {t('config.updateBadgeUpdating')}
+                              </span>
+                            ) : updateStatus?.rateLimited ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium ui-badge-warning">
+                                {t('config.updateBadgeRateLimited')}
+                              </span>
+                            ) : updateStatus?.available ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium ui-badge-accent">
+                                {t('config.updateBadgeAvailable')}
+                              </span>
+                            ) : updateStatus?.latest ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium ui-badge-success">
+                                {t('config.updateBadgeUpToDate')}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Timestamps */}
+                      {(updateStatus?.publishedAt || updateStatus?.checkedAt) && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-[var(--text-muted)]">
+                          {updateStatus.publishedAt && (
+                            <span className="inline-flex items-center space-x-1">
+                              <Clock className="w-3 h-3" />
+                              <span>
+                                {t('config.updatePublishedAt')}:{' '}
+                                {formatUpdateTimestamp(updateStatus.publishedAt)}
+                              </span>
+                            </span>
+                          )}
+                          {updateStatus.checkedAt && (
+                            <span className="inline-flex items-center space-x-1">
+                              <Clock className="w-3 h-3" />
+                              <span>
+                                {t('config.updateCheckedAt')}:{' '}
+                                {formatUpdateTimestamp(updateStatus.checkedAt)}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Non-binary mode notice */}
+                      {updateStatus && updateStatus.mode !== 'binary' && (
+                        <div className="p-3 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] flex items-start space-x-2 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                          <Info className="w-4 h-4 text-[var(--accent-text)] shrink-0 mt-0.5" />
+                          <span>
+                            {updateStatus.mode === 'container'
+                              ? t('config.updateNonUpdatableContainer')
+                              : t('config.updateNonUpdatableDevelopment')}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Rate limit notice */}
+                      {updateStatus?.rateLimited && (
+                        <div className="p-3 rounded-xl ui-badge-warning flex items-start space-x-2 text-[11px] leading-relaxed">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>
+                            {updateStatus.retryAt
+                              ? t('config.updateRetryAtNotice', {
+                                  time: formatUpdateTimestamp(updateStatus.retryAt),
+                                })
+                              : updateStatus.error || t('config.updateBadgeRateLimited')}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Error notice */}
+                      {((!updateStatus?.rateLimited && updateStatus?.error) || updateFetchError) && (
+                        <div className="p-3 rounded-xl ui-badge-danger flex items-start space-x-2 text-[11px] leading-relaxed">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span className="break-all">
+                            {t('config.updateErrorPrefix')}
+                            {updateFetchError || updateStatus?.error}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Live Update Progress */}
+                      {updateStatus?.updating &&
+                        updateStatus.progress &&
+                        restartPhase === 'idle' && (
+                          <div className="p-3.5 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--accent-soft-border)] space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center space-x-2 min-w-0">
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)] shrink-0" />
+                                <span className="font-semibold text-[var(--text-primary)] truncate">
+                                  {getUpdateStageLabel(updateStatus.progress.stage)}
+                                </span>
+                                {updateStatus.progress.method && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium ui-badge-accent shrink-0">
+                                    {updateStatus.progress.method === 'delta'
+                                      ? t('config.updateMethodDelta')
+                                      : t('config.updateMethodFull')}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-mono text-[var(--text-secondary)] shrink-0">
+                                {updateStatus.progress.bytesTotal > 0
+                                  ? `${formatUpdateBytes(updateStatus.progress.bytesDone)} / ${formatUpdateBytes(updateStatus.progress.bytesTotal)} (${Math.min(100, Math.round((updateStatus.progress.bytesDone / updateStatus.progress.bytesTotal) * 100))}%)`
+                                  : formatUpdateBytes(updateStatus.progress.bytesDone)}
+                              </span>
+                            </div>
+
+                            <div className="h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                              {updateStatus.progress.bytesTotal > 0 ? (
+                                <div
+                                  className="h-full bg-[var(--accent-fill)] transition-all duration-200 rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, Math.max(2, Math.round((updateStatus.progress.bytesDone / updateStatus.progress.bytesTotal) * 100)))}%`,
+                                  }}
+                                />
+                              ) : (
+                                <div className="h-full w-1/3 bg-[var(--accent-fill)] rounded-full animate-pulse" />
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Restart Waiting / Complete / Timeout States */}
+                      {restartPhase === 'waiting' && (
+                        <div className="p-3.5 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--accent-soft-border)] space-y-2.5">
+                          <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)] shrink-0" />
+                            <span>{t('config.updateWaitingRestartTitle')}</span>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                            {t('config.updateWaitingRestartDesc', {
+                              elapsed: String(restartElapsedSec),
+                            })}
+                          </p>
+                          <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                            <div
+                              className="h-full bg-[var(--accent-fill)] transition-all duration-300 rounded-full"
+                              style={{
+                                width: `${Math.min(100, Math.round((restartElapsedSec / 60) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {restartPhase === 'ready' && (
+                        <div className="p-3.5 rounded-xl ui-badge-success flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start space-x-2.5">
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-semibold">
+                                {t('config.updateRestartSuccessTitle')}
+                              </div>
+                              <div className="text-[11px] opacity-90">
+                                {t('config.updateRestartSuccessDesc')}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => window.location.reload()}
+                            className="px-3.5 py-1.5 ui-btn-primary text-xs flex items-center space-x-1.5 shrink-0 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>{t('config.updateReloadPageBtn')}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {restartPhase === 'timeout' && (
+                        <div className="p-3.5 rounded-xl ui-badge-warning flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start space-x-2.5">
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <div className="space-y-0.5">
+                              <div className="text-xs font-semibold">
+                                {t('config.updateRestartTimeoutTitle')}
+                              </div>
+                              <div className="text-[11px] opacity-90">
+                                {t('config.updateRestartTimeoutDesc')}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center space-x-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={startHealthPolling}
+                              className="px-3 py-1.5 ui-btn-secondary text-xs cursor-pointer"
+                            >
+                              {t('config.updateRetryHealthBtn')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => window.location.reload()}
+                              className="px-3 py-1.5 ui-btn-primary text-xs cursor-pointer"
+                            >
+                              {t('config.updateReloadPageBtn')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Release Notes (Plain Text Only) */}
+                      {plainReleaseNotes && (
+                        <div className="space-y-1.5">
+                          <span className="text-[11px] font-semibold text-[var(--text-primary)] block">
+                            {t('config.updateNotesTitle')}
+                          </span>
+                          <div className="max-h-40 overflow-y-auto p-3 rounded-xl bg-[var(--bg-surface)] dark:bg-white/[0.03] border border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] font-mono whitespace-pre-wrap break-words leading-relaxed">
+                            {plainReleaseNotes}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Section 4: Security & Baseline Recovery */}
                     <div className="ui-card-sub p-3.5 sm:p-5 space-y-3.5">
                       <div className="flex items-center space-x-2 text-xs font-semibold text-[var(--text-primary)]">
                         <ShieldAlert className="w-4 h-4 text-[var(--accent-text)]" />
@@ -2787,13 +3460,25 @@ export default function ConfigModal({
       title={
         confirmAction === 'reset'
           ? t('config.resetToEnv', '恢复默认配置')
-          : t('config.discardChangesTitle', '放弃未保存更改')
+          : confirmAction === 'update'
+            ? t('config.updateConfirmTitle')
+            : t('config.discardChangesTitle', '放弃未保存更改')
       }
-      message={confirmAction === 'reset' ? t('config.confirmReset') : t('config.confirmRevert')}
+      message={
+        confirmAction === 'reset'
+          ? t('config.confirmReset')
+          : confirmAction === 'update'
+            ? t('config.updateConfirmMessage', {
+                version: updateStatus?.latest || '',
+              })
+            : t('config.confirmRevert')
+      }
       confirmLabel={
         confirmAction === 'reset'
           ? t('config.resetToEnv', '确认重置')
-          : t('common.confirm', '确认放弃')
+          : confirmAction === 'update'
+            ? t('config.updateConfirmAction')
+            : t('common.confirm', '确认放弃')
       }
       onCancel={() => setConfirmAction(null)}
       onConfirm={() => {
@@ -2803,6 +3488,8 @@ export default function ConfigModal({
           void executeResetToEnv();
         } else if (action === 'revert') {
           executeRevertChanges();
+        } else if (action === 'update') {
+          void executeStartUpdate();
         } else if (action === 'close') {
           onClose();
         }

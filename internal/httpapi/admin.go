@@ -14,6 +14,7 @@ import (
 	"github.com/Tonyogo/app-hub/internal/favicon"
 	"github.com/Tonyogo/app-hub/internal/todo"
 	"github.com/Tonyogo/app-hub/internal/types"
+	"github.com/Tonyogo/app-hub/internal/updater"
 )
 
 const probeCacheTTL = 5 * time.Second
@@ -638,6 +639,34 @@ func (s *Server) handleAdminTodoByID(w http.ResponseWriter, r *http.Request) {
 			"deleted": deleted,
 			"todos":   todos,
 		})
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	}
+}
+
+func (s *Server) handleAdminUpdate(w http.ResponseWriter, r *http.Request) {
+	if s.updater == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Updater service unavailable"})
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		refresh := r.URL.Query().Get("refresh") == "1" || strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+		status := s.updater.Status(r.Context(), refresh)
+		writeJSON(w, http.StatusOK, status)
+	case http.MethodPost:
+		status, err := s.updater.StartUpdate(r.Context())
+		if err != nil {
+			var conflictErr *updater.ConflictError
+			if errors.As(err, &conflictErr) {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusAccepted, status)
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}

@@ -52,9 +52,13 @@ sync_assets() {
 
 resolve_ldflags() {
   local version commit build_time
-  version="$(git -C "${ROOT_DIR}" describe --tags --always --dirty 2>/dev/null || true)"
-  if [ -z "$version" ]; then
-    version="dev"
+  if [ -n "${RELEASE_VERSION:-}" ]; then
+    version="${RELEASE_VERSION}"
+  else
+    version="$(git -C "${ROOT_DIR}" describe --tags --always --dirty 2>/dev/null || true)"
+    if [ -z "$version" ]; then
+      version="dev"
+    fi
   fi
   commit="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo "unknown")"
   build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -89,6 +93,12 @@ package_target() {
   mkdir -p "${stage_dir}"
 
   build_target "${goos}" "${goarch}" "${stage_dir}/${bin_name}" "${ldflags}"
+
+  if [ "${KEEP_BINARIES:-0}" = "1" ]; then
+    local bin_dir="${RELEASE_DIR}/.binaries/${goos}-${goarch}"
+    mkdir -p "${bin_dir}"
+    cp -p "${stage_dir}/${bin_name}" "${bin_dir}/${bin_name}"
+  fi
 
   if [ "$goos" = "windows" ]; then
     local archive_name="app-hub-${goos}-${goarch}.zip"
@@ -142,7 +152,10 @@ if [ "$MODE" = "current" ]; then
 fi
 
 if [ "$MODE" = "all" ]; then
-  rm -rf "${RELEASE_DIR}/.staging" "${RELEASE_DIR}"/app-hub-* "${RELEASE_DIR}/SHA256SUMS.txt"
+  rm -rf "${RELEASE_DIR}/.staging" "${RELEASE_DIR}/.binaries" "${RELEASE_DIR}"/app-hub-* "${RELEASE_DIR}/SHA256SUMS.txt"
+  if [ "${KEEP_BINARIES:-0}" = "1" ]; then
+    mkdir -p "${RELEASE_DIR}/.binaries"
+  fi
   package_target darwin amd64 "${LDFLAGS}"
   package_target darwin arm64 "${LDFLAGS}"
   package_target linux amd64 "${LDFLAGS}"
